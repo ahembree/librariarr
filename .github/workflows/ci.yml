@@ -107,6 +107,19 @@ jobs:
         env:
           DATABASE_URL: postgresql://librariarr:librariarr@localhost:5432/librariarr
 
+      # A schema change without a migration passes everywhere else: dev, test
+      # and e2e databases are built by `db push`, and so is production's
+      # backstop. Fail when the migrated database and the schema differ.
+      - name: Check migrations match the schema
+        run: |
+          if ! pnpm exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code > migration-drift.sql; then
+            echo "::error::prisma/schema.prisma has changes no migration makes. Add a migration (see the prisma-migration skill) for:"
+            cat migration-drift.sql
+            exit 1
+          fi
+        env:
+          DATABASE_URL: postgresql://librariarr:librariarr@localhost:5432/librariarr
+
       - name: Run integration tests
         run: pnpm test:integration
 

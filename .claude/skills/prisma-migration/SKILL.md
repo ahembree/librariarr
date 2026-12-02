@@ -103,7 +103,7 @@ ALTER TABLE "TableName" DROP COLUMN "columnName";
    pnpm exec prisma migrate deploy   # what CI's "Validate migrations" step runs
    pnpm exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script
    ```
-   The diff must not list anything your migration was meant to create.
+   The diff must be empty (add `--exit-code` to have it exit non-zero otherwise). CI's "Check migrations match the schema" step runs the same diff after `migrate deploy` and fails the build when it is not.
 6. Drop the scratch database (`psql -h localhost -U librariarr -d postgres -c "DROP DATABASE librariarr_migcheck"`)
 7. Regenerate Prisma client: `pnpm exec prisma generate`
 
