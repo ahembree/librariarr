@@ -112,10 +112,17 @@ jobs:
       # backstop. Fail when the migrated database and the schema differ.
       - name: Check migrations match the schema
         run: |
-          if ! pnpm exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code > migration-drift.sql; then
+          # --exit-code: 0 no difference, 2 a difference, anything else an error.
+          status=0
+          pnpm exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code > migration-drift.sql || status=$?
+          if [ "$status" -eq 2 ]; then
             echo "::error::prisma/schema.prisma has changes no migration makes. Add a migration (see the prisma-migration skill) for:"
             cat migration-drift.sql
             exit 1
+          elif [ "$status" -ne 0 ]; then
+            echo "::error::prisma migrate diff failed (exit $status)"
+            cat migration-drift.sql
+            exit "$status"
           fi
         env:
           DATABASE_URL: postgresql://librariarr:librariarr@localhost:5432/librariarr

@@ -6,7 +6,13 @@ import { isMediaItem, isItemForLibraryType, canBelongToSyncedLibrary } from "@/l
 import { MediaItemNotFoundError } from "@/lib/media-server/client";
 import type { MediaServerType } from "@/generated/prisma/client";
 import { processBatch } from "@/lib/sync/sync-server";
-import { loadAddedAtSettings, rememberRemovedItems, restoreServerAddedAt } from "@/lib/sync/original-added-at";
+import {
+  loadAddedAtSettings,
+  newRestoreState,
+  rememberRemovedItems,
+  restoreServerAddedAt,
+  transferAddedAtFromRemoved,
+} from "@/lib/sync/original-added-at";
 import { loadWatchCountsFromHistory } from "@/lib/sync/watch-reconcile";
 import { recomputeCanonical } from "@/lib/dedup/recompute-canonical";
 import { invalidateMediaCaches } from "@/lib/cache/invalidate";
@@ -223,6 +229,7 @@ export async function syncMediaServerItems(
     skipTlsVerify: server.tlsSkipVerify,
   });
   const addedAtSettings = await loadAddedAtSettings(server.userId);
+  const addedAtRestore = newRestoreState();
 
   // Fetch each changed item; classify present (upsert) vs gone (delete). A
   // bounded pool, in input order; the first transient failure stops it.
@@ -532,7 +539,7 @@ export async function syncMediaServerItems(
       { keepProviderRatings: server.type !== "PLEX", preserveAddedAt: addedAtSettings.preserve },
     );
     if (addedAtSettings.restoreServer) {
-      await restoreServerAddedAt(client, server, { id: libraryId, key: lib.key, type: lib.type }, addedAtCorrections);
+      await restoreServerAddedAt(client, server, { key: lib.key, type: lib.type }, addedAtCorrections, addedAtRestore);
     }
     for (const key of dedupKeys) touchedDedupKeys.add(key);
     touchedTypes.add(lib.type);
@@ -580,9 +587,24 @@ export async function syncMediaServerItems(
           `Removing ${rows.length} item(s) deletes ${exceptions} lifecycle exception(s) — re-create if the item(s) reappear`,
         );
       }
-      // A replacement may arrive under a new rating key after this delete:
-      // keep the removed items' dates for it (`original-added-at.ts`).
-      if (addedAtSettings.preserve) await rememberRemovedItems(ids, new Date());
+      // A replacement already stored takes the removed item's date; one that
+      // arrives later under a new rating key finds it in the ledger
+      // (`original-added-at.ts`).
+      if (addedAtSettings.preserve) {
+        const removedAt = new Date();
+        const transferred = await transferAddedAtFromRemoved(ids, removedAt);
+        await rememberRemovedItems(ids, removedAt);
+        if (addedAtSettings.restoreServer) {
+          const byLibrary = new Map<string, typeof transferred>();
+          for (const t of transferred) byLibrary.set(t.libraryId, [...(byLibrary.get(t.libraryId) ?? []), t]);
+          for (const [transferLibraryId, corrections] of byLibrary) {
+            const transferLib = libById.get(transferLibraryId);
+            if (transferLib) {
+              await restoreServerAddedAt(client, server, { key: transferLib.key, type: transferLib.type }, corrections, addedAtRestore);
+            }
+          }
+        }
+      }
       await prisma.$queryRawUnsafe(`DELETE FROM "MediaItem" WHERE "id" = ANY($1)`, ids);
       deleted = rows.length;
     }

@@ -390,15 +390,18 @@ model Library {
 /// `AppSettings.preserveOriginalAddedAt` is on. It outlives the `MediaItem` row
 /// so a replacement that arrives under a new rating key (the server removed
 /// the old item first) still gets the original date; `lastSeenAt` bounds that
-/// to `ADDED_AT_CARRY_OVER_DAYS`. See `src/lib/sync/original-added-at.ts`.
+/// to `ADDED_AT_CARRY_OVER_DAYS`. `forgottenAt` tombstones media a lifecycle
+/// action deleted on purpose: no date from before it is carried over again.
+/// See `src/lib/sync/original-added-at.ts`.
 model OriginalAddedAt {
-  id         String   @id @default(cuid())
-  libraryId  String
-  library    Library  @relation(fields: [libraryId], references: [id], onDelete: Cascade)
-  dedupKey   String
-  addedAt    DateTime
-  lastSeenAt DateTime
-  createdAt  DateTime @default(now())
+  id          String    @id @default(cuid())
+  libraryId   String
+  library     Library   @relation(fields: [libraryId], references: [id], onDelete: Cascade)
+  dedupKey    String
+  addedAt     DateTime
+  lastSeenAt  DateTime
+  forgottenAt DateTime?
+  createdAt   DateTime  @default(now())
 
   @@unique([libraryId, dedupKey])
 }

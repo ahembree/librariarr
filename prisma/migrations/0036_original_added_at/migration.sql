@@ -4,13 +4,15 @@ ALTER TABLE "AppSettings" ADD COLUMN "preserveOriginalAddedAt" BOOLEAN NOT NULL 
 ALTER TABLE "AppSettings" ADD COLUMN "restorePlexAddedAt" BOOLEAN NOT NULL DEFAULT false;
 
 -- The earliest date added seen per library item (by dedupKey), kept past the
--- item's own row so a replacement under a new rating key inherits it.
+-- item's own row so a replacement under a new rating key inherits it;
+-- "forgottenAt" tombstones media a lifecycle action deleted on purpose.
 CREATE TABLE "OriginalAddedAt" (
     "id" TEXT NOT NULL,
     "libraryId" TEXT NOT NULL,
     "dedupKey" TEXT NOT NULL,
     "addedAt" TIMESTAMP(3) NOT NULL,
     "lastSeenAt" TIMESTAMP(3) NOT NULL,
+    "forgottenAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "OriginalAddedAt_pkey" PRIMARY KEY ("id")
 );

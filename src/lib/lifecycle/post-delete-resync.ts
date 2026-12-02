@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import type { Prisma } from "@/generated/prisma/client";
 import { logger } from "@/lib/logger";
 import { syncMediaServer } from "@/lib/sync/sync-server";
 import { syncMediaServerItems } from "@/lib/sync/sync-incremental";
@@ -54,14 +55,29 @@ export class PostDeleteResync {
   /** Items the deletes may have removed, by `MediaItem` id. */
   private readonly itemIds = new Set<string>();
   /**
-   * The (library, dedupKey) of every row a delete targeted, whose preserved
-   * date added is forgotten after the re-check: media deleted on purpose and
-   * added again later is new (`src/lib/sync/original-added-at.ts`).
+   * The (library, dedupKey) of every row a delete targeted, read when the
+   * action is recorded — the rows may be gone by the time the run ends — and
+   * tombstoned before the re-check, so the date added of media deleted on
+   * purpose is never carried over again (`src/lib/sync/original-added-at.ts`).
    */
   private readonly deletedIdentities = new Map<string, { libraryId: string; dedupKey: string }>();
 
   private noteIdentity(row: { libraryId: string; dedupKey: string | null }): void {
     if (row.dedupKey) this.deletedIdentities.set(`${row.libraryId}\u0000${row.dedupKey}`, { libraryId: row.libraryId, dedupKey: row.dedupKey });
+  }
+
+  /** Never fails the run: only the date-added ledger misses what it cannot read. */
+  private async noteIdentities(where: Prisma.MediaItemWhereInput): Promise<void> {
+    try {
+      const rows = await prisma.mediaItem.findMany({
+        where,
+        select: { libraryId: true, dedupKey: true },
+        distinct: ["libraryId", "dedupKey"],
+      });
+      for (const r of rows) this.noteIdentity(r);
+    } catch (error) {
+      logger.warn("Lifecycle", "Could not read the identity of deleted items for the date-added record", { error: String(error) });
+    }
   }
 
   /**
@@ -80,10 +96,13 @@ export class PostDeleteResync {
     const libraryKey = item.library?.key;
     if (!serverId || !libraryKey) return;
 
+    const group = wholeRecordDeleteWhere(actionType, item);
+    const targetIds = [item.id, ...memberIds, ...(outcome?.deletedMemberIds ?? [])];
+    await this.noteIdentities(group ? { OR: [{ id: { in: targetIds } }, group] } : { id: { in: targetIds } });
+
     addLibrary(this.libraries, serverId, libraryKey);
     if (this.fullLibraries.get(serverId)?.has(libraryKey)) return;
 
-    const group = wholeRecordDeleteWhere(actionType, item);
     if (group) {
       let rows: Array<{ id: string }>;
       try {
@@ -102,43 +121,25 @@ export class PostDeleteResync {
       }
       if (rows.length > POST_DELETE_INCREMENTAL_LIMIT) {
         addLibrary(this.fullLibraries, serverId, libraryKey);
-        await this.noteGroupIdentities(group);
         return;
       }
       for (const r of rows) this.itemIds.add(r.id);
     }
     // Over-including is safe — an item still on the server is only refreshed —
     // and a member the executor did delete must not be missed.
-    this.itemIds.add(item.id);
-    for (const id of memberIds) this.itemIds.add(id);
-    for (const id of outcome?.deletedMemberIds ?? []) this.itemIds.add(id);
-  }
-
-  /** A group too large to name is still forgotten whole. */
-  private async noteGroupIdentities(group: NonNullable<ReturnType<typeof wholeRecordDeleteWhere>>): Promise<void> {
-    try {
-      const rows = await prisma.mediaItem.findMany({
-        where: group,
-        select: { libraryId: true, dedupKey: true },
-        distinct: ["libraryId", "dedupKey"],
-      });
-      for (const r of rows) this.noteIdentity(r);
-    } catch {
-      // Only the date-added ledger misses them; its carry-over window still applies.
-    }
+    for (const id of targetIds) this.itemIds.add(id);
   }
 
   async run(): Promise<void> {
     if (this.libraries.size === 0) return;
+    // Before the re-check: its deletes record the removed items' dates and
+    // hand them to a replacement, which a tombstone must already rule out.
     try {
-      await this.recheck();
-    } finally {
-      try {
-        await forgetAddedAt([...this.deletedIdentities.values()]);
-      } catch (error) {
-        logger.warn("Lifecycle", "Could not clear the preserved date added of deleted items", { error: String(error) });
-      }
+      await forgetAddedAt([...this.deletedIdentities.values()]);
+    } catch (error) {
+      logger.warn("Lifecycle", "Could not clear the preserved date added of deleted items", { error: String(error) });
     }
+    await this.recheck();
   }
 
   private async recheck(): Promise<void> {
@@ -151,11 +152,10 @@ export class PostDeleteResync {
         this.itemIds.size > 0
           ? await prisma.mediaItem.findMany({
               where: { id: { in: [...this.itemIds] } },
-              select: { ratingKey: true, libraryId: true, dedupKey: true, library: { select: { key: true, mediaServerId: true } } },
+              select: { ratingKey: true, library: { select: { key: true, mediaServerId: true } } },
             })
           : [];
       for (const r of rows) {
-        this.noteIdentity(r);
         const { mediaServerId: serverId, key: libraryKey } = r.library;
         if (!serverId) continue;
         addLibrary(this.libraries, serverId, libraryKey);

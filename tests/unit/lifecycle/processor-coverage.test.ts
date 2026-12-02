@@ -350,8 +350,10 @@ describe("executeLifecycleActions — narrowing and late exceptions", () => {
     mockPrisma.ruleMatch.findMany.mockResolvedValue([{ ruleSetId: "rs1", mediaItemId: "show1", itemData: null }]);
     mockPrisma.lifecycleException.findMany.mockResolvedValue([]);
     mockPrisma.mediaItem.aggregate.mockResolvedValue({ _sum: { fileSize: null } });
-    // The show's episodes in the library, then their rating keys.
+    // The deleted rows' identities (date-added ledger), the show's episodes in
+    // the library, then their rating keys.
     mockPrisma.mediaItem.findMany
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ id: "show1" }, { id: "e2" }])
       .mockResolvedValueOnce([
         { ratingKey: "rk-show1", library: { key: "2", mediaServerId: "s1" } },
