@@ -338,6 +338,27 @@ export async function computeTrashStatus(
     });
   }
 
+  // Managed rows whose guide item is gone (removed upstream). They are listed so
+  // the user can see them and stop managing them — without this they stay
+  // invisible and every sync reports them as skipped.
+  const listed = new Set(items.map((i) => `${i.resourceType}:${i.trashId}`));
+  for (const m of managedRows) {
+    if (m.resourceType === "PROFILE_CF") continue;
+    if (listed.has(`${m.resourceType}:${m.trashId}`)) continue;
+    items.push({
+      resourceType: m.resourceType as ResourceType,
+      trashId: m.trashId,
+      name: m.name,
+      description: "No longer in the TRaSH guide — stop managing it to clear it",
+      status: "REMOVED_FROM_GUIDE",
+      existsInArr: false,
+      managed: true,
+      arrId: m.arrId,
+      managedResourceId: m.id,
+      lastSyncedAt: m.lastSyncedAt?.toISOString() ?? null,
+    });
+  }
+
   return {
     serviceType: inst.serviceType,
     instanceId: inst.id,

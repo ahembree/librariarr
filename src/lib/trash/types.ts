@@ -276,7 +276,12 @@ export type ItemStatus =
   /** Managed, but the guide changed upstream since the last sync. */
   | "MANAGED_OUTDATED"
   /** Managed row exists but the resource is missing from the Arr (deleted externally). */
-  | "MANAGED_MISSING";
+  | "MANAGED_MISSING"
+  /**
+   * Managed row whose guide item no longer exists (removed upstream). The sync
+   * skips it; the only action is Stop Managing, which drops the row.
+   */
+  | "REMOVED_FROM_GUIDE";
 
 export interface TrashStatusItem {
   resourceType: ResourceType;

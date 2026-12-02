@@ -73,7 +73,8 @@ type ItemStatus =
   | "UNMANAGED_CONFLICT"
   | "MANAGED"
   | "MANAGED_OUTDATED"
-  | "MANAGED_MISSING";
+  | "MANAGED_MISSING"
+  | "REMOVED_FROM_GUIDE";
 
 interface GuideInstance {
   serviceType: ServiceType;
@@ -211,6 +212,7 @@ const STATUS_META: Record<ItemStatus, { label: string; className: string; dot: s
   MANAGED: { label: "Managed", className: "border-green/25 bg-green-dim text-green", dot: "bg-green" },
   MANAGED_OUTDATED: { label: "Update available", className: "border-sky/25 bg-sky-dim text-sky", dot: "bg-sky" },
   MANAGED_MISSING: { label: "Missing in app", className: "border-red/25 bg-red-dim text-red", dot: "bg-destructive" },
+  REMOVED_FROM_GUIDE: { label: "Removed from guide", className: "border-amber/25 bg-amber-dim text-amber", dot: "bg-amber" },
 };
 
 const ACTION_META: Record<PlanItem["action"], { label: string; className: string }> = {
@@ -930,13 +932,14 @@ export default function TrashSyncPage() {
   // ─── Derived ───
 
   const counts = useMemo(() => {
-    const c = { managed: 0, conflict: 0, outdated: 0, new: 0, missing: 0 };
+    const c = { managed: 0, conflict: 0, outdated: 0, new: 0, missing: 0, removed: 0 };
     for (const i of status?.items ?? []) {
       if (i.status === "MANAGED") c.managed++;
       else if (i.status === "MANAGED_OUTDATED") { c.managed++; c.outdated++; }
       else if (i.status === "UNMANAGED_CONFLICT") c.conflict++;
       else if (i.status === "NEW") c.new++;
       else if (i.status === "MANAGED_MISSING") { c.managed++; c.missing++; }
+      else if (i.status === "REMOVED_FROM_GUIDE") c.removed++;
     }
     // Profile-format assignments are managed too (a full sync writes them), so
     // they count toward the managed total that gates the global sync buttons.
@@ -946,8 +949,12 @@ export default function TrashSyncPage() {
 
   const cfItems = status?.items.filter((i) => i.resourceType === "CUSTOM_FORMAT") ?? [];
   const qpItems = status?.items.filter((i) => i.resourceType === "QUALITY_PROFILE") ?? [];
-  const qdItem = status?.items.find((i) => i.resourceType === "QUALITY_DEFINITION");
-  const namingItem = status?.items.find((i) => i.resourceType === "NAMING");
+  const qdItem = status?.items.find(
+    (i) => i.resourceType === "QUALITY_DEFINITION" && i.status !== "REMOVED_FROM_GUIDE",
+  );
+  const namingItem = status?.items.find(
+    (i) => i.resourceType === "NAMING" && i.status !== "REMOVED_FROM_GUIDE",
+  );
   // trashId → "exists in the app", as the status route resolved it (current
   // guide name, matched case-insensitively). The Profile Formats tab trusts this
   // over the names saved in a PROFILE_CF row, which go stale on a guide rename.
@@ -1069,6 +1076,7 @@ export default function TrashSyncPage() {
               <CountPill dot="bg-amber" label="unmanaged" value={counts.conflict} />
               <CountPill dot="bg-muted-foreground/50" label="not added" value={counts.new} />
               {counts.missing > 0 && <CountPill dot="bg-destructive" label="missing" value={counts.missing} />}
+              {counts.removed > 0 && <CountPill dot="bg-amber" label="removed from guide" value={counts.removed} />}
               {refreshingStatus && (
                 <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" /> Updating…
@@ -1551,6 +1559,22 @@ function ResourceRow({
           Preview stays visible (core to the consent flow); the primary action is
           one button; secondary options collapse into an overflow menu. */}
       <div className="flex shrink-0 items-center gap-1">
+        {item.status === "REMOVED_FROM_GUIDE" ? (
+          // Gone from the guide: nothing to preview or sync — only drop the row.
+          <LoadingButton
+            variant="outline"
+            size="sm"
+            onClick={onManage}
+            disabled={busy}
+            title="Stop managing — leaves the app copy (if any) untouched"
+            loading={busy}
+            icon={X}
+            iconClassName="mr-1 h-3.5 w-3.5"
+          >
+            Stop Managing
+          </LoadingButton>
+        ) : (
+        <>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -1620,6 +1644,8 @@ function ResourceRow({
           >
             {item.existsInArr ? "Manage" : "Add"}
           </LoadingButton>
+        )}
+        </>
         )}
       </div>
     </div>

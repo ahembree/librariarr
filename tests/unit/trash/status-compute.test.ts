@@ -262,6 +262,34 @@ describe("computeTrashStatus", () => {
     expect(s.items.some((i) => i.resourceType === "PROFILE_CF")).toBe(false);
   });
 
+  it("lists managed rows whose guide item is gone as REMOVED_FROM_GUIDE so they can be unmanaged", async () => {
+    mockPrisma.trashManagedResource.findMany.mockResolvedValue([
+      { id: "mGone", resourceType: "CUSTOM_FORMAT", trashId: "cfGone", name: "Old CF", arrId: 12, selection: null, lastSyncedAt: synced, lastSyncHash: "h" },
+      { id: "mGoneQp", resourceType: "QUALITY_PROFILE", trashId: "qpGone", name: "Old QP", arrId: null, selection: null, lastSyncedAt: null, lastSyncHash: null },
+      { id: "mA", resourceType: "CUSTOM_FORMAT", trashId: "cfA", name: "AMZN", arrId: null, selection: null, lastSyncedAt: null, lastSyncHash: null },
+      { id: "mP", resourceType: "PROFILE_CF", trashId: "Some Profile", name: "Some Profile", arrId: null, selection: null, lastSyncedAt: null, lastSyncHash: null },
+    ]);
+    const s = await computeTrashStatus("u1", SONARR);
+    const by = Object.fromEntries(s.items.map((i) => [`${i.resourceType}:${i.trashId}`, i]));
+    expect(by["CUSTOM_FORMAT:cfGone"]).toMatchObject({
+      status: "REMOVED_FROM_GUIDE",
+      name: "Old CF",
+      managed: true,
+      existsInArr: false,
+      arrId: 12,
+      managedResourceId: "mGone",
+      lastSyncedAt: synced.toISOString(),
+    });
+    expect(by["QUALITY_PROFILE:qpGone"]).toMatchObject({
+      status: "REMOVED_FROM_GUIDE", managedResourceId: "mGoneQp", lastSyncedAt: null,
+    });
+    // A row still in the guide is listed once, with its guide status.
+    expect(s.items.filter((i) => i.trashId === "cfA")).toHaveLength(1);
+    expect(by["CUSTOM_FORMAT:cfA"].status).toBe("MANAGED_MISSING");
+    // PROFILE_CF rows stay out of the item list.
+    expect(s.items.some((i) => i.resourceType === "PROFILE_CF")).toBe(false);
+  });
+
   it("marks unmanaged, absent resources NEW and unmanaged sizes/naming as conflicts", async () => {
     const s = await computeTrashStatus("u1", RADARR);
     const by = Object.fromEntries(s.items.map((i) => [`${i.resourceType}:${i.trashId}`, i]));

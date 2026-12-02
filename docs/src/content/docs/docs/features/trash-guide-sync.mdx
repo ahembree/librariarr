@@ -31,6 +31,7 @@ Navigate to **Tools → TRaSH Sync** and pick a Sonarr or Radarr instance. Libra
 | **Managed** | Librariarr manages this item and it is in sync with the guide. |
 | **Update available** | Librariarr manages this item, but the guide changed upstream since the last sync — or the last sync could not apply everything (a quality profile whose referenced custom formats are not in the app yet). |
 | **Missing in app** | You manage this item, but it is no longer in the app — it was deleted there, or Librariarr cannot tell which item in the app is yours (see [Renamed items](#renamed-items)). The next sync re-creates it. |
+| **Removed from guide** | You manage this item, but the TRaSH guide no longer has it. Syncs skip it. Click **Stop Managing** to clear it — this never touches the app, so delete the item there yourself if you no longer want it. |
 
 ## The consent gate
 
