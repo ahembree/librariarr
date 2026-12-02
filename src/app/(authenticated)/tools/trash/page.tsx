@@ -108,6 +108,14 @@ interface TrashStatus {
   items: StatusItem[];
   /** Count of PROFILE_CF assignments (not in `items`) — they count as managed. */
   managedProfileCf?: number;
+  /** Profile Formats overlays still scoring custom formats the guide removed. */
+  staleProfileFormats?: StaleProfileFormats[];
+}
+
+interface StaleProfileFormats {
+  managedResourceId: string;
+  profileName: string;
+  formats: { trashId: string; name: string }[];
 }
 
 interface TrashNaming {
@@ -265,6 +273,8 @@ function instanceKeyOf(inst: { serviceType: ServiceType; id: string }): string {
  * the user has since switched instance). Returns true only when everything
  * applied cleanly.
  */
+const plural = (n: number) => (n === 1 ? "" : "s");
+
 function toastSyncOutcome(items: PlanItem[], success: string, partial = success, where = ""): boolean {
   // An empty report means the backend found nothing managed to write — the
   // assignment was removed between the click and the sync. Not a success.
@@ -274,7 +284,6 @@ function toastSyncOutcome(items: PlanItem[], success: string, partial = success,
   }
   const errored = items.filter((i) => i.action === "ERROR");
   const skipped = items.filter((i) => i.action === "SKIP");
-  const plural = (n: number) => (n === 1 ? "" : "s");
   if (errored.length) {
     toast.error(
       `${errored.length} item${plural(errored.length)} failed` +
@@ -363,6 +372,8 @@ function CategorySection({
 
 /** In-flight id for an instance-wide/bulk sync (vs a row's trashId). */
 const SYNC_ID = "__sync__";
+/** Busy id of the Stale tab's Fix All. */
+const STALE_ALL_ID = "__stale__";
 
 export default function TrashSyncPage() {
   const [instances, setInstances] = useState<GuideInstance[]>([]);
@@ -609,6 +620,96 @@ export default function TrashSyncPage() {
       await reloadCurrent();
     } catch {
       toast.error(NETWORK_ERROR + elsewhere(inst));
+    } finally {
+      done();
+    }
+  };
+
+  // ─── Stale items (no longer in the guide) ───
+
+  // Bumped after the Stale tab rewrites a Profile Formats row, so that tab
+  // re-reads its saved assignments.
+  const [profileFormatsReload, setProfileFormatsReload] = useState(0);
+
+  /**
+   * Drop the guide-removed formats from one Profile Formats row. The row is
+   * re-read first so formats saved since the status loaded are kept.
+   */
+  const dropFormatsRequest = async (inst: GuideInstance, entry: StaleProfileFormats) => {
+    const listRes = await fetch(
+      `/api/tools/trash/assignments?serviceType=${inst.serviceType}&instanceId=${inst.id}`,
+    );
+    const listData = await listRes.json().catch(() => ({}));
+    if (!listRes.ok) return false;
+    const row = (listData.assignments ?? []).find(
+      (a: { id: string }) => a.id === entry.managedResourceId,
+    ) as ProfileCfAssignment | undefined;
+    if (!row) return true; // already gone
+    const gone = new Set(entry.formats.map((f) => f.trashId));
+    const formats = (row.selection?.formats ?? []).filter((f) => !gone.has(f.trashId));
+    const res = await fetch(`/api/tools/trash/assignments/${entry.managedResourceId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ selection: { formats } }),
+    });
+    return res.ok;
+  };
+
+  const dropStaleFormats = async (entry: StaleProfileFormats) => {
+    const inst = selected;
+    if (!inst) return;
+    const done = beginAction(inst, entry.managedResourceId);
+    try {
+      if (!(await dropFormatsRequest(inst, entry))) {
+        toast.error(`Failed to update “${entry.profileName}”${elsewhere(inst)}`);
+        return;
+      }
+      toast.success(
+        `Removed ${entry.formats.length} stale custom format${plural(entry.formats.length)} from “${entry.profileName}”${elsewhere(inst)}`,
+      );
+      setProfileFormatsReload((n) => n + 1);
+      await reloadCurrent();
+    } catch {
+      toast.error(NETWORK_ERROR + elsewhere(inst));
+    } finally {
+      done();
+    }
+  };
+
+  /** Stop managing every stale item and drop every stale profile format. */
+  const fixAllStale = async () => {
+    const inst = selected;
+    if (!inst) return;
+    const items = staleItems.filter((i) => i.managedResourceId);
+    const profiles = staleProfiles;
+    const done = beginAction(inst, STALE_ALL_ID);
+    let failed = 0;
+    try {
+      for (const item of items) {
+        try {
+          const res = await fetch(`/api/tools/trash/assignments/${item.managedResourceId}`, {
+            method: "DELETE",
+          });
+          if (!res.ok && res.status !== 404) failed++;
+        } catch {
+          failed++;
+        }
+      }
+      for (const entry of profiles) {
+        try {
+          if (!(await dropFormatsRequest(inst, entry))) failed++;
+        } catch {
+          failed++;
+        }
+      }
+      const total = items.length + profiles.length;
+      if (failed) {
+        toast.error(`${failed} of ${total} stale item${plural(total)} could not be fixed${elsewhere(inst)}`);
+      } else {
+        toast.success(`Fixed ${total} stale item${plural(total)} (nothing changed in the app)${elsewhere(inst)}`);
+      }
+      if (profiles.length) setProfileFormatsReload((n) => n + 1);
+      await reloadCurrent();
     } finally {
       done();
     }
@@ -932,14 +1033,13 @@ export default function TrashSyncPage() {
   // ─── Derived ───
 
   const counts = useMemo(() => {
-    const c = { managed: 0, conflict: 0, outdated: 0, new: 0, missing: 0, removed: 0 };
+    const c = { managed: 0, conflict: 0, outdated: 0, new: 0, missing: 0 };
     for (const i of status?.items ?? []) {
       if (i.status === "MANAGED") c.managed++;
       else if (i.status === "MANAGED_OUTDATED") { c.managed++; c.outdated++; }
       else if (i.status === "UNMANAGED_CONFLICT") c.conflict++;
       else if (i.status === "NEW") c.new++;
       else if (i.status === "MANAGED_MISSING") { c.managed++; c.missing++; }
-      else if (i.status === "REMOVED_FROM_GUIDE") c.removed++;
     }
     // Profile-format assignments are managed too (a full sync writes them), so
     // they count toward the managed total that gates the global sync buttons.
@@ -947,14 +1047,15 @@ export default function TrashSyncPage() {
     return c;
   }, [status]);
 
-  const cfItems = status?.items.filter((i) => i.resourceType === "CUSTOM_FORMAT") ?? [];
-  const qpItems = status?.items.filter((i) => i.resourceType === "QUALITY_PROFILE") ?? [];
-  const qdItem = status?.items.find(
-    (i) => i.resourceType === "QUALITY_DEFINITION" && i.status !== "REMOVED_FROM_GUIDE",
-  );
-  const namingItem = status?.items.find(
-    (i) => i.resourceType === "NAMING" && i.status !== "REMOVED_FROM_GUIDE",
-  );
+  // Items the guide has removed live in the Stale tab only.
+  const liveItems = status?.items.filter((i) => i.status !== "REMOVED_FROM_GUIDE") ?? [];
+  const staleItems = status?.items.filter((i) => i.status === "REMOVED_FROM_GUIDE") ?? [];
+  const staleProfiles = status?.staleProfileFormats ?? [];
+  const staleCount = staleItems.length + staleProfiles.length;
+  const cfItems = liveItems.filter((i) => i.resourceType === "CUSTOM_FORMAT");
+  const qpItems = liveItems.filter((i) => i.resourceType === "QUALITY_PROFILE");
+  const qdItem = liveItems.find((i) => i.resourceType === "QUALITY_DEFINITION");
+  const namingItem = liveItems.find((i) => i.resourceType === "NAMING");
   // trashId → "exists in the app", as the status route resolved it (current
   // guide name, matched case-insensitively). The Profile Formats tab trusts this
   // over the names saved in a PROFILE_CF row, which go stale on a guide rename.
@@ -1076,7 +1177,16 @@ export default function TrashSyncPage() {
               <CountPill dot="bg-amber" label="unmanaged" value={counts.conflict} />
               <CountPill dot="bg-muted-foreground/50" label="not added" value={counts.new} />
               {counts.missing > 0 && <CountPill dot="bg-destructive" label="missing" value={counts.missing} />}
-              {counts.removed > 0 && <CountPill dot="bg-amber" label="removed from guide" value={counts.removed} />}
+              {staleCount > 0 && (
+                <button
+                  type="button"
+                  className="rounded hover:underline"
+                  onClick={() => setActiveTab("stale")}
+                  title="Show the Stale tab"
+                >
+                  <CountPill dot="bg-amber" label="stale" value={staleCount} />
+                </button>
+              )}
               {refreshingStatus && (
                 <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" /> Updating…
@@ -1114,7 +1224,22 @@ export default function TrashSyncPage() {
               <TabsTrigger value="cf">Custom Formats ({cfItems.length})</TabsTrigger>
               <TabsTrigger value="qp">Quality Profiles ({qpItems.length})</TabsTrigger>
               <TabsTrigger value="misc">Sizes &amp; Naming</TabsTrigger>
+              <TabsTrigger value="stale" className={cn(staleCount > 0 && "text-amber")}>
+                Stale ({staleCount})
+              </TabsTrigger>
             </TabsList>
+
+            <TabsContent value="stale">
+              <StaleTab
+                items={staleItems}
+                profiles={staleProfiles}
+                busyIds={busyIds}
+                fixingAll={busyIds.has(STALE_ALL_ID)}
+                onUnmanage={(i) => void unassign(i)}
+                onDropFormats={(p) => void dropStaleFormats(p)}
+                onFixAll={() => void fixAllStale()}
+              />
+            </TabsContent>
 
             <TabsContent value="cf">
               <ResourceList
@@ -1161,6 +1286,7 @@ export default function TrashSyncPage() {
                 isCurrentInstance={() => stillSelected(selected)}
                 onShowReport={(title, items, dryRun) => showReport(selected, { title, items, dryRun })}
                 onManagedChange={() => void reloadCurrent()}
+                reloadSignal={profileFormatsReload}
               />
             </TabsContent>
 
@@ -1652,6 +1778,150 @@ function ResourceRow({
   );
 }
 
+// ─── Stale tab (managed items the guide no longer has) ───
+
+const RESOURCE_TYPE_LABEL: Record<ResourceType, string> = {
+  CUSTOM_FORMAT: "Custom Format",
+  QUALITY_PROFILE: "Quality Profile",
+  QUALITY_DEFINITION: "Quality Sizes",
+  NAMING: "Naming",
+};
+
+function StaleTab({
+  items,
+  profiles,
+  busyIds,
+  fixingAll,
+  onUnmanage,
+  onDropFormats,
+  onFixAll,
+}: {
+  items: StatusItem[];
+  profiles: StaleProfileFormats[];
+  busyIds: Set<string>;
+  fixingAll: boolean;
+  onUnmanage: (item: StatusItem) => void;
+  onDropFormats: (entry: StaleProfileFormats) => void;
+  onFixAll: () => void;
+}) {
+  const total = items.length + profiles.length;
+  const anyBusy = busyIds.size > 0;
+  return (
+    <Card>
+      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="space-y-1.5">
+          <CardTitle className="text-base/6">Stale Items</CardTitle>
+          <CardDescription>
+            Managed items and Profile Formats scores that the TRaSH guide no longer has. Syncs skip
+            them. Fixing them only updates Librariarr — nothing is changed or deleted in the app, so
+            remove anything you no longer want there yourself.
+          </CardDescription>
+        </div>
+        {total > 0 && (
+          <LoadingButton
+            size="sm"
+            className="shrink-0"
+            onClick={onFixAll}
+            disabled={anyBusy}
+            loading={fixingAll}
+            icon={CheckCircle2}
+            iconClassName="mr-1.5 h-4 w-4"
+          >
+            Fix All ({total})
+          </LoadingButton>
+        )}
+      </CardHeader>
+      <CardContent className="space-y-6">
+        {total === 0 && (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <CheckCircle2 className="h-4 w-4 text-green" /> Nothing stale — every managed item is
+            still in the guide.
+          </p>
+        )}
+
+        {items.length > 0 && (
+          <div className="space-y-2">
+            <div className="eyebrow text-muted-foreground">Managed Items</div>
+            <div className="divide-y divide-border rounded-md border">
+              {items.map((item) => {
+                const busy = busyIds.has(item.trashId);
+                return (
+                  <div
+                    key={`${item.resourceType}:${item.trashId}`}
+                    className="flex flex-wrap items-center gap-3 px-3 py-2"
+                  >
+                    <ColorChip className="bg-muted/40 text-muted-foreground">
+                      {RESOURCE_TYPE_LABEL[item.resourceType]}
+                    </ColorChip>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-medium">{item.name}</div>
+                      <p className="truncate font-mono text-xs text-muted-foreground">{item.trashId}</p>
+                    </div>
+                    <LoadingButton
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onUnmanage(item)}
+                      disabled={anyBusy}
+                      loading={busy}
+                      icon={X}
+                      iconClassName="mr-1 h-3.5 w-3.5"
+                    >
+                      Stop Managing
+                    </LoadingButton>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {profiles.length > 0 && (
+          <div className="space-y-2">
+            <div className="eyebrow text-muted-foreground">Profile Formats</div>
+            <div className="divide-y divide-border rounded-md border">
+              {profiles.map((entry) => {
+                const busy = busyIds.has(entry.managedResourceId);
+                return (
+                  <div
+                    key={entry.managedResourceId}
+                    className="flex flex-wrap items-center gap-3 px-3 py-2"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="truncate text-sm font-medium">{entry.profileName}</div>
+                      <div className="flex flex-wrap gap-1">
+                        {entry.formats.map((f) => (
+                          <ColorChip
+                            key={f.trashId}
+                            className="border-amber/25 bg-amber-dim text-amber"
+                            title={f.trashId}
+                          >
+                            {f.name}
+                          </ColorChip>
+                        ))}
+                      </div>
+                    </div>
+                    <LoadingButton
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onDropFormats(entry)}
+                      disabled={anyBusy}
+                      loading={busy}
+                      icon={X}
+                      iconClassName="mr-1 h-3.5 w-3.5"
+                    >
+                      Remove From Profile
+                    </LoadingButton>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 // ─── Quality-definition (singleton) card ───
 
 function SingletonCard({
@@ -1891,6 +2161,7 @@ function ProfileFormatsTab({
   isCurrentInstance,
   onShowReport,
   onManagedChange,
+  reloadSignal,
 }: {
   serviceType: ServiceType;
   instanceId: string;
@@ -1905,6 +2176,8 @@ function ProfileFormatsTab({
   onShowReport: (title: string, items: PlanItem[], dryRun: boolean) => void;
   /** Refresh the page-level status after a change here (managed totals, buttons). */
   onManagedChange?: () => void;
+  /** Changes when another tab rewrote a saved assignment; re-read them. */
+  reloadSignal?: number;
 }) {
   const [profiles, setProfiles] = useState<ArrProfile[]>([]);
   const [assignments, setAssignments] = useState<ProfileCfAssignment[]>([]);
@@ -1977,7 +2250,7 @@ function ProfileFormatsTab({
     void (async () => {
       await load();
     })();
-  }, [load]);
+  }, [load, reloadSignal]);
 
   const assignmentFor = (name: string) => assignments.find((a) => a.trashId === name);
   const currentAssignment = selectedProfile ? assignmentFor(selectedProfile) : undefined;

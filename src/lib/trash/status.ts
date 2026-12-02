@@ -23,6 +23,8 @@ import type {
   QualityProfileSelection,
   ArrLanguage,
   ArrQualityProfileSchema,
+  ProfileCfSelection,
+  StaleProfileFormats,
 } from "./types";
 
 export interface ResolvedInstance {
@@ -138,6 +140,30 @@ function statusFor(
     return "MANAGED";
   }
   return existsInArr ? "UNMANAGED_CONFLICT" : "NEW";
+}
+
+/**
+ * Profile Formats overlays that still list custom formats the guide has removed,
+ * with those formats. Rows whose formats are all in the guide are left out.
+ */
+export function staleProfileFormatsOf(
+  managedRows: Pick<ManagedRow, "id" | "resourceType" | "trashId" | "selection">[],
+  guideCfs: ReadonlyMap<string, unknown>,
+): StaleProfileFormats[] {
+  const stale: StaleProfileFormats[] = [];
+  for (const m of managedRows) {
+    if (m.resourceType !== "PROFILE_CF") continue;
+    const formats = (m.selection as ProfileCfSelection | null)?.formats ?? [];
+    const gone = formats.filter((f) => !guideCfs.has(f.trashId));
+    if (gone.length) {
+      stale.push({
+        managedResourceId: m.id,
+        profileName: m.trashId,
+        formats: gone.map((f) => ({ trashId: f.trashId, name: f.name })),
+      });
+    }
+  }
+  return stale;
 }
 
 /**
@@ -366,5 +392,6 @@ export async function computeTrashStatus(
     reachable: true,
     items,
     managedProfileCf,
+    staleProfileFormats: staleProfileFormatsOf(managedRows, cfMapByTrashId),
   };
 }

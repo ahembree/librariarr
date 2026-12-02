@@ -36,6 +36,7 @@ import {
   managedInstanceWhere,
   guideClientFor,
   forgetRecordedArrIds,
+  staleProfileFormatsOf,
   type ResolvedInstance,
 } from "@/lib/trash/status";
 import { buildQualityProfile } from "@/lib/trash/translate";
@@ -290,6 +291,26 @@ describe("computeTrashStatus", () => {
     expect(s.items.some((i) => i.resourceType === "PROFILE_CF")).toBe(false);
   });
 
+  it("reports Profile Formats rows still scoring custom formats the guide removed", async () => {
+    mockPrisma.trashManagedResource.findMany.mockResolvedValue([
+      {
+        id: "pStale", resourceType: "PROFILE_CF", trashId: "My Profile", name: "My Profile", arrId: null,
+        selection: { formats: [{ trashId: "cfA", name: "AMZN", score: 10 }, { trashId: "cfGone", name: "Gone CF", score: -5 }] },
+        lastSyncedAt: null, lastSyncHash: null,
+      },
+      {
+        id: "pFresh", resourceType: "PROFILE_CF", trashId: "Other", name: "Other", arrId: null,
+        selection: { formats: [{ trashId: "cfB", name: "Bad", score: -100 }] },
+        lastSyncedAt: null, lastSyncHash: null,
+      },
+    ]);
+    const s = await computeTrashStatus("u1", RADARR);
+    expect(s.staleProfileFormats).toEqual([
+      { managedResourceId: "pStale", profileName: "My Profile", formats: [{ trashId: "cfGone", name: "Gone CF" }] },
+    ]);
+    expect(s.managedProfileCf).toBe(2);
+  });
+
   it("marks unmanaged, absent resources NEW and unmanaged sizes/naming as conflicts", async () => {
     const s = await computeTrashStatus("u1", RADARR);
     const by = Object.fromEntries(s.items.map((i) => [`${i.resourceType}:${i.trashId}`, i]));
@@ -407,5 +428,34 @@ describe("computeTrashStatus", () => {
     expect(s.items.map((i) => i.resourceType)).toEqual([
       "CUSTOM_FORMAT", "CUSTOM_FORMAT", "CUSTOM_FORMAT", "QUALITY_PROFILE", "QUALITY_PROFILE",
     ]);
+  });
+});
+
+describe("staleProfileFormatsOf", () => {
+  const guide = new Map([["keep", {}]]);
+
+  it("ignores other resource types and rows with no stale formats", () => {
+    expect(
+      staleProfileFormatsOf(
+        [
+          { id: "a", resourceType: "CUSTOM_FORMAT", trashId: "gone", selection: null },
+          { id: "b", resourceType: "PROFILE_CF", trashId: "P", selection: { formats: [{ trashId: "keep", name: "K", score: 1 }] } },
+          { id: "c", resourceType: "PROFILE_CF", trashId: "Q", selection: null },
+        ],
+        guide,
+      ),
+    ).toEqual([]);
+  });
+
+  it("lists only the removed formats of each row", () => {
+    expect(
+      staleProfileFormatsOf(
+        [{
+          id: "p", resourceType: "PROFILE_CF", trashId: "P",
+          selection: { formats: [{ trashId: "keep", name: "K", score: 1 }, { trashId: "x", name: "X", score: 2 }] },
+        }],
+        guide,
+      ),
+    ).toEqual([{ managedResourceId: "p", profileName: "P", formats: [{ trashId: "x", name: "X" }] }]);
   });
 });

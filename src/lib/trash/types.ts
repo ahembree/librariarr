@@ -318,6 +318,20 @@ export interface TrashStatus {
    * writes, so they count toward the managed total and the global sync buttons.
    */
   managedProfileCf: number;
+  /**
+   * Profile Formats overlays (PROFILE_CF rows) that still score custom formats
+   * the guide has removed. The sync cannot resolve those formats; the Stale tab
+   * offers to drop them from the row's selection.
+   */
+  staleProfileFormats?: StaleProfileFormats[];
+}
+
+export interface StaleProfileFormats {
+  managedResourceId: string;
+  /** The quality profile the overlay targets (the row's trashId). */
+  profileName: string;
+  /** The formats in the row's selection that are no longer in the guide. */
+  formats: { trashId: string; name: string }[];
 }
 
 // ─── Sync plan / report (dry-run + apply) ───
