@@ -6,7 +6,7 @@ import type { ServiceType } from "@/lib/trash/types";
 
 // Cross-references the guide catalog, the instance's live resources, and the
 // user's managed rows into a per-item status list (NEW / UNMANAGED_CONFLICT /
-// MANAGED / MANAGED_OUTDATED / MANAGED_MISSING).
+// MANAGED / MANAGED_OUTDATED / MANAGED_MISSING / REMOVED_FROM_GUIDE).
 export const GET = withSession(async (session, request: NextRequest) => {
   const { searchParams } = new URL(request.url);
   const serviceType = searchParams.get("serviceType")?.toUpperCase();
