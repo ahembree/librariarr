@@ -273,6 +273,17 @@ export const realtimeSettingsSchema = z.object({
   realtimeSync: z.boolean(),
 });
 
+/** `PUT /api/settings/added-at`. Writing back to Plex needs preservation on. */
+export const addedAtSettingsSchema = z
+  .object({
+    preserveOriginalAddedAt: z.boolean(),
+    restorePlexAddedAt: z.boolean(),
+  })
+  .refine((v) => v.preserveOriginalAddedAt || !v.restorePlexAddedAt, {
+    message: "Restoring the date in Plex requires preserving the original date added",
+    path: ["restorePlexAddedAt"],
+  });
+
 export const titlePreferenceSchema = z.object({
   serverId: z.string().nullable().optional(),
   field: z.enum(["title", "artwork"]),

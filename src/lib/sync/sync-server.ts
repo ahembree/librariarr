@@ -28,6 +28,15 @@ import { writeArtistMbids } from "@/lib/sync/artist-mbid";
 import { extractExternalRatings } from "@/lib/media/external-ratings";
 import { mapWithConcurrency, settleWithConcurrency } from "@/lib/concurrency";
 import { syncCompletedMeta, type SyncLibraryType } from "@/lib/sync/sync-completed-meta";
+import {
+  ADDED_AT_RESTORE_TOLERANCE_MS,
+  loadAddedAtSettings,
+  recordAddedAt,
+  refreshLibraryAddedAt,
+  resolvePreservedAddedAt,
+  restoreServerAddedAt,
+  type AddedAtCorrection,
+} from "@/lib/sync/original-added-at";
 
 // --- Filename-based detection using Trash-Guides naming conventions ---
 // These regex patterns are derived from Trash-Guides custom format definitions:
@@ -340,7 +349,10 @@ const GREATEST_ON_UPDATE = new Set(["playCount", "lastPlayedAt"]);
 // write and that recompute.
 const PROVIDER_RATING_COLUMNS = new Set(["imdbRating", "tmdbRating", "rtCriticRating", "rtAudienceRating"]);
 
-function buildUpsertSql(rowCount: number, keepProviderRatings = false): string {
+const ADDED_AT_COLUMN_INDEX = MEDIA_ITEM_COLUMNS.indexOf("addedAt");
+const DEDUP_KEY_COLUMN_INDEX = MEDIA_ITEM_COLUMNS.indexOf("dedupKey");
+
+function buildUpsertSql(rowCount: number, keepProviderRatings = false, preserveAddedAt = false): string {
   const cols = MEDIA_ITEM_COLUMNS.map((c) => `"${c}"`).join(",");
   const rows: string[] = [];
   for (let r = 0; r < rowCount; r++) {
@@ -354,7 +366,11 @@ function buildUpsertSql(rowCount: number, keepProviderRatings = false): string {
     .filter((c) => !SKIP_ON_UPDATE.has(c))
     .filter((c) => !(keepProviderRatings && PROVIDER_RATING_COLUMNS.has(c)))
     .map((c) =>
-      COALESCE_ON_UPDATE.has(c)
+      // With preservation on, a replaced file's later date never overwrites
+      // the stored one (`src/lib/sync/original-added-at.ts`).
+      preserveAddedAt && c === "addedAt"
+        ? `"addedAt"=LEAST(EXCLUDED."addedAt","MediaItem"."addedAt")`
+        : COALESCE_ON_UPDATE.has(c)
         ? `"${c}"=COALESCE(EXCLUDED."${c}","MediaItem"."${c}")`
         : GREATEST_ON_UPDATE.has(c)
           ? `"${c}"=GREATEST(EXCLUDED."${c}","MediaItem"."${c}")`
@@ -363,7 +379,7 @@ function buildUpsertSql(rowCount: number, keepProviderRatings = false): string {
   return (
     `INSERT INTO "MediaItem" (${cols}) VALUES ${rows.join(",")} ` +
     `ON CONFLICT ("libraryId","ratingKey") DO UPDATE SET ${sets.join(",")} ` +
-    `RETURNING "id","ratingKey","dedupKey"`
+    `RETURNING "id","ratingKey","dedupKey","addedAt"`
   );
 }
 
@@ -552,10 +568,14 @@ export async function processBatch(
   showGuidsMap?: Map<string, Array<{ id: string }>>,
   watchlistGuids?: Set<string>,
   showSummaryMap?: Map<string, string>,
-  /** The server is not Plex: keep the stored per-provider ratings (`PROVIDER_RATING_COLUMNS`). */
-  options: { keepProviderRatings?: boolean } = {},
-): Promise<{ dedupKeys: string[] }> {
-  if (items.length === 0) return { dedupKeys: [] };
+  options: {
+    /** The server is not Plex: keep the stored per-provider ratings (`PROVIDER_RATING_COLUMNS`). */
+    keepProviderRatings?: boolean;
+    /** `AppSettings.preserveOriginalAddedAt`: keep the earliest date added (`original-added-at.ts`). */
+    preserveAddedAt?: boolean;
+  } = {},
+): Promise<{ dedupKeys: string[]; addedAtCorrections: AddedAtCorrection[] }> {
+  if (items.length === 0) return { dedupKeys: [], addedAtCorrections: [] };
 
   // Raw SQL upsert — single INSERT ON CONFLICT query replaces N individual
   // Prisma upserts, eliminating per-operation internal state retention.
@@ -564,12 +584,38 @@ export async function processBatch(
   for (const item of items) {
     params.push(...buildRowParams(item, libraryId, libraryType, watchCounts, showGenreMap, showGuidsMap, now, watchlistGuids, showSummaryMap));
   }
+  if (options.preserveAddedAt) {
+    const rowDates = items.map((_, r) => ({
+      dedupKey: params[r * COLS_PER_ROW + DEDUP_KEY_COLUMN_INDEX] as string | null,
+      addedAt: params[r * COLS_PER_ROW + ADDED_AT_COLUMN_INDEX] as Date | null,
+    }));
+    const preserved = await resolvePreservedAddedAt(libraryId, rowDates, now);
+    preserved.forEach((addedAt, r) => {
+      params[r * COLS_PER_ROW + ADDED_AT_COLUMN_INDEX] = addedAt;
+    });
+  }
   const upsertResults = await withDeadlockRetry("processBatch upsert", () =>
-    prisma.$queryRawUnsafe<{ id: string; ratingKey: string; dedupKey: string | null }[]>(
-      buildUpsertSql(items.length, options.keepProviderRatings), ...params
+    prisma.$queryRawUnsafe<{ id: string; ratingKey: string; dedupKey: string | null; addedAt: Date | null }[]>(
+      buildUpsertSql(items.length, options.keepProviderRatings, options.preserveAddedAt), ...params
     ),
   );
   const ratingKeyToId = new Map(upsertResults.map((r) => [r.ratingKey, r.id]));
+
+  // The server reports a later date added than the one now stored: a reset
+  // the caller may write back (`restoreServerAddedAt`).
+  const addedAtCorrections: AddedAtCorrection[] = [];
+  if (options.preserveAddedAt) {
+    await recordAddedAt(libraryId, upsertResults, now);
+    const storedByKey = new Map(upsertResults.map((r) => [r.ratingKey, r.addedAt]));
+    for (const item of items) {
+      const stored = storedByKey.get(item.ratingKey);
+      if (!stored || !item.addedAt) continue;
+      const storedAt = new Date(stored);
+      if (item.addedAt * 1000 - storedAt.getTime() > ADDED_AT_RESTORE_TOLERANCE_MS) {
+        addedAtCorrections.push({ ratingKey: item.ratingKey, addedAt: storedAt });
+      }
+    }
+  }
 
   // Invalidate image cache for items with changed artwork URLs.
   // Normalize URLs before comparing to ignore Plex timestamp-only changes
@@ -728,6 +774,7 @@ export async function processBatch(
 
   return {
     dedupKeys: upsertResults.map((r) => r.dedupKey).filter((key): key is string => key !== null),
+    addedAtCorrections,
   };
 }
 
@@ -933,7 +980,9 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
     announce("sync:started", server.userId);
 
     // See `PROVIDER_RATING_COLUMNS`: only a Plex item writes its own.
-    const upsertOptions = { keepProviderRatings: server.type !== "PLEX" };
+    // Original date added (`original-added-at.ts`): off unless switched on.
+    const addedAtSettings = await loadAddedAtSettings(server.userId);
+    const upsertOptions = { keepProviderRatings: server.type !== "PLEX", preserveAddedAt: addedAtSettings.preserve };
 
     const client = createMediaServerClient(server.type as import("@/generated/prisma/client").MediaServerType, server.url, server.accessToken, {
       skipTlsVerify: server.tlsSkipVerify,
@@ -1297,7 +1346,10 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
               if (toWrite.length > 0) {
                 carryWatchlistForward(toWrite);
                 addArtistMbids(toWrite);
-                await processBatch(toWrite, library.id, libraryType, watchCounts, existingThumbUrls, showGenreMap, showGuidsMap, watchlistGuids, showSummaryMap, upsertOptions);
+                const { addedAtCorrections } = await processBatch(toWrite, library.id, libraryType, watchCounts, existingThumbUrls, showGenreMap, showGuidsMap, watchlistGuids, showSummaryMap, upsertOptions);
+                if (addedAtSettings.restoreServer) {
+                  await restoreServerAddedAt(client, server, { id: library.id, key: lib.key, type: libraryType }, addedAtCorrections);
+                }
               }
             }
 
@@ -1315,7 +1367,10 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
             // No enrichment needed (Jellyfin/Emby) — process all items directly.
             carryWatchlistForward(batch);
             addArtistMbids(batch);
-            await processBatch(batch, library.id, libraryType, watchCounts, existingThumbUrls, showGenreMap, showGuidsMap, watchlistGuids, showSummaryMap, upsertOptions);
+            const { addedAtCorrections } = await processBatch(batch, library.id, libraryType, watchCounts, existingThumbUrls, showGenreMap, showGuidsMap, watchlistGuids, showSummaryMap, upsertOptions);
+            if (addedAtSettings.restoreServer) {
+              await restoreServerAddedAt(client, server, { id: library.id, key: lib.key, type: libraryType }, addedAtCorrections);
+            }
           }
 
           processedItems += batch.length;
@@ -1388,6 +1443,12 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
       if (cancelled) {
         await finishCancelled(server.userId);
         return;
+      }
+
+      // Every item still listed is stamped seen in the date-added ledger —
+      // the stale ones below too, so a replacement found later inherits theirs.
+      if (addedAtSettings.preserve) {
+        await refreshLibraryAddedAt(library.id, new Date());
       }
 
       // Remove items from DB that no longer exist on the server.

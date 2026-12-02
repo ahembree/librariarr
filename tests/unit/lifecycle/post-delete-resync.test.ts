@@ -4,11 +4,13 @@ const mockPrisma = vi.hoisted(() => ({ mediaItem: { findMany: vi.fn() } }));
 const mockSyncMediaServer = vi.hoisted(() => vi.fn());
 const mockSyncMediaServerItems = vi.hoisted(() => vi.fn());
 const mockLogger = vi.hoisted(() => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }));
+const mockForgetAddedAt = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
 vi.mock("@/lib/logger", () => ({ logger: mockLogger }));
 vi.mock("@/lib/sync/sync-server", () => ({ syncMediaServer: mockSyncMediaServer }));
 vi.mock("@/lib/sync/sync-incremental", () => ({ syncMediaServerItems: mockSyncMediaServerItems }));
+vi.mock("@/lib/sync/original-added-at", () => ({ forgetAddedAt: mockForgetAddedAt }));
 
 import {
   PostDeleteResync,
@@ -51,6 +53,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mockSyncMediaServer.mockResolvedValue(undefined);
   mockSyncMediaServerItems.mockResolvedValue({ status: "done", upserted: 0, deleted: 1 });
+  mockForgetAddedAt.mockResolvedValue(undefined);
 });
 
 describe("PostDeleteResync", () => {
@@ -118,14 +121,62 @@ describe("PostDeleteResync", () => {
       Array.from({ length: POST_DELETE_INCREMENTAL_LIMIT + 1 }, (_, i) => ({ id: `e${i}` })),
     );
     await resync.record("DELETE_SONARR", episode("e0"), []);
+    // The group's identities, for the date-added ledger, in one more read.
+    expect(mockPrisma.mediaItem.findMany.mock.calls[1][0]).toEqual({
+      where: { type: "SERIES", libraryId: "lib-tv", seriesKey: "tvdb:1" },
+      select: { libraryId: true, dedupKey: true },
+      distinct: ["libraryId", "dedupKey"],
+    });
     // A second delete in the same library adds nothing to read.
     await resync.record("DELETE_FILES_SONARR", episode("e5"), ["e5"]);
-    expect(mockPrisma.mediaItem.findMany).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.mediaItem.findMany).toHaveBeenCalledTimes(2);
 
     await resync.run();
 
     expect(mockSyncMediaServerItems).not.toHaveBeenCalled();
     expect(mockSyncMediaServer.mock.calls).toEqual([fullSync("s1", "2")]);
+  });
+
+  it("forgets the preserved date added of every deleted item after the re-check", async () => {
+    const resync = new PostDeleteResync();
+    await resync.record("DELETE_RADARR", movie("m1"), []);
+    mockPrisma.mediaItem.findMany.mockResolvedValueOnce([
+      { ratingKey: "rk-m1", libraryId: "lib-s1-1", dedupKey: "movie:tmdb:1", library: { key: "1", mediaServerId: "s1" } },
+      { ratingKey: "rk-m2", libraryId: "lib-s1-1", dedupKey: null, library: { key: "1", mediaServerId: "s1" } },
+    ]);
+    const order: string[] = [];
+    mockSyncMediaServerItems.mockImplementationOnce(async () => {
+      order.push("recheck");
+      return { status: "done", upserted: 0, deleted: 1 };
+    });
+    mockForgetAddedAt.mockImplementationOnce(async () => {
+      order.push("forget");
+    });
+
+    await resync.run();
+
+    // After the re-check, whose delete path records the dates it forgets.
+    expect(order).toEqual(["recheck", "forget"]);
+    expect(mockForgetAddedAt).toHaveBeenCalledWith([{ libraryId: "lib-s1-1", dedupKey: "movie:tmdb:1" }]);
+  });
+
+  it("still forgets the dates when the re-check throws, and never fails on the forget", async () => {
+    const resync = new PostDeleteResync();
+    await resync.record("DELETE_RADARR", movie("m1"), []);
+    mockPrisma.mediaItem.findMany.mockResolvedValueOnce([
+      { ratingKey: "rk-m1", libraryId: "lib-s1-1", dedupKey: "movie:tmdb:1", library: { key: "1", mediaServerId: "s1" } },
+    ]);
+    mockSyncMediaServerItems.mockRejectedValueOnce(new Error("server down"));
+    mockSyncMediaServer.mockResolvedValueOnce(undefined);
+    mockForgetAddedAt.mockRejectedValueOnce(new Error("db hiccup"));
+
+    await expect(resync.run()).resolves.toBeUndefined();
+    expect(mockForgetAddedAt).toHaveBeenCalledTimes(1);
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      "Lifecycle",
+      "Could not clear the preserved date added of deleted items",
+      expect.anything(),
+    );
   });
 
   it("syncs the library in full when the group cannot be read", async () => {

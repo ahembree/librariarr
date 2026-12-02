@@ -6,6 +6,7 @@ import { isMediaItem, isItemForLibraryType, canBelongToSyncedLibrary } from "@/l
 import { MediaItemNotFoundError } from "@/lib/media-server/client";
 import type { MediaServerType } from "@/generated/prisma/client";
 import { processBatch } from "@/lib/sync/sync-server";
+import { loadAddedAtSettings, rememberRemovedItems, restoreServerAddedAt } from "@/lib/sync/original-added-at";
 import { loadWatchCountsFromHistory } from "@/lib/sync/watch-reconcile";
 import { recomputeCanonical } from "@/lib/dedup/recompute-canonical";
 import { invalidateMediaCaches } from "@/lib/cache/invalidate";
@@ -221,6 +222,7 @@ export async function syncMediaServerItems(
   const client = createMediaServerClient(server.type, server.url, server.accessToken, {
     skipTlsVerify: server.tlsSkipVerify,
   });
+  const addedAtSettings = await loadAddedAtSettings(server.userId);
 
   // Fetch each changed item; classify present (upsert) vs gone (delete). A
   // bounded pool, in input order; the first transient failure stops it.
@@ -521,14 +523,17 @@ export async function syncMediaServerItems(
     // *defined* map as authoritative.
     const isSeries = lib.type === "SERIES";
 
-    const { dedupKeys } = await processBatch(
+    const { dedupKeys, addedAtCorrections } = await processBatch(
       items, libraryId, lib.type, watchCounts, existingThumbUrls,
       isSeries ? showGenreMap : undefined,
       isSeries ? showGuidsMap : undefined,
       undefined,
       isSeries ? showSummaryMap : undefined,
-      { keepProviderRatings: server.type !== "PLEX" },
+      { keepProviderRatings: server.type !== "PLEX", preserveAddedAt: addedAtSettings.preserve },
     );
+    if (addedAtSettings.restoreServer) {
+      await restoreServerAddedAt(client, server, { id: libraryId, key: lib.key, type: lib.type }, addedAtCorrections);
+    }
     for (const key of dedupKeys) touchedDedupKeys.add(key);
     touchedTypes.add(lib.type);
     upserted += items.length;
@@ -575,6 +580,9 @@ export async function syncMediaServerItems(
           `Removing ${rows.length} item(s) deletes ${exceptions} lifecycle exception(s) — re-create if the item(s) reappear`,
         );
       }
+      // A replacement may arrive under a new rating key after this delete:
+      // keep the removed items' dates for it (`original-added-at.ts`).
+      if (addedAtSettings.preserve) await rememberRemovedItems(ids, new Date());
       await prisma.$queryRawUnsafe(`DELETE FROM "MediaItem" WHERE "id" = ANY($1)`, ids);
       deleted = rows.length;
     }

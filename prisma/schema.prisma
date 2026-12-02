@@ -128,6 +128,12 @@ model AppSettings {
   // incremental library + watch-history sync). Master switch — off closes all
   // server WebSockets and falls back to scheduled polling only.
   realtimeSync                    Boolean   @default(true)
+  // Date added. A media server resets an item's date added when its file is
+  // replaced (a quality upgrade or downgrade). `preserveOriginalAddedAt` keeps
+  // the earliest date seen instead (`src/lib/sync/original-added-at.ts`);
+  // `restorePlexAddedAt` also writes that date back to Plex and locks it.
+  preserveOriginalAddedAt         Boolean   @default(false)
+  restorePlexAddedAt              Boolean   @default(false)
   // Retention
   actionHistoryRetentionDays      Int       @default(30)
   // Deletion stats
@@ -372,10 +378,29 @@ model Library {
   enabled       Boolean      @default(true)
   lastSyncedAt  DateTime?
   mediaItems    MediaItem[]
+  originalAddedAt OriginalAddedAt[]
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
 
   @@unique([mediaServerId, key])
+}
+
+/// The earliest date added seen for one item of a library (by `dedupKey`, which
+/// survives a file replacement), written only while
+/// `AppSettings.preserveOriginalAddedAt` is on. It outlives the `MediaItem` row
+/// so a replacement that arrives under a new rating key (the server removed
+/// the old item first) still gets the original date; `lastSeenAt` bounds that
+/// to `ADDED_AT_CARRY_OVER_DAYS`. See `src/lib/sync/original-added-at.ts`.
+model OriginalAddedAt {
+  id         String   @id @default(cuid())
+  libraryId  String
+  library    Library  @relation(fields: [libraryId], references: [id], onDelete: Cascade)
+  dedupKey   String
+  addedAt    DateTime
+  lastSeenAt DateTime
+  createdAt  DateTime @default(now())
+
+  @@unique([libraryId, dedupKey])
 }
 
 model MediaItem {
