@@ -13,6 +13,7 @@ import { GET as getServers } from "@/app/api/servers/route";
 import { GET as getSyncSchedule } from "@/app/api/settings/sync-schedule/route";
 import { GET as getDedup } from "@/app/api/settings/dedup/route";
 import { GET as getRealtime } from "@/app/api/settings/realtime/route";
+import { GET as getAddedAt } from "@/app/api/settings/added-at/route";
 import { GET as getRealtimeStatus } from "@/app/api/tools/realtime/status/route";
 import { GET as getSonarr } from "@/app/api/integrations/sonarr/route";
 import { GET as getRadarr } from "@/app/api/integrations/radarr/route";
@@ -42,6 +43,7 @@ const HANDLERS: Record<SettingsBundlePath, () => Promise<Response>> = {
   "/api/settings/sync-schedule": getSyncSchedule,
   "/api/settings/dedup": getDedup,
   "/api/settings/realtime": getRealtime,
+  "/api/settings/added-at": getAddedAt,
   "/api/tools/realtime/status": getRealtimeStatus,
   "/api/integrations/sonarr": getSonarr,
   "/api/integrations/radarr": getRadarr,

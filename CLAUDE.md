@@ -317,7 +317,7 @@ When adding features or changing behaviour, **update the documentation in `docs/
 
 ### CI/CD
 
-- `.github/workflows/ci.yml` — lint, test, build on pushes to main and PRs.
+- `.github/workflows/ci.yml` — lint, test, build on pushes to main and PRs. The integration job applies the migrations (`migrate deploy`) and then fails when `prisma migrate diff` finds the schema has changes no migration makes.
 - `.github/workflows/release-please.yml` — on push to main runs release-please; a created release builds and pushes the Docker image with `latest` + semver tags.
 - `.github/workflows/docker-nightly.yml` — on push to `main` (or manual dispatch) pushes the rolling `nightly` tag and immutable `nightly-<sha>` tags; never `latest`/semver.
 - `.github/workflows/docker-publish.yml` — manual Docker Hub publish.

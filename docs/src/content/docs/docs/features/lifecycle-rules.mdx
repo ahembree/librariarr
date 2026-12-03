@@ -132,7 +132,7 @@ Each table gives the **Label** the rule editor shows and the **Field** name it s
 | Watched By User | `watchedByUser` | Server username that played the item (Plex/Jellyfin/Emby) — multi-select | equals, notEquals, contains, notContains, matchesWildcard, isNull, isNotNull |
 | Last Played | `lastPlayedAt` | When last played | before, after, inLastDays |
 | User Last Played | `userLastPlayedAt` | When one chosen user last played the item — pick the user beside the date comparison (see [below](#example-watched-recently-by-one-user)) | before, after, inLastDays, notInLastDays, between, isNull, isNotNull |
-| Date Added | `addedAt` | When added to library (**Date Added**) | before, after, inLastDays |
+| Date Added | `addedAt` | When added to library (**Date Added**); a replaced file resets it unless [Preserve original date added](/docs/getting-started/configuration/#display) is on | before, after, inLastDays |
 | Release Date | `originallyAvailableAt` | **Release Date** reported by the media server (a calendar day) | before, after, inLastDays |
 | Is Watchlisted | `isWatchlisted` | On your Plex watchlist (Plex) or marked favourite (Jellyfin/Emby) | equals, notEquals |
 | Title | `title` | Media title | equals, contains, matchesWildcard |

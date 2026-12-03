@@ -77,6 +77,9 @@ function buildCollectionUri(machineId: string, ratingKeys: string[]): string {
   return `server://${machineId}/com.plexapp.plugins.library/library/metadata/${ratingKeys.join(",")}`;
 }
 
+/** Plex's metadata type of the items each library type stores. */
+export const PLEX_ITEM_TYPE_BY_LIBRARY = { MOVIE: 1, SERIES: 4, MUSIC: 10 } as const;
+
 export class PlexClient implements MediaServerClient {
   readonly bulkListingIncomplete = true;
   private client: AxiosInstance;
@@ -613,6 +616,31 @@ export class PlexClient implements MediaServerClient {
       `/library/collections/${collectionRatingKey}/items/${itemRatingKey}/move`,
       null,
       { params }
+    );
+  }
+
+  /**
+   * Set an item's date added (`addedAt.value`, Unix seconds) and lock it
+   * (`addedAt.locked=1`) through the section edit endpoint. `type` is Plex's
+   * metadata type for the library's stored items: movie 1, episode 4, track 10.
+   */
+  async setAddedAt(
+    sectionKey: string,
+    ratingKey: string,
+    libraryType: "MOVIE" | "SERIES" | "MUSIC",
+    addedAt: Date,
+  ): Promise<void> {
+    await this.client.put(
+      `/library/sections/${encodeURIComponent(sectionKey)}/all`,
+      null,
+      {
+        params: {
+          type: PLEX_ITEM_TYPE_BY_LIBRARY[libraryType],
+          id: ratingKey,
+          "addedAt.value": Math.floor(addedAt.getTime() / 1000),
+          "addedAt.locked": 1,
+        },
+      }
     );
   }
 
