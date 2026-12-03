@@ -162,6 +162,20 @@ describe("PUT /api/settings/lifecycle-schedule", () => {
     expect(body.lifecycleDetectionSchedule).toBe("0 */4 * * *");
   });
 
+  it("returns 400 for a schedule longer than the length cap", async () => {
+    // The validator expands every range it reads, so the length is bounded
+    // before it runs.
+    const user = await createTestUser();
+    setMockSession({ isLoggedIn: true, userId: user.id });
+    const tooLong = `0 ${"0-59,".repeat(400)}0 * * * *`;
+
+    for (const body of [{ lifecycleDetectionSchedule: tooLong }, { lifecycleExecutionSchedule: tooLong }]) {
+      const res = await callRoute(PUT, { method: "PUT", body });
+      expect((await expectJson<{ error: string }>(res, 400)).error).toBe("Validation failed");
+    }
+    expect(await storedSettings(user.id)).toBeNull();
+  });
+
   it("returns 400 for invalid detection schedule", async () => {
     const user = await createTestUser();
     setMockSession({ isLoggedIn: true, userId: user.id});
