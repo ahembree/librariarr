@@ -118,16 +118,17 @@ describe("library listings", () => {
 });
 
 describe("getItemMediaResolutions", () => {
-  it("maps each version by id, preferring dimensions over the label and skipping unknowns", async () => {
+  it("maps each version by id, preferring Plex's label over the dimensions and skipping unknowns", async () => {
     const url = await serve(() =>
       mc({
         Metadata: [
           {
             ratingKey: "9",
             Media: [
-              { id: 1, width: 3840, height: 2160, videoResolution: "1080" },
+              { id: 1, width: 2880, height: 2160, videoResolution: "4k" },
               { id: 2, videoResolution: "720" },
               { id: 3 },
+              { id: 4, width: 1920, height: 800, videoResolution: "weird" },
               { width: 1920, height: 1080 },
             ],
           },
@@ -135,12 +136,14 @@ describe("getItemMediaResolutions", () => {
       }),
     );
     const map = await new PlexClient(url, "t").getItemMediaResolutions("9");
-    // Version 1's file is 2160p whatever its label says; version 3 reports
-    // nothing usable and the id-less version cannot be keyed.
+    // Version 1 keeps Plex's "4k"; version 4's unrecognised label falls back
+    // to its dimensions; version 3 reports nothing usable and the id-less
+    // version cannot be keyed.
     expect(map).toEqual(
       new Map([
         ["1", "4k"],
         ["2", "720"],
+        ["4", "1080"],
       ]),
     );
   });

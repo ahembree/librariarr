@@ -7,7 +7,7 @@ import {
   terminationFailureMessage,
   TERMINATION_SOURCE,
 } from "@/lib/media-server/termination-log";
-import { normalizeResolutionLabel } from "@/lib/resolution";
+import { normalizeResolutionFromDimensions, normalizeResolutionLabel } from "@/lib/resolution";
 import {
   isBlackoutWindowActive,
   isPrerollWindowActive,
@@ -95,10 +95,12 @@ export function sessionMatchesCriteria(
   // exact case it exists to catch. Prefer the synced library item's resolution,
   // which is the source. Jellyfin/Emby report the library item's own
   // dimensions, so their session values are already the source and the
-  // fallback stays correct for them (and for anything not synced yet).
+  // fallback stays correct for them (and for anything not synced yet). The
+  // fallback classifies with the sync's own tiers, so an unsynced item is 4K
+  // exactly when its synced row would be.
   const is4K = sourceResolution
     ? normalizeResolutionLabel(sourceResolution) === "4K"
-    : (session.mediaWidth ?? 0) >= 3840 || (session.mediaHeight ?? 0) >= 2160;
+    : normalizeResolutionFromDimensions(session.mediaWidth, session.mediaHeight) === "4k";
   const isRemote = !session.player.local;
 
   if (criteria.anyTranscoding && isAnyTranscode) return true;

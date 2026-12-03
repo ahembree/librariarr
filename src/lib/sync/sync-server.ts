@@ -15,7 +15,7 @@ import { recomputeCanonical } from "@/lib/dedup/recompute-canonical";
 import { withDeadlockRetry } from "@/lib/db-retry";
 import { invalidateMediaCaches } from "@/lib/cache/invalidate";
 import { sanitizeErrorDetail } from "@/lib/api/sanitize";
-import { normalizeResolutionFromDimensions } from "@/lib/resolution";
+import { resolveMediaResolution } from "@/lib/resolution";
 import { eventBus } from "@/lib/events/event-bus";
 import { emitSyncProgress, clearSyncProgressThrottle } from "./sync-progress";
 import { watchForCancel } from "./cancel-watch";
@@ -1985,10 +1985,11 @@ function buildItemData(
     writers: writers && writers.length > 0 ? writers : undefined,
     roles: roles && roles.length > 0 ? roles : undefined,
     countries: countries && countries.length > 0 ? countries : undefined,
-    resolution: normalizeResolutionFromDimensions(
+    resolution: resolveMediaResolution(
+      media?.videoResolution,
       videoStream?.width ?? media?.width,
       videoStream?.height ?? media?.height,
-    ) ?? media?.videoResolution ?? null,
+    ) ?? null,
     videoWidth: videoStream?.width ?? media?.width ?? null,
     videoHeight: videoStream?.height ?? media?.height ?? null,
     videoCodec: videoStream?.codec ?? media?.videoCodec ?? null,

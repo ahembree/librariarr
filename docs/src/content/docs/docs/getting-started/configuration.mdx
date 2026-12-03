@@ -268,7 +268,7 @@ Configure in **Settings → AI**. Connect a provider to ask questions about your
 
 ## System
 
-The **Settings → System** tab displays system information and release notes.
+The **Settings → System** tab displays system information, data fixes and release notes.
 
 ### System Information
 
@@ -306,6 +306,20 @@ rather than opening without that version's notes.
   rather than the full-resolution original, and it is cached on first view. If your
   server's transcoder is unavailable, Librariarr falls back to fetching the
   original and resizing it locally.
+
+### Data Fixes
+
+One-click repairs for data stored by earlier versions. Each fix changes only
+what still needs it, so running one again is harmless (it reports that it found
+nothing to fix). The result appears as a notification with the number of items
+changed.
+
+- **Reclassify Resolution by Aspect Ratio**: earlier versions classified
+  resolution by width alone, so tall or narrow files (e.g. 2880x2160) were
+  stored a tier too low — a 2160p file as 1080p, which the Transcode Manager's
+  4K criterion and 4K lifecycle rules then missed. The fix re-reads the stored
+  dimensions of those items and corrects their resolution. A full sync also
+  corrects an item once the media server reports it changed.
 
 ## Environment Variables
 
