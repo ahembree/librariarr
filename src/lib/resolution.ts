@@ -47,8 +47,13 @@ export function normalizeResolutionLabel(resolution: string | null | undefined):
 
 /**
  * Maps raw video dimensions to Plex-compatible resolution labels for DB storage.
- * Uses width as primary signal (more stable across aspect ratios — a 2.40:1 movie
- * at 1080p has width 1920 but height only ~800).
+ * Each dimension is classified on its own and the HIGHER tier wins, so aspect
+ * ratio can never demote a file: a 2.40:1 1080p film (1920x800) is 1080 by its
+ * width, a 3840x1600 scope 4K is 4k by its width, and a tall/narrow 2160p file
+ * (2880x2160) is 4k by its height. A missing (or 0) dimension is ignored.
+ *
+ * Tiers: 4k (height >= 2000 or width >= 3000), 1080 (>= 900 / >= 1600),
+ * 720 (>= 600 / >= 1000), 480 (>= 300 / >= 600), else sd.
  *
  * Returns: "4k", "1080", "720", "480", "sd", or undefined
  */
@@ -56,23 +61,64 @@ export function normalizeResolutionFromDimensions(
   width?: number,
   height?: number
 ): string | undefined {
-  // Width-based classification (preferred)
-  if (width) {
-    if (width >= 3000) return "4k";
-    if (width >= 1600) return "1080";
-    if (width >= 1000) return "720";
-    if (width >= 600) return "480";
-    return "sd";
-  }
-  // Height-based fallback
-  if (height) {
-    if (height >= 2000) return "4k";
-    if (height >= 900) return "1080";
-    if (height >= 600) return "720";
-    if (height >= 300) return "480";
-    return "sd";
-  }
-  return undefined;
+  const w = width || 0;
+  const h = height || 0;
+  if (!w && !h) return undefined;
+  if (h >= 2000 || w >= 3000) return "4k";
+  if (h >= 900 || w >= 1600) return "1080";
+  if (h >= 600 || w >= 1000) return "720";
+  if (h >= 300 || w >= 600) return "480";
+  return "sd";
+}
+
+/** Plex `videoResolution` spellings with a fixed tier (lower-cased, trimmed). */
+const SERVER_RESOLUTION_LABELS: Record<string, string> = {
+  "8k": "4k",
+  "4k": "4k",
+  uhd: "4k",
+  sd: "sd",
+};
+
+/**
+ * Normalizes a media server's own resolution label (Plex `Media.videoResolution`:
+ * "4k", "1080", "720", "576", "480", "sd", or a bare pixel height such as
+ * "2160" / "1080p" / "1080i") to the stored format. Numeric labels are read as
+ * a height with the same tiers as `normalizeResolutionFromDimensions` ("576" →
+ * "480"). Anything else is unrecognised.
+ *
+ * Returns: "4k", "1080", "720", "480", "sd", or undefined
+ */
+export function normalizeServerResolutionLabel(
+  label: string | number | null | undefined
+): string | undefined {
+  if (label == null) return undefined;
+  const lower = String(label).trim().toLowerCase();
+  if (!lower) return undefined;
+  const known = SERVER_RESOLUTION_LABELS[lower];
+  if (known) return known;
+  const match = /^(\d+)[pi]?$/.exec(lower);
+  if (!match) return undefined;
+  const height = parseInt(match[1], 10);
+  if (!height) return undefined;
+  return normalizeResolutionFromDimensions(undefined, height);
+}
+
+/**
+ * The resolution stored for a media version: the server's own label when it
+ * is present and recognised, else the dimensions, else the raw label as given.
+ * Shared by the sync and `PlexClient.getItemMediaResolutions` so the stored
+ * value and the transcode manager's per-version lookup agree.
+ */
+export function resolveMediaResolution(
+  label: string | number | null | undefined,
+  width?: number | null,
+  height?: number | null
+): string | undefined {
+  return (
+    normalizeServerResolutionLabel(label) ??
+    normalizeResolutionFromDimensions(width ?? undefined, height ?? undefined) ??
+    (label != null && String(label).trim() ? String(label) : undefined)
+  );
 }
 
 /**

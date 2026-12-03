@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import {
   normalizeResolutionLabel,
   normalizeResolutionFromDimensions,
+  normalizeServerResolutionLabel,
+  resolveMediaResolution,
 } from "@/lib/resolution";
 
 describe("normalizeResolutionLabel", () => {
@@ -220,11 +222,11 @@ describe("normalizeResolutionFromDimensions", () => {
   });
 
   // Width takes priority over height
-  it("uses width over height when both are provided", () => {
+  it("uses whichever dimension indicates the higher tier", () => {
     // Width says 1080, height says 720 — width wins
     expect(normalizeResolutionFromDimensions(1920, 720)).toBe("1080");
-    // Width says 720, height says 1080 — width wins
-    expect(normalizeResolutionFromDimensions(1280, 1080)).toBe("720");
+    // Width says 720, height says 1080 — height wins
+    expect(normalizeResolutionFromDimensions(1280, 1080)).toBe("1080");
   });
 
   // Common real-world dimensions
@@ -249,5 +251,95 @@ describe("normalizeResolutionFromDimensions", () => {
 
   it("handles common SD dimensions", () => {
     expect(normalizeResolutionFromDimensions(320, 240)).toBe("sd");
+  });
+});
+
+describe("normalizeResolutionFromDimensions — aspect ratio never demotes", () => {
+  it("classifies tall/narrow 2160p files as '4k'", () => {
+    expect(normalizeResolutionFromDimensions(2880, 2160)).toBe("4k");
+    expect(normalizeResolutionFromDimensions(2912, 2160)).toBe("4k");
+  });
+
+  it("classifies a 3840x1600 scope 4K as '4k'", () => {
+    expect(normalizeResolutionFromDimensions(3840, 1600)).toBe("4k");
+  });
+
+  it("classifies a 1920x800 scope 1080p as '1080'", () => {
+    expect(normalizeResolutionFromDimensions(1920, 800)).toBe("1080");
+  });
+
+  it("classifies 1440x1080 as '1080'", () => {
+    expect(normalizeResolutionFromDimensions(1440, 1080)).toBe("1080");
+  });
+
+  it("classifies 1280x720 as '720'", () => {
+    expect(normalizeResolutionFromDimensions(1280, 720)).toBe("720");
+  });
+
+  it("uses height alone when width is missing", () => {
+    expect(normalizeResolutionFromDimensions(undefined, 2160)).toBe("4k");
+    expect(normalizeResolutionFromDimensions(0, 800)).toBe("720");
+  });
+
+  it("uses width alone when height is missing", () => {
+    expect(normalizeResolutionFromDimensions(2880)).toBe("1080");
+    expect(normalizeResolutionFromDimensions(3840, 0)).toBe("4k");
+  });
+});
+
+describe("normalizeServerResolutionLabel", () => {
+  it("maps Plex's named labels", () => {
+    expect(normalizeServerResolutionLabel("4k")).toBe("4k");
+    expect(normalizeServerResolutionLabel("4K")).toBe("4k");
+    expect(normalizeServerResolutionLabel("8k")).toBe("4k");
+    expect(normalizeServerResolutionLabel("sd")).toBe("sd");
+    expect(normalizeServerResolutionLabel("SD")).toBe("sd");
+  });
+
+  it("maps numeric labels by height", () => {
+    expect(normalizeServerResolutionLabel("2160")).toBe("4k");
+    expect(normalizeServerResolutionLabel("1080")).toBe("1080");
+    expect(normalizeServerResolutionLabel("1080p")).toBe("1080");
+    expect(normalizeServerResolutionLabel("1080i")).toBe("1080");
+    expect(normalizeServerResolutionLabel("720")).toBe("720");
+    expect(normalizeServerResolutionLabel("576")).toBe("480");
+    expect(normalizeServerResolutionLabel("480")).toBe("480");
+    expect(normalizeServerResolutionLabel("240")).toBe("sd");
+    expect(normalizeServerResolutionLabel(1080)).toBe("1080");
+  });
+
+  it("returns undefined for missing or unrecognised labels", () => {
+    expect(normalizeServerResolutionLabel(undefined)).toBeUndefined();
+    expect(normalizeServerResolutionLabel(null)).toBeUndefined();
+    expect(normalizeServerResolutionLabel("")).toBeUndefined();
+    expect(normalizeServerResolutionLabel("0")).toBeUndefined();
+    expect(normalizeServerResolutionLabel("2k")).toBeUndefined();
+    expect(normalizeServerResolutionLabel("hd")).toBeUndefined();
+  });
+});
+
+describe("resolveMediaResolution", () => {
+  it("prefers the server's label over the dimensions", () => {
+    expect(resolveMediaResolution("4k", 2880, 2160)).toBe("4k");
+    expect(resolveMediaResolution("1080", 3840, 2160)).toBe("1080");
+    expect(resolveMediaResolution("576", 720, 576)).toBe("480");
+  });
+
+  it("uses the dimensions when the label is missing", () => {
+    expect(resolveMediaResolution(undefined, 2912, 2160)).toBe("4k");
+    expect(resolveMediaResolution(null, 1920, 800)).toBe("1080");
+  });
+
+  it("uses the dimensions when the label is unrecognised", () => {
+    expect(resolveMediaResolution("2k", 2880, 2160)).toBe("4k");
+  });
+
+  it("keeps an unrecognised label when there are no dimensions", () => {
+    expect(resolveMediaResolution("2k")).toBe("2k");
+  });
+
+  it("returns undefined when nothing is known", () => {
+    expect(resolveMediaResolution(undefined)).toBeUndefined();
+    expect(resolveMediaResolution("", 0, 0)).toBeUndefined();
   });
 });
