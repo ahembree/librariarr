@@ -19,7 +19,7 @@ import type { MediaServerClient, LibraryItemType } from "@/lib/media-server/clie
 import type { CollectionVisibility, DetailedWatchHistoryEntry } from "@/lib/media-server/types";
 import { MediaItemNotFoundError } from "@/lib/media-server/client";
 import { isMediaItem } from "@/lib/media-server/item-types";
-import { normalizeResolutionFromDimensions } from "@/lib/resolution";
+import { resolveMediaResolution } from "@/lib/resolution";
 import { logger } from "@/lib/logger";
 import { extractExternalRatings, type ExternalRatingsSource } from "@/lib/media/external-ratings";
 
@@ -294,9 +294,11 @@ export class PlexClient implements MediaServerClient {
     const map = new Map<string, string>();
     for (const m of medias) {
       if (m.id == null) continue;
-      const res =
-        normalizeResolutionFromDimensions(m.width as number | undefined, m.height as number | undefined) ??
-        (m.videoResolution ? String(m.videoResolution) : undefined);
+      const res = resolveMediaResolution(
+        m.videoResolution as string | number | undefined,
+        m.width as number | undefined,
+        m.height as number | undefined,
+      );
       if (res) map.set(String(m.id), res);
     }
     return map;
