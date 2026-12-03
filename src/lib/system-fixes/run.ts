@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { invalidateMediaCaches } from "@/lib/cache/invalidate";
+import { eventBus } from "@/lib/events/event-bus";
 import type { SystemFixId } from "./catalog";
 
 export interface SystemFixResult {
@@ -59,13 +60,32 @@ async function fixResolutionAspectRatio(userId: string): Promise<number> {
   );
 }
 
-const RUNNERS: Record<SystemFixId, (userId: string) => Promise<number>> = {
-  "resolution-aspect-ratio": fixResolutionAspectRatio,
+interface SystemFixRunner {
+  run: (userId: string) => Promise<number>;
+  /** The library types whose listings the fix can change (the `sync:completed` scope). */
+  libraryTypes: ReadonlyArray<"MOVIE" | "SERIES" | "MUSIC">;
+}
+
+const RUNNERS: Record<SystemFixId, SystemFixRunner> = {
+  "resolution-aspect-ratio": { run: fixResolutionAspectRatio, libraryTypes: ["MOVIE", "SERIES"] },
 };
 
-/** Runs one fix and, when it changed anything, drops the media-derived caches. */
+/**
+ * Runs one fix. When it changed anything, drops the media-derived caches and
+ * emits `sync:completed` for the library types it touched, so open pages and
+ * every tab's list cache read the corrected rows instead of the ones they hold
+ * (as the dedup toggle does).
+ */
 export async function runSystemFix(id: SystemFixId, userId: string): Promise<SystemFixResult> {
-  const changed = await RUNNERS[id](userId);
-  if (changed > 0) invalidateMediaCaches();
+  const runner = RUNNERS[id];
+  const changed = await runner.run(userId);
+  if (changed > 0) {
+    invalidateMediaCaches();
+    eventBus.emit({
+      type: "sync:completed",
+      userId,
+      meta: { systemFix: id, libraryTypes: [...runner.libraryTypes] },
+    });
+  }
   return { changed };
 }

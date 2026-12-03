@@ -1,12 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { mockExecute, mockInvalidate } = vi.hoisted(() => ({
+const { mockExecute, mockInvalidate, mockEmit } = vi.hoisted(() => ({
   mockExecute: vi.fn(),
   mockInvalidate: vi.fn(),
+  mockEmit: vi.fn(),
 }));
 
 vi.mock("@/lib/db", () => ({ prisma: { $executeRawUnsafe: mockExecute } }));
 vi.mock("@/lib/cache/invalidate", () => ({ invalidateMediaCaches: mockInvalidate }));
+vi.mock("@/lib/events/event-bus", () => ({ eventBus: { emit: mockEmit } }));
 
 import { SYSTEM_FIXES, isSystemFixId } from "@/lib/system-fixes/catalog";
 import { runSystemFix } from "@/lib/system-fixes/run";
@@ -38,12 +40,18 @@ describe("runSystemFix", () => {
     await expect(runSystemFix("resolution-aspect-ratio", "u1")).resolves.toEqual({ changed: 4 });
     expect(mockExecute).toHaveBeenCalledWith(expect.stringContaining('UPDATE "MediaItem"'), "u1");
     expect(mockInvalidate).toHaveBeenCalledOnce();
+    expect(mockEmit).toHaveBeenCalledWith({
+      type: "sync:completed",
+      userId: "u1",
+      meta: { systemFix: "resolution-aspect-ratio", libraryTypes: ["MOVIE", "SERIES"] },
+    });
   });
 
   it("leaves caches alone when nothing changed", async () => {
     mockExecute.mockResolvedValue(0);
     await expect(runSystemFix("resolution-aspect-ratio", "u1")).resolves.toEqual({ changed: 0 });
     expect(mockInvalidate).not.toHaveBeenCalled();
+    expect(mockEmit).not.toHaveBeenCalled();
   });
 
   it("propagates a database failure", async () => {
