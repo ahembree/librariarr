@@ -307,7 +307,7 @@ In a production build the job worker and the realtime manager (started from `ins
 
 ### Next.js Config
 
-- `output: "standalone"` (Docker). Path alias `@/*` → `./src/*`. `experimental.optimizePackageImports: ["radix-ui"]` (compare two builds before relying on it or removing it). `reactCompiler: true` — the React Compiler (`babel-plugin-react-compiler`, a devDependency) memoises components at build time.
+- `output: "standalone"` (Docker). Path alias `@/*` → `./src/*`. `experimental.optimizePackageImports: ["radix-ui"]` (compare two builds before relying on it or removing it). The React Compiler stays off (`reactCompiler` unset): the UI formats relative times ("5m ago", "next in 3h") against the clock at render and relies on re-renders to refresh them, which the compiler's memoisation freezes (`StatusStrip`, `LifecyclePipeline`); those need an explicit ticking `now` first.
 - Security headers live in `next.config.ts` `headers()`; the page CSP (with a per-request nonce) is sent by `src/proxy.ts`, and so is `Strict-Transport-Security` when the operator sets `HSTS_MAX_AGE` — opt-in, https requests only (see the `auth-security` skill).
 - **Dependency floors**: `pnpm-workspace.yaml` `overrides` force `sharp` ≥ 0.35.4 and `js-yaml` ≥ 4.3.2. After changing overrides, delete `node_modules/.pnpm-workspace-state-v1.json` (pnpm caches workspace settings). The runtime image installs the Prisma CLI at the exact version the lockfile resolved (`/prisma-version` from the `deps` stage). Its `runner` stage starts from the plain Node image (Node 24, the same tag as `base`) with npm, corepack and yarn removed: the entrypoint and the app only run `node`, so nothing that needs a package manager belongs at runtime.
 
@@ -322,7 +322,6 @@ When adding features or changing behaviour, **update the documentation in `docs/
 - `.github/workflows/docker-nightly.yml` — on push to `main` (or manual dispatch) pushes the rolling `nightly` tag and immutable `nightly-<sha>` tags; never `latest`/semver.
 - `.github/workflows/docker-publish.yml` — manual Docker Hub publish.
 - `.github/workflows/docker-image.yml` — the one image build, called by the three publishing workflows with their tags: `linux/amd64` and `linux/arm64`, each on a runner of that architecture (never under emulation — the image carries native binaries), pushed by digest and joined into one multi-arch image, with provenance and SBOM attestations. `docker-nightly.yml` then scans the image (Trivy → code scanning, report only).
-- `.github/workflows/codeql.yml` — CodeQL on pushes to main, PRs and weekly.
 - `.github/workflows/e2e.yml` — Playwright compose stack on PRs.
 - `.github/workflows/docs-deploy.yml` — docs site: the **Build Docs** check on every PR (build only), the deploy on a push to main. **Whenever a change touches `docs/` (or a source the docs build reads), run `pnpm docs:build` and see it pass before committing**; the project hook `.claude/hooks/docs-build-before-commit.sh` (`.claude/settings.json`, PreToolUse on Bash) runs it on every `git commit` whose changes touch those files and blocks the commit when it fails. MDX reads a bare `<word>` as a JSX tag (see the `doc-feature` skill).
 - `.github/workflows/pr-title-lint.yml` — validates every PR **title** against Conventional Commits (see below).

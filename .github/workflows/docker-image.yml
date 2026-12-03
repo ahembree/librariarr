@@ -64,6 +64,9 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.DOCKERHUB_REPO }}
+          # Not pushed from here; they set the image's version label, which
+          # metadata-action takes from the tags.
+          tags: ${{ inputs.tags }}
 
       # Pushed by digest only — no tag exists until the merge job has both
       # architectures, so a tag never names half an image.

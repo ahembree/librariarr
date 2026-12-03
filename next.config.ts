@@ -16,10 +16,6 @@ const nextConfig: NextConfig = {
   output: "standalone",
   // No `X-Powered-By: Next.js` — it only tells a scanner what to try.
   poweredByHeader: false,
-  // The React Compiler memoises components and hooks at build time
-  // (babel-plugin-react-compiler, a devDependency: it runs in `next build`
-  // only). A component it cannot compile safely is left as written.
-  reactCompiler: true,
   experimental: {
     // Every shadcn primitive imports from the `radix-ui` umbrella package, a
     // barrel re-exporting all ~60 Radix packages; Next's built-in list of

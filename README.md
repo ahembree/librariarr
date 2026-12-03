@@ -201,7 +201,6 @@ pnpm e2e:docker              # Browser end-to-end tests (Playwright) against the
 | - | - | - |
 | `ci.yml` | Push to `main`, PRs | Lint, type check, unit tests, integration tests, Next.js build, Docker image build (not pushed) |
 | `e2e.yml` | PRs, manual dispatch | Playwright end-to-end tests against the production image |
-| `codeql.yml` | Push to `main`, PRs, weekly | CodeQL analysis of the application code and the workflows |
 | `pr-title-lint.yml` | PRs | Require a Conventional Commit PR title |
 | `release-please.yml` | Push to `main` | Maintain the release PR; when a release is created, build and push `latest`, `X.Y.Z`, `X.Y`, `X` and `<sha>` tags and update the Docker Hub description |
 | `docker-nightly.yml` | Push to `main`, manual dispatch | Build and push `nightly` and `nightly-<sha>`, then scan the image (Trivy) and report to code scanning |
