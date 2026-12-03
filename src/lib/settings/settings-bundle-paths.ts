@@ -14,6 +14,7 @@ export const SETTINGS_BUNDLE_PATHS = [
   "/api/settings/sync-schedule",
   "/api/settings/dedup",
   "/api/settings/realtime",
+  "/api/settings/added-at",
   "/api/tools/realtime/status",
   "/api/integrations/sonarr",
   "/api/integrations/radarr",

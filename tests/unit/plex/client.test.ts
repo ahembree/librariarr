@@ -490,6 +490,31 @@ describe("PlexClient", () => {
     });
   });
 
+  describe("setAddedAt", () => {
+    it.each([
+      ["MOVIE", 1],
+      ["SERIES", 4],
+      ["MUSIC", 10],
+    ] as const)("sets and locks the date added of a %s library's item", async (libraryType, type) => {
+      mockAxiosInstance.put.mockResolvedValueOnce({});
+      await client.setAddedAt("3", "100", libraryType, new Date("2021-03-04T05:06:07.900Z"));
+      expect(mockAxiosInstance.put).toHaveBeenCalledWith("/library/sections/3/all", null, {
+        params: {
+          type,
+          id: "100",
+          "addedAt.value": 1614834367,
+          "addedAt.locked": 1,
+        },
+      });
+    });
+
+    it("encodes the section key as one path segment and passes a failure on", async () => {
+      mockAxiosInstance.put.mockRejectedValueOnce(new Error("503"));
+      await expect(client.setAddedAt("a/b", "100", "MOVIE", new Date(0))).rejects.toThrow("503");
+      expect(mockAxiosInstance.put.mock.calls[0][0]).toBe("/library/sections/a%2Fb/all");
+    });
+  });
+
   describe("renameCollection", () => {
     it("puts new title with locked flag", async () => {
       mockAxiosInstance.put.mockResolvedValueOnce({});

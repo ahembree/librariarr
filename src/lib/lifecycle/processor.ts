@@ -43,6 +43,7 @@ import { syncAllCollections } from "@/lib/lifecycle/collections";
 import { CollectionSyncCache } from "@/lib/lifecycle/collection-sync-cache";
 import { loadStoredMatchMembers } from "@/lib/lifecycle/match-snapshot";
 import { PostDeleteResync } from "@/lib/lifecycle/post-delete-resync";
+import { captureDeletedAddedAt, forgetDeletedAddedAt } from "@/lib/lifecycle/deleted-added-at";
 import { sendDiscordNotification, buildSuccessSummaryEmbed, buildMatchChangeEmbed, buildFailureSummaryEmbed } from "@/lib/discord/client";
 import type { LifecycleRule, LifecycleRuleGroup } from "@/lib/rules/types";
 import { eventBus } from "@/lib/events/event-bus";
@@ -1166,7 +1167,9 @@ export async function executeLifecycleActions(userId?: string, options: ExecuteL
     // what its log line, notifications and history name (see `executedTitle`).
     const running = { ...action, matchedMediaItemIds: filteredMatchedIds, mediaItem, memberEpisodes: runningEpisodes };
     try {
+      const addedAtTargets = await captureDeletedAddedAt(action.actionType, mediaItem, filteredMatchedIds);
       const outcome = await executeAction({ ...running, targetTitle: actionTargetTitle(running) }, undefined, arrContext);
+      await forgetDeletedAddedAt(addedAtTargets, outcome);
 
       // Compute deleted bytes for stats tracking (only for delete actions)
       const deletedBytes = await computeDeletedBytes(action.actionType, mediaItem, filteredMatchedIds, outcome);
