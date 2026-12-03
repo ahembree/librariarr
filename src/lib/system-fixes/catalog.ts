@@ -19,9 +19,7 @@ export const SYSTEM_FIXES = [
     description:
       "Earlier versions classified resolution by width alone, so tall or narrow files " +
       "(e.g. 2880x2160) were stored a tier too low — a 2160p file as 1080p. This " +
-      "re-reads the stored dimensions of the affected items and corrects their resolution. " +
-      "It also returns 4:3 episodes (e.g. 1280x960, 512x384) that an earlier version of " +
-      "this fix moved a tier too high.",
+      "re-reads the stored dimensions of the affected items and corrects their resolution.",
   },
 ] as const satisfies readonly SystemFixDefinition[];
 
