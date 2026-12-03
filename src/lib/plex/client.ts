@@ -282,11 +282,13 @@ export class PlexClient implements MediaServerClient {
    * Per-version SOURCE resolution for an item, keyed by Media id. A Plex item
    * can hold several versions (e.g. a 4K and a 1080p copy) at different
    * resolutions; the synced MediaItem stores only one. Library metadata (unlike
-   * a session's Media element) reports each version's true file dimensions, so
-   * the transcode manager can match the exact version being played instead of
+   * a session's Media element) describes each version's source file, so the
+   * transcode manager can match the exact version being played instead of
    * terminating the 1080p copy of a 4K title (or missing the 4K copy of an item
-   * synced as 1080p). Returns raw resolution strings (e.g. "4k", "1080") to be
-   * normalized by the caller, matching how MediaItem.resolution is stored.
+   * synced as 1080p). Each value comes from `resolveMediaResolution` — Plex's
+   * own `videoResolution` label when recognised, else the version's
+   * dimensions — exactly as the sync stores MediaItem.resolution ("4k",
+   * "1080", "720", "480", "sd").
    */
   async getItemMediaResolutions(ratingKey: string): Promise<Map<string, string>> {
     const meta = await this.getItemMetadata(ratingKey);
