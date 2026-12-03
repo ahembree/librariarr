@@ -201,13 +201,14 @@ pnpm e2e:docker              # Browser end-to-end tests (Playwright) against the
 | - | - | - |
 | `ci.yml` | Push to `main`, PRs | Lint, type check, unit tests, integration tests, Next.js build, Docker image build (not pushed) |
 | `e2e.yml` | PRs, manual dispatch | Playwright end-to-end tests against the production image |
+| `codeql.yml` | Push to `main`, PRs, weekly | CodeQL analysis of the application code and the workflows |
 | `pr-title-lint.yml` | PRs | Require a Conventional Commit PR title |
 | `release-please.yml` | Push to `main` | Maintain the release PR; when a release is created, build and push `latest`, `X.Y.Z`, `X.Y`, `X` and `<sha>` tags and update the Docker Hub description |
-| `docker-nightly.yml` | Push to `main`, manual dispatch | Build and push `nightly` and `nightly-<sha>` |
+| `docker-nightly.yml` | Push to `main`, manual dispatch | Build and push `nightly` and `nightly-<sha>`, then scan the image (Trivy) and report to code scanning |
 | `docker-publish.yml` | Manual dispatch only | Fallback publish of `<sha>`, plus `latest` when dispatched from `main` or semver tags when dispatched from a version tag, and update the Docker Hub description |
 | `docs-deploy.yml` | Push to `main` touching `docs/`, the OpenAPI source or `package.json`; manual dispatch | Build and deploy the docs site to GitHub Pages |
 
-Images are built for `linux/amd64`.
+Images are built for `linux/amd64` and `linux/arm64` (`docker-image.yml`, the build the three publishing workflows call: one native runner per architecture, joined into one multi-arch image) and carry provenance and SBOM attestations.
 
 **Required GitHub secrets:**
 

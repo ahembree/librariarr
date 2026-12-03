@@ -97,7 +97,7 @@ describe("PUT /api/settings/backup-schedule", () => {
   });
 
   it("returns 400 for a cron expression the dispatcher cannot evaluate", async () => {
-    // node-cron accepts a wrap-around range; cron-parser, which the dispatcher
+    // A wrap-around range reads as cron; cron-parser, which the dispatcher
     // runs, does not — so it used to save and backups then never ran.
     const user = await createTestUser();
     setMockSession({ isLoggedIn: true, userId: user.id });

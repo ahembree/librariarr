@@ -213,7 +213,7 @@ describe("PUT /api/settings/sync-schedule", () => {
   });
 
   it("rejects a cron expression the dispatcher cannot evaluate", async () => {
-    // node-cron accepts a wrap-around range; cron-parser, which the dispatcher
+    // A wrap-around range reads as cron; cron-parser, which the dispatcher
     // runs, does not — so it used to save and then never run.
     const user = await createTestUser();
     setMockSession({ isLoggedIn: true, userId: user.id });

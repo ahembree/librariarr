@@ -202,7 +202,7 @@ describe("PUT /api/settings/lifecycle-schedule", () => {
   });
 
   it("returns 400 for a cron expression the dispatcher cannot evaluate", async () => {
-    // node-cron accepts these; cron-parser, which the dispatcher runs, does not
+    // These read as cron; cron-parser, which the dispatcher runs, refuses them
     // (a wrap-around range) or reads them as no cron does (`H` is random) —
     // they used to save and then never run, or run at a random minute.
     const user = await createTestUser();
