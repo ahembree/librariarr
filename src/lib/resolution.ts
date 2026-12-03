@@ -52,8 +52,12 @@ export function normalizeResolutionLabel(resolution: string | null | undefined):
  * width, a 3840x1600 scope 4K is 4k by its width, and a tall/narrow 2160p file
  * (2880x2160) is 4k by its height. A missing (or 0) dimension is ignored.
  *
- * Tiers: 4k (height >= 2000 or width >= 3000), 1080 (>= 900 / >= 1600),
- * 720 (>= 600 / >= 1000), 480 (>= 300 / >= 600), else sd.
+ * The height cut-offs sit just under each standard height so 4:3 content keeps
+ * the tier Plex gives it: 1280x960 is 720 and 512x384 is sd, as Plex labels
+ * them (cut-offs of 900 and 300 made them 1080 and 480).
+ *
+ * Tiers: 4k (height >= 2000 or width >= 3000), 1080 (>= 1000 / >= 1600),
+ * 720 (>= 700 / >= 1000), 480 (>= 450 / >= 600), else sd.
  *
  * Returns: "4k", "1080", "720", "480", "sd", or undefined
  */
@@ -64,12 +68,29 @@ export function normalizeResolutionFromDimensions(
   const w = width || 0;
   const h = height || 0;
   if (!w && !h) return undefined;
-  if (h >= 2000 || w >= 3000) return "4k";
-  if (h >= 900 || w >= 1600) return "1080";
-  if (h >= 600 || w >= 1000) return "720";
-  if (h >= 300 || w >= 600) return "480";
+  for (const tier of DIMENSION_TIERS) {
+    if (h >= tier.minHeight || w >= tier.minWidth) return tier.label;
+  }
   return "sd";
 }
+
+/** One tier of `normalizeResolutionFromDimensions`, highest first; below the last is "sd". */
+export interface DimensionTier {
+  label: "4k" | "1080" | "720" | "480";
+  minHeight: number;
+  minWidth: number;
+}
+
+/**
+ * The cut-offs `normalizeResolutionFromDimensions` uses. Shared with the SQL
+ * that recognises rows it would store differently (`src/lib/system-fixes/run.ts`).
+ */
+export const DIMENSION_TIERS: readonly DimensionTier[] = [
+  { label: "4k", minHeight: 2000, minWidth: 3000 },
+  { label: "1080", minHeight: 1000, minWidth: 1600 },
+  { label: "720", minHeight: 700, minWidth: 1000 },
+  { label: "480", minHeight: 450, minWidth: 600 },
+];
 
 /** Plex `videoResolution` spellings with a fixed tier (lower-cased, trimmed). */
 const SERVER_RESOLUTION_LABELS: Record<string, string> = {
@@ -84,7 +105,7 @@ const SERVER_RESOLUTION_LABELS: Record<string, string> = {
  * "4k", "1080", "720", "576", "480", "sd", or a bare pixel height such as
  * "2160" / "1080p" / "1080i") to the stored format. Numeric labels are read as
  * a height with the same tiers as `normalizeResolutionFromDimensions` ("576" →
- * "480"). Anything else is unrecognised.
+ * "480", "360" → "sd"). Anything else is unrecognised.
  *
  * Returns: "4k", "1080", "720", "480", "sd", or undefined
  */

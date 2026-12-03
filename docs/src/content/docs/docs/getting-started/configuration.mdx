@@ -318,7 +318,9 @@ changed.
   resolution by width alone, so tall or narrow files (e.g. 2880x2160) were
   stored a tier too low — a 2160p file as 1080p, which the Transcode Manager's
   4K criterion and 4K lifecycle rules then missed. The fix re-reads the stored
-  dimensions of those items and corrects their resolution. A full sync also
+  dimensions of those items and corrects their resolution. It also returns 4:3
+  content that its first version moved a tier too high (1280x960 to 1080p,
+  512x384 to 480p) to the tier Plex gives it (720p, SD). A full sync also
   corrects an item once the media server reports it changed.
 
 ## Environment Variables
