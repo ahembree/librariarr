@@ -348,7 +348,8 @@ export function GeneralTab({
               <Label htmlFor="restore-plex-added-at">Restore the date in Plex</Label>
               <p className="text-sm text-muted-foreground">
                 Also write the preserved date back to Plex and lock it, so replaced files stop appearing in
-                Plex&apos;s Recently Added. Jellyfin and Emby are not changed.
+                Plex&apos;s Recently Added. Jellyfin and Emby are not changed. Turning this off does not unlock the
+                dates already written: Plex keeps them until you unlock the field on the item.
               </p>
             </div>
             <Switch

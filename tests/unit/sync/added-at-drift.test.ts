@@ -90,6 +90,19 @@ describe("findLibraryDrift", () => {
   });
 });
 
+describe("previewAddedAtDrift errors", () => {
+  it("reports a library it cannot read without internal addresses", async () => {
+    mockCreateClient.mockReturnValue({
+      getLibraryItemsPage: vi.fn(async () => {
+        throw new Error("connect ECONNREFUSED 192.168.1.10:32400");
+      }),
+    });
+    const preview = await previewAddedAtDrift([server], vi.fn(), signal());
+    expect(preview.libraries[0].error).toBeTruthy();
+    expect(preview.libraries[0].error).not.toContain("192.168.1.10");
+  });
+});
+
 describe("previewAddedAtDrift", () => {
   it("lists the items furthest out first, capped, with the full count", async () => {
     const count = DRIFT_PREVIEW_ITEM_LIMIT + 5;
@@ -119,14 +132,16 @@ describe("applyAddedAtDrift", () => {
     ]);
     mockRestore.mockImplementation(async (_c, _s, _l, _corrections, state: { refused: boolean }) => {
       state.refused = true;
-      return { restored: 1, failed: 1 };
+      return { restored: 1, failed: 1, skipped: 0 };
     });
 
     const result = await applyAddedAtDrift([server], vi.fn(), signal());
 
     expect(mockRestore.mock.calls[0][2]).toEqual({ key: "1", type: "SERIES" });
     expect(mockRestore.mock.calls[0][3]).toHaveLength(2);
-    expect(result).toMatchObject({ total: 2, restored: 1, failed: 1, refusedServers: ["Plex"], cancelled: false });
+    // The run's signal, so a cancel stops the writes in flight.
+    expect(mockRestore.mock.calls[0][5]).toBeInstanceOf(AbortSignal);
+    expect(result).toMatchObject({ total: 2, restored: 1, failed: 1, skipped: 0, refusedServers: ["Plex"], cancelled: false });
   });
 
   it("writes nothing when every date agrees", async () => {

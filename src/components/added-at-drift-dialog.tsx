@@ -120,6 +120,7 @@ export function AddedAtDriftDialog({ className }: { className?: string }) {
           <DialogDescription>
             Plex items whose date added is later than the original date Librariarr preserved. Updating sets each
             one back to the original date in Plex and locks it, whether or not &quot;Restore the date in Plex&quot; is on.
+            The lock stays in Plex if you later turn these settings off.
           </DialogDescription>
         </DialogHeader>
         <div className="max-h-[60dvh] space-y-4 overflow-y-auto pr-1">
@@ -178,6 +179,7 @@ export function AddedAtDriftDialog({ className }: { className?: string }) {
               <p className="text-sm">
                 Updated {plural(applied.restored, "item")} in Plex
                 {applied.failed > 0 && `; ${applied.failed.toLocaleString("en-US")} could not be updated`}
+                {applied.skipped > 0 && `; ${applied.skipped.toLocaleString("en-US")} not attempted`}
                 {applied.cancelled && " before the run was stopped"}.
               </p>
               {applied.refusedServers.length > 0 && (

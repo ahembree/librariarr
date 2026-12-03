@@ -18,6 +18,7 @@ import { createMediaServerClient } from "@/lib/media-server/factory";
 import type { LibraryItemType, MediaServerClient } from "@/lib/media-server/client";
 import type { ProgressEmit, ProgressPhase } from "@/lib/progress/types";
 import { formatMediaItemTitle } from "@/lib/media/display-title";
+import { sanitizeErrorDetail } from "@/lib/api/sanitize";
 import {
   ADDED_AT_RESTORE_TOLERANCE_MS,
   newRestoreState,
@@ -85,6 +86,8 @@ export interface DriftApplyResult {
   total: number;
   restored: number;
   failed: number;
+  /** Not attempted: the run was stopped, or the server had refused an earlier write. */
+  skipped: number;
   /** Servers that refused the edit (401/403). */
   refusedServers: string[];
   libraries: DriftLibrarySummary[];
@@ -225,8 +228,10 @@ async function walkDrift(
         summary.count = drift.corrections.length;
         await onLibrary(server, client, library, drift);
       } catch (error) {
-        summary.error = readError(error);
-        logger.warn("Sync", `Could not compare the date added of "${library.title}" on "${server.name}"`, { error: summary.error });
+        const detail = readError(error);
+        // Shown in the browser: no internal paths, private IPs or plex.direct hosts.
+        summary.error = sanitizeErrorDetail(detail);
+        logger.warn("Sync", `Could not compare the date added of "${library.title}" on "${server.name}"`, { error: detail });
       }
       summaries.push(summary);
     }
@@ -261,6 +266,7 @@ export async function applyAddedAtDrift(
 ): Promise<DriftApplyResult> {
   let restored = 0;
   let failed = 0;
+  let skipped = 0;
   const refusedServers: string[] = [];
   const states = new Map(servers.map((s) => [s.id, newRestoreState()]));
 
@@ -278,9 +284,11 @@ export async function applyAddedAtDrift(
       { key: library.key, type: library.type },
       drift.corrections,
       state,
+      signal,
     );
     restored += result.restored;
-    failed += drift.corrections.length - result.restored;
+    failed += result.failed;
+    skipped += result.skipped;
     if (state.refused && !refusedServers.includes(server.name)) refusedServers.push(server.name);
   });
 
@@ -288,6 +296,7 @@ export async function applyAddedAtDrift(
     total: libraries.reduce((n, l) => n + l.count, 0),
     restored,
     failed,
+    skipped,
     refusedServers,
     libraries,
     cancelled: signal.aborted,

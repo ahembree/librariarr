@@ -66,8 +66,10 @@ import {
   ADDED_AT_CARRY_OVER_DAYS,
   clearAddedAtLedger,
   forgetAddedAt,
+  isPreservableKey,
   loadAddedAtSettings,
   newRestoreState,
+  preservableKeySql,
   recordAddedAt,
   reconcileListedAddedAt,
   refreshLibraryAddedAt,
@@ -182,6 +184,20 @@ describe("resolvePreservedAddedAt", () => {
     await storedItem(library.id, "m1", ORIGINAL);
     const [resolved] = await resolvePreservedAddedAt(library.id, [{ ratingKey: "m1", dedupKey: KEY, addedAt: UPGRADED }], NOW);
     expect(resolved).toEqual(ORIGINAL);
+  });
+
+  it("never lends a ledger date to two items of one key in the same batch", async () => {
+    const { library } = await seed();
+    await recordAddedAt(library.id, [{ dedupKey: KEY, addedAt: ORIGINAL }], NOW);
+    const resolved = await resolvePreservedAddedAt(
+      library.id,
+      [
+        { ratingKey: "theatrical", dedupKey: KEY, addedAt: EDITION },
+        { ratingKey: "extended", dedupKey: KEY, addedAt: UPGRADED },
+      ],
+      NOW,
+    );
+    expect(resolved).toEqual([EDITION, UPGRADED]);
   });
 
   it("never lends a date between two items present at once (an edition)", async () => {
@@ -340,6 +356,7 @@ describe("the ledger", () => {
         { libraryId: library.id, dedupKey: null },
         { libraryId: "gone-library", dedupKey: "movie:tmdb:3" },
       ],
+      [],
       NOW,
     );
     expect((await ledger(library.id)).map((r) => [r.dedupKey, r.addedAt, r.forgottenAt])).toEqual([
@@ -349,8 +366,62 @@ describe("the ledger", () => {
 
     await clearAddedAtLedger();
     await prisma.appSettings.update({ where: { userId: user.id }, data: { preserveOriginalAddedAt: false } });
-    await forgetAddedAt([{ libraryId: library.id, dedupKey: "movie:tmdb:1" }], NOW);
+    await forgetAddedAt([{ libraryId: library.id, dedupKey: "movie:tmdb:1" }], [], NOW);
     expect(await ledger(library.id)).toEqual([]);
+  });
+
+  it("forgetAddedAt leaves a key another item still holds, keeping that item's own date", async () => {
+    const { server, library } = await seed({ preserve: true, restore: true });
+    const deleted = await storedItem(library.id, "4k", EDITION);
+    await storedItem(library.id, "1080p", ORIGINAL);
+    await recordAddedAt(library.id, [{ dedupKey: KEY, addedAt: ORIGINAL }], daysAgo(1));
+
+    await forgetAddedAt([{ libraryId: library.id, dedupKey: KEY }], [deleted.id], NOW);
+    expect((await ledger(library.id))[0].forgottenAt).toBeNull();
+
+    // The edition left alone is upgraded later: it keeps its own date.
+    await prisma.mediaItem.delete({ where: { id: deleted.id } });
+    fake.metadata["1080p"] = movieMeta("1080p", UPGRADED);
+    await syncMediaServerItems(server.id, ["1080p"], []);
+    expect(await addedAtOf("1080p")).toEqual(ORIGINAL);
+
+    // With no other holder, the key is tombstoned.
+    const only = await storedItem(library.id, "solo", ORIGINAL, { dedupKey: "movie:tmdb:7" });
+    await forgetAddedAt([{ libraryId: library.id, dedupKey: "movie:tmdb:7" }], [only.id], NOW);
+    expect((await ledger(library.id)).find((r) => r.dedupKey === "movie:tmdb:7")?.forgottenAt).toEqual(NOW);
+  });
+
+  it("isPreservableKey and its SQL twin agree", async () => {
+    await seed();
+    const keys = [
+      "movie:tmdb:949",
+      "movie:imdb:tt1",
+      "movie:title:heat:1995",
+      "movie:title:heat:",
+      "title:x:",
+      "series:tvdb:5:s1e2",
+      "series:tvdb:5:s0e5",
+      "series:tvdb:5:s0e0",
+      "series:lost:s3e0",
+      "track:artist:album:intro",
+      "track:unknown:album:intro",
+      "track:artist:unknown:intro",
+      "music:artist:intro",
+    ];
+    const rows = await prisma.$queryRawUnsafe<Array<{ k: string; ok: boolean }>>(
+      `SELECT k, ${preservableKeySql("k")} AS ok FROM unnest($1::text[]) AS k`,
+      keys,
+    );
+    const sql = Object.fromEntries(rows.map((r) => [r.k, r.ok]));
+    expect(Object.fromEntries(keys.map((k) => [k, isPreservableKey(k)]))).toEqual(sql);
+    expect(keys.filter(isPreservableKey)).toEqual([
+      "movie:tmdb:949",
+      "movie:imdb:tt1",
+      "movie:title:heat:1995",
+      "series:tvdb:5:s1e2",
+      "series:tvdb:5:s0e5",
+      "track:artist:album:intro",
+    ]);
   });
 });
 
@@ -438,7 +509,7 @@ describe("restoreServerAddedAt", () => {
     const { server } = await seed();
     const setAddedAt = vi.fn(async () => {});
     const result = await restoreServerAddedAt({ setAddedAt } as unknown as MediaServerClient, server, lib, corrections, newRestoreState());
-    expect(result).toEqual({ restored: 2, failed: 0 });
+    expect(result).toEqual({ restored: 2, failed: 0, skipped: 0 });
     expect(setAddedAt).toHaveBeenCalledWith("1", "m1", "MOVIE", ORIGINAL);
     expect(setAddedAt).toHaveBeenCalledWith("1", "m2", "MOVIE", ORIGINAL);
     expect(isSelfWrite(server.id, "m1")).toBe(true);
@@ -451,9 +522,9 @@ describe("restoreServerAddedAt", () => {
       if (rk === "m2") throw Object.assign(new Error("503"), { response: { status: 503 } });
     });
     const client = { setAddedAt } as unknown as MediaServerClient;
-    expect(await restoreServerAddedAt(client, server, lib, corrections, state)).toEqual({ restored: 1, failed: 1 });
+    expect(await restoreServerAddedAt(client, server, lib, corrections, state)).toEqual({ restored: 1, failed: 1, skipped: 0 });
     expect(state.refused).toBe(false);
-    expect(await restoreServerAddedAt(client, server, lib, [corrections[0]], state)).toEqual({ restored: 1, failed: 0 });
+    expect(await restoreServerAddedAt(client, server, lib, [corrections[0]], state)).toEqual({ restored: 1, failed: 0, skipped: 0 });
   });
 
   it("stops asking a server that refuses the edit for the rest of the run", async () => {
@@ -463,20 +534,20 @@ describe("restoreServerAddedAt", () => {
       throw Object.assign(new Error("Forbidden"), { response: { status: 403 } });
     });
     const client = { setAddedAt } as unknown as MediaServerClient;
-    expect(await restoreServerAddedAt(client, server, lib, corrections, state)).toEqual({ restored: 0, failed: 2 });
+    expect(await restoreServerAddedAt(client, server, lib, corrections, state)).toEqual({ restored: 0, failed: 2, skipped: 0 });
     expect(state.refused).toBe(true);
     setAddedAt.mockClear();
-    expect(await restoreServerAddedAt(client, server, lib, corrections, state)).toEqual({ restored: 0, failed: 0 });
+    expect(await restoreServerAddedAt(client, server, lib, corrections, state)).toEqual({ restored: 0, failed: 0, skipped: 2 });
     expect(setAddedAt).not.toHaveBeenCalled();
   });
 
   it("does nothing for a client that cannot set the date, or without corrections", async () => {
     const { server } = await seed();
-    expect(await restoreServerAddedAt({} as MediaServerClient, server, lib, corrections, newRestoreState())).toEqual({ restored: 0, failed: 0 });
+    expect(await restoreServerAddedAt({} as MediaServerClient, server, lib, corrections, newRestoreState())).toEqual({ restored: 0, failed: 0, skipped: 2 });
     const setAddedAt = vi.fn();
     expect(
       await restoreServerAddedAt({ setAddedAt } as unknown as MediaServerClient, server, lib, [], newRestoreState()),
-    ).toEqual({ restored: 0, failed: 0 });
+    ).toEqual({ restored: 0, failed: 0, skipped: 0 });
     expect(setAddedAt).not.toHaveBeenCalled();
     expect(isSelfWrite(server.id, "m1")).toBe(false);
   });
@@ -570,7 +641,8 @@ describe("the incremental sync", () => {
   it("treats media added again after a lifecycle deletion as new", async () => {
     const { server, library } = await seed({ preserve: true, restore: true });
     await storedItem(library.id, "old", ORIGINAL);
-    await forgetAddedAt([{ libraryId: library.id, dedupKey: KEY }], daysAgo(3));
+    const old = await prisma.mediaItem.findFirstOrThrow({ where: { ratingKey: "old" } });
+    await forgetAddedAt([{ libraryId: library.id, dedupKey: KEY }], [old.id], daysAgo(3));
     await syncMediaServerItems(server.id, [], ["old"]);
 
     fake.metadata.new = movieMeta("new", UPGRADED);

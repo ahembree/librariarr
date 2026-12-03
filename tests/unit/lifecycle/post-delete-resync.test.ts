@@ -4,13 +4,11 @@ const mockPrisma = vi.hoisted(() => ({ mediaItem: { findMany: vi.fn() } }));
 const mockSyncMediaServer = vi.hoisted(() => vi.fn());
 const mockSyncMediaServerItems = vi.hoisted(() => vi.fn());
 const mockLogger = vi.hoisted(() => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }));
-const mockForgetAddedAt = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));
 vi.mock("@/lib/logger", () => ({ logger: mockLogger }));
 vi.mock("@/lib/sync/sync-server", () => ({ syncMediaServer: mockSyncMediaServer }));
 vi.mock("@/lib/sync/sync-incremental", () => ({ syncMediaServerItems: mockSyncMediaServerItems }));
-vi.mock("@/lib/sync/original-added-at", () => ({ forgetAddedAt: mockForgetAddedAt }));
 
 import {
   PostDeleteResync,
@@ -43,13 +41,6 @@ function rowsFor(ids: Array<[string, string, string]>) {
   return ids.map(([id, server, key]) => ({ ratingKey: `rk-${id}`, library: { key, mediaServerId: server } }));
 }
 
-/** The read `run` makes for the rating keys to re-check. */
-function recheckCall() {
-  const call = mockPrisma.mediaItem.findMany.mock.calls.find((c) => "ratingKey" in c[0].select);
-  if (!call) throw new Error("no re-check read");
-  return call[0];
-}
-
 const fullSync = (server: string, key: string) => [
   server,
   key,
@@ -60,7 +51,6 @@ beforeEach(() => {
   vi.resetAllMocks();
   mockSyncMediaServer.mockResolvedValue(undefined);
   mockSyncMediaServerItems.mockResolvedValue({ status: "done", upserted: 0, deleted: 1 });
-  mockForgetAddedAt.mockResolvedValue(undefined);
 });
 
 describe("PostDeleteResync", () => {
@@ -85,7 +75,8 @@ describe("PostDeleteResync", () => {
 
     await resync.run();
 
-    expect(recheckCall().where).toEqual({ id: { in: ["m1", "m2", "m3"] } });
+    expect(mockPrisma.mediaItem.findMany).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.mediaItem.findMany.mock.calls[0][0].where).toEqual({ id: { in: ["m1", "m2", "m3"] } });
     expect(mockSyncMediaServerItems.mock.calls).toEqual([
       ["s1", ["rk-m1", "rk-m2"], []],
       ["s2", ["rk-m3"], []],
@@ -100,19 +91,17 @@ describe("PostDeleteResync", () => {
 
     await resync.run();
 
-    expect(new Set(recheckCall().where.id.in)).toEqual(new Set(["e1", "e2", "e3"]));
+    expect(new Set(mockPrisma.mediaItem.findMany.mock.calls[0][0].where.id.in)).toEqual(new Set(["e1", "e2", "e3"]));
     expect(mockSyncMediaServerItems).toHaveBeenCalledWith("s1", ["rk-e1", "rk-e2", "rk-e3"], []);
   });
 
   it("names every episode of a whole-show delete", async () => {
     const resync = new PostDeleteResync();
-    mockPrisma.mediaItem.findMany
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ id: "e1" }, { id: "e2" }, { id: "e9" }]);
+    mockPrisma.mediaItem.findMany.mockResolvedValueOnce([{ id: "e1" }, { id: "e2" }, { id: "e9" }]);
     await resync.record("DELETE_SONARR", episode("e1"), []);
 
     // The group is the show in the item's library, as the deleted bytes count it.
-    expect(mockPrisma.mediaItem.findMany.mock.calls[1][0]).toEqual({
+    expect(mockPrisma.mediaItem.findMany.mock.calls[0][0]).toEqual({
       where: { type: "SERIES", libraryId: "lib-tv", seriesKey: "tvdb:1" },
       select: { id: true },
       take: POST_DELETE_INCREMENTAL_LIMIT + 1,
@@ -125,20 +114,13 @@ describe("PostDeleteResync", () => {
 
   it("syncs the library in full for a show too large to name", async () => {
     const resync = new PostDeleteResync();
-    mockPrisma.mediaItem.findMany
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce(Array.from({ length: POST_DELETE_INCREMENTAL_LIMIT + 1 }, (_, i) => ({ id: `e${i}` })));
+    mockPrisma.mediaItem.findMany.mockResolvedValueOnce(
+      Array.from({ length: POST_DELETE_INCREMENTAL_LIMIT + 1 }, (_, i) => ({ id: `e${i}` })),
+    );
     await resync.record("DELETE_SONARR", episode("e0"), []);
-    // The identities of the item and its whole group, for the date-added ledger.
-    expect(mockPrisma.mediaItem.findMany.mock.calls[0][0]).toEqual({
-      where: { OR: [{ id: { in: ["e0"] } }, { type: "SERIES", libraryId: "lib-tv", seriesKey: "tvdb:1" }] },
-      select: { libraryId: true, dedupKey: true },
-      distinct: ["libraryId", "dedupKey"],
-    });
-    // A second delete in the same library reads only its own identities.
-    mockPrisma.mediaItem.findMany.mockResolvedValueOnce([]);
+    // A second delete in the same library adds nothing to read.
     await resync.record("DELETE_FILES_SONARR", episode("e5"), ["e5"]);
-    expect(mockPrisma.mediaItem.findMany).toHaveBeenCalledTimes(3);
+    expect(mockPrisma.mediaItem.findMany).toHaveBeenCalledTimes(1);
 
     await resync.run();
 
@@ -146,52 +128,9 @@ describe("PostDeleteResync", () => {
     expect(mockSyncMediaServer.mock.calls).toEqual([fullSync("s1", "2")]);
   });
 
-  it("forgets the preserved date added of every deleted item before the re-check", async () => {
-    const resync = new PostDeleteResync();
-    // Read when the action is recorded: the rows may be gone by the run's end.
-    mockPrisma.mediaItem.findMany.mockResolvedValueOnce([
-      { libraryId: "lib-s1-1", dedupKey: "movie:tmdb:1" },
-      { libraryId: "lib-s1-1", dedupKey: null },
-    ]);
-    await resync.record("DELETE_RADARR", movie("m1"), []);
-    expect(mockPrisma.mediaItem.findMany.mock.calls[0][0].where).toEqual({ id: { in: ["m1"] } });
-    mockPrisma.mediaItem.findMany.mockResolvedValueOnce(rowsFor([["m1", "s1", "1"]]));
-    const order: string[] = [];
-    mockSyncMediaServerItems.mockImplementationOnce(async () => {
-      order.push("recheck");
-      return { status: "done", upserted: 0, deleted: 1 };
-    });
-    mockForgetAddedAt.mockImplementationOnce(async () => {
-      order.push("forget");
-    });
-
-    await resync.run();
-
-    // Before the re-check, whose delete path would otherwise carry the date over.
-    expect(order).toEqual(["forget", "recheck"]);
-    expect(mockForgetAddedAt).toHaveBeenCalledWith([{ libraryId: "lib-s1-1", dedupKey: "movie:tmdb:1" }]);
-  });
-
-  it("still re-checks when the forget throws, and never fails on it", async () => {
-    const resync = new PostDeleteResync();
-    await resync.record("DELETE_RADARR", movie("m1"), []);
-    mockPrisma.mediaItem.findMany.mockResolvedValueOnce(rowsFor([["m1", "s1", "1"]]));
-    mockSyncMediaServerItems.mockRejectedValueOnce(new Error("server down"));
-    mockSyncMediaServer.mockResolvedValueOnce(undefined);
-    mockForgetAddedAt.mockRejectedValueOnce(new Error("db hiccup"));
-
-    await expect(resync.run()).resolves.toBeUndefined();
-    expect(mockForgetAddedAt).toHaveBeenCalledTimes(1);
-    expect(mockLogger.warn).toHaveBeenCalledWith(
-      "Lifecycle",
-      "Could not clear the preserved date added of deleted items",
-      expect.anything(),
-    );
-  });
-
   it("syncs the library in full when the group cannot be read", async () => {
     const resync = new PostDeleteResync();
-    mockPrisma.mediaItem.findMany.mockRejectedValueOnce(new Error("db hiccup")).mockRejectedValueOnce(new Error("db hiccup"));
+    mockPrisma.mediaItem.findMany.mockRejectedValueOnce(new Error("db hiccup"));
     await resync.record("DELETE_LIDARR", { ...episode("t1"), library: { key: "3", mediaServerId: "s1" } }, []);
 
     mockPrisma.mediaItem.findMany.mockResolvedValueOnce([]);

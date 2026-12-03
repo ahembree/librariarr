@@ -53,7 +53,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
       const result = await applyAddedAtDrift(servers, emit, signal);
       logger.info(
         "Settings",
-        `Forced the original date added in Plex: ${result.restored} item(s) updated, ${result.failed} failed${result.cancelled ? " (stopped early)" : ""}`,
+        `Forced the original date added in Plex: ${result.restored} item(s) updated, ${result.failed} failed, ${result.skipped} not attempted${result.cancelled ? " (stopped early)" : ""}`,
       );
       return result;
     },

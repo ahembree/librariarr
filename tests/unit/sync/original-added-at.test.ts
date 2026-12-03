@@ -50,6 +50,14 @@ describe("isPreservableKey", () => {
     expect(isPreservableKey("movie:tmdb:949")).toBe(true);
     expect(isPreservableKey("series:tvdb:5:s1e2")).toBe(true);
     expect(isPreservableKey("series:tvdb:5:s0e0")).toBe(false);
+    expect(isPreservableKey("series:tvdb:5:s2e0")).toBe(false);
+    expect(isPreservableKey("series:tvdb:5:s0e3")).toBe(true);
+    expect(isPreservableKey("track:unknown:unknown:intro")).toBe(false);
+    expect(isPreservableKey("track:artist:unknown:intro")).toBe(false);
+    expect(isPreservableKey("track:artist:album:intro")).toBe(true);
+    expect(isPreservableKey("music:artist:intro")).toBe(false);
+    expect(isPreservableKey("movie:title:heat:")).toBe(false);
+    expect(isPreservableKey("movie:title:heat:1995")).toBe(true);
     expect(isPreservableKey(null)).toBe(false);
     expect(isPreservableKey(undefined)).toBe(false);
     expect(isPreservableKey("")).toBe(false);
@@ -84,7 +92,7 @@ describe("resolvePreservedAddedAt", () => {
         { ratingKey: "a", dedupKey: "movie:tmdb:1", addedAt: UPGRADED },
         { ratingKey: "b", dedupKey: "movie:tmdb:2", addedAt: UPGRADED },
         { ratingKey: "c", dedupKey: "movie:tmdb:3", addedAt: UPGRADED },
-        { ratingKey: "d", dedupKey: "movie:tmdb:2", addedAt: new Date("2020-01-01T00:00:00Z") },
+        { ratingKey: "d", dedupKey: "movie:tmdb:4", addedAt: new Date("2020-01-01T00:00:00Z") },
       ],
       NOW,
     );
@@ -92,7 +100,20 @@ describe("resolvePreservedAddedAt", () => {
     expect(resolved).toEqual([ORIGINAL, ORIGINAL, UPGRADED, new Date("2020-01-01T00:00:00Z")]);
     // The ledger read excludes the batch's own rows when it looks for other holders.
     const ledgerArgs = mockPrisma.$queryRawUnsafe.mock.calls[1];
-    expect(ledgerArgs.slice(1)).toEqual(["lib", ["movie:tmdb:1", "movie:tmdb:2", "movie:tmdb:3"], carryOverCutoff(NOW), ["a", "b", "c", "d"]]);
+    expect(ledgerArgs.slice(1)).toEqual(["lib", ["movie:tmdb:1", "movie:tmdb:2", "movie:tmdb:3", "movie:tmdb:4"], carryOverCutoff(NOW), ["a", "b", "c", "d"]]);
+  });
+
+  it("asks the ledger for no key that two rows of the batch share", async () => {
+    await resolvePreservedAddedAt(
+      "lib",
+      [
+        { ratingKey: "a", dedupKey: "movie:tmdb:1", addedAt: UPGRADED },
+        { ratingKey: "b", dedupKey: "movie:tmdb:1", addedAt: UPGRADED },
+        { ratingKey: "c", dedupKey: "movie:tmdb:2", addedAt: UPGRADED },
+      ],
+      NOW,
+    );
+    expect(mockPrisma.$queryRawUnsafe.mock.calls[1][2]).toEqual(["movie:tmdb:2"]);
   });
 
   it("skips the ledger read when no key can carry a date", async () => {
@@ -104,8 +125,8 @@ describe("resolvePreservedAddedAt", () => {
 describe("forgetAddedAt", () => {
   it("writes nothing while preservation is off or without a key", async () => {
     mockPrisma.appSettings.findFirst.mockResolvedValueOnce({ preserveOriginalAddedAt: false });
-    await forgetAddedAt([{ libraryId: "lib", dedupKey: "movie:tmdb:1" }], NOW);
-    await forgetAddedAt([{ libraryId: "lib", dedupKey: null }], NOW);
+    await forgetAddedAt([{ libraryId: "lib", dedupKey: "movie:tmdb:1" }], ["m1"], NOW);
+    await forgetAddedAt([{ libraryId: "lib", dedupKey: null }], ["m1"], NOW);
     expect(mockPrisma.$executeRawUnsafe).not.toHaveBeenCalled();
   });
 
@@ -117,11 +138,13 @@ describe("forgetAddedAt", () => {
         { libraryId: "lib", dedupKey: "movie:tmdb:1" },
         { libraryId: "lib", dedupKey: "series:tvdb:5:s0e0" },
       ],
+      ["m1", "m2"],
       NOW,
     );
     expect(mockPrisma.$executeRawUnsafe).toHaveBeenCalledTimes(1);
     const args = mockPrisma.$executeRawUnsafe.mock.calls[0];
     expect(args).toContainEqual(["movie:tmdb:1"]);
+    expect(args).toContainEqual(["m1", "m2"]);
   });
 });
 
@@ -179,8 +202,9 @@ describe("restoreServerAddedAt", () => {
   it("writes each correction and marks it as the app's own write", async () => {
     const setAddedAt = vi.fn().mockResolvedValue(undefined);
     const result = await restoreServerAddedAt({ setAddedAt } as unknown as MediaServerClient, server, lib, corrections, newRestoreState());
-    expect(result).toEqual({ restored: 2, failed: 0 });
-    expect(mockMarkSelfWrites).toHaveBeenCalledWith("s1", ["m1", "m2"]);
+    expect(result).toEqual({ restored: 2, failed: 0, skipped: 0 });
+    // Before and after the writes, so the echo of a late write is still covered.
+    expect(mockMarkSelfWrites.mock.calls).toEqual([["s1", ["m1", "m2"]], ["s1", ["m1", "m2"]]]);
     expect(setAddedAt).toHaveBeenCalledWith("1", "m1", "MOVIE", ORIGINAL);
   });
 
@@ -190,6 +214,7 @@ describe("restoreServerAddedAt", () => {
     expect(await restoreServerAddedAt({ setAddedAt } as unknown as MediaServerClient, server, lib, corrections, state)).toEqual({
       restored: 1,
       failed: 1,
+      skipped: 0,
     });
     expect(state.refused).toBe(false);
     expect(mockLogger.warn).toHaveBeenCalledWith("Sync", expect.stringContaining("the next full sync retries"), expect.anything());
@@ -199,8 +224,8 @@ describe("restoreServerAddedAt", () => {
     const state = newRestoreState();
     const setAddedAt = vi.fn().mockRejectedValue(failWith(status));
     const client = { setAddedAt } as unknown as MediaServerClient;
-    await restoreServerAddedAt(client, server, lib, corrections, state);
-    await restoreServerAddedAt(client, server, lib, corrections, state);
+    expect(await restoreServerAddedAt(client, server, lib, corrections, state)).toEqual({ restored: 0, failed: 2, skipped: 0 });
+    expect(await restoreServerAddedAt(client, server, lib, corrections, state)).toEqual({ restored: 0, failed: 0, skipped: 2 });
     expect(state.refused).toBe(true);
     expect(setAddedAt).toHaveBeenCalledTimes(2);
     expect(mockLogger.warn).toHaveBeenCalledTimes(1);
@@ -211,7 +236,43 @@ describe("restoreServerAddedAt", () => {
     expect(await restoreServerAddedAt({} as MediaServerClient, server, lib, corrections, newRestoreState())).toEqual({
       restored: 0,
       failed: 0,
+      skipped: 2,
     });
+    expect(
+      await restoreServerAddedAt({ setAddedAt: vi.fn() } as unknown as MediaServerClient, server, lib, [], newRestoreState()),
+    ).toEqual({ restored: 0, failed: 0, skipped: 0 });
     expect(mockMarkSelfWrites).not.toHaveBeenCalled();
+  });
+
+  it("marks and writes a long list a chunk at a time, and stops on a refusal", async () => {
+    const many = Array.from({ length: 250 }, (_, i) => ({ ratingKey: `k${i}`, addedAt: ORIGINAL }));
+    const setAddedAt = vi.fn(async (_s: string, rk: string) => {
+      if (rk === "k150") throw failWith(403);
+    });
+    const state = newRestoreState();
+    const result = await restoreServerAddedAt({ setAddedAt } as unknown as MediaServerClient, server, lib, many, state);
+    expect(result).toEqual({ restored: 199, failed: 1, skipped: 50 });
+    expect(mockMarkSelfWrites.mock.calls.map((c) => c[1].length)).toEqual([100, 100, 100, 100]);
+    expect(setAddedAt).toHaveBeenCalledTimes(200);
+  });
+
+  it("stops writing once the run is aborted", async () => {
+    const controller = new AbortController();
+    const many = Array.from({ length: 150 }, (_, i) => ({ ratingKey: `k${i}`, addedAt: ORIGINAL }));
+    const setAddedAt = vi.fn(async (_s: string, rk: string) => {
+      if (rk === "k1") controller.abort();
+    });
+    const result = await restoreServerAddedAt(
+      { setAddedAt } as unknown as MediaServerClient,
+      server,
+      lib,
+      many,
+      newRestoreState(),
+      controller.signal,
+    );
+    // The writes already started finish; nothing new is started.
+    expect(result.restored).toBeLessThan(10);
+    expect(result.restored + result.skipped).toBe(150);
+    expect(result.failed).toBe(0);
   });
 });

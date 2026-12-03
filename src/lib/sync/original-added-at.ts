@@ -28,8 +28,9 @@
  *  - media a lifecycle action deleted on purpose is tombstoned
  *    (`forgetAddedAt`, `forgottenAt`): no date from before the deletion is
  *    carried over again, so media added again later counts as new;
- *  - an episode with no season/episode number (`…:s0e0`) shares its key with
- *    every other one, so it keeps only its own date (`isPreservableKey`).
+ *  - a fallback key unrelated items share (an episode with no episode
+ *    number, a track with no artist or album, an item with no ids and no
+ *    year) keeps only its own date (`isPreservableKey`).
  *
  * With `AppSettings.restorePlexAddedAt` also on, a Plex item whose reported
  * date added is later than the preserved one is set back to it and locked
@@ -59,8 +60,6 @@ export const ADDED_AT_RESTORE_TOLERANCE_MS = 60_000;
 /** Concurrent `setAddedAt` writes per batch. */
 const RESTORE_CONCURRENCY = 4;
 
-/** Keys shared by unrelated items: an episode with no season or episode number. */
-const SHARED_KEY_SUFFIX = ":s0e0";
 
 export interface AddedAtSettings {
   /** Keep the earliest date added (`AppSettings.preserveOriginalAddedAt`). */
@@ -94,12 +93,30 @@ export function carryOverCutoff(now: Date): Date {
   return new Date(now.getTime() - ADDED_AT_CARRY_OVER_DAYS * 24 * 60 * 60 * 1000);
 }
 
-/** Whether a `dedupKey` names one item, so a date may follow it to another row. */
+/**
+ * Whether a `dedupKey` names one item, so a date may follow it to another row.
+ * `computeDedupKey` falls back to keys unrelated items share: an episode with
+ * no episode number (`series:<show>:s<n>e0`), a track with no artist or album
+ * (`unknown`), a movie or other item with no ids and no year (a trailing `:`),
+ * and the legacy album-less track keys (`music:`). Those keep only their own
+ * date. `preservableKeySql` is the SQL twin.
+ */
 export function isPreservableKey(key: string | null | undefined): key is string {
-  return !!key && !key.endsWith(SHARED_KEY_SUFFIX);
+  if (!key) return false;
+  if (key.startsWith("series:") && /:s\d+e0$/.test(key)) return false;
+  if (key.startsWith("track:") && (key.startsWith("track:unknown:") || key.slice("track:".length).includes(":unknown:"))) return false;
+  if (key.startsWith("music:")) return false;
+  if ((key.startsWith("movie:title:") || key.startsWith("title:")) && key.endsWith(":")) return false;
+  return true;
 }
 
-const PRESERVABLE_KEY_SQL = (column: string) => `${column} IS NOT NULL AND ${column} NOT LIKE '%${SHARED_KEY_SUFFIX}'`;
+export function preservableKeySql(column: string): string {
+  return `(${column} IS NOT NULL
+    AND NOT (${column} LIKE 'series:%' AND ${column} ~ ':s[0-9]+e0$')
+    AND ${column} NOT LIKE 'track:unknown:%' AND ${column} NOT LIKE 'track:%:unknown:%'
+    AND ${column} NOT LIKE 'music:%'
+    AND NOT ((${column} LIKE 'movie:title:%' OR ${column} LIKE 'title:%') AND ${column} LIKE '%:'))`;
+}
 
 /** The two switches for the (single) admin who owns `userId`'s servers. */
 export async function loadAddedAtSettings(userId: string): Promise<AddedAtSettings> {
@@ -124,7 +141,11 @@ export async function resolvePreservedAddedAt(
 ): Promise<Array<Date | null>> {
   if (rows.length === 0) return [];
   const ratingKeys = rows.map((r) => r.ratingKey);
-  const keys = [...new Set(rows.map((r) => r.dedupKey).filter(isPreservableKey))];
+  // A key on two rows of the batch is two items present at once: neither may
+  // take a ledger date (the NOT EXISTS below only sees rows outside the batch).
+  const keyCounts = new Map<string, number>();
+  for (const r of rows) if (isPreservableKey(r.dedupKey)) keyCounts.set(r.dedupKey, (keyCounts.get(r.dedupKey) ?? 0) + 1);
+  const keys = [...keyCounts].filter(([, n]) => n === 1).map(([k]) => k);
 
   const [stored, ledger] = await Promise.all([
     prisma.$queryRawUnsafe<Array<{ ratingKey: string; addedAt: Date }>>(
@@ -229,7 +250,7 @@ export async function refreshLibraryAddedAt(libraryId: string, now: Date, seenSi
      SELECT gen_random_uuid()::text, $1, "dedupKey", MIN("addedAt"),
             MAX(CASE WHEN "updatedAt" >= $4 THEN $2 ELSE "updatedAt" END)
        FROM "MediaItem"
-      WHERE "libraryId" = $1 AND ${PRESERVABLE_KEY_SQL(`"dedupKey"`)} AND "addedAt" IS NOT NULL
+      WHERE "libraryId" = $1 AND ${preservableKeySql(`"dedupKey"`)} AND "addedAt" IS NOT NULL
       GROUP BY "dedupKey" ` + ledgerConflict(3),
     libraryId, now, cutoff, seenSince,
   );
@@ -247,7 +268,7 @@ export async function rememberRemovedItems(mediaItemIds: string[], now: Date): P
   await prisma.$executeRawUnsafe(
     `INSERT INTO "OriginalAddedAt" ("id","libraryId","dedupKey","addedAt","lastSeenAt")
      SELECT gen_random_uuid()::text, "libraryId", "dedupKey", MIN("addedAt"), $2 FROM "MediaItem"
-      WHERE "id" = ANY($1::text[]) AND ${PRESERVABLE_KEY_SQL(`"dedupKey"`)} AND "addedAt" IS NOT NULL
+      WHERE "id" = ANY($1::text[]) AND ${preservableKeySql(`"dedupKey"`)} AND "addedAt" IS NOT NULL
       GROUP BY "libraryId", "dedupKey" ` + ledgerConflict(3),
     mediaItemIds, now, carryOverCutoff(now),
   );
@@ -268,7 +289,7 @@ export async function transferAddedAtFromRemoved(
   const rows = await prisma.$queryRawUnsafe<Array<{ libraryId: string; ratingKey: string; addedAt: Date }>>(
     `WITH removed AS (
        SELECT "libraryId", "dedupKey", MIN("addedAt") AS "addedAt" FROM "MediaItem"
-        WHERE "id" = ANY($1::text[]) AND ${PRESERVABLE_KEY_SQL(`"dedupKey"`)} AND "addedAt" IS NOT NULL
+        WHERE "id" = ANY($1::text[]) AND ${preservableKeySql(`"dedupKey"`)} AND "addedAt" IS NOT NULL
         GROUP BY "libraryId", "dedupKey"
      ), survivor AS (
        SELECT r."libraryId", r."dedupKey", r."addedAt" AS "removedAddedAt", MIN(mi."id") AS "id", COUNT(*) AS "n"
@@ -293,10 +314,14 @@ export async function transferAddedAtFromRemoved(
  * Media a lifecycle action deleted on purpose: tombstone its keys, so no date
  * from before now is carried over again — the copy still listed until the
  * server drops it is ignored, and media added again later counts as new.
- * Nothing to do while preservation is off (turning it off clears the ledger).
+ * `deletedIds` are the rows the action deleted: a key another row of the
+ * library still holds (an edition the action left alone) is not tombstoned,
+ * which would throw away that row's own preserved date. Nothing to do while
+ * preservation is off (turning it off clears the ledger).
  */
 export async function forgetAddedAt(
   entries: Array<{ libraryId: string; dedupKey: string | null }>,
+  deletedIds: string[],
   now: Date = new Date(),
 ): Promise<void> {
   const pairs = new Map<string, { libraryId: string; dedupKey: string }>();
@@ -313,9 +338,13 @@ export async function forgetAddedAt(
      SELECT gen_random_uuid()::text, f."libraryId", f."dedupKey", $3, $3, $3
        FROM unnest($1::text[], $2::text[]) AS f("libraryId", "dedupKey")
        JOIN "Library" l ON l."id" = f."libraryId"
+      WHERE NOT EXISTS (
+        SELECT 1 FROM "MediaItem" mi
+         WHERE mi."libraryId" = f."libraryId" AND mi."dedupKey" = f."dedupKey"
+           AND NOT (mi."id" = ANY($4::text[])))
      ON CONFLICT ("libraryId","dedupKey") DO UPDATE SET
        "addedAt" = EXCLUDED."addedAt", "lastSeenAt" = EXCLUDED."lastSeenAt", "forgottenAt" = EXCLUDED."forgottenAt"`,
-    list.map((p) => p.libraryId), list.map((p) => p.dedupKey), now,
+    list.map((p) => p.libraryId), list.map((p) => p.dedupKey), now, deletedIds,
   );
 }
 
@@ -373,12 +402,16 @@ function httpStatusOf(error: unknown): number | undefined {
   return typeof status === "number" ? status : undefined;
 }
 
+/** Writes per self-write mark: each chunk is marked before and after its writes. */
+const RESTORE_CHUNK = 100;
+
 /**
  * Set each corrected item's date added back on the server and lock it. Never
  * throws: a sync must not fail because a correction could not be written. A
  * transient failure is retried by the next full sync's listing comparison
  * (`reconcileListedAddedAt`); a refusal (401/403) stops the write-back for the
- * rest of the run (`state`) and says why once.
+ * rest of the run (`state`) and says why once. `signal` stops it between
+ * writes; what was not attempted is counted as `skipped`.
  */
 export async function restoreServerAddedAt(
   client: MediaServerClient,
@@ -386,41 +419,64 @@ export async function restoreServerAddedAt(
   library: { key: string; type: "MOVIE" | "SERIES" | "MUSIC" },
   corrections: AddedAtCorrection[],
   state: RestoreState,
-): Promise<{ restored: number; failed: number }> {
-  if (corrections.length === 0 || !client.setAddedAt || state.refused) return { restored: 0, failed: 0 };
+  signal?: AbortSignal,
+): Promise<{ restored: number; failed: number; skipped: number }> {
+  if (corrections.length === 0) return { restored: 0, failed: 0, skipped: 0 };
+  if (!client.setAddedAt || state.refused || signal?.aborted) return { restored: 0, failed: 0, skipped: corrections.length };
   const setAddedAt = client.setAddedAt.bind(client);
 
-  // The server echoes each write over its notification socket as a metadata
-  // change; the stored row already holds the date, so the echo is ignorable.
-  markSelfWrites(server.id, corrections.map((c) => c.ratingKey));
-  const results = await settleWithConcurrency(corrections, RESTORE_CONCURRENCY, (c) =>
-    setAddedAt(library.key, c.ratingKey, library.type, c.addedAt),
-  );
+  let restored = 0;
+  let skipped = 0;
+  const errors: unknown[] = [];
+  let refusal: unknown = null;
+  for (let start = 0; start < corrections.length; start += RESTORE_CHUNK) {
+    if (state.refused || signal?.aborted) {
+      skipped += corrections.length - start;
+      break;
+    }
+    const chunk = corrections.slice(start, start + RESTORE_CHUNK);
+    const keys = chunk.map((c) => c.ratingKey);
+    // The server echoes each write over its notification socket as a metadata
+    // change; the stored row already holds the date, so the echo is
+    // ignorable. Marked per chunk, and again once its writes finish, so a long
+    // write-back never outlives the mark (`SELF_WRITE_TTL_MS`).
+    markSelfWrites(server.id, keys);
+    const results = await settleWithConcurrency(chunk, RESTORE_CONCURRENCY, async (c) => {
+      if (signal?.aborted || state.refused) return false;
+      await setAddedAt(library.key, c.ratingKey, library.type, c.addedAt);
+      return true;
+    });
+    markSelfWrites(server.id, keys);
+    for (const result of results) {
+      if (result.status === "fulfilled") {
+        if (result.value) restored++;
+        else skipped++;
+        continue;
+      }
+      errors.push(result.reason);
+      const status = httpStatusOf(result.reason);
+      if ((status === 401 || status === 403) && !refusal) {
+        refusal = result.reason;
+        state.refused = true;
+      }
+    }
+  }
 
-  const errors = results.filter((r): r is PromiseRejectedResult => r.status === "rejected").map((r) => r.reason);
-  const restored = corrections.length - errors.length;
   if (restored > 0) {
     logger.info("Sync", `Restored the original date added of ${restored} item(s) on "${server.name}"`);
   }
-  if (errors.length > 0) {
-    const refusal = errors.find((e) => {
-      const status = httpStatusOf(e);
-      return status === 401 || status === 403;
-    });
-    if (refusal) {
-      state.refused = true;
-      logger.warn(
-        "Sync",
-        `"${server.name}" refused to change the date added (HTTP ${httpStatusOf(refusal)}); its token may not edit the library. ` +
-          `Not restoring dates on it for the rest of this sync — use the server owner's token or turn off "Restore the date in Plex"`,
-      );
-    } else {
-      logger.warn(
-        "Sync",
-        `Could not restore the original date added of ${errors.length} item(s) on "${server.name}"; the next full sync retries`,
-        { error: String(errors[0]) },
-      );
-    }
+  if (refusal) {
+    logger.warn(
+      "Sync",
+      `"${server.name}" refused to change the date added (HTTP ${httpStatusOf(refusal)}); its token may not edit the library. ` +
+        `Not restoring dates on it for the rest of this run — use the server owner's token or turn off "Restore the date in Plex"`,
+    );
+  } else if (errors.length > 0) {
+    logger.warn(
+      "Sync",
+      `Could not restore the original date added of ${errors.length} item(s) on "${server.name}"; the next full sync retries`,
+      { error: String(errors[0]) },
+    );
   }
-  return { restored, failed: errors.length };
+  return { restored, failed: errors.length, skipped };
 }
