@@ -40,6 +40,14 @@ RUN PRISMA_VERSION="$(cat /tmp/prisma-version)" && \
     echo "Pinning prisma CLI to ${PRISMA_VERSION}" && \
     npm init -y > /dev/null 2>&1 && \
     npm install --no-package-lock --no-fund --no-audit "prisma@${PRISMA_VERSION}"
+# The CLI ships Prisma Studio's UI and the embedded Postgres behind `prisma dev`;
+# the entrypoint runs only `migrate deploy` and `db push`. The CLI still loads
+# @prisma/studio-core/data and @prisma/dev at startup, so those stay. Running it
+# afterwards fails the build when a Prisma release starts needing a removed one.
+RUN cd node_modules && \
+    rm -rf @prisma/studio-core/dist/ui @electric-sql @prisma/streams-local \
+      react react-dom scheduler elkjs @visx @types && \
+    node prisma/build/index.js --version
 
 # The runtime starts from the plain Node image, not `base`: nothing here installs
 # anything, so pnpm stays in the build stages. Keep the tag in step with `base`.
