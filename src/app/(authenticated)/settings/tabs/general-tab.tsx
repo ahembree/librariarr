@@ -22,6 +22,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { AddedAtDriftDialog } from "@/components/added-at-drift-dialog";
 import {
   CheckCircle,
   DatabaseBackup,
@@ -359,6 +360,19 @@ export function GeneralTab({
               disabled={savingAddedAt || !preserveOriginalAddedAt}
             />
           </div>
+
+          {preserveOriginalAddedAt && servers.some((s) => s.type === "PLEX" && s.enabled) && (
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+              <div className="space-y-0.5">
+                <Label>Out-of-sync dates in Plex</Label>
+                <p className="text-sm text-muted-foreground">
+                  Compare every Plex item&apos;s date added with its preserved original date, preview the items
+                  that differ, and set them back in Plex.
+                </p>
+              </div>
+              <AddedAtDriftDialog className="shrink-0" />
+            </div>
+          )}
 
           {servers.length > 1 && (
             <>

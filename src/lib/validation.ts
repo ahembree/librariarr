@@ -284,6 +284,11 @@ export const addedAtSettingsSchema = z
     path: ["restorePlexAddedAt"],
   });
 
+/** `POST /api/settings/added-at/drift`: list the out-of-sync Plex dates, or set them back. */
+export const addedAtDriftSchema = z.object({
+  mode: z.enum(["preview", "apply"]),
+});
+
 export const titlePreferenceSchema = z.object({
   serverId: z.string().nullable().optional(),
   field: z.enum(["title", "artwork"]),
