@@ -118,6 +118,7 @@ export const BACKUP_TABLE_ORDER = [
   "mediaItem",
   "mediaItemExternalId",
   "mediaStream",
+  "originalAddedAt",
   "syncJob",
   "sonarrInstance",
   "radarrInstance",
@@ -158,7 +159,7 @@ const TABLE_ORDER = BACKUP_TABLE_ORDER;
 
 // Tables that depend on mediaItem or are populated by sync — excluded from config-only backups
 const MEDIA_DEPENDENT_TABLES = new Set([
-  "mediaItem", "mediaItemExternalId", "mediaStream", "syncJob",
+  "mediaItem", "mediaItemExternalId", "mediaStream", "originalAddedAt", "syncJob",
   "ruleMatch", "lifecycleAction", "lifecycleException", "watchHistory",
   "logEntry",
 ]);

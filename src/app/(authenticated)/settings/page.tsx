@@ -406,6 +406,9 @@ export default function SettingsPage() {
   const [realtimeSync, setRealtimeSync] = useState(true);
   const [savingRealtime, setSavingRealtime] = useState(false);
   const [realtimeServers, setRealtimeServers] = useState<RealtimeServerStatus[]>([]);
+  const [preserveOriginalAddedAt, setPreserveOriginalAddedAt] = useState(false);
+  const [restorePlexAddedAt, setRestorePlexAddedAt] = useState(false);
+  const [savingAddedAt, setSavingAddedAt] = useState(false);
 
   // Schedule info (next run times)
   const [scheduleInfo, setScheduleInfo] = useState<ScheduleInfo | null>(null);
@@ -534,6 +537,19 @@ export default function SettingsPage() {
       if (response.ok) {
         const data = await response.json();
         setRealtimeSync(data.realtimeSync ?? true);
+      }
+    } catch {
+      // Silent
+    }
+  }, []);
+
+  const fetchAddedAtSetting = useCallback(async () => {
+    try {
+      const response = await bundleOf(bundleRef).get("/api/settings/added-at");
+      if (response.ok) {
+        const data = await response.json();
+        setPreserveOriginalAddedAt(data.preserveOriginalAddedAt ?? false);
+        setRestorePlexAddedAt(data.restorePlexAddedAt ?? false);
       }
     } catch {
       // Silent
@@ -894,6 +910,7 @@ export default function SettingsPage() {
         fetchDedupSetting,
         fetchRealtimeSetting,
         fetchRealtimeStatus,
+        fetchAddedAtSetting,
         fetchLogRetention,
         fetchActionRetention,
         fetchDeleteCeiling,
@@ -909,7 +926,7 @@ export default function SettingsPage() {
       ai: [TAB_CODE.ai.load, fetchAiSettings],
       system: [TAB_CODE.system.load, fetchSystemInfo, fetchImageCacheStats],
     }),
-    [fetchServers, fetchSettings, integrationFetchers, fetchSystemInfo, fetchAccentColor, fetchChipColors, fetchLogRetention, fetchActionRetention, fetchDeleteCeiling, fetchBackupSettings, fetchLifecycleSchedule, fetchScheduleInfo, fetchDiscordSettings, fetchAiSettings, fetchDedupSetting, fetchRealtimeSetting, fetchRealtimeStatus, fetchImageCacheStats, fetchAuthInfo, fetchTitlePreference, preloadAuthSections],
+    [fetchServers, fetchSettings, integrationFetchers, fetchSystemInfo, fetchAccentColor, fetchChipColors, fetchLogRetention, fetchActionRetention, fetchDeleteCeiling, fetchBackupSettings, fetchLifecycleSchedule, fetchScheduleInfo, fetchDiscordSettings, fetchAiSettings, fetchDedupSetting, fetchRealtimeSetting, fetchRealtimeStatus, fetchAddedAtSetting, fetchImageCacheStats, fetchAuthInfo, fetchTitlePreference, preloadAuthSections],
   );
 
   // A fetcher two tabs share, or a tab opened twice, runs once.
@@ -1659,6 +1676,30 @@ export default function SettingsPage() {
     }
   };
 
+  const saveAddedAtSetting = async (value: { preserveOriginalAddedAt: boolean; restorePlexAddedAt: boolean }) => {
+    // Writing back to Plex needs preservation on, so turning that off turns both off.
+    const next = { ...value, restorePlexAddedAt: value.preserveOriginalAddedAt && value.restorePlexAddedAt };
+    setSavingAddedAt(true);
+    try {
+      const res = await fetch("/api/settings/added-at", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(next),
+      });
+      if (!res.ok) {
+        toast.error("Failed to save date added setting");
+        return;
+      }
+      setPreserveOriginalAddedAt(next.preserveOriginalAddedAt);
+      setRestorePlexAddedAt(next.restorePlexAddedAt);
+      toast.success("Date added setting saved");
+    } catch {
+      toast.error("Failed to save date added setting");
+    } finally {
+      setSavingAddedAt(false);
+    }
+  };
+
   const saveLogRetention = async () => {
     const days = parseInt(logRetentionInput);
     if (isNaN(days) || days < 1 || days > 365) return;
@@ -2291,6 +2332,10 @@ export default function SettingsPage() {
               savingRealtime={savingRealtime}
               onSaveRealtimeSetting={saveRealtimeSetting}
               realtimeServers={realtimeServers}
+              preserveOriginalAddedAt={preserveOriginalAddedAt}
+              restorePlexAddedAt={restorePlexAddedAt}
+              savingAddedAt={savingAddedAt}
+              onSaveAddedAtSetting={saveAddedAtSetting}
               logRetentionDays={logRetentionDays}
               logRetentionInput={logRetentionInput}
               savingLogRetention={savingLogRetention}

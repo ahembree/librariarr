@@ -92,6 +92,17 @@ export interface MediaServerClient {
    * it every new Jellyfin/Emby item escalated to a whole-server sync.
    */
   resolveLibraryKey?(ratingKey: string): Promise<string | null>;
+  /**
+   * Set an item's date added and lock the field, so the server's
+   * "Recently Added" no longer shows an item whose file was only replaced.
+   * Optional: only Plex implements it (`src/lib/sync/original-added-at.ts`).
+   */
+  setAddedAt?(
+    sectionKey: string,
+    ratingKey: string,
+    libraryType: "MOVIE" | "SERIES" | "MUSIC",
+    addedAt: Date,
+  ): Promise<void>;
 
   // Watch data
   getWatchHistory(

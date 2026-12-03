@@ -22,6 +22,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { AddedAtDriftDialog } from "@/components/added-at-drift-dialog";
 import {
   CheckCircle,
   DatabaseBackup,
@@ -67,6 +68,12 @@ interface GeneralTabProps {
   savingRealtime: boolean;
   onSaveRealtimeSetting: (checked: boolean) => void;
   realtimeServers: RealtimeServerStatus[];
+
+  // Original date added
+  preserveOriginalAddedAt: boolean;
+  restorePlexAddedAt: boolean;
+  savingAddedAt: boolean;
+  onSaveAddedAtSetting: (value: { preserveOriginalAddedAt: boolean; restorePlexAddedAt: boolean }) => void;
 
   // Log retention
   logRetentionDays: number;
@@ -132,6 +139,10 @@ export function GeneralTab({
   savingRealtime,
   onSaveRealtimeSetting,
   realtimeServers,
+  preserveOriginalAddedAt,
+  restorePlexAddedAt,
+  savingAddedAt,
+  onSaveAddedAtSetting,
   logRetentionDays,
   logRetentionInput,
   savingLogRetention,
@@ -309,6 +320,59 @@ export function GeneralTab({
           </div>
           {realtimeSync && realtimeServers.length > 0 && (
             <RealtimeConnectionList servers={realtimeServers} />
+          )}
+
+          <Separator />
+
+          <div className="flex items-center justify-between gap-4">
+            <div className="space-y-0.5">
+              <Label htmlFor="preserve-original-added-at">Preserve original date added</Label>
+              <p className="text-sm text-muted-foreground">
+                Keep the earliest date added Librariarr has seen for each item when its file is replaced
+                (a quality upgrade or downgrade), instead of the newer date the media server assigns. Applies
+                to Date Added rules, sorting and Recently Added in Librariarr from the next sync.
+              </p>
+            </div>
+            <Switch
+              id="preserve-original-added-at"
+              checked={preserveOriginalAddedAt}
+              onCheckedChange={(checked) =>
+                onSaveAddedAtSetting({ preserveOriginalAddedAt: checked, restorePlexAddedAt })
+              }
+              disabled={savingAddedAt}
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-4">
+            <div className="space-y-0.5">
+              <Label htmlFor="restore-plex-added-at">Restore the date in Plex</Label>
+              <p className="text-sm text-muted-foreground">
+                Also write the preserved date back to Plex and lock it, so replaced files stop appearing in
+                Plex&apos;s Recently Added. Jellyfin and Emby are not changed. Turning this off does not unlock the
+                dates already written: Plex keeps them until you unlock the field on the item.
+              </p>
+            </div>
+            <Switch
+              id="restore-plex-added-at"
+              checked={preserveOriginalAddedAt && restorePlexAddedAt}
+              onCheckedChange={(checked) =>
+                onSaveAddedAtSetting({ preserveOriginalAddedAt, restorePlexAddedAt: checked })
+              }
+              disabled={savingAddedAt || !preserveOriginalAddedAt}
+            />
+          </div>
+
+          {preserveOriginalAddedAt && servers.some((s) => s.type === "PLEX" && s.enabled) && (
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+              <div className="space-y-0.5">
+                <Label>Out-of-sync dates in Plex</Label>
+                <p className="text-sm text-muted-foreground">
+                  Compare every Plex item&apos;s date added with its preserved original date, preview the items
+                  that differ, and set them back in Plex.
+                </p>
+              </div>
+              <AddedAtDriftDialog className="shrink-0" />
+            </div>
           )}
 
           {servers.length > 1 && (

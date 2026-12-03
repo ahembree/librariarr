@@ -273,6 +273,22 @@ export const realtimeSettingsSchema = z.object({
   realtimeSync: z.boolean(),
 });
 
+/** `PUT /api/settings/added-at`. Writing back to Plex needs preservation on. */
+export const addedAtSettingsSchema = z
+  .object({
+    preserveOriginalAddedAt: z.boolean(),
+    restorePlexAddedAt: z.boolean(),
+  })
+  .refine((v) => v.preserveOriginalAddedAt || !v.restorePlexAddedAt, {
+    message: "Restoring the date in Plex requires preserving the original date added",
+    path: ["restorePlexAddedAt"],
+  });
+
+/** `POST /api/settings/added-at/drift`: list the out-of-sync Plex dates, or set them back. */
+export const addedAtDriftSchema = z.object({
+  mode: z.enum(["preview", "apply"]),
+});
+
 export const titlePreferenceSchema = z.object({
   serverId: z.string().nullable().optional(),
   field: z.enum(["title", "artwork"]),
