@@ -171,6 +171,31 @@ describe("POST /api/system/fixes/[id]", () => {
     expect(body).toEqual({ changed: 0 });
   });
 
+  it("on Plex promotes width-first values only at the tier's full height; on Jellyfin promotes all", async () => {
+    const user = await createTestUser();
+    setMockSession({ isLoggedIn: true, userId: user.id });
+    const plexLib = await createTestLibrary((await createTestServer(user.id, { type: "PLEX" })).id);
+    const jfLib = await createTestLibrary(
+      (await createTestServer(user.id, { type: "JELLYFIN", name: "JF" })).id,
+    );
+
+    const plexFiveFour = await item(plexLib.id, "720", 1280, 1024);
+    const plex2048 = await item(plexLib.id, "1080", 2560, 2048);
+    const plexTall4k = await item(plexLib.id, "1080", 2880, 2160);
+    const jfFiveFour = await item(jfLib.id, "720", 1280, 1024);
+    const jf2048 = await item(jfLib.id, "1080", 2560, 2048);
+
+    const body = await expectJson<{ changed: number }>(
+      await callRouteWithParams(POST, { id: FIX }, { method: "POST" }),
+    );
+    expect(body).toEqual({ changed: 3 });
+    expect(await resolutionOf(plexFiveFour.id)).toBe("720");
+    expect(await resolutionOf(plex2048.id)).toBe("1080");
+    expect(await resolutionOf(plexTall4k.id)).toBe("4k");
+    expect(await resolutionOf(jfFiveFour.id)).toBe("1080");
+    expect(await resolutionOf(jf2048.id)).toBe("4k");
+  });
+
   it("only touches the signed-in user's servers", async () => {
     const user = await createTestUser();
     const other = await createTestUser();

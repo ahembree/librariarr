@@ -24,6 +24,12 @@ const RESOLUTION_LABELS: Record<string, string> = {
  * Handles both standard values ("1080", "4k") and non-standard pixel heights
  * ("1024p", "872p", "536p") by mapping to the nearest standard resolution.
  *
+ * Its height cut-offs (2000 / 900 / 600 / 300) are deliberately NOT those of
+ * `DIMENSION_TIERS` (2000 / 1000 / 700 / 450), which decide the stored value:
+ * this one labels raw strings such as a session's or Tracearr record's
+ * `videoResolution`, so a raw "960" reads 1080P here while a synced 1280x960
+ * file is stored as "720". Align the two deliberately, with `resolutionLabelSql`.
+ *
  * Returns: "4K", "1080P", "720P", "480P", "SD", or "Other"
  */
 export function normalizeResolutionLabel(resolution: string | null | undefined): string {
@@ -107,6 +113,12 @@ const SERVER_RESOLUTION_LABELS: Record<string, string> = {
  * a height with the same tiers as `normalizeResolutionFromDimensions` ("576" →
  * "480", "360" → "sd"). Anything else is unrecognised.
  *
+ * The numeric labels Plex sends (480, 576, 720, 1080, 2160) land in the same
+ * tier under the first height cut-offs (900 / 600 / 300) and the current ones,
+ * so no stored row needs migrating for them. A numeric label from 300 to 449
+ * ("360") was stored as "480" by the first cut-offs and is "sd" now; a row
+ * holding one keeps "480" until a full sync re-reads the item.
+ *
  * Returns: "4k", "1080", "720", "480", "sd", or undefined
  */
 export function normalizeServerResolutionLabel(
@@ -152,7 +164,8 @@ export function resolveMediaResolution(
  * live in the series routes and drifted from it and from each other (one had
  * 1080/720/480 cut-offs against the helper's 900/600/300, so a show's chips
  * disagreed with its seasons'). `tests/integration/media/resolution-label-sql.test.ts`
- * runs this CASE against the TS function over the same inputs.
+ * runs this CASE against the TS function over the same inputs. Like the TS
+ * function, its numeric cut-offs differ from the stored-value `DIMENSION_TIERS`.
  */
 export function resolutionLabelSql(expr: string): string {
   // LOWER + first-`p` removal, as `resolution.toLowerCase().replace("p", "")`.

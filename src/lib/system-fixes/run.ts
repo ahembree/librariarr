@@ -59,6 +59,10 @@ const FIRST_MAX_TIERS: readonly DimensionTier[] = [
 /** What `normalizeResolutionFromDimensions` gives the row today. */
 const CURRENT_TIER = maxTierSql(DIMENSION_TIERS);
 
+/** The full standard height of the row's current tier (2160 for 4k, 1080, 720, 480; 0 for sd). */
+const STANDARD_HEIGHT_OF_CURRENT_TIER = `(CASE ${CURRENT_TIER}
+    WHEN '4k' THEN 2160 WHEN '1080' THEN 1080 WHEN '720' THEN 720 WHEN '480' THEN 480 ELSE 0 END)`;
+
 /**
  * Corrects rows stored by a superseded dimension rule: the stored value is
  * exactly what the width-first rule or the first "higher tier wins" rule gives
@@ -68,6 +72,14 @@ const CURRENT_TIER = maxTierSql(DIMENSION_TIERS);
  * current rule's value it matches neither, so a second run changes nothing;
  * and the current rule agrees with Plex's own label on the 4:3 content where
  * the first rule did not, so a full sync no longer undoes the fix.
+ *
+ * A Plex row's value may be Plex's own label, which the next full sync writes
+ * back, so on Plex a width-first value is promoted only when the file's height
+ * reaches the full standard height of its new tier: 2880x2160 to 4k and
+ * 1440x1080 to 1080, as Plex labels them. A height between the cut-off and the
+ * standard height (1280x1024, 2560x2048) rests on cut-offs no Plex label has
+ * confirmed and would fight the sync if Plex disagreed, so it is left alone.
+ * Jellyfin/Emby store the dimension rule itself, so every correction applies.
  */
 async function fixResolutionAspectRatio(userId: string): Promise<number> {
   return prisma.$executeRawUnsafe(
@@ -78,8 +90,14 @@ async function fixResolutionAspectRatio(userId: string): Promise<number> {
       WHERE mi."libraryId" = l."id"
         AND s."userId" = $1
         AND (COALESCE(mi."videoWidth", 0) <> 0 OR COALESCE(mi."videoHeight", 0) <> 0)
-        AND mi."resolution" IN (${WIDTH_FIRST_TIER}, ${maxTierSql(FIRST_MAX_TIERS)})
-        AND mi."resolution" <> ${CURRENT_TIER}`,
+        AND mi."resolution" <> ${CURRENT_TIER}
+        AND (
+          mi."resolution" = ${maxTierSql(FIRST_MAX_TIERS)}
+          OR (
+            mi."resolution" = ${WIDTH_FIRST_TIER}
+            AND (s."type" <> 'PLEX' OR COALESCE(mi."videoHeight", 0) >= ${STANDARD_HEIGHT_OF_CURRENT_TIER})
+          )
+        )`,
     userId,
   );
 }
