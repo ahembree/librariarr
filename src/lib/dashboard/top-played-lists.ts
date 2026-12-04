@@ -40,3 +40,25 @@ export function visibleTopPlayedTypes(
   const shown = listTypes.filter((t) => !hidden?.includes(t));
   return shown.length > 0 ? shown : [...listTypes];
 }
+
+/**
+ * The card's hidden values after turning list `type` on or off, built from
+ * what is on screen rather than the saved values: when every listable type is
+ * saved as hidden the card shows them all, and editing the saved values alone
+ * would change nothing. Values for types the card cannot list now (a library
+ * removed, a filter set) are kept, so they apply again when the type returns.
+ */
+export function toggleTopPlayedList(
+  listTypes: readonly CardMediaType[],
+  shownTypes: readonly CardMediaType[],
+  hidden: readonly string[] | undefined,
+  type: CardMediaType,
+  on: boolean,
+): string[] {
+  const kept = (hidden ?? []).filter((v) => !listTypes.includes(v as CardMediaType));
+  const shownAfter = new Set(shownTypes);
+  if (on) shownAfter.add(type);
+  else shownAfter.delete(type);
+  if (shownAfter.size === 0) return [...(hidden ?? [])];
+  return [...kept, ...listTypes.filter((t) => !shownAfter.has(t))];
+}

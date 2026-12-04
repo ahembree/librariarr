@@ -30,6 +30,7 @@ import {
   TOP_PLAYED_LIST_LABELS,
   topPlayedListTypes,
   visibleTopPlayedTypes,
+  toggleTopPlayedList,
 } from "@/lib/dashboard/top-played-lists";
 import { PLAY_RANGE_OPTIONS, isPlayRange, playRangeLabel, type PlayRange } from "@/lib/dashboard/play-range";
 
@@ -260,10 +261,11 @@ export function TopPlayed({
 
   // All time with no plays at all: nothing to show (as before). A window keeps
   // the card, so its range can be changed back.
-  if (
-    shownTypes.length === 0 ||
-    (!range && topMovies.length === 0 && topSeries.length === 0 && topMusic.length === 0)
-  ) {
+  const shownEmpty =
+    (!showMovies || topMovies.length === 0) &&
+    (!showSeries || topSeries.length === 0) &&
+    (!showMusic || topMusic.length === 0);
+  if (shownTypes.length === 0 || (!range && shownEmpty)) {
     return null;
   }
 
@@ -318,10 +320,9 @@ export function TopPlayed({
                 // The last list shown cannot be turned off.
                 disabled={checked && shownTypes.length === 1}
                 onSelect={(e) => e.preventDefault()}
-                onCheckedChange={(on) => {
-                  const hidden = (choices.hidden ?? []).filter((v) => v !== t);
-                  updateChoices({ hidden: on ? hidden : [...hidden, t] });
-                }}
+                onCheckedChange={(on) =>
+                  updateChoices({ hidden: toggleTopPlayedList(listTypes, shownTypes, choices.hidden, t, on) })
+                }
               >
                 {TOP_PLAYED_LIST_LABELS[t]}
               </DropdownMenuCheckboxItem>
