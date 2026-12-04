@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ComponentProps } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Film, Tv, Music, Play } from "lucide-react";
+import { Film, Tv, Music, Play, ListFilter } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { FadeImage } from "@/components/fade-image";
 import { CACHE_WIDTH_GRID, withImageWidth } from "@/lib/image-url";
@@ -16,8 +16,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Button } from "@/components/ui/button";
 import { useDashboardCardDisplay } from "@/hooks/use-dashboard-card-display";
 import type { CardDisplay } from "@/lib/dashboard/card-display";
+import {
+  TOP_PLAYED_LIST_LABELS,
+  topPlayedListTypes,
+  visibleTopPlayedTypes,
+  toggleTopPlayedList,
+} from "@/lib/dashboard/top-played-lists";
 import { PLAY_RANGE_OPTIONS, isPlayRange, playRangeLabel, type PlayRange } from "@/lib/dashboard/play-range";
 
 interface TopMovie {
@@ -44,6 +58,8 @@ interface TopPlayedProps {
   topSeries: TopSeries[];
   topMusic: TopMusic[];
   filterType?: "MOVIE" | "SERIES" | "MUSIC";
+  /** The library types that exist; a type with no library gets no list. */
+  availableTypes?: string[];
   /** The dashboard's server pick, for the windowed lists' request. */
   serverId?: string;
   /** The card's saved display choices (its time range) and their setter. */
@@ -220,6 +236,7 @@ export function TopPlayed({
   topSeries: allTimeSeries,
   topMusic: allTimeMusic,
   filterType,
+  availableTypes,
   serverId,
   display,
   onDisplayChange,
@@ -231,9 +248,11 @@ export function TopPlayed({
   const range = choices.range;
   const { lists: windowLists, failed } = useWindowLists(range, serverId, allTimeMovies);
 
-  const showMovies = !filterType || filterType === "MOVIE";
-  const showSeries = !filterType || filterType === "SERIES";
-  const showMusic = !filterType || filterType === "MUSIC";
+  const listTypes = topPlayedListTypes(filterType, availableTypes);
+  const shownTypes = visibleTopPlayedTypes(listTypes, choices.hidden);
+  const showMovies = shownTypes.includes("MOVIE");
+  const showSeries = shownTypes.includes("SERIES");
+  const showMusic = shownTypes.includes("MUSIC");
 
   const lists = range ? windowLists : { topMovies: allTimeMovies, topSeries: allTimeSeries, topMusic: allTimeMusic };
   const topMovies = lists?.topMovies ?? [];
@@ -242,7 +261,11 @@ export function TopPlayed({
 
   // All time with no plays at all: nothing to show (as before). A window keeps
   // the card, so its range can be changed back.
-  if (!range && topMovies.length === 0 && topSeries.length === 0 && topMusic.length === 0) {
+  const shownEmpty =
+    (!showMovies || topMovies.length === 0) &&
+    (!showSeries || topSeries.length === 0) &&
+    (!showMusic || topMusic.length === 0);
+  if (shownTypes.length === 0 || (!range && shownEmpty)) {
     return null;
   }
 
@@ -277,9 +300,46 @@ export function TopPlayed({
       </SelectContent>
     </Select>
   );
-  // One picker for the three lists, on the first one shown.
+  // Which lists the card shows, when it could show more than one.
+  const listsMenu =
+    listTypes.length > 1 ? (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline" size="icon-sm" aria-label="Lists shown">
+            <ListFilter className="h-3.5 w-3.5" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuLabel className="eyebrow">Lists</DropdownMenuLabel>
+          {listTypes.map((t) => {
+            const checked = shownTypes.includes(t);
+            return (
+              <DropdownMenuCheckboxItem
+                key={t}
+                checked={checked}
+                // The last list shown cannot be turned off.
+                disabled={checked && shownTypes.length === 1}
+                onSelect={(e) => e.preventDefault()}
+                onCheckedChange={(on) =>
+                  updateChoices({ hidden: toggleTopPlayedList(listTypes, shownTypes, choices.hidden, t, on) })
+                }
+              >
+                {TOP_PLAYED_LIST_LABELS[t]}
+              </DropdownMenuCheckboxItem>
+            );
+          })}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    ) : null;
+  const controls = (
+    <>
+      {rangeSelect}
+      {listsMenu}
+    </>
+  );
+  // One set of controls for the lists, on the first one shown.
   const firstShown = showMovies ? "movies" : showSeries ? "series" : "music";
-  const controlsFor = (list: "movies" | "series" | "music") => (list === firstShown ? rangeSelect : undefined);
+  const controlsFor = (list: "movies" | "series" | "music") => (list === firstShown ? controls : undefined);
 
   const movieCard = (
     <InsightCard
@@ -452,13 +512,15 @@ export function TopPlayed({
     </InsightCard>
   );
 
-  const visibleCount = [showMovies, showSeries, showMusic].filter(Boolean).length;
+  const visibleCount = shownTypes.length;
 
   return (
     // Columns by the card's width (the dashboard cell is a size container),
     // not the window's. A height set shorter than the lists scrolls them as
     // one, instead of running them out of the cell over the cards below.
-    <div className={`grid h-full gap-6 overflow-auto ${visibleCount >= 2 ? "@2xl:grid-cols-2" : ""}`}>
+    // grid-cols-1 (minmax(0, 1fr)), not the implicit auto column: an auto
+    // column grows to the longest title's width, wider than a phone screen.
+    <div className={`grid h-full min-w-0 grid-cols-1 gap-6 overflow-auto ${visibleCount >= 2 ? "@2xl:grid-cols-2" : ""}`}>
       {showMovies && movieCard}
       {showSeries && seriesCard}
       {showMusic && musicCard}
