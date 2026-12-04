@@ -12,6 +12,12 @@ import path from "path";
 const runtimeDir = mkdtempSync(path.join(os.tmpdir(), "librariarr-test-"));
 process.on("exit", () => rmSync(runtimeDir, { recursive: true, force: true }));
 
+// Integration workers, each holding a pool of up to 10 connections to one
+// Postgres server (default max_connections 100, shared with the dev app). The
+// suite gains little past a handful of workers, so a large machine stays well
+// under the limit. `--maxWorkers` on the command line still overrides it.
+const INTEGRATION_MAX_WORKERS = Math.min(Math.max(os.availableParallelism() - 1, 1), 6);
+
 export default defineConfig({
   resolve: {
     alias: {
@@ -36,7 +42,9 @@ export default defineConfig({
     // touch no database. The integration tests truncate theirs between tests
     // (`cleanDatabase()`), so each worker has its own copy: global setup makes
     // `librariarr_test_<VITEST_POOL_ID>` for every worker and
-    // `tests/setup/worker-env.ts` points DATABASE_URL at it. The unit project
+    // `tests/setup/worker-env.ts` points DATABASE_URL at it. With
+    // VITEST_SKIP_DB_SETUP there are no copies, only the caller's one
+    // database, so the integration files run one at a time. The unit project
     // runs to completion first (`groupOrder`) so its workers never compete
     // with the database run for the CPU.
     projects: [
@@ -51,20 +59,19 @@ export default defineConfig({
         test: {
           name: "integration",
           include: ["tests/integration/**/*.test.ts"],
+          fileParallelism: process.env.VITEST_SKIP_DB_SETUP !== "true",
+          maxWorkers: INTEGRATION_MAX_WORKERS,
           sequence: { groupOrder: 1 },
         },
       },
     ],
     env: {
-      // DATABASE_URL is set per worker by tests/setup/worker-env.ts.
+      // DATABASE_URL, BACKUP_DIR, IMAGE_CACHE_DIR and LOG_ARCHIVE_DIR are set
+      // per worker by tests/setup/worker-env.ts.
       // file deepcode ignore HardcodedNonCryptoSecret/test: test file
       SESSION_SECRET:
         "test-secret-must-be-at-least-32-characters-long!!",
-      // Split per worker by tests/setup/worker-env.ts.
       TEST_RUNTIME_DIR: runtimeDir,
-      BACKUP_DIR: path.join(runtimeDir, "backups"),
-      IMAGE_CACHE_DIR: path.join(runtimeDir, "cache", "images"),
-      LOG_ARCHIVE_DIR: path.join(runtimeDir, "logs"),
     },
     coverage: {
       provider: "v8",
