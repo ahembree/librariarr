@@ -17,9 +17,12 @@ import { SegmentedToggle } from "@/components/dashboard/insight-card";
 import {
   countCardFilters,
   customDimensionFilter,
+  dateSetFilter,
+  foldsBlankValues,
   timelinePointFilter,
   type BreakdownFilter,
 } from "@/lib/dashboard/breakdown-query";
+import { customCardRequest } from "@/lib/dashboard/custom-card-data";
 import {
   PieChart,
   Pie,
@@ -173,20 +176,38 @@ export function CustomChartCard({
       heatmapRaw,
       filterType,
       config.topN !== undefined ? config.topN : 10,
-      meta?.nullLabel ?? "Unknown",
-      meta2?.nullLabel ?? "Unknown",
+      { nullLabel: meta?.nullLabel ?? "Unknown", foldBlank: foldsBlankValues(config.dimension) },
+      { nullLabel: meta2?.nullLabel ?? "Unknown", foldBlank: config.dimension2 ? foldsBlankValues(config.dimension2) : false },
     );
-  }, [isHeatmap, heatmapRaw, filterType, config.topN, meta?.nullLabel, meta2?.nullLabel]);
+  }, [isHeatmap, heatmapRaw, filterType, config.topN, config.dimension, config.dimension2, meta?.nullLabel, meta2?.nullLabel]);
 
   // Standard chart data (non-heatmap)
-  const aggregated = !isHeatmap ? aggregateBreakdown(breakdown, filterType, meta?.nullLabel ?? "Unknown") : [];
+  const aggregated = !isHeatmap
+    ? aggregateBreakdown(breakdown, filterType, meta?.nullLabel ?? "Unknown", foldsBlankValues(config.dimension))
+    : [];
   const sorted = aggregated.sort((a, b) => b.count - a.count);
   const topN = config.topN !== undefined ? config.topN : 10;
   const displayed = applyTopN(sorted, topN);
-  // The tail folded into "Other" is no one value, so it has no search.
-  const foldedOther = topN !== null && sorted.length > topN;
+  // The values the "Other" entry stands for once the tail is folded into it:
+  // the tail, and a genuine "Other" value in the head it was merged into. One
+  // value (a real "Other", or a single folded value) is searched as itself;
+  // several are no one value, so have no search.
+  const otherMembers =
+    topN !== null && sorted.length > topN
+      ? [...new Set([...sorted.slice(topN).map((e) => e.label), ...sorted.slice(0, topN).filter((e) => e.label === "Other").map((e) => e.label)])]
+      : null;
   const valueSearch = (label: string) =>
-    searchFor([foldedOther && label === "Other" ? null : customDimensionFilter(config.dimension, label)]);
+    searchFor([
+      otherMembers && label === "Other"
+        ? otherMembers.length === 1 ? customDimensionFilter(config.dimension, otherMembers[0]) : null
+        : customDimensionFilter(config.dimension, label),
+    ]);
+  // A timeline folds the series past its Top N into an "Other" series; a
+  // series named "Other" while every series fits is a genuine value.
+  const timelineRequest = isTimeline ? customCardRequest(config, {}) : null;
+  const timelineTopN = timelineRequest?.kind === "timeline" ? timelineRequest.topN : undefined;
+  const timelineFolded =
+    timelineData !== null && typeof timelineTopN === "number" && timelineData.series.length > timelineTopN;
   // A legend entry's click: hide the value, or (search mode) search for it.
   const legendClick = (label: string, search: (() => void) | null) =>
     searchMode ? (search ?? undefined) : () => toggleHidden(label);
@@ -318,15 +339,17 @@ export function CustomChartCard({
                   searchMode && config.dimension2
                     ? (d1, d2) =>
                         searchFor([
-                          customDimensionFilter(config.dimension, d1),
-                          customDimensionFilter(config.dimension2 as string, d2),
+                          countedPerItem(customDimensionFilter(config.dimension, d1)),
+                          countedPerItem(customDimensionFilter(config.dimension2 as string, d2)),
                         ])?.()
                     : undefined
                 }
                 onAxisClick={
                   searchMode && config.dimension2
                     ? (axis, label) =>
-                        searchFor([customDimensionFilter(axis === 1 ? config.dimension : (config.dimension2 as string), label)])?.()
+                        searchFor([
+                          countedPerItem(customDimensionFilter(axis === 1 ? config.dimension : (config.dimension2 as string), label)),
+                        ])?.()
                     : undefined
                 }
               />
@@ -368,11 +391,13 @@ export function CustomChartCard({
                   {timelineData.series.map((label, i) => {
                     const isHidden = hiddenItems.has(label);
                     const color = label === "Other" ? OTHER_HEX : AUTO_HEX[i % AUTO_HEX.length];
-                    // A series is a value of the breakdown dimension; "Other" is the folded rest.
+                    // A series is a value of the breakdown dimension, among the
+                    // items with the timeline's date ("Other" past the Top N is
+                    // the folded rest, no one value).
                     const onClick = legendClick(
                       label,
-                      config.dimension2 && label !== "Other"
-                        ? searchFor([customDimensionFilter(config.dimension2, label)])
+                      config.dimension2 && !(timelineFolded && label === "Other")
+                        ? searchFor([customDimensionFilter(config.dimension2, label), dateSetFilter(config.dimension)])
                         : null,
                     );
                     return (
@@ -445,16 +470,32 @@ export function CustomChartCard({
 
 // ── Data helpers ──────────────────────────────────────────────────
 
+/**
+ * A value's label: the dimension's null label for a missing value, and — where
+ * the dimension folds them (`foldsBlankValues`) — for a blank one, which its
+ * search ("is empty") matches with the missing ones.
+ */
+function valueLabel(value: string | null, nullLabel: string, foldBlank: boolean): string {
+  if (value === null || (foldBlank && value.trim() === "")) return nullLabel;
+  return value;
+}
+
+/** A value's search on a chart that counted it per item (a heatmap), not once per show. */
+function countedPerItem(filter: BreakdownFilter | null): BreakdownFilter | null {
+  return filter && { ...filter, perShow: false };
+}
+
 function aggregateBreakdown(
   rows: BreakdownRow[],
   filterType: string | undefined,
-  nullLabel: string
+  nullLabel: string,
+  foldBlank: boolean,
 ): AggregatedEntry[] {
   const map = new Map<string, { movies: number; series: number; music: number }>();
 
   for (const row of rows) {
     if (filterType && row.type !== filterType) continue;
-    const label = row.value ?? nullLabel;
+    const label = valueLabel(row.value, nullLabel, foldBlank);
     const existing = map.get(label) ?? { movies: 0, series: 0, music: 0 };
     if (row.type === "MOVIE") existing.movies += row._count;
     else if (row.type === "SERIES") existing.series += row._count;
@@ -502,8 +543,8 @@ function processHeatmapData(
   rows: CrossTabRow[],
   filterType: string | undefined,
   topN: number | null,
-  nullLabel1: string,
-  nullLabel2: string,
+  dim1: { nullLabel: string; foldBlank: boolean },
+  dim2: { nullLabel: string; foldBlank: boolean },
 ): HeatmapData | null {
   const filtered = filterType ? rows.filter((r) => r.type === filterType) : rows;
   if (filtered.length === 0) return null;
@@ -511,8 +552,8 @@ function processHeatmapData(
   // Aggregate across types
   const cellMap = new Map<string, number>();
   for (const row of filtered) {
-    const d1 = row.dim1 ?? nullLabel1;
-    const d2 = row.dim2 ?? nullLabel2;
+    const d1 = valueLabel(row.dim1, dim1.nullLabel, dim1.foldBlank);
+    const d2 = valueLabel(row.dim2, dim2.nullLabel, dim2.foldBlank);
     const key = `${d1}\0${d2}`;
     cellMap.set(key, (cellMap.get(key) ?? 0) + row._count);
   }

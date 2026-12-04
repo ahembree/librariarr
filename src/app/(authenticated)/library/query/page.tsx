@@ -1090,13 +1090,39 @@ export default function QueryPage() {
   useEffect(() => {
     if (!draftReadyRef.current) {
       draftReadyRef.current = true;
-      // A search handed over by a dashboard card replaces any draft and runs once.
+      // A search handed over by a dashboard card replaces any draft and runs
+      // once. The draft it replaces is offered back, as the persistence below
+      // then writes the search over it.
       const handoff = takeQueryHandoff();
       if (handoff) {
+        let replaced: QueryDraft | null = null;
+        try {
+          const raw = sessionStorage.getItem(QUERY_DRAFT_KEY);
+          const d = raw ? (JSON.parse(raw) as Partial<QueryDraft>) : null;
+          const def = d?.definition;
+          if (def && Array.isArray(def.groups) && def.groups.length > 0 && queryHasContent(def, d?.activeQueryId ?? null)) {
+            replaced = { definition: def, activeQueryId: d?.activeQueryId ?? null };
+          }
+        } catch {
+          /* no draft to offer back */
+        }
         queueMicrotask(() => {
           applyQueryDefinition(handoff);
           setActiveQueryId(null);
           runHandoffRef.current = true;
+          if (replaced) {
+            const previous = replaced;
+            toast.info("Opened the dashboard's search in place of your unsaved query", {
+              duration: 15_000,
+              action: {
+                label: "Restore",
+                onClick: () => {
+                  applyQueryDefinition(previous.definition);
+                  setActiveQueryId(previous.activeQueryId);
+                },
+              },
+            });
+          }
         });
         return;
       }

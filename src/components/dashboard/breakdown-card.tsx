@@ -72,7 +72,16 @@ interface BreakdownCardProps {
   searchFilterFor?: (label: string) => BreakdownFilter | null;
   /** Open the Query page for `filter`, over `mediaTypes` (empty: every type). */
   onSearch?: (filter: BreakdownFilter, mediaTypes: MediaType[]) => void;
+  /**
+   * The types the card counts at all (the video cards leave music out). A
+   * search with no type picked covers the library's types among these — or
+   * these, while the library's are unknown.
+   */
+  countedTypes?: MediaType[];
 }
+
+const ALL_MEDIA_TYPES: MediaType[] = ["MOVIE", "SERIES", "MUSIC"];
+const TYPE_OF_KEY: Record<CountKey, MediaType> = { movies: "MOVIE", series: "SERIES", music: "MUSIC" };
 
 function valueOf(entry: BreakdownEntry, type: MediaType | undefined): number {
   if (!type) return entry.movies + entry.series + entry.music;
@@ -179,6 +188,7 @@ export function BreakdownCard({
   onDisplayChange,
   searchFilterFor,
   onSearch,
+  countedTypes,
 }: BreakdownCardProps) {
   // View, Top N, type pick and hidden values are the card's saved choices.
   const [choices, updateChoices] = useDashboardCardDisplay(savedDisplay, onDisplayChange, filterType);
@@ -241,13 +251,30 @@ export function BreakdownCard({
 
   const canSearch = Boolean(onSearch && searchFilterFor);
   const searchMode = canSearch && choices.click === "search";
-  const filterOf = (label: string): BreakdownFilter | null =>
-    searchMode && !(folded && label === "Other") ? (searchFilterFor?.(label) ?? null) : null;
-  const searchTypes = (): MediaType[] =>
-    effectiveType
-      ? [effectiveType]
-      : ((availableTypes ?? []).filter((t): t is MediaType => t in TYPE_KEY));
-  const search = (filter: BreakdownFilter) => onSearch?.(filter, searchTypes());
+  // The values the "Other" row stands for once the tail is folded into it: the
+  // tail, and a genuine "Other" value in the head it was merged into. One value
+  // (Quality's real "Other", or a single folded value) is searched as itself;
+  // several are no one value, so have no search.
+  const otherMembers = folded
+    ? [...new Set([...ranked.slice(topN ?? 0).map((e) => e.label), ...ranked.slice(0, topN ?? 0).filter((e) => e.label === "Other").map((e) => e.label)])]
+    : null;
+  const filterOf = (label: string): BreakdownFilter | null => {
+    if (!searchMode) return null;
+    if (otherMembers && label === "Other") {
+      return otherMembers.length === 1 ? (searchFilterFor?.(otherMembers[0]) ?? null) : null;
+    }
+    return searchFilterFor?.(label) ?? null;
+  };
+  const searchTypes = (): MediaType[] => {
+    if (effectiveType) return [effectiveType];
+    const counted = countedTypes ?? ALL_MEDIA_TYPES;
+    const shown = (availableTypes ?? []).filter((t): t is MediaType => t in TYPE_KEY && counted.includes(t as MediaType));
+    // The library's types unknown (or none the card counts): the types it counts.
+    return shown.length > 0 ? shown : counted;
+  };
+  // A strip segment's click searches the strip's own type, whose count it shows.
+  const search = (filter: BreakdownFilter, stripType?: MediaType) =>
+    onSearch?.(filter, stripType ? [stripType] : searchTypes());
 
   // Adapters own color fallbacks (incl. the synthetic "Other" bucket) —
   // forcing OTHER_HEX here would override user-configured chip colors.
@@ -361,7 +388,7 @@ export function BreakdownCard({
                                 style={{ width: `${pct}%`, backgroundColor: colorOf(e.label) }}
                                 onClick={(() => {
                                   const filter = filterOf(e.label);
-                                  if (filter) return () => search(filter);
+                                  if (filter) return () => search(filter, effectiveType ?? TYPE_OF_KEY[key]);
                                   return onLabelClick ? () => onLabelClick(e.label) : undefined;
                                 })()}
                               />

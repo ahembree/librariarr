@@ -167,6 +167,12 @@ interface Stats {
 
 type MediaType = "MOVIE" | "SERIES" | "MUSIC";
 
+/** Whose figures a searching card shows: the page's stats, or its own read. */
+export type BreakdownSearchSource = "stats" | "card";
+
+/** The types the video-only breakdown cards count: they leave music out. */
+const VIDEO_TYPES: MediaType[] = ["MOVIE", "SERIES"];
+
 interface DashboardCardGridProps {
   cards: CardEntry[];
   stats: Stats;
@@ -189,8 +195,16 @@ interface DashboardCardGridProps {
   onSeasonClick?: (mediaItemId: string) => void;
   onAlbumClick?: (mediaItemId: string) => void;
   onConfigChange?: (cardId: string, config: CustomCardConfig) => void;
-  /** A breakdown card's value was clicked in search mode: open the Query page for it. */
-  onBreakdownSearch?: (filters: BreakdownFilter | BreakdownFilter[], mediaTypes: MediaType[]) => void;
+  /**
+   * A breakdown card's value was clicked in search mode: open the Query page
+   * for it. `source` says whose figures the card shows: the page's stats
+   * (built-in cards) or the card's own read (custom cards).
+   */
+  onBreakdownSearch?: (
+    filters: BreakdownFilter | BreakdownFilter[],
+    mediaTypes: MediaType[],
+    source: BreakdownSearchSource,
+  ) => void;
 }
 
 /** Everything a card's content reads besides its own entry, built once per change of any of it. */
@@ -221,12 +235,15 @@ function renderCard(card: CardEntry, ctx: CardContext): React.ReactNode {
         onEditConfig={onConfigChange ? (newConfig) => onConfigChange(card.id, newConfig) : undefined}
         display={display}
         onDisplayChange={onDisplayChange}
-        onSearch={ctx.onBreakdownSearch}
+        onSearch={ctx.onBreakdownSearch && ((filters, types) => ctx.onBreakdownSearch?.(filters, types, "card"))}
       />
     );
   }
 
-  const breakdownProps = { filterType, lockedFilterType, display, onDisplayChange, onSearch: ctx.onBreakdownSearch };
+  const onStatsSearch = ctx.onBreakdownSearch
+    ? (filter: BreakdownFilter, types: MediaType[]) => ctx.onBreakdownSearch?.(filter, types, "stats")
+    : undefined;
+  const breakdownProps = { filterType, lockedFilterType, display, onDisplayChange, onSearch: onStatsSearch };
 
   switch (card.id) {
     case "stats":
@@ -239,6 +256,7 @@ function renderCard(card: CardEntry, ctx: CardContext): React.ReactNode {
         <QualityChart
           breakdown={stats.qualityBreakdown.filter((b) => b.type !== "MUSIC")}
           availableTypes={noMusicTypes}
+          countedTypes={VIDEO_TYPES}
           {...breakdownProps}
         />
       );
@@ -257,6 +275,7 @@ function renderCard(card: CardEntry, ctx: CardContext): React.ReactNode {
           nullLabel="Unknown"
           availableTypes={noMusicTypes}
           searchField="videoCodec"
+          countedTypes={VIDEO_TYPES}
           {...breakdownProps}
         />
       );
@@ -294,6 +313,7 @@ function renderCard(card: CardEntry, ctx: CardContext): React.ReactNode {
           nullLabel="Not Rated"
           availableTypes={noMusicTypes}
           searchField="contentRating"
+          countedTypes={VIDEO_TYPES}
           {...breakdownProps}
         />
       );
@@ -334,6 +354,7 @@ function renderCard(card: CardEntry, ctx: CardContext): React.ReactNode {
           labelTransform={(v) => v}
           availableTypes={noMusicTypes}
           searchField="dynamicRange"
+          countedTypes={VIDEO_TYPES}
           {...breakdownProps}
         />
       );
@@ -367,6 +388,7 @@ function renderCard(card: CardEntry, ctx: CardContext): React.ReactNode {
           availableTypes={availableTypes}
           labelTransform={(v) => v.charAt(0).toUpperCase() + v.slice(1).toLowerCase()}
           searchField="genre"
+          searchPerShow
           {...breakdownProps}
         />
       );

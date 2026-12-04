@@ -19,8 +19,8 @@ export type BreakdownMediaType = "MOVIE" | "SERIES" | "MUSIC";
  * `value: null` — the field being empty. `orEmpty` also admits empty rows (a
  * bucket such as Quality's "Other" that holds both unknown and missing values).
  * `range` (a numeric bucket, `[min, max)` in the query field's unit, either end
- * open) and `between` (a date range, "YYYY-MM-DD,YYYY-MM-DD", both days
- * included) replace the `equals` comparison.
+ * open), `between` (a date range, "YYYY-MM-DD,YYYY-MM-DD", both days included)
+ * and `notEmpty` (the field set, any value) replace the `equals` comparison.
  */
 export interface BreakdownFilter {
   field: string;
@@ -28,8 +28,20 @@ export interface BreakdownFilter {
   orEmpty?: boolean;
   range?: [number | null, number | null];
   between?: string;
-  /** Any of these (a Count card's selected values); replaces every comparison above. */
+  notEmpty?: boolean;
+  /**
+   * A stream query: the comparison above applies to one stream of this type
+   * (`field` a stream field such as `sqLanguage`), any of the item's.
+   */
+  stream?: "audio" | "subtitle";
+  /** Any of these (a Count card's selected values, a bucket of two spellings); replaces every comparison above. */
   anyOf?: BreakdownFilter[];
+  /**
+   * The card counted this value once per show (Genre), so the search lists
+   * shows rather than episodes. A query lists shows only when every filter's
+   * value was counted that way.
+   */
+  perShow?: boolean;
 }
 
 const ALL_TYPES: BreakdownMediaType[] = ["MOVIE", "SERIES", "MUSIC"];
@@ -45,6 +57,7 @@ function rule(field: string, operator: string, value: string, condition: "AND" |
 }
 
 function rulesOf(filter: BreakdownFilter): Condition[] {
+  if (filter.notEmpty) return [rule(filter.field, "isNotNull", "", "AND")];
   if (filter.range) {
     const [min, max] = filter.range;
     const rules: Condition[] = [];
@@ -65,23 +78,59 @@ function invalidTypesOf(field: string): readonly string[] {
   return CONDITION_FIELDS.find((f) => f.value === field)?.invalidForLibraryType ?? [];
 }
 
-/**
- * Fields the dashboard counts once per show rather than per episode (Genre,
- * Country). A search on them alone lists shows, so its results match the card.
- */
-const SHOW_LEVEL_FIELDS = new Set(["genre", "country"]);
+/** The most rules and sub-groups one query group may hold (`queryGroupSchema`). */
+const MAX_GROUP_RULES = 50;
+const MAX_SUB_GROUPS = 10;
 
-/** One filter as a query group: its rules, or (`anyOf`) one sub-group per alternative, OR'd. */
-function groupOf(filter: BreakdownFilter, condition: "AND" | "OR" = "AND"): ConditionGroup {
-  if (filter.anyOf) {
+/** One alternative of an OR: a single rule, or a group (a rule pair that must both hold, a stream query). */
+type Alternative = { rule: Condition } | { group: ConditionGroup };
+
+/** A filter's alternatives, flattened: `anyOf` members, and an `orEmpty` comparison's two rules. */
+function alternativesOf(filter: BreakdownFilter): Alternative[] {
+  if (filter.anyOf) return filter.anyOf.flatMap(alternativesOf);
+  if (filter.stream) return [{ group: groupOf(filter) }];
+  const rules = rulesOf(filter);
+  if (rules.length === 1 || filter.orEmpty) return rules.map((r) => ({ rule: r }));
+  return [{ group: groupOf(filter) }];
+}
+
+/**
+ * A group matching any of `alternatives`: single rules OR'd in the group
+ * itself, the rest as OR'd sub-groups. More than a group may hold are split
+ * into OR'd sub-groups of their own, as deep as needed, so a Count card with
+ * many selected values still builds a query the Query page accepts.
+ */
+function anyOfGroup(alternatives: Alternative[], condition: "AND" | "OR"): ConditionGroup {
+  const rules = alternatives.flatMap((a) => ("rule" in a ? [a.rule] : []));
+  const groups = alternatives.flatMap((a) => ("group" in a ? [a.group] : []));
+  if (rules.length <= MAX_GROUP_RULES && groups.length <= MAX_SUB_GROUPS) {
     return {
       id: generateId(),
       condition,
-      rules: [],
-      groups: filter.anyOf.map((f, i) => groupOf(f, i === 0 ? "AND" : "OR")),
+      rules: rules.map((r, i) => ({ ...r, condition: i === 0 ? "AND" : "OR" })),
+      groups: groups.map((g, i) => ({ ...g, condition: rules.length === 0 && i === 0 ? "AND" : "OR" })),
     };
   }
-  return { id: generateId(), condition, rules: rulesOf(filter), groups: [] };
+  const chunks: Alternative[][] = [];
+  for (let i = 0; i < rules.length; i += MAX_GROUP_RULES) {
+    chunks.push(rules.slice(i, i + MAX_GROUP_RULES).map((r) => ({ rule: r })));
+  }
+  for (let i = 0; i < groups.length; i += MAX_SUB_GROUPS) {
+    chunks.push(groups.slice(i, i + MAX_SUB_GROUPS).map((g) => ({ group: g })));
+  }
+  return anyOfGroup(chunks.map((chunk) => ({ group: anyOfGroup(chunk, "AND") })), condition);
+}
+
+/** One filter as a query group: its rules (a stream query for a stream filter), or any of its alternatives. */
+function groupOf(filter: BreakdownFilter, condition: "AND" | "OR" = "AND"): ConditionGroup {
+  if (filter.anyOf) return anyOfGroup(alternativesOf(filter), condition);
+  return {
+    id: generateId(),
+    condition,
+    rules: rulesOf(filter),
+    groups: [],
+    ...(filter.stream && { streamQuery: { streamType: filter.stream, quantifier: "any" as const } }),
+  };
 }
 
 /** Every field a filter compares, its alternatives' included. */
@@ -116,7 +165,7 @@ export function buildBreakdownQuery(
     if (valid.length > 0) mediaTypes = valid;
   }
   const seriesInScope = mediaTypes.length === 0 || mediaTypes.includes("SERIES");
-  const perShow = fields.length > 0 && fields.every((f) => SHOW_LEVEL_FIELDS.has(f));
+  const perShow = list.length > 0 && list.every((f) => f.perShow === true);
   return {
     mediaTypes: [...mediaTypes],
     serverIds: serverId ? [serverId] : [],
@@ -127,23 +176,39 @@ export function buildBreakdownQuery(
   };
 }
 
-/** Store a query for the Query page to load and run. False when storage is unavailable. */
-export function writeQueryHandoff(definition: QueryDefinition, storage: Storage = sessionStorage): boolean {
+/**
+ * How long a handoff waits for the Query page. One older than this was left by
+ * a navigation that never arrived (another link clicked first), and must not
+ * replace the draft of a later, unrelated visit.
+ */
+export const QUERY_HANDOFF_MAX_AGE_MS = 60_000;
+
+/**
+ * Store a query for the Query page to load and run. False when storage is
+ * unavailable — `storage` defaults to `sessionStorage`, read inside the `try`,
+ * as reading it throws where the browser denies storage.
+ */
+export function writeQueryHandoff(definition: QueryDefinition, storage?: Storage, now = Date.now()): boolean {
   try {
-    storage.setItem(QUERY_HANDOFF_KEY, JSON.stringify(definition));
+    (storage ?? sessionStorage).setItem(QUERY_HANDOFF_KEY, JSON.stringify({ at: now, definition }));
     return true;
   } catch {
     return false;
   }
 }
 
-/** Take (read and remove) a handed-off query; null when there is none or it is malformed. */
-export function takeQueryHandoff(storage: Storage = sessionStorage): QueryDefinition | null {
+/** Take (read and remove) a handed-off query; null when there is none, it is malformed or it is stale. */
+export function takeQueryHandoff(storage?: Storage, now = Date.now()): QueryDefinition | null {
   try {
-    const raw = storage.getItem(QUERY_HANDOFF_KEY);
+    const store = storage ?? sessionStorage;
+    const raw = store.getItem(QUERY_HANDOFF_KEY);
     if (raw === null) return null;
-    storage.removeItem(QUERY_HANDOFF_KEY);
-    const def = JSON.parse(raw) as Partial<QueryDefinition> | null;
+    store.removeItem(QUERY_HANDOFF_KEY);
+    const handoff = JSON.parse(raw) as { at?: unknown; definition?: Partial<QueryDefinition> | null } | null;
+    if (!handoff || typeof handoff.at !== "number" || now - handoff.at > QUERY_HANDOFF_MAX_AGE_MS || now < handoff.at) {
+      return null;
+    }
+    const def = handoff.definition;
     if (!def || !Array.isArray(def.groups) || def.groups.length === 0) return null;
     return {
       mediaTypes: Array.isArray(def.mediaTypes) ? def.mediaTypes : [],
@@ -213,6 +278,13 @@ export function dateBucketDays(label: string, bin: DateBucket): string | null {
   }
 }
 
+/** The timeline's own scope: its date field set — the timeline leaves out items without one. */
+export function dateSetFilter(dimensionId: string): BreakdownFilter | null {
+  const meta = getDimensionMeta(dimensionId);
+  if (!meta || meta.category !== "date_bucket") return null;
+  return { field: DIMENSION_FIELD[meta.id] ?? meta.id, value: null, notEmpty: true };
+}
+
 /** A timeline point's search: the card's date field over the point's bucket. */
 export function timelinePointFilter(dimensionId: string, label: string, bin: DateBucket): BreakdownFilter | null {
   const meta = getDimensionMeta(dimensionId);
@@ -231,7 +303,8 @@ export function countCardFilters(dimensionId: string, values: readonly string[] 
   const alternatives = values.map((v) => customDimensionFilter(dimensionId, v));
   if (alternatives.some((f) => f === null)) return null;
   const all = alternatives as BreakdownFilter[];
-  return [all.length === 1 ? all[0] : { field: all[0].field, value: null, anyOf: all }];
+  if (all.length === 1) return [all[0]];
+  return [{ field: all[0].field, value: null, anyOf: all, ...(all.every((f) => f.perShow) && { perShow: true }) }];
 }
 
 /**
@@ -253,12 +326,19 @@ export function customDimensionFilter(dimensionId: string, label: string): Break
       return { field, value: label, range: [min === null ? null : min / unit, max === null ? null : max / unit] };
     }
   }
+  // A JSON-array value (Genre, Countries) is counted once per show (artist
+  // for music), and is never null: an item without one has no row, so its
+  // null label is a stored value, and a blank one ([""]) is no value a query
+  // can name (an empty array is what "is empty" matches).
+  if (meta.category === "json_unnest") return label.trim() === "" ? null : { field, value: label, perShow: true };
+
+  if (meta.category === "stream_group") return streamLanguageFilter(meta, field, label);
+
+  // The card folds a blank stored value into the null label (`foldsBlankValues`).
   if (label.trim() === "") return { field, value: null };
   if (label === meta.nullLabel) {
-    // A JSON-array value is never null (an item without one has no row), so
-    // the label is a stored value. A direct text field's null label also holds
-    // any value stored as that very text, merged with the empty rows.
-    if (meta.category === "json_unnest") return { field, value: label };
+    // A direct text field's null label also holds any value stored as that
+    // very text, merged with the empty rows.
     const type = CONDITION_FIELDS.find((f) => f.value === field)?.type;
     if (meta.category === "direct" && type === "text") return { field, value: label, orEmpty: true };
     return { field, value: null };
@@ -275,4 +355,38 @@ export function customDimensionFilter(dimensionId: string, label: string): Break
     default:
       return { field, value: label };
   }
+}
+
+/**
+ * Whether a custom card shows a dimension's blank stored values ("") under its
+ * null label, with the missing ones: so "Unknown" holds both, as its search
+ * (`isNull`, which matches both) does. Not for a JSON-array value, whose blank
+ * is a value of its own.
+ */
+export function foldsBlankValues(dimensionId: string): boolean {
+  const category = getDimensionMeta(dimensionId)?.category;
+  return category === "direct" || category === "stream_group";
+}
+
+/**
+ * An Audio/Subtitle Language value's search. A known language is the
+ * criterion (any stream of the type in that language). The card's null label
+ * ("Unknown") counts the items with a stream whose language is missing or
+ * stored as that word, so it searches a stream query for either — the plain
+ * criterion's "is empty" means "no known language at all" (items without a
+ * stream of the type included), and it reads "unknown" as no language.
+ */
+function streamLanguageFilter(
+  meta: { nullLabel: string; streamType?: number },
+  field: string,
+  label: string,
+): BreakdownFilter {
+  const stream = meta.streamType === 3 ? "subtitle" : "audio";
+  const missing: BreakdownFilter = { field: "sqLanguage", value: null, stream };
+  if (label.trim() === "") return missing;
+  if (label === meta.nullLabel) {
+    return { field: "sqLanguage", value: null, anyOf: [missing, { field: "sqLanguage", value: label, stream }] };
+  }
+  if (label.toLowerCase() === meta.nullLabel.toLowerCase()) return { field: "sqLanguage", value: label, stream };
+  return { field, value: label };
 }

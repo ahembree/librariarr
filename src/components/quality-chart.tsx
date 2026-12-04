@@ -25,6 +25,8 @@ interface QualityChartProps {
   onDisplayChange?: (next: CardDisplay | undefined) => void;
   /** Open the Query page for a clicked resolution (see `BreakdownCard`). */
   onSearch?: (filter: BreakdownFilter, mediaTypes: ("MOVIE" | "SERIES" | "MUSIC")[]) => void;
+  /** The types the card counts at all (see `BreakdownCard`). */
+  countedTypes?: ("MOVIE" | "SERIES" | "MUSIC")[];
 }
 
 /** A resolution label's search. "Other" also holds items with no resolution at all. */
@@ -47,6 +49,7 @@ export function QualityChart({
   display,
   onDisplayChange,
   onSearch,
+  countedTypes,
 }: QualityChartProps) {
   const { getHex } = useChipColors();
 
@@ -83,6 +86,7 @@ export function QualityChart({
       onDisplayChange={onDisplayChange}
       searchFilterFor={resolutionFilter}
       onSearch={onSearch}
+      countedTypes={countedTypes}
     />
   );
 }

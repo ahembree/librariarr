@@ -33,6 +33,10 @@ interface BreakdownChartProps {
   /** The query field a clicked value searches; with `onSearch`, the card offers search mode. */
   searchField?: string;
   onSearch?: (filter: BreakdownFilter, mediaTypes: ("MOVIE" | "SERIES" | "MUSIC")[]) => void;
+  /** The card counts each value once per show (Genre), so a search lists shows. */
+  searchPerShow?: boolean;
+  /** The types the card counts at all (see `BreakdownCard`). */
+  countedTypes?: ("MOVIE" | "SERIES" | "MUSIC")[];
 }
 
 /** Generic categorical distribution card (codecs, ratings, genres, …) —
@@ -53,6 +57,8 @@ export function BreakdownChart({
   onDisplayChange,
   searchField,
   onSearch,
+  searchPerShow,
+  countedTypes,
 }: BreakdownChartProps) {
   const aggregated = new Map<string, BreakdownEntry>();
   // Each label's stored value (null: the value is missing), for its search.
@@ -103,10 +109,14 @@ export function BreakdownChart({
       onDisplayChange={onDisplayChange}
       searchFilterFor={
         searchField
-          ? (label) => (storedValue.has(label) ? { field: searchField, value: storedValue.get(label) ?? null } : null)
+          ? (label) =>
+              storedValue.has(label)
+                ? { field: searchField, value: storedValue.get(label) ?? null, ...(searchPerShow && { perShow: true }) }
+                : null
           : undefined
       }
       onSearch={onSearch}
+      countedTypes={countedTypes}
     />
   );
 }
