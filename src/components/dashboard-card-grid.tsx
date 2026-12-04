@@ -297,6 +297,7 @@ function renderCard(card: CardEntry, ctx: CardContext): React.ReactNode {
           topSeries={stats.topSeries ?? []}
           topMusic={stats.topMusic ?? []}
           filterType={filterType}
+          availableTypes={availableTypes}
           serverId={serverId}
           display={display}
           onDisplayChange={onDisplayChange}
