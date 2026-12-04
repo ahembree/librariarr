@@ -64,6 +64,12 @@ function invalidTypesOf(field: string): readonly string[] {
 }
 
 /**
+ * Fields the dashboard counts once per show rather than per episode (Genre,
+ * Country). A search on them alone lists shows, so its results match the card.
+ */
+const SHOW_LEVEL_FIELDS = new Set(["genre", "country"]);
+
+/**
  * The query for breakdown values — one group per filter, all of which must
  * hold (a heatmap cell is two) — scoped to the card's media types (empty:
  * every type) less any a field cannot be judged on, and to the dashboard's
@@ -84,15 +90,19 @@ export function buildBreakdownQuery(
   const invalid = new Set(list.flatMap((f) => invalidTypesOf(f.field)));
   if (invalid.size > 0) {
     const scope = mediaTypes.length > 0 ? mediaTypes : ALL_TYPES;
-    mediaTypes = scope.filter((t) => !invalid.has(t));
+    const valid = scope.filter((t) => !invalid.has(t));
+    // Never narrow to nothing: an empty list means every type.
+    if (valid.length > 0) mediaTypes = valid;
   }
+  const seriesInScope = mediaTypes.length === 0 || mediaTypes.includes("SERIES");
+  const perShow = list.length > 0 && list.every((f) => SHOW_LEVEL_FIELDS.has(f.field));
   return {
     mediaTypes: [...mediaTypes],
     serverIds: serverId ? [serverId] : [],
     groups,
     sortBy: "title",
     sortOrder: "asc",
-    includeEpisodes: mediaTypes.length === 0 || mediaTypes.includes("SERIES"),
+    includeEpisodes: seriesInScope && !perShow,
   };
 }
 
@@ -156,7 +166,16 @@ export function customDimensionFilter(dimensionId: string, label: string): Break
       return { field, value: label, range: [min === null ? null : min / unit, max === null ? null : max / unit] };
     }
   }
-  if (label === meta.nullLabel) return { field, value: null };
+  if (label.trim() === "") return { field, value: null };
+  if (label === meta.nullLabel) {
+    // A JSON-array value is never null (an item without one has no row), so
+    // the label is a stored value. A direct text field's null label also holds
+    // any value stored as that very text, merged with the empty rows.
+    if (meta.category === "json_unnest") return { field, value: label };
+    const type = CONDITION_FIELDS.find((f) => f.value === field)?.type;
+    if (meta.category === "direct" && type === "text") return { field, value: label, orEmpty: true };
+    return { field, value: null };
+  }
 
   switch (meta.category) {
     case "numeric_bucket":

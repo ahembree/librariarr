@@ -46,9 +46,16 @@ describe("buildBreakdownQuery", () => {
   });
 
   it("lists episodes whenever series are in scope, as the cards count them", () => {
-    expect(buildBreakdownQuery({ field: "genre", value: "drama" }, ["SERIES"]).includeEpisodes).toBe(true);
-    expect(buildBreakdownQuery({ field: "genre", value: "drama" }, []).includeEpisodes).toBe(true);
-    expect(buildBreakdownQuery({ field: "genre", value: "drama" }, ["MUSIC"]).includeEpisodes).toBe(false);
+    expect(buildBreakdownQuery({ field: "videoCodec", value: "hevc" }, ["SERIES"]).includeEpisodes).toBe(true);
+    expect(buildBreakdownQuery({ field: "videoCodec", value: "hevc" }, []).includeEpisodes).toBe(true);
+    expect(buildBreakdownQuery({ field: "videoCodec", value: "hevc" }, ["MUSIC"]).includeEpisodes).toBe(false);
+  });
+
+  it("lists shows for a search on genre alone, which the cards count per show", () => {
+    expect(buildBreakdownQuery({ field: "genre", value: "drama" }, ["SERIES"]).includeEpisodes).toBe(false);
+    expect(
+      buildBreakdownQuery([{ field: "genre", value: "drama" }, { field: "resolution", value: "4K" }], []).includeEpisodes,
+    ).toBe(true);
   });
 });
 
@@ -83,14 +90,37 @@ describe("buildBreakdownQuery with several filters", () => {
     expect(buildBreakdownQuery({ field: "country", value: "France" }, []).mediaTypes).toEqual(["MOVIE"]);
     expect(buildBreakdownQuery({ field: "country", value: "France" }, ["MOVIE", "SERIES"]).mediaTypes).toEqual(["MOVIE"]);
   });
+
+  it("never narrows the types to none, which would mean every type", () => {
+    expect(buildBreakdownQuery({ field: "country", value: "France" }, ["SERIES"]).mediaTypes).toEqual(["SERIES"]);
+  });
 });
 
 describe("customDimensionFilter", () => {
-  it("compares a direct value, and searches the null label as empty", () => {
+  it("compares a direct value", () => {
     expect(customDimensionFilter("videoCodec", "hevc")).toEqual({ field: "videoCodec", value: "hevc" });
-    expect(customDimensionFilter("videoCodec", "Unknown")).toEqual({ field: "videoCodec", value: null });
-    expect(customDimensionFilter("contentRating", "Not Rated")).toEqual({ field: "contentRating", value: null });
     expect(customDimensionFilter("audioLanguage", "English")).toEqual({ field: "audioLanguage", value: "English" });
+    expect(customDimensionFilter("year", "2020")).toEqual({ field: "year", value: "2020" });
+  });
+
+  it("searches a text field's null label as that text or empty, which the card merges", () => {
+    expect(customDimensionFilter("studio", "Unknown")).toEqual({ field: "studio", value: "Unknown", orEmpty: true });
+    expect(customDimensionFilter("contentRating", "Not Rated")).toEqual({ field: "contentRating", value: "Not Rated", orEmpty: true });
+  });
+
+  it("searches a number field's, a mapped value's and a stream's null label as empty", () => {
+    expect(customDimensionFilter("year", "Unknown")).toEqual({ field: "year", value: null });
+    expect(customDimensionFilter("resolution", "Unknown")).toEqual({ field: "resolution", value: null });
+    expect(customDimensionFilter("audioLanguage", "Unknown")).toEqual({ field: "audioLanguage", value: null });
+  });
+
+  it("searches a JSON-array value named like the null label as that value", () => {
+    expect(customDimensionFilter("genre", "Unknown")).toEqual({ field: "genre", value: "Unknown" });
+  });
+
+  it("searches a blank value as empty", () => {
+    expect(customDimensionFilter("studio", "")).toEqual({ field: "studio", value: null });
+    expect(customDimensionFilter("studio", "  ")).toEqual({ field: "studio", value: null });
   });
 
   it("names the query field where it differs", () => {
