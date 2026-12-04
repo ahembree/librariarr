@@ -407,11 +407,11 @@ export function CustomChartCard({
         ) : (
           <>
             <div className="min-h-48 flex-1">
-              {renderChart(
-                config.chartType,
-                chartData,
-                searchMode ? (label) => valueSearch(label)?.() : undefined,
-              )}
+              <StandardChart
+                chartType={config.chartType}
+                data={chartData}
+                onPick={searchMode ? (label) => valueSearch(label)?.() : undefined}
+              />
             </div>
             {/* Legend — click to toggle visibility */}
             <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5">
@@ -922,6 +922,7 @@ function TimelineChart({
   const [range, setRange] = useState<[number, number]>([0, 100]);
   const margin = { top: 5, right: 10, bottom: 5, left: 10 };
   const hasSeries = data.series.length > 0;
+  const pick = useChartPick(onPointClick);
 
   // Flatten points into recharts format: { date, total, "4K": 10, "1080P": 20, ... }
   const allChartData = useMemo(() => data.points.map((p) => {
@@ -954,15 +955,7 @@ function TimelineChart({
     <div className="flex flex-col h-full">
       <div className="min-h-48 flex-1">
         <ResponsiveContainer width="100%" height="100%" minHeight={200}>
-          <AreaChart
-            data={chartData}
-            margin={margin}
-            className={onPointClick ? "cursor-pointer" : undefined}
-            onClick={onPointClick ? (state) => {
-              const label = activeLabelOf(state);
-              if (label !== null) onPointClick(label);
-            } : undefined}
-          >
+          <AreaChart data={chartData} margin={margin} {...pick}>
             <defs>
               {hasSeries ? (
                 visibleSeries.map((label) => {
@@ -1062,14 +1055,34 @@ function activeLabelOf(state: unknown): string | null {
   return typeof label === "string" || typeof label === "number" ? String(label) : null;
 }
 
-/** A chart's onClick that hands its pointer's category to `onPick`, or undefined without one. */
-function chartClick(onPick?: (label: string) => void) {
-  return onPick
-    ? (state: unknown) => {
-        const label = activeLabelOf(state);
-        if (label !== null) onPick(label);
-      }
-    : undefined;
+/**
+ * Chart props that hand the category under the pointer to `onPick` on a
+ * click or tap; none without `onPick`. The chart settles that category from
+ * the pointer's move a frame later, but calls its click handler at once — and
+ * a tap sends its move and click together, so the click's own `activeLabel`
+ * is still the previous tap's (or none). So the move records the category
+ * once settled, and the click picks it two frames on.
+ */
+const POINTER = { cursor: "pointer" } as const;
+
+function useChartPick(onPick?: (label: string) => void) {
+  const last = useRef<string | null>(null);
+  const record = useCallback((state: unknown) => {
+    last.current = activeLabelOf(state);
+  }, []);
+  const pickRef = useRef(onPick);
+  useEffect(() => {
+    pickRef.current = onPick;
+  });
+  const click = useCallback(() => {
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (last.current !== null) pickRef.current?.(last.current);
+      }),
+    );
+  }, []);
+  // A style, not a class: the chart's wrapper sets an inline `cursor: default`, which a class cannot beat.
+  return onPick ? { onMouseMove: record, onTouchMove: record, onClick: click, style: POINTER } : {};
 }
 
 /** The label of a clicked recharts bar or pie sector (its datum is the `payload`). */
@@ -1111,8 +1124,18 @@ function CustomPieChart({ data, onPick }: { data: ChartDatum[]; onPick?: (label:
   );
 }
 
-function renderChart(chartType: string, data: ChartDatum[], onPick?: (label: string) => void) {
+function StandardChart({
+  chartType,
+  data,
+  onPick,
+}: {
+  chartType: string;
+  data: ChartDatum[];
+  /** Search mode: a click or tap on a value searches for it. */
+  onPick?: (label: string) => void;
+}) {
   const margin = { top: 5, right: 10, bottom: 5, left: 10 };
+  const pick = useChartPick(onPick);
 
   switch (chartType) {
     case "bar":
@@ -1160,7 +1183,7 @@ function renderChart(chartType: string, data: ChartDatum[], onPick?: (label: str
     case "line":
       return (
         <ResponsiveContainer width="100%" height="100%" minHeight={200}>
-          <LineChart data={data} margin={margin} onClick={chartClick(onPick)} className={onPick ? "cursor-pointer" : undefined}>
+          <LineChart data={data} margin={margin} {...pick}>
             <XAxis
               dataKey="label"
               tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
@@ -1193,7 +1216,7 @@ function renderChart(chartType: string, data: ChartDatum[], onPick?: (label: str
     case "area":
       return (
         <ResponsiveContainer width="100%" height="100%" minHeight={200}>
-          <AreaChart data={data} margin={margin} onClick={chartClick(onPick)} className={onPick ? "cursor-pointer" : undefined}>
+          <AreaChart data={data} margin={margin} {...pick}>
             <defs>
               <linearGradient id="customAreaGrad" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.3} />
@@ -1231,14 +1254,7 @@ function renderChart(chartType: string, data: ChartDatum[], onPick?: (label: str
     case "radar":
       return (
         <ResponsiveContainer width="100%" height="100%" minHeight={200}>
-          <RadarChart
-            data={data}
-            cx="50%"
-            cy="50%"
-            outerRadius="75%"
-            onClick={chartClick(onPick)}
-            className={onPick ? "cursor-pointer" : undefined}
-          >
+          <RadarChart data={data} cx="50%" cy="50%" outerRadius="75%" {...pick}>
             <PolarGrid stroke="var(--border)" />
             <PolarAngleAxis
               dataKey="label"
@@ -1270,7 +1286,7 @@ function renderChart(chartType: string, data: ChartDatum[], onPick?: (label: str
             aspectRatio={4 / 3}
             isAnimationActive={false}
             content={<TreemapCell />}
-            className={onPick ? "cursor-pointer" : undefined}
+            style={onPick ? POINTER : undefined}
             onClick={
               onPick
                 ? (node: unknown) => {
