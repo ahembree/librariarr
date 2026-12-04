@@ -197,25 +197,29 @@ describe("normalizeResolutionFromDimensions", () => {
     expect(normalizeResolutionFromDimensions(undefined, 2160)).toBe("4k");
   });
 
-  it("classifies height 900-1999 as '1080'", () => {
-    expect(normalizeResolutionFromDimensions(undefined, 900)).toBe("1080");
+  it("classifies height 1000-1999 as '1080'", () => {
+    expect(normalizeResolutionFromDimensions(undefined, 1000)).toBe("1080");
     expect(normalizeResolutionFromDimensions(undefined, 1080)).toBe("1080");
     expect(normalizeResolutionFromDimensions(undefined, 1999)).toBe("1080");
   });
 
-  it("classifies height 600-899 as '720'", () => {
-    expect(normalizeResolutionFromDimensions(undefined, 600)).toBe("720");
+  it("classifies height 700-999 as '720'", () => {
+    expect(normalizeResolutionFromDimensions(undefined, 700)).toBe("720");
     expect(normalizeResolutionFromDimensions(undefined, 720)).toBe("720");
-    expect(normalizeResolutionFromDimensions(undefined, 899)).toBe("720");
+    expect(normalizeResolutionFromDimensions(undefined, 960)).toBe("720");
+    expect(normalizeResolutionFromDimensions(undefined, 999)).toBe("720");
   });
 
-  it("classifies height 300-599 as '480'", () => {
-    expect(normalizeResolutionFromDimensions(undefined, 300)).toBe("480");
+  it("classifies height 450-699 as '480'", () => {
+    expect(normalizeResolutionFromDimensions(undefined, 450)).toBe("480");
     expect(normalizeResolutionFromDimensions(undefined, 480)).toBe("480");
-    expect(normalizeResolutionFromDimensions(undefined, 599)).toBe("480");
+    expect(normalizeResolutionFromDimensions(undefined, 576)).toBe("480");
+    expect(normalizeResolutionFromDimensions(undefined, 699)).toBe("480");
   });
 
-  it("classifies height < 300 as 'sd'", () => {
+  it("classifies height < 450 as 'sd'", () => {
+    expect(normalizeResolutionFromDimensions(undefined, 449)).toBe("sd");
+    expect(normalizeResolutionFromDimensions(undefined, 360)).toBe("sd");
     expect(normalizeResolutionFromDimensions(undefined, 240)).toBe("sd");
     expect(normalizeResolutionFromDimensions(undefined, 144)).toBe("sd");
     expect(normalizeResolutionFromDimensions(undefined, 1)).toBe("sd");
@@ -270,6 +274,20 @@ describe("normalizeResolutionFromDimensions — aspect ratio never demotes", () 
 
   it("classifies 1440x1080 as '1080'", () => {
     expect(normalizeResolutionFromDimensions(1440, 1080)).toBe("1080");
+  });
+
+  it("keeps 4:3 content at the tier Plex labels it", () => {
+    // Observed Plex labels: 1280x960 / 1432x960 / 1280x930 are "720";
+    // 512x384, 576x416, 576x432, 480x368 are "sd".
+    expect(normalizeResolutionFromDimensions(1280, 960)).toBe("720");
+    expect(normalizeResolutionFromDimensions(1432, 960)).toBe("720");
+    expect(normalizeResolutionFromDimensions(1280, 930)).toBe("720");
+    expect(normalizeResolutionFromDimensions(512, 384)).toBe("sd");
+    expect(normalizeResolutionFromDimensions(576, 416)).toBe("sd");
+    expect(normalizeResolutionFromDimensions(576, 432)).toBe("sd");
+    expect(normalizeResolutionFromDimensions(480, 368)).toBe("sd");
+    expect(normalizeResolutionFromDimensions(960, 720)).toBe("720");
+    expect(normalizeResolutionFromDimensions(640, 480)).toBe("480");
   });
 
   it("classifies 1280x720 as '720'", () => {
