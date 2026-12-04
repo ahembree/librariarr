@@ -4,6 +4,7 @@ import { BarChart3 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { AUTO_HEX, OTHER_HEX } from "@/components/dashboard/chart-palette";
 import type { CardDisplay } from "@/lib/dashboard/card-display";
+import type { BreakdownFilter } from "@/lib/dashboard/breakdown-query";
 import {
   BreakdownCard,
   type BreakdownEntry,
@@ -16,6 +17,8 @@ interface BreakdownChartProps {
     value: string | null;
     type: string;
     _count: number;
+    /** The stored value a search compares, when `value` is a display form of it (null: none stored). */
+    searchValue?: string | null;
   }[];
   hexColors?: Record<string, string>;
   nullLabel?: string;
@@ -27,6 +30,9 @@ interface BreakdownChartProps {
   /** The card's saved display choices (see `BreakdownCard`). */
   display?: CardDisplay;
   onDisplayChange?: (next: CardDisplay | undefined) => void;
+  /** The query field a clicked value searches; with `onSearch`, the card offers search mode. */
+  searchField?: string;
+  onSearch?: (filter: BreakdownFilter, mediaTypes: ("MOVIE" | "SERIES" | "MUSIC")[]) => void;
 }
 
 /** Generic categorical distribution card (codecs, ratings, genres, …) —
@@ -45,11 +51,18 @@ export function BreakdownChart({
   labelTransform = (v) => v.toUpperCase(),
   display,
   onDisplayChange,
+  searchField,
+  onSearch,
 }: BreakdownChartProps) {
   const aggregated = new Map<string, BreakdownEntry>();
+  // Each label's stored value (null: the value is missing), for its search.
+  const storedValue = new Map<string, string | null>();
   for (const item of breakdown) {
-    const label =
-      item.value && item.value.trim() !== "" ? labelTransform(item.value) : nullLabel;
+    const present = item.value != null && item.value.trim() !== "";
+    const label = present ? labelTransform(item.value as string) : nullLabel;
+    if (!storedValue.has(label)) {
+      storedValue.set(label, item.searchValue !== undefined ? item.searchValue : present ? item.value : null);
+    }
     const entry =
       aggregated.get(label) ?? { label, movies: 0, series: 0, music: 0 };
     if (item.type === "MOVIE") entry.movies += item._count;
@@ -88,6 +101,12 @@ export function BreakdownChart({
       availableTypes={availableTypes}
       display={display}
       onDisplayChange={onDisplayChange}
+      searchFilterFor={
+        searchField
+          ? (label) => (storedValue.has(label) ? { field: searchField, value: storedValue.get(label) ?? null } : null)
+          : undefined
+      }
+      onSearch={onSearch}
     />
   );
 }

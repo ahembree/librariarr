@@ -46,6 +46,13 @@ import { useShellSettings, useShellSnapshot } from "@/components/shell-settings-
 import { useDashboardSeed, useServerClock } from "@/components/dashboard/dashboard-seed";
 import { SCHEDULE_INFO_URL, SERVERS_URL } from "@/lib/dashboard/seed-urls";
 import {
+  buildBreakdownQuery,
+  writeQueryHandoff,
+  QUERY_PAGE_URL,
+  type BreakdownFilter,
+  type BreakdownMediaType,
+} from "@/lib/dashboard/breakdown-query";
+import {
   ALL_SERVERS,
   ALL_TYPES,
   dashboardStatsUrl,
@@ -567,6 +574,20 @@ export function DashboardPage() {
     router.push(`/library/music/album/${mediaItemId}`);
   }, [router]);
 
+  // A breakdown card in search mode: open the Query page searching for the
+  // clicked value, scoped to the card's types and the selected server.
+  const handleBreakdownSearch = useCallback(
+    (filter: BreakdownFilter, mediaTypes: BreakdownMediaType[]) => {
+      const server = selectedServerId !== ALL_SERVERS ? selectedServerId : undefined;
+      if (!writeQueryHandoff(buildBreakdownQuery(filter, mediaTypes, server))) {
+        toast.error("Couldn't open the query: browser storage is unavailable");
+        return;
+      }
+      router.push(QUERY_PAGE_URL);
+    },
+    [router, selectedServerId],
+  );
+
   const handleAddCustom = useCallback(
     (config: CustomCardConfig) => {
       const id = `custom-${generateId()}`;
@@ -824,6 +845,7 @@ export function DashboardPage() {
             onSeasonClick={handleSeasonClick}
             onAlbumClick={handleAlbumClick}
             onConfigChange={handleConfigChange}
+            onBreakdownSearch={handleBreakdownSearch}
           />
           )}
         </section>

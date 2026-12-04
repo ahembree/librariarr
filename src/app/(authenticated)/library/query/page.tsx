@@ -91,6 +91,7 @@ import { useServers } from "@/hooks/use-servers";
 import { formatFileSize, formatDuration, formatBytesNum } from "@/lib/format";
 import { formatEpisodeTitle, formatMediaItemTitle } from "@/lib/media/display-title";
 import { generateId } from "@/lib/utils";
+import { takeQueryHandoff } from "@/lib/dashboard/breakdown-query";
 import { MEDIA_TYPE_BADGE_COLORS, mediaTypeLabel } from "@/lib/theme/media-type-colors";
 import { EmptyState } from "@/components/empty-state";
 import { ConvertQueryToRuleDialog } from "@/components/convert-query-to-rule-dialog";
@@ -537,6 +538,7 @@ export default function QueryPage() {
   // In-progress query draft restored from a previous visit (see QUERY_DRAFT_KEY).
   const [draftRestored, setDraftRestored] = useState(false);
   const draftReadyRef = useRef(false);
+  const runHandoffRef = useRef(false);
 
   // Convert-to-lifecycle-rule dialog
   const [convertDialogOpen, setConvertDialogOpen] = useState(false);
@@ -1088,6 +1090,16 @@ export default function QueryPage() {
   useEffect(() => {
     if (!draftReadyRef.current) {
       draftReadyRef.current = true;
+      // A search handed over by a dashboard card replaces any draft and runs once.
+      const handoff = takeQueryHandoff();
+      if (handoff) {
+        queueMicrotask(() => {
+          applyQueryDefinition(handoff);
+          setActiveQueryId(null);
+          runHandoffRef.current = true;
+        });
+        return;
+      }
       try {
         const raw = sessionStorage.getItem(QUERY_DRAFT_KEY);
         if (raw) {
@@ -1121,6 +1133,14 @@ export default function QueryPage() {
       /* storage unavailable (private mode / quota) */
     }
   }, [buildDefinition, applyQueryDefinition, activeQueryId]);
+
+  // Run a dashboard handoff once its definition is in the builder: applying it
+  // gives `runQuery` a new identity, and this effect then sees the flag.
+  useEffect(() => {
+    if (!runHandoffRef.current) return;
+    runHandoffRef.current = false;
+    void runQuery();
+  }, [runQuery]);
 
   // ── Selection + ad-hoc action handlers ──
 

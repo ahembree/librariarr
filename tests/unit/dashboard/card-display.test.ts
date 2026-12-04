@@ -150,3 +150,16 @@ describe("Top Played time range", () => {
     expect(resolveLayout(saved).main[0].display).toEqual({ range: "week" });
   });
 });
+
+describe("breakdown click mode", () => {
+  it("validates, normalizes, stores and compares the click mode", () => {
+    expect(isValidCardDisplay({ click: "search" })).toBe(true);
+    expect(isValidCardDisplay({ click: "hide" })).toBe(false);
+    expect(normalizeCardDisplay({ click: "search" })).toEqual({ click: "search" });
+    expect(normalizeCardDisplay({ click: "other" })).toBeUndefined();
+    expect(withDisplay(undefined, { click: "search" })).toEqual({ click: "search" });
+    expect(withDisplay({ click: "search" }, { click: undefined })).toBeUndefined();
+    expect(sameCardDisplay({ click: "search" }, { click: "search" })).toBe(true);
+    expect(sameCardDisplay({ click: "search" }, {})).toBe(false);
+  });
+});

@@ -19,6 +19,7 @@ import {
   type CustomCardConfig,
 } from "@/lib/dashboard/card-registry";
 import { sameCardDisplay, type CardDisplay } from "@/lib/dashboard/card-display";
+import type { BreakdownFilter } from "@/lib/dashboard/breakdown-query";
 import { lazyComponent } from "@/components/lazy-component";
 import { CustomCardSlot } from "@/components/dashboard/custom-card-slot";
 import { formatChannels } from "@/lib/format";
@@ -188,6 +189,8 @@ interface DashboardCardGridProps {
   onSeasonClick?: (mediaItemId: string) => void;
   onAlbumClick?: (mediaItemId: string) => void;
   onConfigChange?: (cardId: string, config: CustomCardConfig) => void;
+  /** A breakdown card's value was clicked in search mode: open the Query page for it. */
+  onBreakdownSearch?: (filter: BreakdownFilter, mediaTypes: MediaType[]) => void;
 }
 
 /** Everything a card's content reads besides its own entry, built once per change of any of it. */
@@ -222,7 +225,7 @@ function renderCard(card: CardEntry, ctx: CardContext): React.ReactNode {
     );
   }
 
-  const breakdownProps = { filterType, lockedFilterType, display, onDisplayChange };
+  const breakdownProps = { filterType, lockedFilterType, display, onDisplayChange, onSearch: ctx.onBreakdownSearch };
 
   switch (card.id) {
     case "stats":
@@ -252,6 +255,7 @@ function renderCard(card: CardEntry, ctx: CardContext): React.ReactNode {
             }))}
           nullLabel="Unknown"
           availableTypes={noMusicTypes}
+          searchField="videoCodec"
           {...breakdownProps}
         />
       );
@@ -270,6 +274,7 @@ function renderCard(card: CardEntry, ctx: CardContext): React.ReactNode {
           // how the chip-colour keys are spelled.
           hexColors={audioCodecHex}
           availableTypes={availableTypes}
+          searchField="audioCodec"
           {...breakdownProps}
         />
       );
@@ -287,6 +292,7 @@ function renderCard(card: CardEntry, ctx: CardContext): React.ReactNode {
             }))}
           nullLabel="Not Rated"
           availableTypes={noMusicTypes}
+          searchField="contentRating"
           {...breakdownProps}
         />
       );
@@ -326,6 +332,7 @@ function renderCard(card: CardEntry, ctx: CardContext): React.ReactNode {
           // break the lookup (and shout "DOLBY VISION").
           labelTransform={(v) => v}
           availableTypes={noMusicTypes}
+          searchField="dynamicRange"
           {...breakdownProps}
         />
       );
@@ -338,12 +345,14 @@ function renderCard(card: CardEntry, ctx: CardContext): React.ReactNode {
             value: b.audioChannels == null ? null : formatChannels(b.audioChannels, { verbose: true }),
             type: b.type,
             _count: b._count,
+            searchValue: b.audioChannels == null ? null : String(b.audioChannels),
           }))}
           nullLabel="Unknown"
           // formatChannels already returns display labels ("Stereo (2.0)");
           // the default upper-casing would shout them.
           labelTransform={(v) => v}
           availableTypes={availableTypes}
+          searchField="audioChannels"
           {...breakdownProps}
         />
       );
@@ -356,6 +365,7 @@ function renderCard(card: CardEntry, ctx: CardContext): React.ReactNode {
           nullLabel="Unknown"
           availableTypes={availableTypes}
           labelTransform={(v) => v.charAt(0).toUpperCase() + v.slice(1).toLowerCase()}
+          searchField="genre"
           {...breakdownProps}
         />
       );
@@ -418,6 +428,7 @@ export const DashboardCardGrid = memo(function DashboardCardGrid({
   onSeasonClick,
   onAlbumClick,
   onConfigChange,
+  onBreakdownSearch,
 }: DashboardCardGridProps) {
   const { colors: chipColors } = useChipColors();
   const dynamicRangeHex = chipColors.dynamicRange;
@@ -429,12 +440,12 @@ export const DashboardCardGrid = memo(function DashboardCardGrid({
       noMusicTypes: availableTypes?.filter((t) => t !== "MUSIC"),
       dynamicRangeHex, audioCodecHex,
       onDisplayChange, onMovieClick, onSeriesClick, onArtistClick, onEpisodeClick, onTrackClick,
-      onSeasonClick, onAlbumClick, onConfigChange,
+      onSeasonClick, onAlbumClick, onConfigChange, onBreakdownSearch,
     }),
     [
       stats, filterType, lockedFilterType, serverId, servers, availableTypes, dynamicRangeHex, audioCodecHex,
       onDisplayChange, onMovieClick, onSeriesClick, onArtistClick, onEpisodeClick, onTrackClick,
-      onSeasonClick, onAlbumClick, onConfigChange,
+      onSeasonClick, onAlbumClick, onConfigChange, onBreakdownSearch,
     ],
   );
 
