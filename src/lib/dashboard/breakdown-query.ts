@@ -28,6 +28,8 @@ export interface BreakdownFilter {
   orEmpty?: boolean;
   range?: [number | null, number | null];
   between?: string;
+  /** Any of these (a Count card's selected values); replaces every comparison above. */
+  anyOf?: BreakdownFilter[];
 }
 
 const ALL_TYPES: BreakdownMediaType[] = ["MOVIE", "SERIES", "MUSIC"];
@@ -69,6 +71,24 @@ function invalidTypesOf(field: string): readonly string[] {
  */
 const SHOW_LEVEL_FIELDS = new Set(["genre", "country"]);
 
+/** One filter as a query group: its rules, or (`anyOf`) one sub-group per alternative, OR'd. */
+function groupOf(filter: BreakdownFilter, condition: "AND" | "OR" = "AND"): ConditionGroup {
+  if (filter.anyOf) {
+    return {
+      id: generateId(),
+      condition,
+      rules: [],
+      groups: filter.anyOf.map((f, i) => groupOf(f, i === 0 ? "AND" : "OR")),
+    };
+  }
+  return { id: generateId(), condition, rules: rulesOf(filter), groups: [] };
+}
+
+/** Every field a filter compares, its alternatives' included. */
+function fieldsOf(filter: BreakdownFilter): string[] {
+  return filter.anyOf ? filter.anyOf.flatMap(fieldsOf) : [filter.field];
+}
+
 /**
  * The query for breakdown values — one group per filter, all of which must
  * hold (a heatmap cell is two) — scoped to the card's media types (empty:
@@ -81,13 +101,14 @@ export function buildBreakdownQuery(
   serverId?: string,
 ): QueryDefinition {
   const list = Array.isArray(filters) ? (filters as readonly BreakdownFilter[]) : [filters as BreakdownFilter];
-  const groups: ConditionGroup[] = list.map((filter) => ({
-    id: generateId(),
-    condition: "AND",
-    rules: rulesOf(filter),
-    groups: [],
-  }));
-  const invalid = new Set(list.flatMap((f) => invalidTypesOf(f.field)));
+  // No filter at all (a Count card summing every value) is every item in scope:
+  // one empty group, which the Query page shows as a group to add conditions to.
+  const groups: ConditionGroup[] =
+    list.length > 0
+      ? list.map((filter) => groupOf(filter))
+      : [{ id: generateId(), condition: "AND", rules: [], groups: [] }];
+  const fields = list.flatMap(fieldsOf);
+  const invalid = new Set(fields.flatMap((f) => invalidTypesOf(f)));
   if (invalid.size > 0) {
     const scope = mediaTypes.length > 0 ? mediaTypes : ALL_TYPES;
     const valid = scope.filter((t) => !invalid.has(t));
@@ -95,7 +116,7 @@ export function buildBreakdownQuery(
     if (valid.length > 0) mediaTypes = valid;
   }
   const seriesInScope = mediaTypes.length === 0 || mediaTypes.includes("SERIES");
-  const perShow = list.length > 0 && list.every((f) => SHOW_LEVEL_FIELDS.has(f.field));
+  const perShow = fields.length > 0 && fields.every((f) => SHOW_LEVEL_FIELDS.has(f));
   return {
     mediaTypes: [...mediaTypes],
     serverIds: serverId ? [serverId] : [],
@@ -147,6 +168,72 @@ function lastDayOfMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
+function isoDay(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+/** A timeline or date-dimension bucket's granularity. */
+export type DateBucket = "day" | "week" | "month" | "quarter" | "year";
+
+/**
+ * The days a date bucket label covers, as a `between` value
+ * ("YYYY-MM-DD,YYYY-MM-DD", both included), or null for a label that is not
+ * one of `bin`'s: "YYYY-MM-DD" (a day, or the Monday a week starts on, as
+ * Postgres' `date_trunc('week')`), "YYYY-MM", "YYYY-Qn", "YYYY".
+ */
+export function dateBucketDays(label: string, bin: DateBucket): string | null {
+  switch (bin) {
+    case "day":
+    case "week": {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(label);
+      if (!m) return null;
+      const start = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+      if (isNaN(start.getTime()) || isoDay(start) !== label) return null;
+      if (bin === "day") return `${label},${label}`;
+      const end = new Date(start);
+      end.setUTCDate(end.getUTCDate() + 6);
+      return `${label},${isoDay(end)}`;
+    }
+    case "month": {
+      const m = /^(\d{4})-(\d{2})$/.exec(label);
+      if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) return null;
+      const last = String(lastDayOfMonth(Number(m[1]), Number(m[2]))).padStart(2, "0");
+      return `${m[1]}-${m[2]}-01,${m[1]}-${m[2]}-${last}`;
+    }
+    case "quarter": {
+      const m = /^(\d{4})-Q([1-4])$/.exec(label);
+      if (!m) return null;
+      const first = (Number(m[2]) - 1) * 3 + 1;
+      const lastMonth = first + 2;
+      const pad = (n: number) => String(n).padStart(2, "0");
+      return `${m[1]}-${pad(first)}-01,${m[1]}-${pad(lastMonth)}-${pad(lastDayOfMonth(Number(m[1]), lastMonth))}`;
+    }
+    case "year":
+      return /^\d{4}$/.test(label) ? `${label}-01-01,${label}-12-31` : null;
+  }
+}
+
+/** A timeline point's search: the card's date field over the point's bucket. */
+export function timelinePointFilter(dimensionId: string, label: string, bin: DateBucket): BreakdownFilter | null {
+  const meta = getDimensionMeta(dimensionId);
+  if (!meta || meta.category !== "date_bucket") return null;
+  const between = dateBucketDays(label, bin);
+  return between ? { field: DIMENSION_FIELD[meta.id] ?? meta.id, value: label, between } : null;
+}
+
+/**
+ * A Count card's search: any of its selected values, or — no selection, the
+ * card counting every value — no filter at all (every item in scope). Null
+ * when a selected value has no search.
+ */
+export function countCardFilters(dimensionId: string, values: readonly string[] | undefined): BreakdownFilter[] | null {
+  if (!values || values.length === 0) return getDimensionMeta(dimensionId) ? [] : null;
+  const alternatives = values.map((v) => customDimensionFilter(dimensionId, v));
+  if (alternatives.some((f) => f === null)) return null;
+  const all = alternatives as BreakdownFilter[];
+  return [all.length === 1 ? all[0] : { field: all[0].field, value: null, anyOf: all }];
+}
+
 /**
  * The search for one value a custom card shows for `dimensionId`, or null
  * when the label stands for no searchable value. The dimension's null label is
@@ -181,14 +268,9 @@ export function customDimensionFilter(dimensionId: string, label: string): Break
     case "numeric_bucket":
       return null;
     case "date_bucket": {
-      const month = /^(\d{4})-(\d{2})$/.exec(label);
-      if (month) {
-        const [, y, m] = month;
-        const last = String(lastDayOfMonth(Number(y), Number(m))).padStart(2, "0");
-        return { field, value: label, between: `${y}-${m}-01,${y}-${m}-${last}` };
-      }
-      if (/^\d{4}$/.test(label)) return { field, value: label, between: `${label}-01-01,${label}-12-31` };
-      return null;
+      // Its own granularity's label, else a year (a dimension binned by year).
+      const between = dateBucketDays(label, meta.dateBucketGranularity ?? "month") ?? dateBucketDays(label, "year");
+      return between ? { field, value: label, between } : null;
     }
     default:
       return { field, value: label };

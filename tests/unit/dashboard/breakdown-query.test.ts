@@ -2,7 +2,10 @@ import { describe, it, expect } from "vitest";
 import {
   QUERY_HANDOFF_KEY,
   buildBreakdownQuery,
+  countCardFilters,
   customDimensionFilter,
+  dateBucketDays,
+  timelinePointFilter,
   takeQueryHandoff,
   writeQueryHandoff,
 } from "@/lib/dashboard/breakdown-query";
@@ -148,6 +151,84 @@ describe("customDimensionFilter", () => {
 
   it("has no search for an unknown dimension", () => {
     expect(customDimensionFilter("nope", "x")).toBeNull();
+  });
+});
+
+describe("dateBucketDays", () => {
+  it("covers each granularity's days, both ends included", () => {
+    expect(dateBucketDays("2024-02-10", "day")).toBe("2024-02-10,2024-02-10");
+    expect(dateBucketDays("2024-02-26", "week")).toBe("2024-02-26,2024-03-03");
+    expect(dateBucketDays("2024-02", "month")).toBe("2024-02-01,2024-02-29");
+    expect(dateBucketDays("2023-02", "month")).toBe("2023-02-01,2023-02-28");
+    expect(dateBucketDays("2024-Q1", "quarter")).toBe("2024-01-01,2024-03-31");
+    expect(dateBucketDays("2024-Q4", "quarter")).toBe("2024-10-01,2024-12-31");
+    expect(dateBucketDays("1999", "year")).toBe("1999-01-01,1999-12-31");
+  });
+
+  it("refuses a label that is not the granularity's", () => {
+    expect(dateBucketDays("2024-02", "day")).toBeNull();
+    expect(dateBucketDays("2024-02-30", "day")).toBeNull();
+    expect(dateBucketDays("2024-13", "month")).toBeNull();
+    expect(dateBucketDays("2024-Q5", "quarter")).toBeNull();
+    expect(dateBucketDays("Unknown", "year")).toBeNull();
+  });
+});
+
+describe("timelinePointFilter", () => {
+  it("searches the card's date field over the point's bucket", () => {
+    expect(timelinePointFilter("addedAt", "2024-Q2", "quarter")).toEqual({
+      field: "addedAt", value: "2024-Q2", between: "2024-04-01,2024-06-30",
+    });
+    expect(timelinePointFilter("videoCodec", "2024-02", "month")).toBeNull();
+    expect(timelinePointFilter("addedAt", "nope", "month")).toBeNull();
+  });
+});
+
+describe("countCardFilters", () => {
+  it("searches one selected value as itself", () => {
+    expect(countCardFilters("videoCodec", ["hevc"])).toEqual([{ field: "videoCodec", value: "hevc" }]);
+  });
+
+  it("searches several selected values as any of them, one OR'd sub-group each", () => {
+    const filters = countCardFilters("fileSize", ["< 1 GB", "Unknown"]);
+    expect(filters).toEqual([
+      {
+        field: "fileSize",
+        value: null,
+        anyOf: [
+          { field: "fileSize", value: "< 1 GB", range: [null, 1024] },
+          { field: "fileSize", value: null },
+        ],
+      },
+    ]);
+    const def = buildBreakdownQuery(filters!, ["MOVIE"]);
+    expect(def.groups).toHaveLength(1);
+    expect(def.groups[0].rules).toEqual([]);
+    const subs = def.groups[0].groups!;
+    expect(subs.map((g) => g.condition)).toEqual(["AND", "OR"]);
+    expect(subs[0].rules.map((r) => [r.operator, r.value])).toEqual([["lessThan", "1024"]]);
+    expect(subs[1].rules.map((r) => [r.operator, r.value])).toEqual([["isNull", ""]]);
+  });
+
+  it("searches every item in scope when nothing is selected", () => {
+    expect(countCardFilters("videoCodec", undefined)).toEqual([]);
+    expect(countCardFilters("videoCodec", [])).toEqual([]);
+    const def = buildBreakdownQuery([], ["MOVIE"]);
+    expect(def.groups).toHaveLength(1);
+    expect(def.groups[0].rules).toEqual([]);
+    expect(def.groups[0].groups).toEqual([]);
+  });
+
+  it("has no search when a selected value has none, or for an unknown dimension", () => {
+    expect(countCardFilters("rating", ["not a bucket"])).toBeNull();
+    expect(countCardFilters("nope", [])).toBeNull();
+  });
+
+  it("judges the type scope and per-show listing by the alternatives' fields", () => {
+    const def = buildBreakdownQuery(countCardFilters("countries", ["France", "Japan"])!, []);
+    expect(def.mediaTypes).toEqual(["MOVIE"]);
+    const genres = buildBreakdownQuery(countCardFilters("genre", ["Drama", "Comedy"])!, ["SERIES"]);
+    expect(genres.includeEpisodes).toBe(false);
   });
 });
 

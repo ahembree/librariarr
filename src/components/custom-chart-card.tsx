@@ -14,7 +14,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { EyeOff, Search, Settings2 } from "lucide-react";
 import { SegmentedToggle } from "@/components/dashboard/insight-card";
-import { customDimensionFilter, type BreakdownFilter } from "@/lib/dashboard/breakdown-query";
+import {
+  countCardFilters,
+  customDimensionFilter,
+  timelinePointFilter,
+  type BreakdownFilter,
+} from "@/lib/dashboard/breakdown-query";
 import {
   PieChart,
   Pie,
@@ -148,12 +153,14 @@ export function CustomChartCard({
 
   const toggleHidden = onToggleHidden;
 
-  // Search mode: a value's click opens the Query page for it. A count card
-  // shows no values to click.
-  const canSearch = Boolean(onSearch) && !isCount;
+  // Search mode: a value's click opens the Query page for it — a legend
+  // entry, a chart element, a heatmap cell or axis label, a timeline point,
+  // a Count card's figure.
+  const canSearch = Boolean(onSearch);
   const searchMode = canSearch && Boolean(searchModeChoice);
+  // An empty list is every item in scope (a Count card summing every value).
   const searchFor = (filters: (BreakdownFilter | null)[]): (() => void) | null =>
-    filters.length > 0 && filters.every((f) => f !== null) ? () => onSearch?.(filters as BreakdownFilter[]) : null;
+    filters.every((f) => f !== null) ? () => onSearch?.(filters as BreakdownFilter[]) : null;
 
   const meta = getDimensionMeta(config.dimension);
   const meta2 = config.dimension2 ? getDimensionMeta(config.dimension2) : null;
@@ -277,14 +284,28 @@ export function CustomChartCard({
           </div>
         ) : isCount ? (
           <div className="flex flex-1 items-center justify-center">
-            <span className="font-display text-5xl font-semibold tracking-tight tabular-nums">
-              {/* Sum from the full pre-topN aggregation, not the post-fold list:
-                  values folded into "Other" must still count toward a selection. */}
-              {sorted
+            {(() => {
+              // Sum from the full pre-topN aggregation, not the post-fold list:
+              // values folded into "Other" must still count toward a selection.
+              const total = sorted
                 .filter((e) => !config.countValues?.length || config.countValues.includes(e.label))
                 .reduce((sum, e) => sum + e.count, 0)
-                .toLocaleString()}
-            </span>
+                .toLocaleString();
+              const search = searchMode ? searchFor(countCardFilters(config.dimension, config.countValues) ?? [null]) : null;
+              const figureClass = "font-display text-5xl font-semibold tracking-tight tabular-nums";
+              return search ? (
+                <button
+                  type="button"
+                  onClick={search}
+                  title="Click to search"
+                  className={`${figureClass} rounded-md px-2 transition-opacity hover:opacity-75`}
+                >
+                  {total}
+                </button>
+              ) : (
+                <span className={figureClass}>{total}</span>
+              );
+            })()}
           </div>
         ) : isHeatmap ? (
           heatmapData && heatmapData.cells.length > 0 ? (
@@ -299,6 +320,12 @@ export function CustomChartCard({
                           customDimensionFilter(config.dimension, d1),
                           customDimensionFilter(config.dimension2 as string, d2),
                         ])?.()
+                    : undefined
+                }
+                onAxisClick={
+                  searchMode && config.dimension2
+                    ? (axis, label) =>
+                        searchFor([customDimensionFilter(axis === 1 ? config.dimension : (config.dimension2 as string), label)])?.()
                     : undefined
                 }
               />
@@ -325,7 +352,16 @@ export function CustomChartCard({
         ) : isTimeline ? (
           timelineData && timelineData.points.length > 0 ? (
             <>
-              <TimelineChart data={timelineData} hiddenItems={hiddenItems} />
+              <TimelineChart
+                data={timelineData}
+                hiddenItems={hiddenItems}
+                onPointClick={
+                  searchMode
+                    ? (date) =>
+                        searchFor([timelinePointFilter(config.dimension, date, config.timelineBin ?? "month")])?.()
+                    : undefined
+                }
+              />
               {timelineData.series.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5">
                   {timelineData.series.map((label, i) => {
@@ -591,11 +627,14 @@ function HeatmapChart({
   data,
   gradientId,
   onCellClick,
+  onAxisClick,
 }: {
   data: HeatmapData;
   gradientId?: string;
   /** Search mode: a filled cell's click searches for its two values. */
   onCellClick?: (dim1: string, dim2: string) => void;
+  /** Search mode: an axis label's click searches for its value (axis 1: x, dim1; axis 2: y, dim2). */
+  onAxisClick?: (axis: 1 | 2, label: string) => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(0);
@@ -673,8 +712,9 @@ function HeatmapChart({
               y={yi * cellSize + cellSize / 2}
               textAnchor="end"
               dominantBaseline="central"
-              className="fill-muted-foreground"
+              className={onAxisClick ? "fill-muted-foreground cursor-pointer hover:fill-foreground" : "fill-muted-foreground"}
               fontSize={10}
+              onClick={onAxisClick ? () => onAxisClick(2, label) : undefined}
             >
               {label.length > 11 ? label.slice(0, 10) + "\u2026" : label}
             </text>
@@ -712,8 +752,9 @@ function HeatmapChart({
               x={labelPadLeft + xi * cellSize + cellSize / 2}
               y={gridH + 8}
               textAnchor="end"
-              className="fill-muted-foreground"
+              className={onAxisClick ? "fill-muted-foreground cursor-pointer hover:fill-foreground" : "fill-muted-foreground"}
               fontSize={10}
+              onClick={onAxisClick ? () => onAxisClick(1, label) : undefined}
               transform={`rotate(-45, ${labelPadLeft + xi * cellSize + cellSize / 2}, ${gridH + 8})`}
             >
               {label.length > 11 ? label.slice(0, 10) + "\u2026" : label}
@@ -867,7 +908,16 @@ function TimelineTooltip({ active, payload, label }: { active?: boolean; payload
   );
 }
 
-function TimelineChart({ data, hiddenItems }: { data: TimelineData; hiddenItems: Set<string> }) {
+function TimelineChart({
+  data,
+  hiddenItems,
+  onPointClick,
+}: {
+  data: TimelineData;
+  hiddenItems: Set<string>;
+  /** Search mode: a click on the chart searches the date bucket under the pointer. */
+  onPointClick?: (date: string) => void;
+}) {
   const [range, setRange] = useState<[number, number]>([0, 100]);
   const margin = { top: 5, right: 10, bottom: 5, left: 10 };
   const hasSeries = data.series.length > 0;
@@ -903,7 +953,15 @@ function TimelineChart({ data, hiddenItems }: { data: TimelineData; hiddenItems:
     <div className="flex flex-col h-full">
       <div className="min-h-48 flex-1">
         <ResponsiveContainer width="100%" height="100%" minHeight={200}>
-          <AreaChart data={chartData} margin={margin}>
+          <AreaChart
+            data={chartData}
+            margin={margin}
+            className={onPointClick ? "cursor-pointer" : undefined}
+            onClick={onPointClick ? (state) => {
+              const label = activeLabelOf(state);
+              if (label !== null) onPointClick(label);
+            } : undefined}
+          >
             <defs>
               {hasSeries ? (
                 visibleSeries.map((label) => {
@@ -997,6 +1055,22 @@ function TimelineChart({ data, hiddenItems }: { data: TimelineData; hiddenItems:
 
 // ── Chart renderer ───────────────────────────────────────────────
 
+/** The category under the pointer of a clicked recharts chart (its `activeLabel`). */
+function activeLabelOf(state: unknown): string | null {
+  const label = (state as { activeLabel?: unknown } | null)?.activeLabel;
+  return typeof label === "string" || typeof label === "number" ? String(label) : null;
+}
+
+/** A chart's onClick that hands its pointer's category to `onPick`, or undefined without one. */
+function chartClick(onPick?: (label: string) => void) {
+  return onPick
+    ? (state: unknown) => {
+        const label = activeLabelOf(state);
+        if (label !== null) onPick(label);
+      }
+    : undefined;
+}
+
 /** The label of a clicked recharts bar or pie sector (its datum is the `payload`). */
 function clickedLabel(item: unknown): string | null {
   const payload = (item as { payload?: { label?: unknown } } | null)?.payload;
@@ -1085,7 +1159,7 @@ function renderChart(chartType: string, data: ChartDatum[], onPick?: (label: str
     case "line":
       return (
         <ResponsiveContainer width="100%" height="100%" minHeight={200}>
-          <LineChart data={data} margin={margin}>
+          <LineChart data={data} margin={margin} onClick={chartClick(onPick)} className={onPick ? "cursor-pointer" : undefined}>
             <XAxis
               dataKey="label"
               tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
@@ -1118,7 +1192,7 @@ function renderChart(chartType: string, data: ChartDatum[], onPick?: (label: str
     case "area":
       return (
         <ResponsiveContainer width="100%" height="100%" minHeight={200}>
-          <AreaChart data={data} margin={margin}>
+          <AreaChart data={data} margin={margin} onClick={chartClick(onPick)} className={onPick ? "cursor-pointer" : undefined}>
             <defs>
               <linearGradient id="customAreaGrad" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.3} />
@@ -1156,7 +1230,14 @@ function renderChart(chartType: string, data: ChartDatum[], onPick?: (label: str
     case "radar":
       return (
         <ResponsiveContainer width="100%" height="100%" minHeight={200}>
-          <RadarChart data={data} cx="50%" cy="50%" outerRadius="75%">
+          <RadarChart
+            data={data}
+            cx="50%"
+            cy="50%"
+            outerRadius="75%"
+            onClick={chartClick(onPick)}
+            className={onPick ? "cursor-pointer" : undefined}
+          >
             <PolarGrid stroke="var(--border)" />
             <PolarAngleAxis
               dataKey="label"
@@ -1188,6 +1269,15 @@ function renderChart(chartType: string, data: ChartDatum[], onPick?: (label: str
             aspectRatio={4 / 3}
             isAnimationActive={false}
             content={<TreemapCell />}
+            className={onPick ? "cursor-pointer" : undefined}
+            onClick={
+              onPick
+                ? (node: unknown) => {
+                    const name = (node as { name?: unknown } | null)?.name;
+                    if (typeof name === "string") onPick(name);
+                  }
+                : undefined
+            }
           >
             <RechartsTooltip content={<CustomTooltip />} />
           </Treemap>
