@@ -14,45 +14,61 @@ concurrency:
   group: docker-nightly
   cancel-in-progress: true
 
-env:
-  DOCKERHUB_REPO: ${{ secrets.DOCKERHUB_USERNAME }}/librariarr
-
 jobs:
   build:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/docker-image.yml
+    with:
+      # No `latest` or semver tags here — those are reserved for the
+      # release-please flow that publishes stable releases from main.
+      tags: |
+        type=raw,value=nightly
+        type=sha,prefix=nightly-
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
+  # Reports what the image just published contains (OS packages and npm modules
+  # with known, fixable vulnerabilities) to the repository's code scanning
+  # alerts. It runs here rather than in docker-image.yml so only this workflow
+  # needs `security-events: write`, and every release is built from a commit
+  # this has already scanned. It never fails the workflow: the image is
+  # already published, and a CVE disclosed against the base image is not a
+  # reason to stop publishing fixes.
+  scan:
+    name: Scan Image
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      security-events: write
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
       - name: Log in to DockerHub
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Extract metadata for Docker
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ${{ env.DOCKERHUB_REPO }}
-          # No `latest` or semver tags here — those are reserved for the
-          # release-please flow that publishes stable releases from main.
-          tags: |
-            type=raw,value=nightly
-            type=sha,prefix=nightly-
+      # The commit's own immutable tag (docker/metadata-action's `type=sha`
+      # is the 7-character short SHA), not the rolling `nightly`.
+      - name: Resolve image tag
+        id: image
+        run: echo "tag=nightly-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
-      - name: Build and push
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - name: Scan image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          context: .
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          image-ref: ${{ secrets.DOCKERHUB_USERNAME }}/librariarr:${{ steps.image.outputs.tag }}
+          format: sarif
+          output: trivy-results.sarif
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "0"
+
+      - name: Upload scan results
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy-results.sarif
+          category: docker-image

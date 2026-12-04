@@ -51,7 +51,7 @@ Vitest 5 against a real PostgreSQL test database (`librariarr_test`, auto-create
 - Call handlers directly: `callRoute(GET, opts)` / `callRouteWithParams(POST, { id }, opts)`; `expectJson<T>(response, status)` parses and asserts the status.
 - Factories (`tests/setup/test-helpers.ts`): `createTestUser`, `createTestServer`, `createTestLibrary`, `createTestMediaItem`, `createTestRuleSet`, `createTestSonarrInstance`, `createTestRadarrInstance`, `createTestLidarrInstance`, `createTestSeerrInstance`, `createTestExternalId`, `createTestLogEntry`, `createTestApiKey` (returns `{ key, row }`).
 - Test files are type-checked by `pnpm build` (tsconfig includes `tests/`): a test that runs but fails `tsc` breaks the build.
-- Config: sequential (`pool: "forks"`, `fileParallelism: false`), test timeout 15 s, hook timeout 30 s. `vitest.config.ts` points `BACKUP_DIR`, `IMAGE_CACHE_DIR` and `LOG_ARCHIVE_DIR` at a per-run temp dir (CI cannot write the `/config` defaults); `tests/unit/setup/runtime-dirs.test.ts` fails if any is unset or under `/config`. A new env-overridable `/config` path goes in both. A test needing its own directory sets the variable before the module loads.
+- Config: `pool: "forks"`, two projects — `unit` (`tests/unit/`, files run in parallel, so a unit test never shares a fixed path or port with another file) and `integration` (`tests/integration/`, `fileParallelism: false`: one database), unit first (`sequence.groupOrder`); test timeout 15 s, hook timeout 30 s. `vitest.config.ts` points `BACKUP_DIR`, `IMAGE_CACHE_DIR` and `LOG_ARCHIVE_DIR` at a per-run temp dir (CI cannot write the `/config` defaults); `tests/unit/setup/runtime-dirs.test.ts` fails if any is unset or under `/config`. A new env-overridable `/config` path goes in both. A test needing its own directory sets the variable before the module loads.
 - **Coverage requirement:** scope is `src/lib/**/*.ts` and `src/app/api/**/*.ts`. Every new or modified file there must have tests: each new route handler under `src/app/api/` gets an integration test in `tests/integration/`, each new `src/lib` module a unit test in `tests/unit/`. A fully covered lib does not make its route covered — bugs hide in the seams (session, validation, rate limiting, DB writes).
 
 ### Browser E2E (Playwright)
@@ -307,9 +307,9 @@ In a production build the job worker and the realtime manager (started from `ins
 
 ### Next.js Config
 
-- `output: "standalone"` (Docker). Path alias `@/*` → `./src/*`. `experimental.optimizePackageImports: ["radix-ui"]` (compare two builds before relying on it or removing it).
+- `output: "standalone"` (Docker). Path alias `@/*` → `./src/*`. `experimental.optimizePackageImports: ["radix-ui"]` (compare two builds before relying on it or removing it). The React Compiler stays off (`reactCompiler` unset): the UI formats relative times ("5m ago", "next in 3h") against the clock at render and relies on re-renders to refresh them, which the compiler's memoisation freezes (`StatusStrip`, `LifecyclePipeline`); those need an explicit ticking `now` first.
 - Security headers live in `next.config.ts` `headers()`; the page CSP (with a per-request nonce) is sent by `src/proxy.ts`, and so is `Strict-Transport-Security` when the operator sets `HSTS_MAX_AGE` — opt-in, https requests only (see the `auth-security` skill).
-- **Dependency floors**: `pnpm-workspace.yaml` `overrides` force `sharp` ≥ 0.35.4 and `js-yaml` ≥ 4.3.2. After changing overrides, delete `node_modules/.pnpm-workspace-state-v1.json` (pnpm caches workspace settings). The runtime image installs the Prisma CLI at the exact version the lockfile resolved (`/prisma-version` from the `deps` stage).
+- **Dependency floors**: `pnpm-workspace.yaml` `overrides` force `sharp` ≥ 0.35.4 and `js-yaml` ≥ 4.3.2. After changing overrides, delete `node_modules/.pnpm-workspace-state-v1.json` (pnpm caches workspace settings). The runtime image installs the Prisma CLI at the exact version the lockfile resolved (`/prisma-version` from the `deps` stage) and removes the parts of it the entrypoint's `migrate deploy` / `db push` never load (Studio's UI, pglite; the build runs the CLI afterwards). Its `runner` stage starts from the plain Node image (Node 24, the same tag as `base`) with npm, corepack and yarn removed: the entrypoint and the app only run `node`, so nothing that needs a package manager belongs at runtime.
 
 ### Documentation Maintenance
 
@@ -317,10 +317,11 @@ When adding features or changing behaviour, **update the documentation in `docs/
 
 ### CI/CD
 
-- `.github/workflows/ci.yml` — lint, test, build on pushes to main and PRs. The integration job applies the migrations (`migrate deploy`) and then fails when `prisma migrate diff` finds the schema has changes no migration makes.
+- `.github/workflows/ci.yml` — lint, test, build and the Docker image build (amd64 as the required `Docker Build` check, plus arm64) on pushes to main and PRs. The integration job applies the migrations (`migrate deploy`) and then fails when `prisma migrate diff` finds the schema has changes no migration makes.
 - `.github/workflows/release-please.yml` — on push to main runs release-please; a created release builds and pushes the Docker image with `latest` + semver tags.
 - `.github/workflows/docker-nightly.yml` — on push to `main` (or manual dispatch) pushes the rolling `nightly` tag and immutable `nightly-<sha>` tags; never `latest`/semver.
 - `.github/workflows/docker-publish.yml` — manual Docker Hub publish.
+- `.github/workflows/docker-image.yml` — the one image build, called by the three publishing workflows with their tags: `linux/amd64` and `linux/arm64`, each on a runner of that architecture (never under emulation — the image carries native binaries), pushed by digest and joined into one multi-arch image, with provenance and SBOM attestations. `docker-nightly.yml` then scans the image (Trivy → code scanning, report only).
 - `.github/workflows/e2e.yml` — Playwright compose stack on PRs.
 - `.github/workflows/docs-deploy.yml` — docs site: the **Build Docs** check on every PR (build only), the deploy on a push to main. **Whenever a change touches `docs/` (or a source the docs build reads), run `pnpm docs:build` and see it pass before committing**; the project hook `.claude/hooks/docs-build-before-commit.sh` (`.claude/settings.json`, PreToolUse on Bash) runs it on every `git commit` whose changes touch those files and blocks the commit when it fails. MDX reads a bare `<word>` as a JSX tag (see the `doc-feature` skill).
 - `.github/workflows/pr-title-lint.yml` — validates every PR **title** against Conventional Commits (see below).

@@ -29,6 +29,8 @@ Media library management for Plex, Jellyfin, and Emby. Browse and filter your li
 
 ## Image Tags
 
+Every tag is a multi-arch image for `linux/amd64` and `linux/arm64`.
+
 | Tag | Description |
 | - | - |
 | `latest` | The most recent stable release. Recommended for most users. |

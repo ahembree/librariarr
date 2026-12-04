@@ -96,8 +96,23 @@ describe("PUT /api/settings/backup-schedule", () => {
     expect(await prisma.appSettings.count()).toBe(0);
   });
 
+  it("returns 400 for a schedule longer than the length cap", async () => {
+    // The validator expands every range it reads, so the length is bounded
+    // before it runs.
+    const user = await createTestUser();
+    setMockSession({ isLoggedIn: true, userId: user.id });
+
+    const res = await callRoute(PUT, {
+      method: "PUT",
+      body: { backupSchedule: `0 ${"0-59,".repeat(400)}0 * * * *` },
+    });
+    const body = await expectJson<{ error: string }>(res, 400);
+    expect(body.error).toBe("Validation failed");
+    expect(await prisma.appSettings.count()).toBe(0);
+  });
+
   it("returns 400 for a cron expression the dispatcher cannot evaluate", async () => {
-    // node-cron accepts a wrap-around range; cron-parser, which the dispatcher
+    // A wrap-around range reads as cron; cron-parser, which the dispatcher
     // runs, does not — so it used to save and backups then never ran.
     const user = await createTestUser();
     setMockSession({ isLoggedIn: true, userId: user.id });
