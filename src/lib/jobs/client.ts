@@ -18,8 +18,12 @@ export function getJobsPool(): Pool {
   if (!pool) {
     pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 4 });
     // Attach error handlers so a dropped backend connection can't crash the
-    // process (recommended by the graphile-worker docs).
-    const handleError = () => {};
+    // process (recommended by the graphile-worker docs). pg discards the
+    // broken client itself, so this only records it: with handlers present,
+    // graphile-worker does not install its own logging ones.
+    const handleError = (error: Error) => {
+      logger.warn("Jobs", "PostgreSQL client error on the jobs pool", { error: String(error) });
+    };
     pool.on("error", handleError);
     pool.on("connect", (client) => client.on("error", handleError));
   }

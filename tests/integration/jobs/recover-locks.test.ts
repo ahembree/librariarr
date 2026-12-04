@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import { Pool } from "pg";
+import type { Pool } from "pg";
 import { makeWorkerUtils, type WorkerUtils } from "graphile-worker";
+import { createJobsTestPool } from "../../setup/jobs-pool";
 
 /**
  * Exercises the REAL {@link recoverOrphanedWorkerLocks} against a REAL
@@ -36,7 +37,7 @@ let utils: WorkerUtils;
 
 describe("recoverOrphanedWorkerLocks (real graphile_worker schema)", () => {
   beforeAll(async () => {
-    pool = new Pool({ connectionString: process.env.DATABASE_URL!, max: 4 });
+    pool = createJobsTestPool(4);
     // Clean slate so a leftover schema from a prior run can't mask a regression.
     await pool.query("DROP SCHEMA IF EXISTS graphile_worker CASCADE");
     // First call creates the schema via the real runMigrations and no-ops the

@@ -50,6 +50,26 @@ describe("jobs client", () => {
     expect(poolOn).toHaveBeenCalledWith("connect", expect.any(Function));
   });
 
+  it("logs pool and client errors instead of swallowing them", () => {
+    getJobsPool();
+    const handlerFor = (event: string) =>
+      poolOn.mock.calls.find(([name]) => name === event)![1] as (arg: unknown) => void;
+
+    handlerFor("error")(new Error("terminating connection due to administrator command"));
+    expect(warn).toHaveBeenCalledWith("Jobs", "PostgreSQL client error on the jobs pool", {
+      error: "Error: terminating connection due to administrator command",
+    });
+
+    // A checked-out client's own errors go to the same handler.
+    const clientOn = vi.fn();
+    handlerFor("connect")({ on: clientOn });
+    expect(clientOn).toHaveBeenCalledWith("error", expect.any(Function));
+    (clientOn.mock.calls[0][1] as (e: Error) => void)(new Error("Connection terminated unexpectedly"));
+    expect(warn).toHaveBeenCalledWith("Jobs", "PostgreSQL client error on the jobs pool", {
+      error: "Error: Connection terminated unexpectedly",
+    });
+  });
+
   it("enqueues a job via worker utils, reusing the utils instance", async () => {
     await expect(enqueueJob("task-a", { x: 1 }, { jobKey: "k" })).resolves.toBe(true);
     await expect(enqueueJob("task-b", { y: 2 })).resolves.toBe(true);
