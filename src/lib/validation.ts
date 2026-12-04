@@ -138,13 +138,20 @@ export const authLoginSchema = z.object({
 
 // ─── Settings schemas ───
 
+/**
+ * The longest schedule setting accepted. A cron expression that lists every
+ * value of every field is about 530 characters; the validator expands each
+ * range it reads, so an unbounded one costs memory far beyond its own size.
+ */
+export const MAX_SCHEDULE_LENGTH = 1000;
+
 export const syncScheduleSchema = z.object({
-  syncSchedule: z.string().min(1, "Schedule is required"),
+  syncSchedule: z.string().min(1, "Schedule is required").max(MAX_SCHEDULE_LENGTH),
 });
 
 export const lifecycleScheduleSchema = z.object({
-  lifecycleDetectionSchedule: z.string().optional(),
-  lifecycleExecutionSchedule: z.string().optional(),
+  lifecycleDetectionSchedule: z.string().max(MAX_SCHEDULE_LENGTH).optional(),
+  lifecycleExecutionSchedule: z.string().max(MAX_SCHEDULE_LENGTH).optional(),
 });
 
 export const logRetentionSchema = z.object({
@@ -273,13 +280,29 @@ export const realtimeSettingsSchema = z.object({
   realtimeSync: z.boolean(),
 });
 
+/** `PUT /api/settings/added-at`. Writing back to Plex needs preservation on. */
+export const addedAtSettingsSchema = z
+  .object({
+    preserveOriginalAddedAt: z.boolean(),
+    restorePlexAddedAt: z.boolean(),
+  })
+  .refine((v) => v.preserveOriginalAddedAt || !v.restorePlexAddedAt, {
+    message: "Restoring the date in Plex requires preserving the original date added",
+    path: ["restorePlexAddedAt"],
+  });
+
+/** `POST /api/settings/added-at/drift`: list the out-of-sync Plex dates, or set them back. */
+export const addedAtDriftSchema = z.object({
+  mode: z.enum(["preview", "apply"]),
+});
+
 export const titlePreferenceSchema = z.object({
   serverId: z.string().nullable().optional(),
   field: z.enum(["title", "artwork"]),
 });
 
 export const backupScheduleSchema = z.object({
-  backupSchedule: z.string().optional(),
+  backupSchedule: z.string().max(MAX_SCHEDULE_LENGTH).optional(),
   backupRetentionCount: z.number().int().min(1).max(100).optional(),
 });
 

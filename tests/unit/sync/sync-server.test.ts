@@ -14,6 +14,8 @@ const { mockPrisma, mockClient, mockEmit, cancelWatch } = vi.hoisted(() => ({
     $queryRawUnsafe: vi.fn(),
     $executeRawUnsafe: vi.fn().mockResolvedValue(0),
     lifecycleException: { count: vi.fn() },
+    // Original date added stays off (`original-added-at.ts`).
+    appSettings: { findUnique: vi.fn().mockResolvedValue(null) },
   },
   mockClient: {
     bulkListingIncomplete: false,
@@ -70,7 +72,7 @@ vi.mock("@/lib/cache/memory-cache", () => ({
 }));
 
 vi.mock("@/lib/resolution", () => ({
-  normalizeResolutionFromDimensions: vi.fn(() => null),
+  resolveMediaResolution: vi.fn(() => undefined),
 }));
 
 vi.mock("@/lib/sync/sync-semaphore", () => ({

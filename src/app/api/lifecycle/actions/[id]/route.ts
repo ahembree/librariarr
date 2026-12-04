@@ -27,6 +27,7 @@ import { memberIdsFromItemData } from "@/lib/lifecycle/group-aggregate";
 import { HOLD_ACTION_SELECT, actionHoldFor } from "@/lib/lifecycle/held-actions";
 import type { LifecycleRuleGroup } from "@/lib/rules/types";
 import type { Prisma } from "@/generated/prisma/client";
+import { captureDeletedAddedAt, forgetDeletedAddedAt } from "@/lib/lifecycle/deleted-added-at";
 
 export const DELETE = withSession(async (
   session,
@@ -288,7 +289,8 @@ async function retryAction(
   const targetTitle = actionTargetTitle({ ...running, mediaItem, memberEpisodes: await loadMemberEpisodes([running]) });
 
   try {
-    await executeAction({
+    const addedAtTargets = await captureDeletedAddedAt(action.actionType, mediaItem, members);
+    const outcome = await executeAction({
       id: action.id,
       actionType: action.actionType,
       arrInstanceId: action.arrInstanceId,
@@ -304,6 +306,7 @@ async function retryAction(
       targetTitle,
       mediaItem,
     });
+    await forgetDeletedAddedAt(addedAtTargets, outcome);
 
     await prisma.lifecycleAction.update({
       where: { id },

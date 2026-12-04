@@ -23,6 +23,8 @@ import type {
   QualityProfileSelection,
   ArrLanguage,
   ArrQualityProfileSchema,
+  ProfileCfSelection,
+  StaleProfileFormats,
 } from "./types";
 
 export interface ResolvedInstance {
@@ -138,6 +140,30 @@ function statusFor(
     return "MANAGED";
   }
   return existsInArr ? "UNMANAGED_CONFLICT" : "NEW";
+}
+
+/**
+ * Profile Formats overlays that still list custom formats the guide has removed,
+ * with those formats. Rows whose formats are all in the guide are left out.
+ */
+export function staleProfileFormatsOf(
+  managedRows: Pick<ManagedRow, "id" | "resourceType" | "trashId" | "selection">[],
+  guideCfs: ReadonlyMap<string, unknown>,
+): StaleProfileFormats[] {
+  const stale: StaleProfileFormats[] = [];
+  for (const m of managedRows) {
+    if (m.resourceType !== "PROFILE_CF") continue;
+    const formats = (m.selection as ProfileCfSelection | null)?.formats ?? [];
+    const gone = formats.filter((f) => !guideCfs.has(f.trashId));
+    if (gone.length) {
+      stale.push({
+        managedResourceId: m.id,
+        profileName: m.trashId,
+        formats: gone.map((f) => ({ trashId: f.trashId, name: f.name })),
+      });
+    }
+  }
+  return stale;
 }
 
 /**
@@ -338,6 +364,27 @@ export async function computeTrashStatus(
     });
   }
 
+  // Managed rows whose guide item is gone (removed upstream). They are listed so
+  // the user can see them and stop managing them — without this they stay
+  // invisible and every sync reports them as skipped.
+  const listed = new Set(items.map((i) => `${i.resourceType}:${i.trashId}`));
+  for (const m of managedRows) {
+    if (m.resourceType === "PROFILE_CF") continue;
+    if (listed.has(`${m.resourceType}:${m.trashId}`)) continue;
+    items.push({
+      resourceType: m.resourceType as ResourceType,
+      trashId: m.trashId,
+      name: m.name,
+      description: "No longer in the TRaSH guide — stop managing it to clear it",
+      status: "REMOVED_FROM_GUIDE",
+      existsInArr: false,
+      managed: true,
+      arrId: m.arrId,
+      managedResourceId: m.id,
+      lastSyncedAt: m.lastSyncedAt?.toISOString() ?? null,
+    });
+  }
+
   return {
     serviceType: inst.serviceType,
     instanceId: inst.id,
@@ -345,5 +392,6 @@ export async function computeTrashStatus(
     reachable: true,
     items,
     managedProfileCf,
+    staleProfileFormats: staleProfileFormatsOf(managedRows, cfMapByTrashId),
   };
 }

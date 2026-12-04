@@ -28,6 +28,11 @@ export interface CardDisplay {
   hidden?: string[];
   /** Top Played: the time-range preset its lists rank plays over; absent is all time. */
   range?: PlayRange;
+  /**
+   * Breakdown cards: what clicking a value does — hide it from the totals
+   * (absent, the default) or open the Query page searching for it.
+   */
+  click?: "search";
 }
 
 export const TOP_N_CHOICES = [5, 10, 15, 20] as const;
@@ -37,7 +42,7 @@ export const MAX_HIDDEN_VALUES = 30;
 export const MAX_HIDDEN_VALUE_LENGTH = 100;
 
 const TYPE_PICKS = new Set<string>(["ALL", "MOVIE", "SERIES", "MUSIC"]);
-const DISPLAY_KEYS = new Set(["view", "topN", "type", "hidden", "range"]);
+const DISPLAY_KEYS = new Set(["view", "topN", "type", "hidden", "range", "click"]);
 
 function isTopN(value: unknown): value is number | null {
   return value === null || (TOP_N_CHOICES as readonly unknown[]).includes(value);
@@ -53,6 +58,7 @@ export function isValidCardDisplay(raw: unknown): raw is CardDisplay {
   const display = raw as Record<string, unknown>;
   for (const key of Object.keys(display)) if (!DISPLAY_KEYS.has(key)) return false;
   if (display.view !== undefined && display.view !== "donut") return false;
+  if (display.click !== undefined && display.click !== "search") return false;
   if (display.topN !== undefined && !isTopN(display.topN)) return false;
   if (display.type !== undefined && !(typeof display.type === "string" && TYPE_PICKS.has(display.type))) return false;
   if (display.range !== undefined && !isPlayRange(display.range)) return false;
@@ -75,6 +81,7 @@ export function normalizeCardDisplay(raw: unknown): CardDisplay | undefined {
     : [];
   return withDisplay(undefined, {
     ...(display.view === "donut" && { view: "donut" as const }),
+    ...(display.click === "search" && { click: "search" as const }),
     ...(isTopN(display.topN) && { topN: display.topN }),
     ...(typeof display.type === "string" && TYPE_PICKS.has(display.type) && { type: display.type as CardTypePick }),
     ...(isPlayRange(display.range) && { range: display.range }),
@@ -95,6 +102,7 @@ export function withDisplay(current: CardDisplay | undefined, patch: Partial<Car
   if (merged.type !== undefined) next.type = merged.type;
   if (merged.hidden && merged.hidden.length > 0) next.hidden = merged.hidden;
   if (merged.range !== undefined) next.range = merged.range;
+  if (merged.click === "search") next.click = "search";
   return Object.keys(next).length > 0 ? next : undefined;
 }
 
@@ -109,6 +117,7 @@ export function sameCardDisplay(a: CardDisplay | undefined, b: CardDisplay | und
     a.topN === b.topN &&
     a.type === b.type &&
     a.range === b.range &&
+    a.click === b.click &&
     hiddenA.length === hiddenB.length &&
     hiddenA.every((v, i) => v === hiddenB[i])
   );

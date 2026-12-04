@@ -276,7 +276,12 @@ export type ItemStatus =
   /** Managed, but the guide changed upstream since the last sync. */
   | "MANAGED_OUTDATED"
   /** Managed row exists but the resource is missing from the Arr (deleted externally). */
-  | "MANAGED_MISSING";
+  | "MANAGED_MISSING"
+  /**
+   * Managed row whose guide item no longer exists (removed upstream). The sync
+   * skips it; the only action is Stop Managing, which drops the row.
+   */
+  | "REMOVED_FROM_GUIDE";
 
 export interface TrashStatusItem {
   resourceType: ResourceType;
@@ -313,6 +318,20 @@ export interface TrashStatus {
    * writes, so they count toward the managed total and the global sync buttons.
    */
   managedProfileCf: number;
+  /**
+   * Profile Formats overlays (PROFILE_CF rows) that still score custom formats
+   * the guide has removed. The sync cannot resolve those formats; the Stale tab
+   * offers to drop them from the row's selection.
+   */
+  staleProfileFormats?: StaleProfileFormats[];
+}
+
+export interface StaleProfileFormats {
+  managedResourceId: string;
+  /** The quality profile the overlay targets (the row's trashId). */
+  profileName: string;
+  /** The formats in the row's selection that are no longer in the guide. */
+  formats: { trashId: string; name: string }[];
 }
 
 // ─── Sync plan / report (dry-run + apply) ───

@@ -31,6 +31,7 @@ Navigate to **Tools → TRaSH Sync** and pick a Sonarr or Radarr instance. Libra
 | **Managed** | Librariarr manages this item and it is in sync with the guide. |
 | **Update available** | Librariarr manages this item, but the guide changed upstream since the last sync — or the last sync could not apply everything (a quality profile whose referenced custom formats are not in the app yet). |
 | **Missing in app** | You manage this item, but it is no longer in the app — it was deleted there, or Librariarr cannot tell which item in the app is yours (see [Renamed items](#renamed-items)). The next sync re-creates it. |
+| **Removed from guide** | You manage this item, but the TRaSH guide no longer has it. Syncs skip it. It is listed in the **Stale** tab (see [Stale items](#stale-items)). |
 
 ## The consent gate
 
@@ -151,6 +152,15 @@ Managed custom formats and quality profiles are tracked by the app id and name r
 An app id on its own is never trusted: the item at that id is only treated as yours while it still has the name Librariarr last gave it, or, if you renamed it in the app, while its contents are still what the sync would write. This matters when the id now belongs to something else — after you point the instance at a different Sonarr/Radarr, or restore the app from an older backup — where trusting the id alone would overwrite and rename one of your own custom formats or profiles. Such an item shows as **Missing in app**, and the next sync creates the guide's copy instead. Changing an instance's URL in **Settings → Integrations** also forgets the recorded ids, so until the next sync each managed item is found by its guide name only.
 
 The trade-off: an item you renamed in the app **and** changed (or whose guide definition changed since the last sync) is no longer recognised, and the sync creates the guide's copy beside it. Rename it back to the guide's name to keep managing the original.
+
+## Stale items
+
+When the TRaSH guide drops something you manage, every sync skips it with a "no longer in the guide" message. The **Stale** tab collects these in one place (the status strip shows a **stale** count that opens it):
+
+- **Managed Items** — custom formats, quality profiles, quality sizes or naming you manage that the guide no longer has. **Stop Managing** removes the management record.
+- **Profile Formats** — quality profiles in the **Profile Formats** tab that still score custom formats the guide removed. **Remove From Profile** drops just those formats from the saved list; the rest are kept.
+
+**Fix All** does both for every stale entry. Fixing stale items only changes Librariarr: nothing is changed or deleted in Sonarr or Radarr, so delete the custom format or profile in the app yourself if you no longer want it.
 
 ## Refreshing the catalog
 

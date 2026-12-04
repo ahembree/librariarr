@@ -19,7 +19,7 @@ import type { MediaServerClient, LibraryItemType } from "@/lib/media-server/clie
 import type { CollectionVisibility, DetailedWatchHistoryEntry } from "@/lib/media-server/types";
 import { MediaItemNotFoundError } from "@/lib/media-server/client";
 import { isMediaItem } from "@/lib/media-server/item-types";
-import { normalizeResolutionFromDimensions } from "@/lib/resolution";
+import { resolveMediaResolution } from "@/lib/resolution";
 import { logger } from "@/lib/logger";
 import { extractExternalRatings, type ExternalRatingsSource } from "@/lib/media/external-ratings";
 
@@ -76,6 +76,9 @@ function watchlistUnknown(reason: string): null {
 function buildCollectionUri(machineId: string, ratingKeys: string[]): string {
   return `server://${machineId}/com.plexapp.plugins.library/library/metadata/${ratingKeys.join(",")}`;
 }
+
+/** Plex's metadata type of the items each library type stores. */
+export const PLEX_ITEM_TYPE_BY_LIBRARY = { MOVIE: 1, SERIES: 4, MUSIC: 10 } as const;
 
 export class PlexClient implements MediaServerClient {
   readonly bulkListingIncomplete = true;
@@ -279,11 +282,13 @@ export class PlexClient implements MediaServerClient {
    * Per-version SOURCE resolution for an item, keyed by Media id. A Plex item
    * can hold several versions (e.g. a 4K and a 1080p copy) at different
    * resolutions; the synced MediaItem stores only one. Library metadata (unlike
-   * a session's Media element) reports each version's true file dimensions, so
-   * the transcode manager can match the exact version being played instead of
+   * a session's Media element) describes each version's source file, so the
+   * transcode manager can match the exact version being played instead of
    * terminating the 1080p copy of a 4K title (or missing the 4K copy of an item
-   * synced as 1080p). Returns raw resolution strings (e.g. "4k", "1080") to be
-   * normalized by the caller, matching how MediaItem.resolution is stored.
+   * synced as 1080p). Each value comes from `resolveMediaResolution` — Plex's
+   * own `videoResolution` label when recognised, else the version's
+   * dimensions — exactly as the sync stores MediaItem.resolution ("4k",
+   * "1080", "720", "480", "sd").
    */
   async getItemMediaResolutions(ratingKey: string): Promise<Map<string, string>> {
     const meta = await this.getItemMetadata(ratingKey);
@@ -291,9 +296,11 @@ export class PlexClient implements MediaServerClient {
     const map = new Map<string, string>();
     for (const m of medias) {
       if (m.id == null) continue;
-      const res =
-        normalizeResolutionFromDimensions(m.width as number | undefined, m.height as number | undefined) ??
-        (m.videoResolution ? String(m.videoResolution) : undefined);
+      const res = resolveMediaResolution(
+        m.videoResolution as string | number | undefined,
+        m.width as number | undefined,
+        m.height as number | undefined,
+      );
       if (res) map.set(String(m.id), res);
     }
     return map;
@@ -613,6 +620,31 @@ export class PlexClient implements MediaServerClient {
       `/library/collections/${collectionRatingKey}/items/${itemRatingKey}/move`,
       null,
       { params }
+    );
+  }
+
+  /**
+   * Set an item's date added (`addedAt.value`, Unix seconds) and lock it
+   * (`addedAt.locked=1`) through the section edit endpoint. `type` is Plex's
+   * metadata type for the library's stored items: movie 1, episode 4, track 10.
+   */
+  async setAddedAt(
+    sectionKey: string,
+    ratingKey: string,
+    libraryType: "MOVIE" | "SERIES" | "MUSIC",
+    addedAt: Date,
+  ): Promise<void> {
+    await this.client.put(
+      `/library/sections/${encodeURIComponent(sectionKey)}/all`,
+      null,
+      {
+        params: {
+          type: PLEX_ITEM_TYPE_BY_LIBRARY[libraryType],
+          id: ratingKey,
+          "addedAt.value": Math.floor(addedAt.getTime() / 1000),
+          "addedAt.locked": 1,
+        },
+      }
     );
   }
 

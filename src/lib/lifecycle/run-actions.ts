@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { ArrExecutionContext, executeAction, extractActionError, describeActionError } from "@/lib/lifecycle/actions";
+import { captureDeletedAddedAt, forgetDeletedAddedAt } from "@/lib/lifecycle/deleted-added-at";
 import { UnreachableInstances } from "@/lib/lifecycle/unreachable-instances";
 import { actionTargetTitle, actionTitleSnapshot } from "@/lib/lifecycle/action-target";
 import { loadMemberEpisodes } from "@/lib/lifecycle/member-episodes";
@@ -230,6 +231,7 @@ export async function executeActionsForItems(
         notAttempted++;
         throw hostDown;
       }
+      const addedAtTargets = await captureDeletedAddedAt(actionType, item, matchedMediaItemIds);
       const outcome = await executeAction({
         id: "immediate",
         actionType,
@@ -245,6 +247,7 @@ export async function executeActionsForItems(
         targetTitle: title,
         mediaItem: item,
       }, reportStep, arrContext);
+      await forgetDeletedAddedAt(addedAtTargets, outcome);
 
       // Compute deleted bytes for stats tracking (only for delete actions)
       const deletedBytes = await computeDeletedBytes(actionType, item, matchedMediaItemIds, outcome);

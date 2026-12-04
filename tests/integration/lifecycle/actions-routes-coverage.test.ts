@@ -223,6 +223,22 @@ describe("POST /api/lifecycle/actions/[id] — refusals", () => {
     expect(await prisma.ruleMatch.count({ where: { ruleSetId: ruleSet.id } })).toBe(1);
   });
 
+  it("tombstones the preserved date added of the item a retried delete removed", async () => {
+    const { user, item } = await movieSetup();
+    await prisma.mediaItem.update({ where: { id: item.id }, data: { dedupKey: "movie:tmdb:949" } });
+    await prisma.appSettings.create({ data: { userId: user.id, preserveOriginalAddedAt: true } });
+    const ruleSet = await createTestRuleSet(user.id);
+    await createTestRuleMatch(ruleSet.id, item.id);
+    const action = await failedAction(user.id, { mediaItemId: item.id, ruleSetId: ruleSet.id });
+    setMockSession({ isLoggedIn: true, userId: user.id });
+
+    await expectJson(await retryCall(action.id), 200);
+
+    const [row] = await prisma.originalAddedAt.findMany();
+    expect(row).toMatchObject({ libraryId: item.libraryId, dedupKey: "movie:tmdb:949" });
+    expect(row.forgottenAt).not.toBeNull();
+  });
+
   it("passes skipTitleValidation through when asked", async () => {
     const { user, item } = await movieSetup();
     const ruleSet = await createTestRuleSet(user.id);

@@ -26,7 +26,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
 
       - name: Install dependencies
@@ -54,7 +54,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
 
       - name: Install dependencies
@@ -93,7 +93,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
 
       - name: Install dependencies
@@ -104,6 +104,26 @@ jobs:
 
       - name: Validate migrations
         run: pnpm exec prisma migrate deploy
+        env:
+          DATABASE_URL: postgresql://librariarr:librariarr@localhost:5432/librariarr
+
+      # A schema change without a migration passes everywhere else: dev, test
+      # and e2e databases are built by `db push`, and so is production's
+      # backstop. Fail when the migrated database and the schema differ.
+      - name: Check migrations match the schema
+        run: |
+          # --exit-code: 0 no difference, 2 a difference, anything else an error.
+          status=0
+          pnpm exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code > migration-drift.sql || status=$?
+          if [ "$status" -eq 2 ]; then
+            echo "::error::prisma/schema.prisma has changes no migration makes. Add a migration (see the prisma-migration skill) for:"
+            cat migration-drift.sql
+            exit 1
+          elif [ "$status" -ne 0 ]; then
+            echo "::error::prisma migrate diff failed (exit $status)"
+            cat migration-drift.sql
+            exit "$status"
+          fi
         env:
           DATABASE_URL: postgresql://librariarr:librariarr@localhost:5432/librariarr
 
@@ -123,7 +143,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
 
       - name: Install dependencies
@@ -137,9 +157,26 @@ jobs:
         env:
           DATABASE_URL: postgresql://build:build@localhost/build
 
+  # Both architectures the release publishes, each on a runner of its own
+  # architecture — the same shape as docker-image.yml, so a change that only
+  # breaks the arm64 image fails here rather than on main.
+  #
+  # The amd64 job keeps the bare name "Docker Build": main's ruleset requires
+  # a check of exactly that name, and a renamed job would leave every PR
+  # waiting for a check that never reports.
   docker-build:
-    name: Docker Build
-    runs-on: ubuntu-latest
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+            name: Docker Build
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            name: Docker Build (arm64)
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -152,10 +189,12 @@ jobs:
         with:
           context: .
           file: Dockerfile
+          platforms: linux/${{ matrix.arch }}
           push: false
           load: false
-          # Read the cache populated by main-branch builds (docker-nightly /
-          # release-please), but deliberately do NOT write one back.
+          # Read this architecture's cache populated by main-branch builds
+          # (docker-image.yml, called by docker-nightly / release-please), but
+          # deliberately do NOT write one back.
           #
           # GitHub scopes a cache to the branch that created it: a cache written
           # here is readable only by this same PR and is evicted when the PR
@@ -165,4 +204,4 @@ jobs:
           # ~3 min build. With several PRs open at once they also contend for
           # one cache scope and evict main's entry, which every PR does benefit
           # from reading. Restoring stays fast; only the wasted upload is gone.
-          cache-from: type=gha
+          cache-from: type=gha,scope=buildkit-${{ matrix.arch }}

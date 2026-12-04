@@ -5,6 +5,7 @@ import { LoadingButton } from "@/components/loading-button";
 import { ColorChip } from "@/components/color-chip";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { SettingsSection } from "../components";
+import { SystemFixesSection } from "./system-fixes-section";
 import { ReleaseNoteSections } from "@/components/release-note-sections";
 import { formatDate } from "@/lib/format";
 import {
@@ -101,7 +102,7 @@ export function SystemTab({
       <div className="space-y-1">
         <h2 className="text-xl font-bold font-display">System</h2>
         <p className="text-sm text-muted-foreground">
-          Application status, storage, and release history.
+          Application status, storage, data fixes, and release history.
         </p>
       </div>
 
@@ -191,6 +192,8 @@ export function SystemTab({
             }}
           />
       </SettingsSection>
+
+      <SystemFixesSection />
 
       {/* Release Notes */}
       <SettingsSection icon={Newspaper} title="Release Notes" description="Recent changes to Librariarr — click any version to expand.">
