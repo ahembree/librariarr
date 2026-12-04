@@ -244,6 +244,24 @@ const QUERY_DRAFT_KEY = "query-builder-draft";
 interface QueryDraft {
   definition: QueryDefinition;
   activeQueryId: string | null;
+  /**
+   * The draft is a dashboard search as it was opened, untouched: replacing it
+   * with the next dashboard search loses nothing, so nothing is offered back.
+   */
+  fromDashboard?: boolean;
+}
+
+/** What makes two definitions the same query, for comparing a draft with the search it was opened as. */
+function definitionKey(def: QueryDefinition): string {
+  return JSON.stringify([
+    def.mediaTypes ?? [],
+    def.serverIds ?? [],
+    def.groups,
+    def.sortBy,
+    def.sortOrder,
+    Boolean(def.includeEpisodes),
+    def.arrServerIds ?? {},
+  ]);
 }
 
 /** A pristine query definition — the empty/default builder state. */
@@ -539,6 +557,8 @@ export default function QueryPage() {
   const [draftRestored, setDraftRestored] = useState(false);
   const draftReadyRef = useRef(false);
   const runHandoffRef = useRef(false);
+  // The dashboard search last opened here, to tell it, unedited, from a query the user built.
+  const handoffKeyRef = useRef<string | null>(null);
 
   // Convert-to-lifecycle-rule dialog
   const [convertDialogOpen, setConvertDialogOpen] = useState(false);
@@ -1100,12 +1120,19 @@ export default function QueryPage() {
           const raw = sessionStorage.getItem(QUERY_DRAFT_KEY);
           const d = raw ? (JSON.parse(raw) as Partial<QueryDraft>) : null;
           const def = d?.definition;
-          if (def && Array.isArray(def.groups) && def.groups.length > 0 && queryHasContent(def, d?.activeQueryId ?? null)) {
+          if (
+            def &&
+            Array.isArray(def.groups) &&
+            def.groups.length > 0 &&
+            !d?.fromDashboard &&
+            queryHasContent(def, d?.activeQueryId ?? null)
+          ) {
             replaced = { definition: def, activeQueryId: d?.activeQueryId ?? null };
           }
         } catch {
           /* no draft to offer back */
         }
+        handoffKeyRef.current = definitionKey(handoff);
         queueMicrotask(() => {
           applyQueryDefinition(handoff);
           setActiveQueryId(null);
@@ -1150,7 +1177,11 @@ export default function QueryPage() {
     const definition = buildDefinition();
     try {
       if (queryHasContent(definition, activeQueryId)) {
-        const draft: QueryDraft = { definition, activeQueryId };
+        const draft: QueryDraft = {
+          definition,
+          activeQueryId,
+          ...(activeQueryId === null && handoffKeyRef.current === definitionKey(definition) && { fromDashboard: true }),
+        };
         sessionStorage.setItem(QUERY_DRAFT_KEY, JSON.stringify(draft));
       } else {
         sessionStorage.removeItem(QUERY_DRAFT_KEY);
