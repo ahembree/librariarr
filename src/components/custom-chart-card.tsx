@@ -227,7 +227,8 @@ export function CustomChartCard({
             <p className="truncate font-mono text-[10.5px] text-faint">custom chart</p>
           </div>
         </div>
-        <div className="flex min-w-0 max-w-full shrink-0 items-center gap-2">
+        {/* Wraps, so a narrow card or phone keeps every control inside its border. */}
+        <div className="flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-2">
           {/* Type filter (only if not locked) */}
           {!lockedFilterType && availableTypes && availableTypes.length > 1 && (
             <Select value={localFilter} onValueChange={onLocalFilterChange}>
