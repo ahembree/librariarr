@@ -448,6 +448,19 @@ describe("sessionMatchesCriteria", () => {
       expect(sessionMatchesCriteria(dci, criteria)).toBe(true);
     });
 
+    it("matches a tall/narrow 2160p source (2880x2160, 2912x2160)", () => {
+      const a = makeSession({ videoDecision: "transcode", width: 2880, height: 2160 });
+      const b = makeSession({ videoDecision: "transcode", width: 2912, height: 2160 });
+      expect(sessionMatchesCriteria(a, criteria)).toBe(true);
+      expect(sessionMatchesCriteria(b, criteria)).toBe(true);
+    });
+
+    it("matches with the sync's tiers when only one dimension is reported", () => {
+      expect(sessionMatchesCriteria(makeSession({ videoDecision: "transcode", height: 2000 }), criteria)).toBe(true);
+      expect(sessionMatchesCriteria(makeSession({ videoDecision: "transcode", width: 3000 }), criteria)).toBe(true);
+      expect(sessionMatchesCriteria(makeSession({ videoDecision: "transcode", width: 2560, height: 1440 }), criteria)).toBe(false);
+    });
+
     it("does not match a sub-4K video transcode", () => {
       expect(sessionMatchesCriteria(video1080p, criteria)).toBe(false);
     });

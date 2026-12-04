@@ -72,7 +72,7 @@ vi.mock("@/lib/cache/memory-cache", () => ({
 }));
 
 vi.mock("@/lib/resolution", () => ({
-  normalizeResolutionFromDimensions: vi.fn(() => null),
+  resolveMediaResolution: vi.fn(() => undefined),
 }));
 
 vi.mock("@/lib/sync/sync-semaphore", () => ({
