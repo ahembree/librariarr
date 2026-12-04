@@ -797,11 +797,15 @@ describe("status line and memory housekeeping", () => {
     const { server } = await newServer();
     setLibraries({ key: "1", title: "Movies", type: "movie" });
     fake.catalog["1"] = Array.from({ length: 501 }, (_, i) => movie(`m${i}`));
+    // The clock stands still from before the step starts, so the step measures
+    // exactly `elapsed`: real time spent upserting the first page would
+    // otherwise be added to it and can round 2m 5s up to 2m 6s on a slow runner.
+    const start = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(start);
     // The second page is fetched while the library's step is being timed.
     fake.onPage = (offset) => {
       if (offset !== 500) return;
-      const now = Date.now();
-      vi.spyOn(Date, "now").mockReturnValue(now + elapsed);
+      clock.mockReturnValue(start + elapsed);
     };
     let status: string | null = null;
     vi.mocked(syncWatchHistory).mockImplementationOnce(async () => {
