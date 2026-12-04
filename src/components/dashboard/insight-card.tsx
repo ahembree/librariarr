@@ -3,6 +3,7 @@
 import type { LucideIcon } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 /**
  * Shared chrome for all Insights-zone cards: an icon tile + title + mono
@@ -86,25 +87,32 @@ export function SegmentedToggle<T extends string>({
   onChange: (value: T) => void;
   options: { value: T; icon: LucideIcon; label: string }[];
 }) {
+  // Icon-only buttons: each option's label is also its hover tip.
   return (
-    <div className="flex h-8 items-stretch overflow-hidden rounded-md border">
-      {options.map(({ value: v, icon: Icon, label }) => (
-        <button
-          key={v}
-          type="button"
-          onClick={() => onChange(v)}
-          aria-label={label}
-          aria-pressed={value === v}
-          className={cn(
-            "flex w-8 items-center justify-center transition-colors",
-            value === v
-              ? "bg-secondary text-secondary-foreground"
-              : "text-muted-foreground hover:bg-accent hover:text-foreground",
-          )}
-        >
-          <Icon className="h-3.5 w-3.5" />
-        </button>
-      ))}
-    </div>
+    <TooltipProvider delayDuration={300}>
+      <div className="flex h-8 items-stretch overflow-hidden rounded-md border">
+        {options.map(({ value: v, icon: Icon, label }) => (
+          <Tooltip key={v}>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={() => onChange(v)}
+                aria-label={label}
+                aria-pressed={value === v}
+                className={cn(
+                  "flex w-8 items-center justify-center transition-colors",
+                  value === v
+                    ? "bg-secondary text-secondary-foreground"
+                    : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                )}
+              >
+                <Icon className="h-3.5 w-3.5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top">{label}</TooltipContent>
+          </Tooltip>
+        ))}
+      </div>
+    </TooltipProvider>
   );
 }
