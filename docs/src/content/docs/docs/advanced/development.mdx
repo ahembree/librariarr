@@ -101,7 +101,7 @@ Populate the database with fictional media data for testing or taking screenshot
 
 ## Testing
 
-Tests use **Vitest** with a real PostgreSQL test database (`librariarr_test`), auto-created by the global setup.
+Tests use **Vitest** with real PostgreSQL test databases. The global setup pushes the schema into `librariarr_test` and copies it to one database per test worker (`librariarr_test_1`, `librariarr_test_2`, …), so integration test files run in parallel. All of them are dropped when the run ends.
 
 <Aside>
   The Docker dev database must be running for integration tests. Start it with `pnpm docker:dev` or `pnpm docker:dev:detach` before running tests.
