@@ -22,19 +22,23 @@ export default defineConfig({
     globals: true,
     environment: "node",
     globalSetup: ["./tests/setup/global-setup.ts"],
-    setupFiles: ["./tests/setup/mock-session.ts"],
+    // worker-env first: it points DATABASE_URL and the runtime directories at
+    // this worker's own before anything else loads.
+    setupFiles: ["./tests/setup/worker-env.ts", "./tests/setup/mock-session.ts"],
     testTimeout: 15000,
     hookTimeout: 30000,
     pool: "forks",
     sequence: {
       concurrent: false,
     },
-    // Two projects, both inheriting everything else here. The unit tests touch
-    // no database, so their files run side by side, each in its own forked
-    // process; the integration tests share one PostgreSQL database that
-    // `cleanDatabase()` truncates, so their files run one at a time. The unit
-    // project runs to completion first (`groupOrder`) so its workers never
-    // compete with the database run for the CPU.
+    // Two projects, both inheriting everything else here, and both running
+    // their files side by side, each in its own forked process. The unit tests
+    // touch no database. The integration tests truncate theirs between tests
+    // (`cleanDatabase()`), so each worker has its own copy: global setup makes
+    // `librariarr_test_<VITEST_POOL_ID>` for every worker and
+    // `tests/setup/worker-env.ts` points DATABASE_URL at it. The unit project
+    // runs to completion first (`groupOrder`) so its workers never compete
+    // with the database run for the CPU.
     projects: [
       {
         test: {
@@ -47,17 +51,17 @@ export default defineConfig({
         test: {
           name: "integration",
           include: ["tests/integration/**/*.test.ts"],
-          fileParallelism: false,
           sequence: { groupOrder: 1 },
         },
       },
     ],
     env: {
-      // The same server global-setup creates the database on.
-      DATABASE_URL: `${process.env.TEST_DATABASE_URL ?? "postgresql://librariarr:librariarr@localhost:5432"}/librariarr_test`,
+      // DATABASE_URL is set per worker by tests/setup/worker-env.ts.
       // file deepcode ignore HardcodedNonCryptoSecret/test: test file
       SESSION_SECRET:
         "test-secret-must-be-at-least-32-characters-long!!",
+      // Split per worker by tests/setup/worker-env.ts.
+      TEST_RUNTIME_DIR: runtimeDir,
       BACKUP_DIR: path.join(runtimeDir, "backups"),
       IMAGE_CACHE_DIR: path.join(runtimeDir, "cache", "images"),
       LOG_ARCHIVE_DIR: path.join(runtimeDir, "logs"),

@@ -75,7 +75,8 @@ pnpm exec prisma migrate deploy
 pnpm exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script > /tmp/drift.sql
 cat /tmp/drift.sql   # should only add columns/indexes — stop if it drops anything
 psql "$DATABASE_URL" -f /tmp/drift.sql
-VITEST_SKIP_DB_SETUP=true pnpm exec vitest run tests/integration
+# One database, so the files run one at a time (the harness's per-worker copies are skipped).
+VITEST_SKIP_DB_SETUP=true pnpm exec vitest run tests/integration --no-file-parallelism
 ```
 
 ## Gotchas
