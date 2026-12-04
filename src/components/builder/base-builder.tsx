@@ -623,6 +623,12 @@ function SortableRuleRowImpl<R extends BaseRule, G extends BaseGroup<R>>({
             <SelectValue placeholder="Select value..." />
           </SelectTrigger>
           <SelectContent>
+            {/* The rule's own value, when no longer (or never) among the
+                listed ones — a value opened from a dashboard card, a spelling
+                another server holds — so the select shows what it compares. */}
+            {String(rule.value).trim() !== "" && !dropdownValues.includes(String(rule.value)) && (
+              <SelectItem value={String(rule.value)}>{String(rule.value)}</SelectItem>
+            )}
             {dropdownValues.map((v) => (
               <SelectItem key={v} value={v}>
                 {v}

@@ -4,6 +4,7 @@ import { Layers } from "lucide-react";
 import { useChipColors } from "@/components/chip-color-provider";
 import { normalizeResolutionLabel } from "@/lib/resolution";
 import type { CardDisplay } from "@/lib/dashboard/card-display";
+import type { BreakdownFilter } from "@/lib/dashboard/breakdown-query";
 import {
   BreakdownCard,
   type BreakdownEntry,
@@ -22,6 +23,15 @@ interface QualityChartProps {
   /** The card's saved display choices (see `BreakdownCard`). */
   display?: CardDisplay;
   onDisplayChange?: (next: CardDisplay | undefined) => void;
+  /** Open the Query page for a clicked resolution (see `BreakdownCard`). */
+  onSearch?: (filter: BreakdownFilter, mediaTypes: ("MOVIE" | "SERIES" | "MUSIC")[]) => void;
+  /** The types the card counts at all (see `BreakdownCard`). */
+  countedTypes?: ("MOVIE" | "SERIES" | "MUSIC")[];
+}
+
+/** A resolution label's search. "Other" also holds items with no resolution at all. */
+function resolutionFilter(label: string): BreakdownFilter {
+  return { field: "resolution", value: label, ...(label === "Other" && { orEmpty: true }) };
 }
 
 /** Display order: quality ladder, not count. */
@@ -38,6 +48,8 @@ export function QualityChart({
   availableTypes,
   display,
   onDisplayChange,
+  onSearch,
+  countedTypes,
 }: QualityChartProps) {
   const { getHex } = useChipColors();
 
@@ -72,6 +84,9 @@ export function QualityChart({
       emptyMessage="No media data yet. Sync a server to see quality breakdown."
       display={display}
       onDisplayChange={onDisplayChange}
+      searchFilterFor={resolutionFilter}
+      onSearch={onSearch}
+      countedTypes={countedTypes}
     />
   );
 }
