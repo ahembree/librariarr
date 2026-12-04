@@ -40,13 +40,26 @@ RUN PRISMA_VERSION="$(cat /tmp/prisma-version)" && \
     echo "Pinning prisma CLI to ${PRISMA_VERSION}" && \
     npm init -y > /dev/null 2>&1 && \
     npm install --no-package-lock --no-fund --no-audit "prisma@${PRISMA_VERSION}"
-# The CLI ships Prisma Studio's UI and the embedded Postgres behind `prisma dev`;
-# the entrypoint runs only `migrate deploy` and `db push`. The CLI still loads
-# @prisma/studio-core/data and @prisma/dev at startup, so those stay. Running it
-# afterwards fails the build when a Prisma release starts needing a removed one.
+# The entrypoint runs only `migrate deploy` and `db push`. The CLI also ships
+# Prisma Studio, the embedded Postgres behind `prisma dev`, the query compilers
+# `generate` uses, drivers for other databases, and ESM/source/type copies of
+# libraries it loads as CommonJS; none of that is read on any path the
+# entrypoint takes. The CLI still loads @prisma/studio-core/dist/data,
+# @prisma/dev, effect, fast-check and remeda at startup, so those stay.
+# Running it afterwards fails the build when a Prisma release starts needing a
+# removed package at startup; the e2e job boots this image and migrates with it.
 RUN cd node_modules && \
-    rm -rf @prisma/studio-core/dist/ui @electric-sql @prisma/streams-local \
-      react react-dom scheduler elkjs @visx @types && \
+    rm -rf @prisma/studio-core/dist/ui @prisma/studio-core/dist/metafile-*.json \
+      @electric-sql @prisma/streams-local @prisma/dev/dist/runtime-assets \
+      @prisma/query-plan-executor @prisma/get-platform \
+      react react-dom scheduler elkjs @visx @types @radix-ui csstype d3-* \
+      lodash ajv mysql2 postgres find-my-way iconv-lite fast-uri \
+      robust-predicates sql-escaper aws-ssl-profiles undici-types giget \
+      confbox better-result ret long \
+      effect/src effect/dist/esm effect/dist/dts \
+      fast-check/lib/esm fast-check/lib/types \
+      prisma/build/query_compiler_* prisma/build/schema_engine_bg.wasm \
+      prisma/build/studio.js prisma/build/studio.css && \
     node prisma/build/index.js --version
 
 # The runtime starts from the plain Node image, not `base`: nothing here installs
