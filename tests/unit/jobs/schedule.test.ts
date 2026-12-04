@@ -231,7 +231,7 @@ describe("isValidSchedule", () => {
     }
   });
 
-  it("refuses expressions node-cron accepts but the dispatcher cannot evaluate", () => {
+  it("refuses expressions that read as cron but the dispatcher cannot evaluate", () => {
     // Wrap-around ranges and `W`: these used to save, then never run.
     for (const value of ["0 22-2 * * *", "0 3 * * FRI-MON", "0 0 15-10 * *", "0 0 1W * *"]) {
       expect(isValidSchedule(value)).toBe(false);
@@ -242,6 +242,54 @@ describe("isValidSchedule", () => {
     // `H` draws a random value on every parse; an empty expression means every minute.
     for (const value of ["H * * * *", "", "   "]) {
       expect(isValidSchedule(value)).toBe(false);
+    }
+  });
+
+  it("refuses what cron-parser reads differently from cron", () => {
+    // A step from a bare number, `?` outside the day fields, and a day the
+    // month never has (cron-parser lets it through beside a weekday).
+    for (const value of ["5/15 * * * *", "0 ? * * *", "0 0 * ? *", "0 0 31 2 1", "*/0 * * * *", "0 0 * * 5#6"]) {
+      expect(isValidSchedule(value)).toBe(false);
+    }
+  });
+
+  it("refuses a value outside its field's bounds", () => {
+    for (const value of ["0 24 * * *", "0 0 0 * *", "0 0 32 * *", "0 0 * 13 *", "0 0 * 0 *", "0 0 * * 8", "60 0 0 * * *"]) {
+      expect(isValidSchedule(value)).toBe(false);
+    }
+  });
+
+  it("refuses tabs, newlines, unknown nicknames and full names", () => {
+    // `@midnight` reads as cron, but cron-parser does not know it.
+    for (const value of ["0\t0 * * *", "0 0 * * *\n", "@reboot", "@every 5m", "@midnight", "0 0 * * MONDAY", "0 0 * january *"]) {
+      expect(isValidSchedule(value)).toBe(false);
+    }
+  });
+
+  it("accepts names, lists, ranges, steps and the last/nth day forms", () => {
+    for (const value of [
+      "0 0 1,15 * *",
+      "0 0 1-31/2 * *",
+      "0 0 * JAN-MAR *",
+      "0 0 * * mon-fri/2",
+      "0 0 * * 0-7",
+      "0 0 * * 7",
+      "0 0 29 2 *",
+      "0 0 30,31 4 *",
+      "0 0 L * *",
+      "0 0 * * 5L",
+      "0 0 * * 5#3",
+      "0 0 * * fri#2",
+      "0 0 ? * MON",
+      "0 0 1 * ?",
+      "  0  0 * * *  ",
+      "@hourly",
+      "@weekly",
+      "@monthly",
+      "@yearly",
+      "@annually",
+    ]) {
+      expect(isValidSchedule(value)).toBe(true);
     }
   });
 

@@ -1,5 +1,4 @@
 import { CronExpressionParser } from "cron-parser";
-import cron from "node-cron";
 import { logger } from "@/lib/logger";
 
 /** Known preset schedule names (used by presetToCron). */
@@ -37,22 +36,101 @@ export function presetToCron(preset: string, timeOfDay: string): string | null {
   }
 }
 
+const CRON_NICKNAMES = new Set(["@yearly", "@annually", "@monthly", "@weekly", "@daily", "@midnight", "@hourly"]);
+const MONTH_NAMES = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const WEEKDAY_NAMES = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+// Second, minute, hour, day of month, month, day of week (7 is Sunday again).
+const CRON_FIELD_BOUNDS = [[0, 59], [0, 59], [0, 23], [1, 31], [1, 12], [0, 7]];
+const DAY_OF_MONTH = 3;
+const MONTH = 4;
+const DAY_OF_WEEK = 5;
+
+/**
+ * What one cron field names: its numbers, plus the day-of-month and
+ * day-of-week tokens that are not a number (`L`, `L-3`, `15W`, `5L`, `5#3`).
+ * Null when any part of the field is not cron.
+ */
+function cronFieldValues(field: string, index: number): (number | string)[] | null {
+  const [min, max] = CRON_FIELD_BOUNDS[index];
+  const wildcardMax = index === DAY_OF_WEEK ? 6 : max;
+  const names = index === MONTH ? MONTH_NAMES : index === DAY_OF_WEEK ? WEEKDAY_NAMES : null;
+  const values: (number | string)[] = [];
+  for (const part of field.split(",")) {
+    let token = part.toLowerCase();
+    names?.forEach((name, i) => {
+      token = token.replaceAll(name, String(index === MONTH ? i + 1 : i));
+    });
+    const everyDay = token === "?" && field === "?" && (index === DAY_OF_MONTH || index === DAY_OF_WEEK);
+    if (token === "*" || everyDay) token = `${min}-${wildcardMax}`;
+    else if (/^\*\/\d+$/.test(token)) token = `${min}-${wildcardMax}${token.slice(1)}`;
+
+    const range = /^(\d+)-(\d+)(?:\/(\d+))?$/.exec(token);
+    if (range) {
+      const first = Number(range[1]);
+      const last = Number(range[2]);
+      const step = Number(range[3] ?? 1);
+      // A range that wraps around (22-2) is refused here: cron-parser cannot run it.
+      if (step < 1 || first > last || first < min || last > max) return null;
+      for (let n = first; n <= last; n += step) values.push(n);
+    } else if (/^\d+$/.test(token)) {
+      const n = Number(token);
+      if (n < min || n > max) return null;
+      values.push(n);
+    } else if (index === DAY_OF_MONTH && /^(l|lw|l-\d{1,2}|\d{1,2}w)$/.test(token)) {
+      const n = /\d+/.exec(token);
+      if (n && (Number(n[0]) < 1 || Number(n[0]) > (token.endsWith("w") ? 31 : 30))) return null;
+      values.push(token);
+    } else if (index === DAY_OF_WEEK && /^[0-7](l|#[1-5])$/.test(token)) {
+      values.push(token);
+    } else {
+      return null;
+    }
+  }
+  return values;
+}
+
+/**
+ * Whether `value` is written as cron: a nickname (`@daily`), or five or six
+ * fields of numbers, names, `*`, lists, ranges and steps over a range, within
+ * each field's bounds, naming a day that exists in one of its months.
+ */
+function isCronSyntax(value: string): boolean {
+  if (CRON_NICKNAMES.has(value.trim().toLowerCase())) return true;
+  if (!/^[a-zA-Z0-9\-*/,#? ]+$/.test(value)) return false;
+  const fields = value.trim().split(/ +/);
+  if (fields.length === 5) fields.unshift("0");
+  if (fields.length !== 6) return false;
+  const parsed: (number | string)[][] = [];
+  for (const [index, field] of fields.entries()) {
+    const values = cronFieldValues(field, index);
+    if (!values) return false;
+    parsed.push(values);
+  }
+  const days = parsed[DAY_OF_MONTH];
+  if (days.every((day) => typeof day === "number")) {
+    return parsed[MONTH].some((month) => days.some((day) => (day as number) <= DAYS_IN_MONTH[(month as number) - 1]));
+  }
+  return true;
+}
+
 /**
  * Whether a schedule setting may be saved: MANUAL, a preset, or a cron
  * expression the dispatcher can actually run.
  *
- * The settings routes used to check with node-cron while `isScheduleDue`
- * evaluates with cron-parser, and the two disagree: node-cron accepts
- * wrap-around ranges ("0 22-2 * * *", "FRI-MON") and `W`, which cron-parser
- * refuses — so such a schedule saved without complaint and then never ran.
- * It must therefore parse with cron-parser. node-cron stays as a second gate
- * because cron-parser alone accepts things no cron means: `H` (a value drawn
- * at random on every parse, so the time would move every minute) and an
- * empty expression (every minute).
+ * `isScheduleDue` evaluates with cron-parser, so the expression must parse
+ * with it: a wrap-around range ("0 22-2 * * *", "FRI-MON") or `W` it refuses
+ * would save without complaint and then never run. `isCronSyntax` is a second
+ * gate because cron-parser alone accepts things no cron means: `H` (a value
+ * drawn at random on every parse, so the time would move every minute), an
+ * empty expression (every minute), a step from a bare number ("5/15"), a `?`
+ * outside the day fields and a day its month never has ("0 0 31 2 1"). The
+ * two together accept exactly what node-cron's `validate` and cron-parser
+ * together did when node-cron was that gate.
  */
 export function isValidSchedule(value: string): boolean {
   if (value === "MANUAL" || PRESET_SCHEDULES.has(value)) return true;
-  if (!cron.validate(value)) return false;
+  if (!isCronSyntax(value)) return false;
   try {
     CronExpressionParser.parse(value, { tz: "UTC" }).prev();
     return true;

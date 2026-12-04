@@ -1,4 +1,4 @@
-FROM node:22-alpine AS base
+FROM node:24-alpine AS base
 # pnpm 12 ships as a native binary that corepack cannot launch, so install it
 # directly. Keep in step with "packageManager" in package.json.
 RUN npm install -g pnpm@12.8.1
@@ -40,16 +40,45 @@ RUN PRISMA_VERSION="$(cat /tmp/prisma-version)" && \
     echo "Pinning prisma CLI to ${PRISMA_VERSION}" && \
     npm init -y > /dev/null 2>&1 && \
     npm install --no-package-lock --no-fund --no-audit "prisma@${PRISMA_VERSION}"
+# The entrypoint runs only `migrate deploy` and `db push`. The CLI also ships
+# Prisma Studio, the embedded Postgres behind `prisma dev`, the query compilers
+# `generate` uses, drivers for other databases, and ESM/source/type copies of
+# libraries it loads as CommonJS; none of that is read on any path the
+# entrypoint takes. The CLI still loads @prisma/studio-core/dist/data,
+# @prisma/dev, effect, fast-check and remeda at startup, so those stay.
+# Running it afterwards fails the build when a Prisma release starts needing a
+# removed package at startup; the e2e job boots this image and migrates with it.
+RUN cd node_modules && \
+    rm -rf @prisma/studio-core/dist/ui @prisma/studio-core/dist/metafile-*.json \
+      @electric-sql @prisma/streams-local @prisma/dev/dist/runtime-assets \
+      @prisma/query-plan-executor @prisma/get-platform \
+      react react-dom scheduler elkjs @visx @types @radix-ui csstype d3-* \
+      lodash ajv mysql2 postgres find-my-way iconv-lite fast-uri \
+      robust-predicates sql-escaper aws-ssl-profiles undici-types giget \
+      confbox better-result ret long \
+      effect/src effect/dist/esm effect/dist/dts \
+      fast-check/lib/esm fast-check/lib/types \
+      prisma/build/query_compiler_* prisma/build/schema_engine_bg.wasm \
+      prisma/build/studio.js prisma/build/studio.css && \
+    node prisma/build/index.js --version
 
-FROM base AS runner
+# The runtime starts from the plain Node image, not `base`: nothing here installs
+# anything, so pnpm stays in the build stages. Keep the tag in step with `base`.
+FROM node:24-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
     HOSTNAME="0.0.0.0"
 
-# su-exec for dropping privileges to the configured UID/GID at runtime
-RUN apk add --no-cache su-exec curl
+# su-exec for dropping privileges to the configured UID/GID at runtime.
+# The entrypoint and the app only ever run `node`, so the package managers the
+# Node image bundles (npm, corepack, yarn) go: they are megabytes of code that
+# never runs here and that image scanners report on.
+RUN apk add --no-cache su-exec curl && \
+    rm -rf /usr/local/lib/node_modules /opt/yarn-* \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+      /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
 # Copy app files owned by node:node (UID 1000:GID 1000).
 # All files are world-readable (default Docker COPY permissions: 755/644),

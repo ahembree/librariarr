@@ -146,6 +146,20 @@ describe("PUT /api/settings/sync-schedule", () => {
     expect(await storedSyncSchedule(user.id)).toBe("EVERY_6H");
   });
 
+  it("returns 400 for a schedule longer than the length cap", async () => {
+    // The validator expands every range it reads, so the length is bounded
+    // before it runs.
+    const user = await createTestUser();
+    setMockSession({ isLoggedIn: true, userId: user.id });
+
+    const res = await callRoute(putSyncSchedule, {
+      method: "PUT",
+      body: { syncSchedule: `0 ${"0-59,".repeat(400)}0 * * * *` },
+    });
+    expect((await expectJson<{ error: string }>(res, 400)).error).toBe("Validation failed");
+    expect(await storedSyncSchedule(user.id)).toBeUndefined();
+  });
+
   it("updates syncSchedule with a valid cron expression", async () => {
     const user = await createTestUser();
     setMockSession({
@@ -213,7 +227,7 @@ describe("PUT /api/settings/sync-schedule", () => {
   });
 
   it("rejects a cron expression the dispatcher cannot evaluate", async () => {
-    // node-cron accepts a wrap-around range; cron-parser, which the dispatcher
+    // A wrap-around range reads as cron; cron-parser, which the dispatcher
     // runs, does not — so it used to save and then never run.
     const user = await createTestUser();
     setMockSession({ isLoggedIn: true, userId: user.id });

@@ -138,13 +138,20 @@ export const authLoginSchema = z.object({
 
 // ─── Settings schemas ───
 
+/**
+ * The longest schedule setting accepted. A cron expression that lists every
+ * value of every field is about 530 characters; the validator expands each
+ * range it reads, so an unbounded one costs memory far beyond its own size.
+ */
+export const MAX_SCHEDULE_LENGTH = 1000;
+
 export const syncScheduleSchema = z.object({
-  syncSchedule: z.string().min(1, "Schedule is required"),
+  syncSchedule: z.string().min(1, "Schedule is required").max(MAX_SCHEDULE_LENGTH),
 });
 
 export const lifecycleScheduleSchema = z.object({
-  lifecycleDetectionSchedule: z.string().optional(),
-  lifecycleExecutionSchedule: z.string().optional(),
+  lifecycleDetectionSchedule: z.string().max(MAX_SCHEDULE_LENGTH).optional(),
+  lifecycleExecutionSchedule: z.string().max(MAX_SCHEDULE_LENGTH).optional(),
 });
 
 export const logRetentionSchema = z.object({
@@ -295,7 +302,7 @@ export const titlePreferenceSchema = z.object({
 });
 
 export const backupScheduleSchema = z.object({
-  backupSchedule: z.string().optional(),
+  backupSchedule: z.string().max(MAX_SCHEDULE_LENGTH).optional(),
   backupRetentionCount: z.number().int().min(1).max(100).optional(),
 });
 
