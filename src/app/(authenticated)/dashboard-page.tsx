@@ -577,9 +577,9 @@ export function DashboardPage() {
   // A breakdown card in search mode: open the Query page searching for the
   // clicked value, scoped to the card's types and the selected server.
   const handleBreakdownSearch = useCallback(
-    (filter: BreakdownFilter, mediaTypes: BreakdownMediaType[]) => {
+    (filters: BreakdownFilter | BreakdownFilter[], mediaTypes: BreakdownMediaType[]) => {
       const server = selectedServerId !== ALL_SERVERS ? selectedServerId : undefined;
-      if (!writeQueryHandoff(buildBreakdownQuery(filter, mediaTypes, server))) {
+      if (!writeQueryHandoff(buildBreakdownQuery(filters, mediaTypes, server))) {
         toast.error("Couldn't open the query: browser storage is unavailable");
         return;
       }

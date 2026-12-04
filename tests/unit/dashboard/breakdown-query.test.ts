@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   QUERY_HANDOFF_KEY,
   buildBreakdownQuery,
+  customDimensionFilter,
   takeQueryHandoff,
   writeQueryHandoff,
 } from "@/lib/dashboard/breakdown-query";
@@ -48,6 +49,75 @@ describe("buildBreakdownQuery", () => {
     expect(buildBreakdownQuery({ field: "genre", value: "drama" }, ["SERIES"]).includeEpisodes).toBe(true);
     expect(buildBreakdownQuery({ field: "genre", value: "drama" }, []).includeEpisodes).toBe(true);
     expect(buildBreakdownQuery({ field: "genre", value: "drama" }, ["MUSIC"]).includeEpisodes).toBe(false);
+  });
+});
+
+describe("buildBreakdownQuery with several filters", () => {
+  it("puts each filter in its own group, so an orEmpty stays inside its own field", () => {
+    const def = buildBreakdownQuery(
+      [{ field: "resolution", value: "Other", orEmpty: true }, { field: "videoCodec", value: "hevc" }],
+      ["MOVIE"],
+    );
+    expect(def.groups).toHaveLength(2);
+    expect(def.groups.every((g) => g.condition === "AND")).toBe(true);
+    expect(def.groups[0].rules.map((r) => r.operator)).toEqual(["equals", "isNull"]);
+    expect(def.groups[1].rules.map((r) => [r.field, r.operator, r.value])).toEqual([["videoCodec", "equals", "hevc"]]);
+  });
+
+  it("writes a range as >= min and < max, leaving an open end out", () => {
+    const def = buildBreakdownQuery({ field: "fileSize", value: "1–5 GB", range: [1024, 5120] }, []);
+    expect(def.groups[0].rules.map((r) => [r.operator, r.value])).toEqual([
+      ["greaterThanOrEqual", "1024"],
+      ["lessThan", "5120"],
+    ]);
+    const open = buildBreakdownQuery({ field: "playCount", value: "25+", range: [25, null] }, []);
+    expect(open.groups[0].rules.map((r) => [r.operator, r.value])).toEqual([["greaterThanOrEqual", "25"]]);
+  });
+
+  it("writes a date bucket as between", () => {
+    const def = buildBreakdownQuery({ field: "addedAt", value: "2024-02", between: "2024-02-01,2024-02-29" }, []);
+    expect(def.groups[0].rules.map((r) => [r.operator, r.value])).toEqual([["between", "2024-02-01,2024-02-29"]]);
+  });
+
+  it("drops the types a field cannot be judged on", () => {
+    expect(buildBreakdownQuery({ field: "country", value: "France" }, []).mediaTypes).toEqual(["MOVIE"]);
+    expect(buildBreakdownQuery({ field: "country", value: "France" }, ["MOVIE", "SERIES"]).mediaTypes).toEqual(["MOVIE"]);
+  });
+});
+
+describe("customDimensionFilter", () => {
+  it("compares a direct value, and searches the null label as empty", () => {
+    expect(customDimensionFilter("videoCodec", "hevc")).toEqual({ field: "videoCodec", value: "hevc" });
+    expect(customDimensionFilter("videoCodec", "Unknown")).toEqual({ field: "videoCodec", value: null });
+    expect(customDimensionFilter("contentRating", "Not Rated")).toEqual({ field: "contentRating", value: null });
+    expect(customDimensionFilter("audioLanguage", "English")).toEqual({ field: "audioLanguage", value: "English" });
+  });
+
+  it("names the query field where it differs", () => {
+    expect(customDimensionFilter("countries", "France")).toEqual({ field: "country", value: "France" });
+  });
+
+  it("turns a numeric bucket into its range in the query field's unit", () => {
+    expect(customDimensionFilter("fileSize", "1–5 GB")).toMatchObject({ field: "fileSize", range: [1024, 5120] });
+    expect(customDimensionFilter("fileSize", "< 1 GB")).toMatchObject({ range: [null, 1024] });
+    expect(customDimensionFilter("duration", "30 min – 1 hr")).toMatchObject({ field: "duration", range: [30, 60] });
+    expect(customDimensionFilter("videoBitrate", "40+ Mbps")).toMatchObject({ field: "videoBitrate", range: [40_000, null] });
+    // A bucket named like the null label is still the bucket.
+    expect(customDimensionFilter("playCount", "Unplayed")).toMatchObject({ field: "playCount", range: [null, 1] });
+    expect(customDimensionFilter("rating", "Unrated")).toEqual({ field: "rating", value: null });
+    expect(customDimensionFilter("rating", "not a bucket")).toBeNull();
+  });
+
+  it("turns a date bucket into its days", () => {
+    expect(customDimensionFilter("addedAt", "2024-02")).toMatchObject({ field: "addedAt", between: "2024-02-01,2024-02-29" });
+    expect(customDimensionFilter("addedAt", "2023-12")).toMatchObject({ between: "2023-12-01,2023-12-31" });
+    expect(customDimensionFilter("originallyAvailableAt", "1999")).toMatchObject({ between: "1999-01-01,1999-12-31" });
+    expect(customDimensionFilter("lastPlayedAt", "Never Played")).toEqual({ field: "lastPlayedAt", value: null });
+    expect(customDimensionFilter("addedAt", "2024-Q1")).toBeNull();
+  });
+
+  it("has no search for an unknown dimension", () => {
+    expect(customDimensionFilter("nope", "x")).toBeNull();
   });
 });
 

@@ -6,6 +6,9 @@
  */
 
 import type { Condition, ConditionGroup } from "@/lib/conditions/types";
+import { CONDITION_FIELDS } from "@/lib/conditions/fields";
+import { DURATION_MS_PER_MIN, MB_IN_BYTES } from "@/lib/conditions/constants";
+import { getDimensionMeta } from "@/lib/dashboard/custom-dimensions";
 import type { QueryDefinition } from "@/lib/query/types";
 import { generateId } from "@/lib/utils";
 
@@ -15,12 +18,19 @@ export type BreakdownMediaType = "MOVIE" | "SERIES" | "MUSIC";
  * What a clicked value searches for: `value` compared with `equals`, or —
  * `value: null` — the field being empty. `orEmpty` also admits empty rows (a
  * bucket such as Quality's "Other" that holds both unknown and missing values).
+ * `range` (a numeric bucket, `[min, max)` in the query field's unit, either end
+ * open) and `between` (a date range, "YYYY-MM-DD,YYYY-MM-DD", both days
+ * included) replace the `equals` comparison.
  */
 export interface BreakdownFilter {
   field: string;
   value: string | null;
   orEmpty?: boolean;
+  range?: [number | null, number | null];
+  between?: string;
 }
+
+const ALL_TYPES: BreakdownMediaType[] = ["MOVIE", "SERIES", "MUSIC"];
 
 /** The sessionStorage key the dashboard writes and the Query page consumes once. */
 export const QUERY_HANDOFF_KEY = "query-builder-handoff";
@@ -32,28 +42,54 @@ function rule(field: string, operator: string, value: string, condition: "AND" |
   return { id: generateId(), field, operator, value, condition };
 }
 
+function rulesOf(filter: BreakdownFilter): Condition[] {
+  if (filter.range) {
+    const [min, max] = filter.range;
+    const rules: Condition[] = [];
+    if (min !== null) rules.push(rule(filter.field, "greaterThanOrEqual", String(min), "AND"));
+    if (max !== null) rules.push(rule(filter.field, "lessThan", String(max), "AND"));
+    return rules;
+  }
+  if (filter.between !== undefined) return [rule(filter.field, "between", filter.between, "AND")];
+  if (filter.value === null) return [rule(filter.field, "isNull", "", "AND")];
+  return [
+    rule(filter.field, "equals", filter.value, "AND"),
+    ...(filter.orEmpty ? [rule(filter.field, "isNull", "", "OR")] : []),
+  ];
+}
+
+/** The library types a query field cannot be judged on (Country is movies only). */
+function invalidTypesOf(field: string): readonly string[] {
+  return CONDITION_FIELDS.find((f) => f.value === field)?.invalidForLibraryType ?? [];
+}
+
 /**
- * The query for one breakdown value: the value's rule(s) in one group, scoped
- * to the card's media types and the dashboard's server. Series results list
- * episodes, as the cards count them.
+ * The query for breakdown values — one group per filter, all of which must
+ * hold (a heatmap cell is two) — scoped to the card's media types (empty:
+ * every type) less any a field cannot be judged on, and to the dashboard's
+ * server. Series results list episodes, as the cards count them.
  */
 export function buildBreakdownQuery(
-  filter: BreakdownFilter,
+  filters: BreakdownFilter | readonly BreakdownFilter[],
   mediaTypes: readonly BreakdownMediaType[],
   serverId?: string,
 ): QueryDefinition {
-  const rules: Condition[] =
-    filter.value === null
-      ? [rule(filter.field, "isNull", "", "AND")]
-      : [
-          rule(filter.field, "equals", filter.value, "AND"),
-          ...(filter.orEmpty ? [rule(filter.field, "isNull", "", "OR")] : []),
-        ];
-  const group: ConditionGroup = { id: generateId(), condition: "AND", rules, groups: [] };
+  const list = Array.isArray(filters) ? (filters as readonly BreakdownFilter[]) : [filters as BreakdownFilter];
+  const groups: ConditionGroup[] = list.map((filter) => ({
+    id: generateId(),
+    condition: "AND",
+    rules: rulesOf(filter),
+    groups: [],
+  }));
+  const invalid = new Set(list.flatMap((f) => invalidTypesOf(f.field)));
+  if (invalid.size > 0) {
+    const scope = mediaTypes.length > 0 ? mediaTypes : ALL_TYPES;
+    mediaTypes = scope.filter((t) => !invalid.has(t));
+  }
   return {
     mediaTypes: [...mediaTypes],
     serverIds: serverId ? [serverId] : [],
-    groups: [group],
+    groups,
     sortBy: "title",
     sortOrder: "asc",
     includeEpisodes: mediaTypes.length === 0 || mediaTypes.includes("SERIES"),
@@ -88,5 +124,54 @@ export function takeQueryHandoff(storage: Storage = sessionStorage): QueryDefini
     };
   } catch {
     return null;
+  }
+}
+
+/** Custom-card dimensions whose query field has another name. */
+const DIMENSION_FIELD: Record<string, string> = { countries: "country" };
+
+/** A custom-card dimension's stored unit per query-field unit (bytes per MB, ms per minute). */
+const DIMENSION_UNIT: Record<string, number> = { fileSize: MB_IN_BYTES, duration: DURATION_MS_PER_MIN };
+
+function lastDayOfMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+/**
+ * The search for one value a custom card shows for `dimensionId`, or null
+ * when the label stands for no searchable value. The dimension's null label is
+ * the field being empty; a numeric bucket is its range; a date bucket
+ * ("YYYY-MM" or "YYYY") is its days.
+ */
+export function customDimensionFilter(dimensionId: string, label: string): BreakdownFilter | null {
+  const meta = getDimensionMeta(dimensionId);
+  if (!meta) return null;
+  const field = DIMENSION_FIELD[meta.id] ?? meta.id;
+
+  if (meta.category === "numeric_bucket") {
+    const bucket = meta.bucketConfig?.ranges.find(([, , l]) => l === label);
+    if (bucket) {
+      const unit = DIMENSION_UNIT[meta.id] ?? 1;
+      const [min, max] = bucket;
+      return { field, value: label, range: [min === null ? null : min / unit, max === null ? null : max / unit] };
+    }
+  }
+  if (label === meta.nullLabel) return { field, value: null };
+
+  switch (meta.category) {
+    case "numeric_bucket":
+      return null;
+    case "date_bucket": {
+      const month = /^(\d{4})-(\d{2})$/.exec(label);
+      if (month) {
+        const [, y, m] = month;
+        const last = String(lastDayOfMonth(Number(y), Number(m))).padStart(2, "0");
+        return { field, value: label, between: `${y}-${m}-01,${y}-${m}-${last}` };
+      }
+      if (/^\d{4}$/.test(label)) return { field, value: label, between: `${label}-01-01,${label}-12-31` };
+      return null;
+    }
+    default:
+      return { field, value: label };
   }
 }

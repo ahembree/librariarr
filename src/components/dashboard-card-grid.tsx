@@ -190,7 +190,7 @@ interface DashboardCardGridProps {
   onAlbumClick?: (mediaItemId: string) => void;
   onConfigChange?: (cardId: string, config: CustomCardConfig) => void;
   /** A breakdown card's value was clicked in search mode: open the Query page for it. */
-  onBreakdownSearch?: (filter: BreakdownFilter, mediaTypes: MediaType[]) => void;
+  onBreakdownSearch?: (filters: BreakdownFilter | BreakdownFilter[], mediaTypes: MediaType[]) => void;
 }
 
 /** Everything a card's content reads besides its own entry, built once per change of any of it. */
@@ -221,6 +221,7 @@ function renderCard(card: CardEntry, ctx: CardContext): React.ReactNode {
         onEditConfig={onConfigChange ? (newConfig) => onConfigChange(card.id, newConfig) : undefined}
         display={display}
         onDisplayChange={onDisplayChange}
+        onSearch={ctx.onBreakdownSearch}
       />
     );
   }
