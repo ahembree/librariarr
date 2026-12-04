@@ -91,6 +91,7 @@ import { useServers } from "@/hooks/use-servers";
 import { formatFileSize, formatDuration, formatBytesNum } from "@/lib/format";
 import { formatEpisodeTitle, formatMediaItemTitle } from "@/lib/media/display-title";
 import { generateId } from "@/lib/utils";
+import { takeQueryHandoff } from "@/lib/dashboard/breakdown-query";
 import { MEDIA_TYPE_BADGE_COLORS, mediaTypeLabel } from "@/lib/theme/media-type-colors";
 import { EmptyState } from "@/components/empty-state";
 import { ConvertQueryToRuleDialog } from "@/components/convert-query-to-rule-dialog";
@@ -243,6 +244,24 @@ const QUERY_DRAFT_KEY = "query-builder-draft";
 interface QueryDraft {
   definition: QueryDefinition;
   activeQueryId: string | null;
+  /**
+   * The draft is a dashboard search as it was opened, untouched: replacing it
+   * with the next dashboard search loses nothing, so nothing is offered back.
+   */
+  fromDashboard?: boolean;
+}
+
+/** What makes two definitions the same query, for comparing a draft with the search it was opened as. */
+function definitionKey(def: QueryDefinition): string {
+  return JSON.stringify([
+    def.mediaTypes ?? [],
+    def.serverIds ?? [],
+    def.groups,
+    def.sortBy,
+    def.sortOrder,
+    Boolean(def.includeEpisodes),
+    def.arrServerIds ?? {},
+  ]);
 }
 
 /** A pristine query definition — the empty/default builder state. */
@@ -537,6 +556,9 @@ export default function QueryPage() {
   // In-progress query draft restored from a previous visit (see QUERY_DRAFT_KEY).
   const [draftRestored, setDraftRestored] = useState(false);
   const draftReadyRef = useRef(false);
+  const runHandoffRef = useRef(false);
+  // The dashboard search last opened here, to tell it, unedited, from a query the user built.
+  const handoffKeyRef = useRef<string | null>(null);
 
   // Convert-to-lifecycle-rule dialog
   const [convertDialogOpen, setConvertDialogOpen] = useState(false);
@@ -1088,6 +1110,49 @@ export default function QueryPage() {
   useEffect(() => {
     if (!draftReadyRef.current) {
       draftReadyRef.current = true;
+      // A search handed over by a dashboard card replaces any draft and runs
+      // once. The draft it replaces is offered back, as the persistence below
+      // then writes the search over it.
+      const handoff = takeQueryHandoff();
+      if (handoff) {
+        let replaced: QueryDraft | null = null;
+        try {
+          const raw = sessionStorage.getItem(QUERY_DRAFT_KEY);
+          const d = raw ? (JSON.parse(raw) as Partial<QueryDraft>) : null;
+          const def = d?.definition;
+          if (
+            def &&
+            Array.isArray(def.groups) &&
+            def.groups.length > 0 &&
+            !d?.fromDashboard &&
+            queryHasContent(def, d?.activeQueryId ?? null)
+          ) {
+            replaced = { definition: def, activeQueryId: d?.activeQueryId ?? null };
+          }
+        } catch {
+          /* no draft to offer back */
+        }
+        handoffKeyRef.current = definitionKey(handoff);
+        queueMicrotask(() => {
+          applyQueryDefinition(handoff);
+          setActiveQueryId(null);
+          runHandoffRef.current = true;
+          if (replaced) {
+            const previous = replaced;
+            toast.info("Opened the dashboard's search in place of your unsaved query", {
+              duration: 15_000,
+              action: {
+                label: "Restore",
+                onClick: () => {
+                  applyQueryDefinition(previous.definition);
+                  setActiveQueryId(previous.activeQueryId);
+                },
+              },
+            });
+          }
+        });
+        return;
+      }
       try {
         const raw = sessionStorage.getItem(QUERY_DRAFT_KEY);
         if (raw) {
@@ -1112,7 +1177,11 @@ export default function QueryPage() {
     const definition = buildDefinition();
     try {
       if (queryHasContent(definition, activeQueryId)) {
-        const draft: QueryDraft = { definition, activeQueryId };
+        const draft: QueryDraft = {
+          definition,
+          activeQueryId,
+          ...(activeQueryId === null && handoffKeyRef.current === definitionKey(definition) && { fromDashboard: true }),
+        };
         sessionStorage.setItem(QUERY_DRAFT_KEY, JSON.stringify(draft));
       } else {
         sessionStorage.removeItem(QUERY_DRAFT_KEY);
@@ -1121,6 +1190,14 @@ export default function QueryPage() {
       /* storage unavailable (private mode / quota) */
     }
   }, [buildDefinition, applyQueryDefinition, activeQueryId]);
+
+  // Run a dashboard handoff once its definition is in the builder: applying it
+  // gives `runQuery` a new identity, and this effect then sees the flag.
+  useEffect(() => {
+    if (!runHandoffRef.current) return;
+    runHandoffRef.current = false;
+    void runQuery();
+  }, [runQuery]);
 
   // ── Selection + ad-hoc action handlers ──
 
