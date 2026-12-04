@@ -26,6 +26,7 @@ vi.mock("@/lib/cache/invalidate", () => ({ invalidateMediaCaches: mockInvalidate
 vi.mock("@/lib/events/event-bus", () => ({ eventBus: { emit: mockEmit } }));
 
 import { POST } from "@/app/api/system/fixes/[id]/route";
+import { resolveMediaResolution } from "@/lib/resolution";
 
 const FIX = "resolution-aspect-ratio";
 
@@ -112,6 +113,87 @@ describe("POST /api/system/fixes/[id]", () => {
     expect(second).toEqual({ changed: 0 });
     expect(mockInvalidate).not.toHaveBeenCalled();
     expect(mockEmit).not.toHaveBeenCalled();
+  });
+
+  it("undoes the 4:3 promotions of the first dimension rule and leaves Plex's 4:3 labels alone", async () => {
+    const user = await createTestUser();
+    setMockSession({ isLoggedIn: true, userId: user.id });
+    const lib = await createTestLibrary((await createTestServer(user.id)).id);
+
+    // Stored by the first version of this fix (height cut-offs 900 / 300).
+    const promoted720 = await item(lib.id, "1080", 1280, 960);
+    const promoted720b = await item(lib.id, "1080", 1432, 960);
+    const promotedSd = await item(lib.id, "480", 512, 384);
+    const promotedSdB = await item(lib.id, "480", 576, 416);
+    // What Plex labels them, as a full sync writes it: already right.
+    const plex720 = await item(lib.id, "720", 1280, 930);
+    const plexSd = await item(lib.id, "sd", 576, 432);
+    // Correctly promoted by both versions: kept.
+    const pillar1080 = await item(lib.id, "1080", 1440, 1080);
+
+    const first = await expectJson<{ changed: number }>(
+      await callRouteWithParams(POST, { id: FIX }, { method: "POST" }),
+    );
+    expect(first).toEqual({ changed: 4 });
+    expect(await resolutionOf(promoted720.id)).toBe("720");
+    expect(await resolutionOf(promoted720b.id)).toBe("720");
+    expect(await resolutionOf(promotedSd.id)).toBe("sd");
+    expect(await resolutionOf(promotedSdB.id)).toBe("sd");
+    expect(await resolutionOf(plex720.id)).toBe("720");
+    expect(await resolutionOf(plexSd.id)).toBe("sd");
+    expect(await resolutionOf(pillar1080.id)).toBe("1080");
+  });
+
+  it("does not fight a full sync: rows the sync writes from Plex's label are left alone", async () => {
+    const user = await createTestUser();
+    setMockSession({ isLoggedIn: true, userId: user.id });
+    const lib = await createTestLibrary((await createTestServer(user.id)).id);
+
+    // [Plex label, width, height] as reported for real items.
+    const reported: Array<[string, number, number]> = [
+      ["sd", 512, 384],
+      ["sd", 576, 416],
+      ["sd", 544, 400],
+      ["sd", 480, 368],
+      ["720", 1432, 960],
+      ["720", 1280, 960],
+      ["720", 1280, 930],
+      ["4k", 2880, 2160],
+      ["4k", 2912, 2160],
+    ];
+    for (const [label, w, h] of reported) {
+      await item(lib.id, resolveMediaResolution(label, w, h) ?? null, w, h);
+    }
+
+    const body = await expectJson<{ changed: number }>(
+      await callRouteWithParams(POST, { id: FIX }, { method: "POST" }),
+    );
+    expect(body).toEqual({ changed: 0 });
+  });
+
+  it("on Plex promotes width-first values only at the tier's full height; on Jellyfin promotes all", async () => {
+    const user = await createTestUser();
+    setMockSession({ isLoggedIn: true, userId: user.id });
+    const plexLib = await createTestLibrary((await createTestServer(user.id, { type: "PLEX" })).id);
+    const jfLib = await createTestLibrary(
+      (await createTestServer(user.id, { type: "JELLYFIN", name: "JF" })).id,
+    );
+
+    const plexFiveFour = await item(plexLib.id, "720", 1280, 1024);
+    const plex2048 = await item(plexLib.id, "1080", 2560, 2048);
+    const plexTall4k = await item(plexLib.id, "1080", 2880, 2160);
+    const jfFiveFour = await item(jfLib.id, "720", 1280, 1024);
+    const jf2048 = await item(jfLib.id, "1080", 2560, 2048);
+
+    const body = await expectJson<{ changed: number }>(
+      await callRouteWithParams(POST, { id: FIX }, { method: "POST" }),
+    );
+    expect(body).toEqual({ changed: 3 });
+    expect(await resolutionOf(plexFiveFour.id)).toBe("720");
+    expect(await resolutionOf(plex2048.id)).toBe("1080");
+    expect(await resolutionOf(plexTall4k.id)).toBe("4k");
+    expect(await resolutionOf(jfFiveFour.id)).toBe("1080");
+    expect(await resolutionOf(jf2048.id)).toBe("4k");
   });
 
   it("only touches the signed-in user's servers", async () => {
