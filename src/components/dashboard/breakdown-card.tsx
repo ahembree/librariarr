@@ -7,8 +7,9 @@ import {
   toggleHiddenValue,
   type CardDisplay,
 } from "@/lib/dashboard/card-display";
+import type { BreakdownFilter } from "@/lib/dashboard/breakdown-query";
 import type { LucideIcon } from "lucide-react";
-import { BarChart3, PieChart as PieChartIcon } from "lucide-react";
+import { BarChart3, EyeOff, PieChart as PieChartIcon, Search } from "lucide-react";
 import {
   Tooltip,
   TooltipContent,
@@ -63,7 +64,24 @@ interface BreakdownCardProps {
   /** The card's saved display choices and their setter (see `useDashboardCardDisplay`). */
   display?: CardDisplay;
   onDisplayChange?: (next: CardDisplay | undefined) => void;
+  /**
+   * The Query page search for a value, or null when it has none. With
+   * `onSearch`, the card offers a click mode that opens that search instead
+   * of hiding the value.
+   */
+  searchFilterFor?: (label: string) => BreakdownFilter | null;
+  /** Open the Query page for `filter`, over `mediaTypes` (empty: every type). */
+  onSearch?: (filter: BreakdownFilter, mediaTypes: MediaType[]) => void;
+  /**
+   * The types the card counts at all (the video cards leave music out). A
+   * search with no type picked covers the library's types among these — or
+   * these, while the library's are unknown.
+   */
+  countedTypes?: MediaType[];
 }
+
+const ALL_MEDIA_TYPES: MediaType[] = ["MOVIE", "SERIES", "MUSIC"];
+const TYPE_OF_KEY: Record<CountKey, MediaType> = { movies: "MOVIE", series: "SERIES", music: "MUSIC" };
 
 function valueOf(entry: BreakdownEntry, type: MediaType | undefined): number {
   if (!type) return entry.movies + entry.series + entry.music;
@@ -168,6 +186,9 @@ export function BreakdownCard({
   emptyMessage = "No data available.",
   display: savedDisplay,
   onDisplayChange,
+  searchFilterFor,
+  onSearch,
+  countedTypes,
 }: BreakdownCardProps) {
   // View, Top N, type pick and hidden values are the card's saved choices.
   const [choices, updateChoices] = useDashboardCardDisplay(savedDisplay, onDisplayChange, filterType);
@@ -188,9 +209,11 @@ export function BreakdownCard({
     sortMode === "byValue" ? [...withValues].sort((a, b) => b.value - a.value) : withValues;
 
   let display = ranked;
-  if (topN !== null && ranked.length > topN) {
+  // Whether the tail was folded into "Other" — that bucket is no one value, so it has no search.
+  const folded = topN !== null && ranked.length > topN;
+  if (folded) {
     const head = ranked.slice(0, topN);
-    const folded = ranked.slice(topN).reduce(
+    const tail = ranked.slice(topN).reduce(
       (acc, e) => ({
         label: "Other",
         movies: acc.movies + e.movies,
@@ -208,14 +231,14 @@ export function BreakdownCard({
           e.label === "Other"
             ? {
                 label: "Other",
-                movies: e.movies + folded.movies,
-                series: e.series + folded.series,
-                music: e.music + folded.music,
-                value: e.value + folded.value,
+                movies: e.movies + tail.movies,
+                series: e.series + tail.series,
+                music: e.music + tail.music,
+                value: e.value + tail.value,
               }
             : e,
         )
-      : [...head, folded];
+      : [...head, tail];
   }
 
   const visible = display.filter((e) => !hidden.has(e.label));
@@ -225,6 +248,33 @@ export function BreakdownCard({
   const toggleHidden = (label: string) => {
     updateChoices({ hidden: toggleHiddenValue(choices.hidden, label) });
   };
+
+  const canSearch = Boolean(onSearch && searchFilterFor);
+  const searchMode = canSearch && choices.click === "search";
+  // The values the "Other" row stands for once the tail is folded into it: the
+  // tail, and a genuine "Other" value in the head it was merged into. One value
+  // (Quality's real "Other", or a single folded value) is searched as itself;
+  // several are no one value, so have no search.
+  const otherMembers = folded
+    ? [...new Set([...ranked.slice(topN ?? 0).map((e) => e.label), ...ranked.slice(0, topN ?? 0).filter((e) => e.label === "Other").map((e) => e.label)])]
+    : null;
+  const filterOf = (label: string): BreakdownFilter | null => {
+    if (!searchMode) return null;
+    if (otherMembers && label === "Other") {
+      return otherMembers.length === 1 ? (searchFilterFor?.(otherMembers[0]) ?? null) : null;
+    }
+    return searchFilterFor?.(label) ?? null;
+  };
+  const searchTypes = (): MediaType[] => {
+    if (effectiveType) return [effectiveType];
+    const counted = countedTypes ?? ALL_MEDIA_TYPES;
+    const shown = (availableTypes ?? []).filter((t): t is MediaType => t in TYPE_KEY && counted.includes(t as MediaType));
+    // The library's types unknown (or none the card counts): the types it counts.
+    return shown.length > 0 ? shown : counted;
+  };
+  // A strip segment's click searches the strip's own type, whose count it shows.
+  const search = (filter: BreakdownFilter, stripType?: MediaType) =>
+    onSearch?.(filter, stripType ? [stripType] : searchTypes());
 
   // Adapters own color fallbacks (incl. the synthetic "Other" bucket) —
   // forcing OTHER_HEX here would override user-configured chip colors.
@@ -287,6 +337,16 @@ export function BreakdownCard({
               <SelectItem value="all">All</SelectItem>
             </SelectContent>
           </Select>
+          {canSearch && (
+            <SegmentedToggle
+              value={searchMode ? "search" : "hide"}
+              onChange={(next) => updateChoices({ click: next === "search" ? "search" : undefined })}
+              options={[
+                { value: "hide", icon: EyeOff, label: "Click a value to hide it" },
+                { value: "search", icon: Search, label: "Click a value to search for it" },
+              ]}
+            />
+          )}
           <SegmentedToggle
             value={view}
             onChange={(next) => updateChoices({ view: next === "donut" ? "donut" : undefined })}
@@ -323,12 +383,14 @@ export function BreakdownCard({
                               <div
                                 className={cn(
                                   "h-full transition-opacity",
-                                  onLabelClick && "cursor-pointer hover:opacity-75",
+                                  (onLabelClick || filterOf(e.label)) && "cursor-pointer hover:opacity-75",
                                 )}
                                 style={{ width: `${pct}%`, backgroundColor: colorOf(e.label) }}
-                                onClick={
-                                  onLabelClick ? () => onLabelClick(e.label) : undefined
-                                }
+                                onClick={(() => {
+                                  const filter = filterOf(e.label);
+                                  if (filter) return () => search(filter, effectiveType ?? TYPE_OF_KEY[key]);
+                                  return onLabelClick ? () => onLabelClick(e.label) : undefined;
+                                })()}
                               />
                             </TooltipTrigger>
                             <TooltipContent side="top">
@@ -361,7 +423,7 @@ export function BreakdownCard({
         </div>
       )}
 
-      {/* Ranked rows: legend + table in one. Click to hide/show a value. */}
+      {/* Ranked rows: legend + table in one. Click to hide/show a value, or (search mode) to search for it. */}
       <div className="space-y-0.5">
         {display.map((e) => {
           const isHidden = hidden.has(e.label);
@@ -371,15 +433,21 @@ export function BreakdownCard({
           const typeSplit = !effectiveType
             ? `Movies ${e.movies.toLocaleString()} · Series ${e.series.toLocaleString()}${e.music > 0 ? ` · Music ${e.music.toLocaleString()}` : ""}`
             : undefined;
+          const filter = filterOf(e.label);
+          const hint = searchMode ? (filter ? "click to search" : "no search for this value") : "click to toggle";
           return (
             <button
               key={e.label}
               type="button"
-              onClick={() => toggleHidden(e.label)}
-              aria-pressed={isHidden}
-              title={typeSplit ? `${e.label} — ${typeSplit}` : `${e.label} — click to toggle`}
+              onClick={() => {
+                if (!searchMode) toggleHidden(e.label);
+                else if (filter) search(filter);
+              }}
+              disabled={searchMode && !filter}
+              aria-pressed={searchMode ? undefined : isHidden}
+              title={typeSplit ? `${e.label} — ${typeSplit} — ${hint}` : `${e.label} — ${hint}`}
               className={cn(
-                "relative flex w-full items-center gap-2.5 overflow-hidden rounded-md px-2.5 py-1.5 text-left transition-colors hover:bg-muted/40",
+                "relative flex w-full items-center gap-2.5 overflow-hidden rounded-md px-2.5 py-1.5 text-left transition-colors hover:bg-muted/40 disabled:cursor-default disabled:hover:bg-transparent",
                 isHidden && "opacity-40",
               )}
             >

@@ -12,7 +12,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { Settings2 } from "lucide-react";
+import { EyeOff, Search, Settings2 } from "lucide-react";
+import { SegmentedToggle } from "@/components/dashboard/insight-card";
+import {
+  countCardFilters,
+  customDimensionFilter,
+  dateSetFilter,
+  foldsBlankValues,
+  timelinePointFilter,
+  type BreakdownFilter,
+} from "@/lib/dashboard/breakdown-query";
+import { customCardRequest } from "@/lib/dashboard/custom-card-data";
 import {
   PieChart,
   Pie,
@@ -91,6 +101,14 @@ interface CustomChartCardProps {
   /** Values clicked off in the legend, and their change handler (saved with the layout by `CustomCardSlot`). */
   hidden: readonly string[];
   onToggleHidden: (label: string) => void;
+  /**
+   * Whether a click on a value opens the Query page for it instead of hiding
+   * it, its setter, and the search itself (`CustomCardSlot` holds all three).
+   * Without `onSearch` the card offers no search mode.
+   */
+  searchMode?: boolean;
+  onSearchModeChange?: (search: boolean) => void;
+  onSearch?: (filters: BreakdownFilter[]) => void;
   /** The data for the current request is still on its way. */
   loading: boolean;
   /**
@@ -118,6 +136,9 @@ export function CustomChartCard({
   onLocalFilterChange,
   hidden,
   onToggleHidden,
+  searchMode: searchModeChoice,
+  onSearchModeChange,
+  onSearch,
   loading,
   failed,
   data,
@@ -135,6 +156,15 @@ export function CustomChartCard({
 
   const toggleHidden = onToggleHidden;
 
+  // Search mode: a value's click opens the Query page for it — a legend
+  // entry, a chart element, a heatmap cell or axis label, a timeline point,
+  // a Count card's figure.
+  const canSearch = Boolean(onSearch);
+  const searchMode = canSearch && Boolean(searchModeChoice);
+  // An empty list is every item in scope (a Count card summing every value).
+  const searchFor = (filters: (BreakdownFilter | null)[]): (() => void) | null =>
+    filters.every((f) => f !== null) ? () => onSearch?.(filters as BreakdownFilter[]) : null;
+
   const meta = getDimensionMeta(config.dimension);
   const meta2 = config.dimension2 ? getDimensionMeta(config.dimension2) : null;
   const cardTitle = customCardTitle(config);
@@ -146,16 +176,41 @@ export function CustomChartCard({
       heatmapRaw,
       filterType,
       config.topN !== undefined ? config.topN : 10,
-      meta?.nullLabel ?? "Unknown",
-      meta2?.nullLabel ?? "Unknown",
+      { nullLabel: meta?.nullLabel ?? "Unknown", foldBlank: foldsBlankValues(config.dimension) },
+      { nullLabel: meta2?.nullLabel ?? "Unknown", foldBlank: config.dimension2 ? foldsBlankValues(config.dimension2) : false },
     );
-  }, [isHeatmap, heatmapRaw, filterType, config.topN, meta?.nullLabel, meta2?.nullLabel]);
+  }, [isHeatmap, heatmapRaw, filterType, config.topN, config.dimension, config.dimension2, meta?.nullLabel, meta2?.nullLabel]);
 
   // Standard chart data (non-heatmap)
-  const aggregated = !isHeatmap ? aggregateBreakdown(breakdown, filterType, meta?.nullLabel ?? "Unknown") : [];
+  const aggregated = !isHeatmap
+    ? aggregateBreakdown(breakdown, filterType, meta?.nullLabel ?? "Unknown", foldsBlankValues(config.dimension))
+    : [];
   const sorted = aggregated.sort((a, b) => b.count - a.count);
   const topN = config.topN !== undefined ? config.topN : 10;
   const displayed = applyTopN(sorted, topN);
+  // The values the "Other" entry stands for once the tail is folded into it:
+  // the tail, and a genuine "Other" value in the head it was merged into. One
+  // value (a real "Other", or a single folded value) is searched as itself;
+  // several are no one value, so have no search.
+  const otherMembers =
+    topN !== null && sorted.length > topN
+      ? [...new Set([...sorted.slice(topN).map((e) => e.label), ...sorted.slice(0, topN).filter((e) => e.label === "Other").map((e) => e.label)])]
+      : null;
+  const valueSearch = (label: string) =>
+    searchFor([
+      otherMembers && label === "Other"
+        ? otherMembers.length === 1 ? customDimensionFilter(config.dimension, otherMembers[0]) : null
+        : customDimensionFilter(config.dimension, label),
+    ]);
+  // A timeline folds the series past its Top N into an "Other" series; a
+  // series named "Other" while every series fits is a genuine value.
+  const timelineRequest = isTimeline ? customCardRequest(config, {}) : null;
+  const timelineTopN = timelineRequest?.kind === "timeline" ? timelineRequest.topN : undefined;
+  const timelineFolded =
+    timelineData !== null && typeof timelineTopN === "number" && timelineData.series.length > timelineTopN;
+  // A legend entry's click: hide the value, or (search mode) search for it.
+  const legendClick = (label: string, search: (() => void) | null) =>
+    searchMode ? (search ?? undefined) : () => toggleHidden(label);
   const chipCategory = DIMENSION_CHIP_CATEGORY[config.dimension];
   const allWithColors = displayed.map((entry, i) => {
     // A value with no chip colour of its own (a codec such as DCA or TRUEHD,
@@ -193,7 +248,8 @@ export function CustomChartCard({
             <p className="truncate font-mono text-[10.5px] text-faint">custom chart</p>
           </div>
         </div>
-        <div className="flex min-w-0 max-w-full shrink-0 items-center gap-2">
+        {/* Wraps, so a narrow card or phone keeps every control inside its border. */}
+        <div className="flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-2">
           {/* Type filter (only if not locked) */}
           {!lockedFilterType && availableTypes && availableTypes.length > 1 && (
             <Select value={localFilter} onValueChange={onLocalFilterChange}>
@@ -209,6 +265,16 @@ export function CustomChartCard({
                 ))}
               </SelectContent>
             </Select>
+          )}
+          {canSearch && onSearchModeChange && (
+            <SegmentedToggle
+              value={searchMode ? "search" : "hide"}
+              onChange={(next) => onSearchModeChange(next === "search")}
+              options={[
+                { value: "hide", icon: EyeOff, label: "Click a value to hide it" },
+                { value: "search", icon: Search, label: "Click a value to search for it" },
+              ]}
+            />
           )}
           {/* Edit config button */}
           {onEditConfig && (
@@ -240,19 +306,53 @@ export function CustomChartCard({
           </div>
         ) : isCount ? (
           <div className="flex flex-1 items-center justify-center">
-            <span className="font-display text-5xl font-semibold tracking-tight tabular-nums">
-              {/* Sum from the full pre-topN aggregation, not the post-fold list:
-                  values folded into "Other" must still count toward a selection. */}
-              {sorted
+            {(() => {
+              // Sum from the full pre-topN aggregation, not the post-fold list:
+              // values folded into "Other" must still count toward a selection.
+              const total = sorted
                 .filter((e) => !config.countValues?.length || config.countValues.includes(e.label))
                 .reduce((sum, e) => sum + e.count, 0)
-                .toLocaleString()}
-            </span>
+                .toLocaleString();
+              const search = searchMode ? searchFor(countCardFilters(config.dimension, config.countValues) ?? [null]) : null;
+              const figureClass = "font-display text-5xl font-semibold tracking-tight tabular-nums";
+              return search ? (
+                <button
+                  type="button"
+                  onClick={search}
+                  title="Click to search"
+                  className={`${figureClass} rounded-md px-2 transition-opacity hover:opacity-75`}
+                >
+                  {total}
+                </button>
+              ) : (
+                <span className={figureClass}>{total}</span>
+              );
+            })()}
           </div>
         ) : isHeatmap ? (
           heatmapData && heatmapData.cells.length > 0 ? (
             <>
-              <HeatmapChart data={heatmapData} gradientId={config.heatmapGradient} />
+              <HeatmapChart
+                data={heatmapData}
+                gradientId={config.heatmapGradient}
+                onCellClick={
+                  searchMode && config.dimension2
+                    ? (d1, d2) =>
+                        searchFor([
+                          countedPerItem(customDimensionFilter(config.dimension, d1)),
+                          countedPerItem(customDimensionFilter(config.dimension2 as string, d2)),
+                        ])?.()
+                    : undefined
+                }
+                onAxisClick={
+                  searchMode && config.dimension2
+                    ? (axis, label) =>
+                        searchFor([
+                          countedPerItem(customDimensionFilter(axis === 1 ? config.dimension : (config.dimension2 as string), label)),
+                        ])?.()
+                    : undefined
+                }
+              />
               {/* Gradient legend */}
               {(() => {
                 const { low, high } = getGradientColors(config.heatmapGradient);
@@ -276,17 +376,36 @@ export function CustomChartCard({
         ) : isTimeline ? (
           timelineData && timelineData.points.length > 0 ? (
             <>
-              <TimelineChart data={timelineData} hiddenItems={hiddenItems} />
+              <TimelineChart
+                data={timelineData}
+                hiddenItems={hiddenItems}
+                onPointClick={
+                  searchMode
+                    ? (date) =>
+                        searchFor([timelinePointFilter(config.dimension, date, config.timelineBin ?? "month")])?.()
+                    : undefined
+                }
+              />
               {timelineData.series.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5">
                   {timelineData.series.map((label, i) => {
                     const isHidden = hiddenItems.has(label);
                     const color = label === "Other" ? OTHER_HEX : AUTO_HEX[i % AUTO_HEX.length];
+                    // A series is a value of the breakdown dimension, among the
+                    // items with the timeline's date ("Other" past the Top N is
+                    // the folded rest, no one value).
+                    const onClick = legendClick(
+                      label,
+                      config.dimension2 && !(timelineFolded && label === "Other")
+                        ? searchFor([customDimensionFilter(config.dimension2, label), dateSetFilter(config.dimension)])
+                        : null,
+                    );
                     return (
                       <div
                         key={label}
-                        className={`flex items-center gap-1.5 cursor-pointer select-none transition-opacity ${isHidden ? "opacity-35" : "hover:opacity-80"}`}
-                        onClick={() => toggleHidden(label)}
+                        className={`flex items-center gap-1.5 select-none transition-opacity ${onClick ? "cursor-pointer" : "cursor-default"} ${isHidden ? "opacity-35" : "hover:opacity-80"}`}
+                        onClick={onClick}
+                        title={searchMode ? (onClick ? `${label} — click to search` : `${label} — no search for this value`) : undefined}
                       >
                         <div
                           className="h-2.5 w-2.5 shrink-0 rounded-full"
@@ -313,17 +432,23 @@ export function CustomChartCard({
         ) : (
           <>
             <div className="min-h-48 flex-1">
-              {renderChart(config.chartType, chartData)}
+              <StandardChart
+                chartType={config.chartType}
+                data={chartData}
+                onPick={searchMode ? (label) => valueSearch(label)?.() : undefined}
+              />
             </div>
             {/* Legend — click to toggle visibility */}
             <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5">
               {allWithColors.map((entry) => {
                 const isHidden = hiddenItems.has(entry.label);
+                const onClick = legendClick(entry.label, valueSearch(entry.label));
                 return (
                   <div
                     key={entry.label}
-                    className={`flex items-center gap-1.5 cursor-pointer select-none transition-opacity ${isHidden ? "opacity-35" : "hover:opacity-80"}`}
-                    onClick={() => toggleHidden(entry.label)}
+                    className={`flex items-center gap-1.5 select-none transition-opacity ${onClick ? "cursor-pointer" : "cursor-default"} ${isHidden ? "opacity-35" : "hover:opacity-80"}`}
+                    onClick={onClick}
+                    title={searchMode ? (onClick ? `${entry.label} — click to search` : `${entry.label} — no search for this value`) : undefined}
                   >
                     <div
                       className="h-2.5 w-2.5 shrink-0 rounded-full"
@@ -345,16 +470,32 @@ export function CustomChartCard({
 
 // ── Data helpers ──────────────────────────────────────────────────
 
+/**
+ * A value's label: the dimension's null label for a missing value, and — where
+ * the dimension folds them (`foldsBlankValues`) — for a blank one, which its
+ * search ("is empty") matches with the missing ones.
+ */
+function valueLabel(value: string | null, nullLabel: string, foldBlank: boolean): string {
+  if (value === null || (foldBlank && value.trim() === "")) return nullLabel;
+  return value;
+}
+
+/** A value's search on a chart that counted it per item (a heatmap), not once per show. */
+function countedPerItem(filter: BreakdownFilter | null): BreakdownFilter | null {
+  return filter && { ...filter, perShow: false };
+}
+
 function aggregateBreakdown(
   rows: BreakdownRow[],
   filterType: string | undefined,
-  nullLabel: string
+  nullLabel: string,
+  foldBlank: boolean,
 ): AggregatedEntry[] {
   const map = new Map<string, { movies: number; series: number; music: number }>();
 
   for (const row of rows) {
     if (filterType && row.type !== filterType) continue;
-    const label = row.value ?? nullLabel;
+    const label = valueLabel(row.value, nullLabel, foldBlank);
     const existing = map.get(label) ?? { movies: 0, series: 0, music: 0 };
     if (row.type === "MOVIE") existing.movies += row._count;
     else if (row.type === "SERIES") existing.series += row._count;
@@ -402,8 +543,8 @@ function processHeatmapData(
   rows: CrossTabRow[],
   filterType: string | undefined,
   topN: number | null,
-  nullLabel1: string,
-  nullLabel2: string,
+  dim1: { nullLabel: string; foldBlank: boolean },
+  dim2: { nullLabel: string; foldBlank: boolean },
 ): HeatmapData | null {
   const filtered = filterType ? rows.filter((r) => r.type === filterType) : rows;
   if (filtered.length === 0) return null;
@@ -411,8 +552,8 @@ function processHeatmapData(
   // Aggregate across types
   const cellMap = new Map<string, number>();
   for (const row of filtered) {
-    const d1 = row.dim1 ?? nullLabel1;
-    const d2 = row.dim2 ?? nullLabel2;
+    const d1 = valueLabel(row.dim1, dim1.nullLabel, dim1.foldBlank);
+    const d2 = valueLabel(row.dim2, dim2.nullLabel, dim2.foldBlank);
     const key = `${d1}\0${d2}`;
     cellMap.set(key, (cellMap.get(key) ?? 0) + row._count);
   }
@@ -524,7 +665,19 @@ function TreemapCell(props: {
 
 // ── Heatmap chart (custom SVG) ───────────────────────────────────
 
-function HeatmapChart({ data, gradientId }: { data: HeatmapData; gradientId?: string }) {
+function HeatmapChart({
+  data,
+  gradientId,
+  onCellClick,
+  onAxisClick,
+}: {
+  data: HeatmapData;
+  gradientId?: string;
+  /** Search mode: a filled cell's click searches for its two values. */
+  onCellClick?: (dim1: string, dim2: string) => void;
+  /** Search mode: an axis label's click searches for its value (axis 1: x, dim1; axis 2: y, dim2). */
+  onAxisClick?: (axis: 1 | 2, label: string) => void;
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(0);
   const [tooltip, setTooltip] = useState<{
@@ -601,8 +754,9 @@ function HeatmapChart({ data, gradientId }: { data: HeatmapData; gradientId?: st
               y={yi * cellSize + cellSize / 2}
               textAnchor="end"
               dominantBaseline="central"
-              className="fill-muted-foreground"
+              className={onAxisClick ? "fill-muted-foreground cursor-pointer hover:fill-foreground" : "fill-muted-foreground"}
               fontSize={10}
+              onClick={onAxisClick ? () => onAxisClick(2, label) : undefined}
             >
               {label.length > 11 ? label.slice(0, 10) + "\u2026" : label}
             </text>
@@ -624,6 +778,8 @@ function HeatmapChart({ data, gradientId }: { data: HeatmapData; gradientId?: st
                   rx={3}
                   style={{ fill: count > 0 ? heatColor(low, high, t) : "var(--muted-foreground)" }}
                   opacity={count > 0 ? 1 : 0.08}
+                  className={onCellClick && count > 0 ? "cursor-pointer" : undefined}
+                  onClick={onCellClick && count > 0 ? () => onCellClick(d1, d2) : undefined}
                   onMouseMove={(e) => handleMouseMove(e, d1, d2, count)}
                   onMouseLeave={handleMouseLeave}
                 />
@@ -638,8 +794,9 @@ function HeatmapChart({ data, gradientId }: { data: HeatmapData; gradientId?: st
               x={labelPadLeft + xi * cellSize + cellSize / 2}
               y={gridH + 8}
               textAnchor="end"
-              className="fill-muted-foreground"
+              className={onAxisClick ? "fill-muted-foreground cursor-pointer hover:fill-foreground" : "fill-muted-foreground"}
               fontSize={10}
+              onClick={onAxisClick ? () => onAxisClick(1, label) : undefined}
               transform={`rotate(-45, ${labelPadLeft + xi * cellSize + cellSize / 2}, ${gridH + 8})`}
             >
               {label.length > 11 ? label.slice(0, 10) + "\u2026" : label}
@@ -793,10 +950,20 @@ function TimelineTooltip({ active, payload, label }: { active?: boolean; payload
   );
 }
 
-function TimelineChart({ data, hiddenItems }: { data: TimelineData; hiddenItems: Set<string> }) {
+function TimelineChart({
+  data,
+  hiddenItems,
+  onPointClick,
+}: {
+  data: TimelineData;
+  hiddenItems: Set<string>;
+  /** Search mode: a click on the chart searches the date bucket under the pointer. */
+  onPointClick?: (date: string) => void;
+}) {
   const [range, setRange] = useState<[number, number]>([0, 100]);
   const margin = { top: 5, right: 10, bottom: 5, left: 10 };
   const hasSeries = data.series.length > 0;
+  const pick = useChartPick(onPointClick);
 
   // Flatten points into recharts format: { date, total, "4K": 10, "1080P": 20, ... }
   const allChartData = useMemo(() => data.points.map((p) => {
@@ -829,7 +996,7 @@ function TimelineChart({ data, hiddenItems }: { data: TimelineData; hiddenItems:
     <div className="flex flex-col h-full">
       <div className="min-h-48 flex-1">
         <ResponsiveContainer width="100%" height="100%" minHeight={200}>
-          <AreaChart data={chartData} margin={margin}>
+          <AreaChart data={chartData} margin={margin} {...pick}>
             <defs>
               {hasSeries ? (
                 visibleSeries.map((label) => {
@@ -923,7 +1090,49 @@ function TimelineChart({ data, hiddenItems }: { data: TimelineData; hiddenItems:
 
 // ── Chart renderer ───────────────────────────────────────────────
 
-function CustomPieChart({ data }: { data: ChartDatum[] }) {
+/** The category under the pointer of a clicked recharts chart (its `activeLabel`). */
+function activeLabelOf(state: unknown): string | null {
+  const label = (state as { activeLabel?: unknown } | null)?.activeLabel;
+  return typeof label === "string" || typeof label === "number" ? String(label) : null;
+}
+
+/**
+ * Chart props that hand the category under the pointer to `onPick` on a
+ * click or tap; none without `onPick`. The chart settles that category from
+ * the pointer's move a frame later, but calls its click handler at once — and
+ * a tap sends its move and click together, so the click's own `activeLabel`
+ * is still the previous tap's (or none). So the move records the category
+ * once settled, and the click picks it two frames on.
+ */
+const POINTER = { cursor: "pointer" } as const;
+
+function useChartPick(onPick?: (label: string) => void) {
+  const last = useRef<string | null>(null);
+  const record = useCallback((state: unknown) => {
+    last.current = activeLabelOf(state);
+  }, []);
+  const pickRef = useRef(onPick);
+  useEffect(() => {
+    pickRef.current = onPick;
+  });
+  const click = useCallback(() => {
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (last.current !== null) pickRef.current?.(last.current);
+      }),
+    );
+  }, []);
+  // A style, not a class: the chart's wrapper sets an inline `cursor: default`, which a class cannot beat.
+  return onPick ? { onMouseMove: record, onTouchMove: record, onClick: click, style: POINTER } : {};
+}
+
+/** The label of a clicked recharts bar or pie sector (its datum is the `payload`). */
+function clickedLabel(item: unknown): string | null {
+  const payload = (item as { payload?: { label?: unknown } } | null)?.payload;
+  return typeof payload?.label === "string" ? payload.label : null;
+}
+
+function CustomPieChart({ data, onPick }: { data: ChartDatum[]; onPick?: (label: string) => void }) {
   const [ref, size] = useElementSize<HTMLDivElement>();
   return (
     <div className="flex h-full justify-center">
@@ -938,6 +1147,15 @@ function CustomPieChart({ data }: { data: ChartDatum[] }) {
               cy="50%"
               innerRadius="30%"
               outerRadius="80%"
+              className={onPick ? "cursor-pointer" : undefined}
+              onClick={
+                onPick
+                  ? (item) => {
+                      const label = clickedLabel(item);
+                      if (label !== null) onPick(label);
+                    }
+                  : undefined
+              }
             />
             <RechartsTooltip content={<CustomTooltip />} />
           </PieChart>
@@ -947,8 +1165,18 @@ function CustomPieChart({ data }: { data: ChartDatum[] }) {
   );
 }
 
-function renderChart(chartType: string, data: ChartDatum[]) {
+function StandardChart({
+  chartType,
+  data,
+  onPick,
+}: {
+  chartType: string;
+  data: ChartDatum[];
+  /** Search mode: a click or tap on a value searches for it. */
+  onPick?: (label: string) => void;
+}) {
   const margin = { top: 5, right: 10, bottom: 5, left: 10 };
+  const pick = useChartPick(onPick);
 
   switch (chartType) {
     case "bar":
@@ -972,18 +1200,31 @@ function renderChart(chartType: string, data: ChartDatum[]) {
               width={40}
             />
             <RechartsTooltip content={<CustomTooltip />} />
-            <Bar dataKey="count" radius={[4, 4, 0, 0]} fill="var(--chart-1)" />
+            <Bar
+              dataKey="count"
+              radius={[4, 4, 0, 0]}
+              fill="var(--chart-1)"
+              className={onPick ? "cursor-pointer" : undefined}
+              onClick={
+                onPick
+                  ? (item) => {
+                      const label = clickedLabel(item);
+                      if (label !== null) onPick(label);
+                    }
+                  : undefined
+              }
+            />
           </BarChart>
         </ResponsiveContainer>
       );
 
     case "pie":
-      return <CustomPieChart data={data} />;
+      return <CustomPieChart data={data} onPick={onPick} />;
 
     case "line":
       return (
         <ResponsiveContainer width="100%" height="100%" minHeight={200}>
-          <LineChart data={data} margin={margin}>
+          <LineChart data={data} margin={margin} {...pick}>
             <XAxis
               dataKey="label"
               tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
@@ -1016,7 +1257,7 @@ function renderChart(chartType: string, data: ChartDatum[]) {
     case "area":
       return (
         <ResponsiveContainer width="100%" height="100%" minHeight={200}>
-          <AreaChart data={data} margin={margin}>
+          <AreaChart data={data} margin={margin} {...pick}>
             <defs>
               <linearGradient id="customAreaGrad" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.3} />
@@ -1054,7 +1295,7 @@ function renderChart(chartType: string, data: ChartDatum[]) {
     case "radar":
       return (
         <ResponsiveContainer width="100%" height="100%" minHeight={200}>
-          <RadarChart data={data} cx="50%" cy="50%" outerRadius="75%">
+          <RadarChart data={data} cx="50%" cy="50%" outerRadius="75%" {...pick}>
             <PolarGrid stroke="var(--border)" />
             <PolarAngleAxis
               dataKey="label"
@@ -1086,6 +1327,15 @@ function renderChart(chartType: string, data: ChartDatum[]) {
             aspectRatio={4 / 3}
             isAnimationActive={false}
             content={<TreemapCell />}
+            style={onPick ? POINTER : undefined}
+            onClick={
+              onPick
+                ? (node: unknown) => {
+                    const name = (node as { name?: unknown } | null)?.name;
+                    if (typeof name === "string") onPick(name);
+                  }
+                : undefined
+            }
           >
             <RechartsTooltip content={<CustomTooltip />} />
           </Treemap>

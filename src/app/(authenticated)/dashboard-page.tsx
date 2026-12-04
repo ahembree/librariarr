@@ -46,6 +46,14 @@ import { useShellSettings, useShellSnapshot } from "@/components/shell-settings-
 import { useDashboardSeed, useServerClock } from "@/components/dashboard/dashboard-seed";
 import { SCHEDULE_INFO_URL, SERVERS_URL } from "@/lib/dashboard/seed-urls";
 import {
+  buildBreakdownQuery,
+  writeQueryHandoff,
+  QUERY_PAGE_URL,
+  type BreakdownFilter,
+  type BreakdownMediaType,
+} from "@/lib/dashboard/breakdown-query";
+import type { BreakdownSearchSource } from "@/components/dashboard-card-grid";
+import {
   ALL_SERVERS,
   ALL_TYPES,
   dashboardStatsUrl,
@@ -262,6 +270,11 @@ export function DashboardPage() {
   // When the last stats request was sent: the live refresh during a sync is
   // throttled against every stats request, not only its own.
   const lastStatsAtRef = useRef(0);
+  // The server the stats on screen were read for (the seed's is every
+  // server). A server pick shows the previous figures until the new ones land
+  // — or keeps them, when that read fails — so a built-in card's search must
+  // follow these, not the selector.
+  const shownStatsServerRef = useRef<string>(ALL_SERVERS);
 
   // The ONE place the stats are asked for — on load, on a server pick, on the
   // events below, and while a sync runs. The sync indicator used to ask on its
@@ -283,6 +296,7 @@ export function DashboardPage() {
       setStatsFailed(true);
       return;
     }
+    shownStatsServerRef.current = selectedServerId;
     setStats(res.body);
     setStatsFailed(false);
   }, [selectedServerId]);
@@ -567,6 +581,23 @@ export function DashboardPage() {
     router.push(`/library/music/album/${mediaItemId}`);
   }, [router]);
 
+  // A breakdown card in search mode: open the Query page searching for the
+  // clicked value, scoped to the card's types and to the server of the figures
+  // it shows — the page's stats (`shownStatsServerRef`) for a built-in card, the
+  // selected server for a custom card, which reads its own data per server.
+  const handleBreakdownSearch = useCallback(
+    (filters: BreakdownFilter | BreakdownFilter[], mediaTypes: BreakdownMediaType[], source: BreakdownSearchSource) => {
+      const shown = source === "stats" ? shownStatsServerRef.current : selectedServerId;
+      const server = shown !== ALL_SERVERS ? shown : undefined;
+      if (!writeQueryHandoff(buildBreakdownQuery(filters, mediaTypes, server))) {
+        toast.error("Couldn't open the query: browser storage is unavailable");
+        return;
+      }
+      router.push(QUERY_PAGE_URL);
+    },
+    [router, selectedServerId],
+  );
+
   const handleAddCustom = useCallback(
     (config: CustomCardConfig) => {
       const id = `custom-${generateId()}`;
@@ -824,6 +855,7 @@ export function DashboardPage() {
             onSeasonClick={handleSeasonClick}
             onAlbumClick={handleAlbumClick}
             onConfigChange={handleConfigChange}
+            onBreakdownSearch={handleBreakdownSearch}
           />
           )}
         </section>

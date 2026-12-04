@@ -6,6 +6,8 @@ import { ChartCardSkeleton } from "@/components/skeletons";
 import { useDashboardCardDisplay } from "@/hooks/use-dashboard-card-display";
 import { effectiveCardType, toggleHiddenValue, type CardDisplay, type CardMediaType } from "@/lib/dashboard/card-display";
 import type { CustomCardConfig } from "@/lib/dashboard/card-registry";
+import type { BreakdownFilter, BreakdownMediaType } from "@/lib/dashboard/breakdown-query";
+import { getDimensionMeta } from "@/lib/dashboard/custom-dimensions";
 import {
   customCardBatcher,
   customCardDataFrom,
@@ -34,7 +36,11 @@ interface CustomCardSlotProps {
   /** The card's saved display choices (type pick, hidden values) and their setter; the dialog's preview keeps its own. */
   display?: CardDisplay;
   onDisplayChange?: (next: CardDisplay | undefined) => void;
+  /** Open the Query page for clicked values (search mode); without it the card offers no search mode. */
+  onSearch?: (filters: BreakdownFilter[], mediaTypes: BreakdownMediaType[]) => void;
 }
+
+const ALL_TYPES: BreakdownMediaType[] = ["MOVIE", "SERIES", "MUSIC"];
 
 /**
  * A custom Insights card: its type selection and its data, here, and the chart
@@ -55,6 +61,7 @@ export function CustomCardSlot({
   onEditConfig,
   display,
   onDisplayChange,
+  onSearch,
 }: CustomCardSlotProps) {
   // The card follows the Insights type selector, as the built-in cards do;
   // its own pick overrides it until the Insights one changes again. A pick of
@@ -84,6 +91,18 @@ export function CustomCardSlot({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestKey]);
 
+  // The types a search covers: the card's type, else every type it shows
+  // (the library's, less any its dimensions leave out).
+  const searchTypes = (): BreakdownMediaType[] => {
+    if (filterType) return [filterType];
+    const excluded = new Set([
+      ...(getDimensionMeta(config.dimension)?.excludeTypes ?? []),
+      ...(config.dimension2 ? (getDimensionMeta(config.dimension2)?.excludeTypes ?? []) : []),
+    ]);
+    const shown = availableTypes && availableTypes.length > 0 ? availableTypes : ALL_TYPES;
+    return shown.filter((t): t is BreakdownMediaType => ALL_TYPES.includes(t as BreakdownMediaType) && !excluded.has(t));
+  };
+
   const answer = answered !== null && answered.key === requestKey ? answered : null;
   const loading = answer === null;
   const data = answer?.data ?? null;
@@ -98,6 +117,9 @@ export function CustomCardSlot({
       onLocalFilterChange={(value) => updateChoices({ type: value === "ALL" ? "ALL" : (value as CardMediaType) })}
       hidden={choices.hidden ?? NO_HIDDEN}
       onToggleHidden={(label) => updateChoices({ hidden: toggleHiddenValue(choices.hidden, label) })}
+      searchMode={choices.click === "search"}
+      onSearchModeChange={(search) => updateChoices({ click: search ? "search" : undefined })}
+      onSearch={onSearch ? (filters) => onSearch(filters, searchTypes()) : undefined}
       loading={loading}
       failed={!loading && data === null}
       data={data}
