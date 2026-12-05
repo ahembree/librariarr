@@ -3,25 +3,49 @@
  * shared by the Settings → System changelog and the "What's new" dialog.
  */
 
+import { GITHUB_REPO_URL } from "./repo";
 import { compareSemver } from "./semver";
 
 /** How many releases one GitHub lookup returns (the API's per-page maximum). */
 export const RELEASE_NOTES_PAGE_SIZE = 100;
 
+/** One part of a release-please reference group: a PR or commit, linked or bare. */
+const REF_PART = String.raw`(?:\[#\d{1,7}\]\([^)\s]*\)|\[[a-f0-9]{7,40}\]\([^)\s]*\)|#\d{1,7}|[a-f0-9]{7,40})`;
+
+/**
+ * A parenthesised group of references, as release-please writes them after an
+ * item: "([#304](url))", "([abc1234](url))", "([#304](url), [abc1234](url))",
+ * "([abc1234](url), [def5678](url))" or bare "(#304)" / "(abc1234)".
+ */
+const REF_GROUP = new RegExp(String.raw`\s*\(\s*${REF_PART}(?:\s*,\s*${REF_PART})*\s*\)`, "g");
+const REF_PART_ALL = new RegExp(REF_PART, "g");
+const COMMIT_PART = /^(?:\[[a-f0-9]{7,40}\]\(|[a-f0-9]{7,40}$)/;
+
+/**
+ * Drop every commit hash from an item's reference groups, keeping the pull
+ * request refs: "msg ([#304](u), [abc1234](u))" → "msg ([#304](u))",
+ * "msg ([abc1234](u), [def5678](u))" → "msg".
+ */
+export function stripCommitRefs(line: string): string {
+  return line.replace(REF_GROUP, (group) => {
+    const prs = (group.match(REF_PART_ALL) ?? []).filter((part) => !COMMIT_PART.test(part));
+    return prs.length > 0 ? ` (${prs.join(", ")})` : "";
+  });
+}
+
 /**
  * Clean a markdown list item for display:
- * - Strip commit hash links: "([abc1234](url))" or "(abc1234)"
- * - Convert bold scopes: "**lifecycle:** msg" → "lifecycle: msg"
+ * - Strip commit hash refs, alone or grouped: "([abc1234](url))", "(abc1234)",
+ *   "([#12](url), [abc1234](url))" → "([#12](url))"
+ * - Convert bold: "**lifecycle:** msg" → "lifecycle: msg"
  * - Decode HTML entities: "&gt;" → ">"
+ * Pull request refs, links and code spans stay for `splitReleaseItemRefs` and
+ * `parseReleaseInline`.
  */
 export function cleanReleaseItem(raw: string): string {
   return (
-    raw
-      // Remove markdown commit links: ([hash](url))
-      .replace(/\s*\(\[?[a-f0-9]{7,40}\]?\([^)]*\)\)/g, "")
-      // Remove bare hash refs: (hash)
-      .replace(/\s*\([a-f0-9]{7,40}\)/g, "")
-      // Convert **scope:** to scope:
+    stripCommitRefs(raw)
+      // Convert **bold** to plain text
       .replace(/\*\*([^*]+)\*\*/g, "$1")
       // Decode common HTML entities from GitHub
       .replace(/&gt;/g, ">")
@@ -82,6 +106,99 @@ export function notesSinceVersion<T extends { version: string }>(
       return compareSemver(note.version, lastSeenVersion) > 0;
     })
     .sort((a, b) => compareSemver(b.version, a.version));
+}
+
+export interface ReleaseItemRef {
+  number: number;
+  url: string;
+}
+
+/**
+ * The link for issue or pull request `number`. release-please's own link is
+ * kept when it is this repository's issue or pull request page for that number
+ * (GitHub redirects between the two, so either opens the right page); any
+ * other href, or none, gives the pull request page.
+ */
+export function releaseRefUrl(number: number, href?: string): string {
+  if (href === `${GITHUB_REPO_URL}/issues/${number}` || href === `${GITHUB_REPO_URL}/pull/${number}`) {
+    return href;
+  }
+  return `${GITHUB_REPO_URL}/pull/${number}`;
+}
+
+const PR_PART = /\[#(\d{1,7})\]\(([^)\s]*)\)|#(\d{1,7})/g;
+
+/**
+ * Pull the reference groups off a cleaned release-please item:
+ * "add tiles ([#589](https://github.com/…/issues/589))" → text "add tiles",
+ * refs [#589]. Refs inside the sentence ("closes [#10](url)") stay in the text
+ * for `parseReleaseInline`.
+ */
+export function splitReleaseItemRefs(item: string): { text: string; refs: ReleaseItemRef[] } {
+  const refs: ReleaseItemRef[] = [];
+  const text = item
+    .replace(REF_GROUP, (group) => {
+      for (const match of group.matchAll(PR_PART)) {
+        const number = Number(match[1] ?? match[3]);
+        if (!refs.some((ref) => ref.number === number)) {
+          refs.push({ number, url: releaseRefUrl(number, match[2]) });
+        }
+      }
+      return "";
+    })
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  return { text, refs };
+}
+
+export type ReleaseInline =
+  | { type: "text"; text: string }
+  | { type: "code"; text: string }
+  | { type: "link"; text: string; href: string }
+  | { type: "ref"; number: number; url: string };
+
+/** Only https links are drawn as links; anything else keeps its label as text. */
+function safeHref(href: string): string | null {
+  try {
+    return new URL(href).protocol === "https:" ? href : null;
+  } catch {
+    return null;
+  }
+}
+
+const INLINE = /`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|(?<![\w#&/])#(\d{1,7})\b/g;
+
+/**
+ * An item's text as runs to draw: plain text, `code`, [links](https://…) and
+ * issue/PR refs ("closes [#10](url)", "closes #10").
+ */
+export function parseReleaseInline(text: string): ReleaseInline[] {
+  const out: ReleaseInline[] = [];
+  const pushText = (t: string) => {
+    if (!t) return;
+    const last = out[out.length - 1];
+    if (last?.type === "text") last.text += t;
+    else out.push({ type: "text", text: t });
+  };
+  let at = 0;
+  for (const match of text.matchAll(INLINE)) {
+    pushText(text.slice(at, match.index));
+    at = match.index + match[0].length;
+    const [, code, label, href, bare] = match;
+    if (code !== undefined) {
+      out.push({ type: "code", text: code });
+    } else if (bare !== undefined) {
+      out.push({ type: "ref", number: Number(bare), url: releaseRefUrl(Number(bare)) });
+    } else {
+      const ref = /^#(\d{1,7})$/.exec(label);
+      const safe = safeHref(href);
+      if (ref) out.push({ type: "ref", number: Number(ref[1]), url: releaseRefUrl(Number(ref[1]), href) });
+      else if (safe) out.push({ type: "link", text: label, href: safe });
+      else pushText(label);
+    }
+  }
+  pushText(text.slice(at));
+  return out;
 }
 
 /** A release-please item's conventional-commit scope ("sync: keep counts" → "sync"), if it has one. */

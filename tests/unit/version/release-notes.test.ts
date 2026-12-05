@@ -5,9 +5,13 @@ import {
   countReleaseItemsByKind,
   notesSinceVersion,
   parseReleaseBody,
+  parseReleaseInline,
+  releaseRefUrl,
+  stripCommitRefs,
   parseReleaseSections,
   releaseSectionKind,
   selectWhatsNew,
+  splitReleaseItemRefs,
   splitReleaseItemScope,
 } from "@/lib/version/release-notes";
 
@@ -69,6 +73,116 @@ describe("splitReleaseItemScope", () => {
   it("leaves an item without a scope whole", () => {
     expect(splitReleaseItemScope("keep play counts")).toEqual({ scope: null, text: "keep play counts" });
     expect(splitReleaseItemScope("ratio 1:2 fixed")).toEqual({ scope: null, text: "ratio 1:2 fixed" });
+  });
+});
+
+const REPO = "https://github.com/ahembree/librariarr";
+
+describe("stripCommitRefs", () => {
+  it("drops lone and grouped commit hashes", () => {
+    expect(stripCommitRefs(`a ([8589c1e](${REPO}/commit/8589c1e), [b80c44e](${REPO}/commit/b80c44e))`)).toBe("a");
+    expect(stripCommitRefs("a (8589c1e, b80c44e)")).toBe("a");
+  });
+
+  it("keeps the pull request refs of a mixed group", () => {
+    expect(stripCommitRefs(`a ([#304](${REPO}/pull/304), [59aafde](${REPO}/commit/59aafde))`)).toBe(
+      `a ([#304](${REPO}/pull/304))`,
+    );
+  });
+
+  it("strips groups in the middle of the text", () => {
+    expect(stripCommitRefs(`drill-down ([143a7a1](${REPO}/commit/143a7a1), [0a57c04](${REPO}/commit/0a57c04)), dry-run`)).toBe(
+      "drill-down, dry-run",
+    );
+  });
+
+  it("leaves ordinary parentheses alone", () => {
+    expect(stripCommitRefs("movies (only)")).toBe("movies (only)");
+  });
+});
+
+describe("releaseRefUrl", () => {
+  it("keeps release-please's issue or pull link for this repository", () => {
+    expect(releaseRefUrl(10, `${REPO}/issues/10`)).toBe(`${REPO}/issues/10`);
+    expect(releaseRefUrl(10, `${REPO}/pull/10`)).toBe(`${REPO}/pull/10`);
+  });
+
+  it("falls back to the pull request page for any other href", () => {
+    expect(releaseRefUrl(10, "https://evil.example/issues/10")).toBe(`${REPO}/pull/10`);
+    expect(releaseRefUrl(10, `${REPO}/issues/11`)).toBe(`${REPO}/pull/10`);
+    expect(releaseRefUrl(10)).toBe(`${REPO}/pull/10`);
+  });
+});
+
+describe("splitReleaseItemRefs", () => {
+  it("takes release-please's ref group off the item, keeping its link", () => {
+    const item = cleanReleaseItem(
+      `**rules:** add User Last Played criterion ([#556](${REPO}/issues/556)) ([5d76873](${REPO}/commit/5d7687324be90cd8a0a6257475d34ebb39f267ab))`,
+    );
+    expect(splitReleaseItemRefs(item)).toEqual({
+      text: "rules: add User Last Played criterion",
+      refs: [{ number: 556, url: `${REPO}/issues/556` }],
+    });
+  });
+
+  it("reads a PR and commit written in one group", () => {
+    const item = cleanReleaseItem(`**query:** add Country ([#304](${REPO}/pull/304), [59aafde](${REPO}/commit/59aafde))`);
+    expect(splitReleaseItemRefs(item)).toEqual({
+      text: "query: add Country",
+      refs: [{ number: 304, url: `${REPO}/pull/304` }],
+    });
+  });
+
+  it("reads bare refs and never links outside the repository", () => {
+    expect(splitReleaseItemRefs("fix it (#12) ([#13](https://evil.example/x))")).toEqual({
+      text: "fix it",
+      refs: [
+        { number: 12, url: `${REPO}/pull/12` },
+        { number: 13, url: `${REPO}/pull/13` },
+      ],
+    });
+  });
+
+  it("leaves refs in the sentence to the inline parser", () => {
+    const item = cleanReleaseItem(`fix foo ([#12](${REPO}/issues/12)) ([abc1234](${REPO}/commit/abc1234)), closes [#10](${REPO}/issues/10)`);
+    expect(splitReleaseItemRefs(item)).toEqual({
+      text: `fix foo, closes [#10](${REPO}/issues/10)`,
+      refs: [{ number: 12, url: `${REPO}/issues/12` }],
+    });
+  });
+
+  it("leaves an item without refs alone", () => {
+    expect(splitReleaseItemRefs("keep play counts")).toEqual({ text: "keep play counts", refs: [] });
+  });
+});
+
+describe("parseReleaseInline", () => {
+  it("draws links, code spans and refs", () => {
+    expect(parseReleaseInline("import from [trash-guides.info](https://trash-guides.info) with `PROFILE_CF`, closes #10")).toEqual([
+      { type: "text", text: "import from " },
+      { type: "link", text: "trash-guides.info", href: "https://trash-guides.info" },
+      { type: "text", text: " with " },
+      { type: "code", text: "PROFILE_CF" },
+      { type: "text", text: ", closes " },
+      { type: "ref", number: 10, url: `${REPO}/pull/10` },
+    ]);
+  });
+
+  it("keeps release-please's link on a linked ref", () => {
+    expect(parseReleaseInline(`closes [#10](${REPO}/issues/10)`)).toEqual([
+      { type: "text", text: "closes " },
+      { type: "ref", number: 10, url: `${REPO}/issues/10` },
+    ]);
+  });
+
+  it("never links a non-https href", () => {
+    expect(parseReleaseInline("see [this](javascript:void0) or [that](http://x.example) now")).toEqual([
+      { type: "text", text: "see this or that now" },
+    ]);
+  });
+
+  it("leaves # in words and entities as text", () => {
+    expect(parseReleaseInline("C#7 and &#39;")).toEqual([{ type: "text", text: "C#7 and &#39;" }]);
   });
 });
 
