@@ -3,6 +3,7 @@ import { ColorChip } from "@/components/color-chip";
 import { cn } from "@/lib/utils";
 import {
   countReleaseItemsByKind,
+  parseReleaseInline,
   parseReleaseSections,
   splitReleaseItemRefs,
   splitReleaseItemScope,
@@ -57,6 +58,40 @@ function sentenceCase(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+const LINK_CLASS = "text-primary underline-offset-2 hover:underline";
+
+/** An item's text with its code spans, links and issue/PR refs drawn. */
+function ReleaseItemText({ text }: { text: string }) {
+  return (
+    <>
+      {parseReleaseInline(text).map((run, i) => {
+        switch (run.type) {
+          case "code":
+            return (
+              <code key={i} className="rounded bg-muted/60 px-1 py-px font-mono text-[0.85em]">
+                {run.text}
+              </code>
+            );
+          case "link":
+            return (
+              <a key={i} href={run.href} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
+                {run.text}
+              </a>
+            );
+          case "ref":
+            return (
+              <a key={i} href={run.url} target="_blank" rel="noopener noreferrer" className={cn("font-mono", LINK_CLASS)}>
+                #{run.number}
+              </a>
+            );
+          default:
+            return <span key={i}>{run.text}</span>;
+        }
+      })}
+    </>
+  );
+}
+
 /** One chip per kind of change with its item count ("3 features", "1 fix"). */
 export function ReleaseKindCountChips({ sections }: { sections: ReleaseSection[] }) {
   return (
@@ -90,14 +125,14 @@ function ReleaseSectionList({ section }: { section: ReleaseSection }) {
                 {scope && (
                   <ColorChip className="mr-1.5 py-px align-[1px] font-mono text-[11px]">{scope}</ColorChip>
                 )}
-                {sentenceCase(text)}
+                <ReleaseItemText text={sentenceCase(text)} />
                 {refs.map((ref) => (
                   <a
                     key={ref.number}
                     href={ref.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="ml-1.5 font-mono text-xs text-primary hover:underline"
+                    className={cn("ml-1.5 font-mono text-xs", LINK_CLASS)}
                   >
                     #{ref.number}
                   </a>
