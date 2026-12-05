@@ -208,8 +208,14 @@ export async function processPrerollSchedules() {
       const schedulePaths = userSchedules.map((s) => s.prerollPath).filter(Boolean);
 
       for (const server of servers) visitedServerIds.add(server.id);
-      // No change needed on a server that already has the desired path.
-      const outdated = servers.filter((server) => lastPrerollPath.get(server.id)?.path !== desiredPath);
+      // A server whose cached path differs needs the change. While a schedule
+      // is active, a server the cache says already has it is checked too: the
+      // cache only records what the enforcer sent, so a value Plex changed on
+      // its own (it has been seen to replace the path with "undefined") stayed
+      // wrong for the rest of the window. Clearing stays cache-only.
+      const outdated = servers.filter(
+        (server) => desiredPath !== "" || lastPrerollPath.get(server.id)?.path !== desiredPath,
+      );
 
       const outcomes = await Promise.allSettled(
         outdated.map(async (server) => {
@@ -218,6 +224,22 @@ export async function processPrerollSchedules() {
           });
 
           if (desiredPath) {
+            if (lastPrerollPath.get(server.id)?.path === desiredPath) {
+              if (!client.getPrerollSetting) return;
+              let current: string;
+              try {
+                current = await client.getPrerollSetting();
+              } catch (error) {
+                // Unreachable: nothing to correct now; the next tick checks again.
+                logger.debug("Enforcer", "Preroll: could not read server's value", { error: String(error) });
+                return;
+              }
+              if (current === desiredPath) return;
+              logger.warn(
+                "Enforcer",
+                `Preroll: server's value "${current}" differs from schedule "${activeSchedule!.name}"; re-applying`,
+              );
+            }
             await client.setPrerollPath?.(desiredPath);
             logger.info("Enforcer", `Preroll: set to "${desiredPath}" for schedule "${activeSchedule!.name}"`);
           } else {

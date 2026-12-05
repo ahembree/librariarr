@@ -115,6 +115,7 @@ The preroll enforcer checks every 30 seconds:
 1. Evaluates which preroll schedules are currently active
 2. Selects the highest-priority active schedule
 3. Sets that schedule's preroll path on every enabled Plex server — including one added or turned back on while the schedule is active
+   - While the schedule stays active, it reads each server's preroll setting on every check and sets the path again when the server's value no longer matches (for example, after Plex replaced it). A preroll applied by hand during an active schedule is therefore replaced within 30 seconds
 4. When no schedule is active, clears the preroll — including when no enabled schedule remains (the last one was deleted or turned off) after it had set one
 
 The **Active** badge on the Preroll page uses the same rules, so it shows exactly the schedules the enforcer is applying.
