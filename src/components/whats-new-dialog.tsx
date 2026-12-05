@@ -25,8 +25,9 @@ import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { compareSemver } from "@/lib/version/semver";
 import { parseReleaseSections, type ReleaseSection } from "@/lib/version/release-notes";
+import { GITHUB_REPO_URL } from "@/lib/version/repo";
 
-const RELEASES_URL = "https://github.com/ahembree/librariarr/releases";
+const RELEASES_URL = `${GITHUB_REPO_URL}/releases`;
 
 interface WhatsNewNote {
   version: string;

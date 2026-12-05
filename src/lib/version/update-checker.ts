@@ -1,8 +1,8 @@
 import { logger } from "@/lib/logger";
 import { compareSemver } from "@/lib/version/semver";
-import { RELEASE_NOTES_PAGE_SIZE } from "@/lib/version/release-notes";
+import { RELEASE_NOTES_PAGE_SIZE, stripCommitRefs } from "@/lib/version/release-notes";
+import { GITHUB_REPO } from "@/lib/version/repo";
 
-const GITHUB_REPO = "ahembree/librariarr";
 const CACHE_KEY = "version:latest";
 const CHANGELOG_CACHE_KEY = "version:changelog";
 const CACHE_TTL_MS = 3_600_000; // 1 hour
@@ -190,15 +190,12 @@ interface ReleaseNote {
 }
 
 /**
- * Strip the commit hash suffix from a changelog line for dedup comparison.
- * Handles both formats:
+ * A changelog line without its commit hashes, for dedup comparison:
  *   "fix failure bugs (12c2d85)" → "fix failure bugs"
  *   "fix failure bugs ([12c2d85](https://github.com/...))" → "fix failure bugs"
  */
 function lineWithoutHash(line: string): string {
-  return line
-    .replace(/\s*\(\[?[a-f0-9]{7,40}\]?\(?[^)]*\)?\)\s*$/, "")
-    .trim();
+  return stripCommitRefs(line).trim();
 }
 
 /**
