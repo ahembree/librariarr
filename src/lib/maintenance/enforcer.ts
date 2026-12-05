@@ -32,8 +32,12 @@ let prerollRunning = false;
 // Keys are namespaced per subsystem so the maintenance/transcode loop and the
 // blackout warn_then_terminate loop can't read each other's pending entries
 // (which would apply the wrong delay):
-//   maintenance/transcode → "maint:userId:serverId:sessionId"
+//   maintenance/transcode → "maint:userId:serverId:sessionId:trigger"
 //   blackout              → "blackout:scheduleId:userId:serverId:sessionId"
+// Maintenance mode and the transcode manager each keep their own timer for a
+// session ("maintenance" / "transcode"): with one shared timer, a stream that
+// had sat out most of one feature's grace period was stopped with no grace at
+// all the moment the other feature matched it instead.
 const pendingTerminations = new Map<string, number>();
 
 // For "block_new_only" blackout: tracks session IDs that existed when the
@@ -471,19 +475,19 @@ async function runEnforcerPass() {
                 // item sessionKey, so this is defensive.
                 if (!session.sessionId) continue;
                 const sessionKey = `maint:${settings.userId}:${server.id}:${session.sessionId}`;
-                activeSessionKeys.add(sessionKey);
 
-                // Determine if this session should be terminated and with what delay/message
-                let shouldTerminate = false;
-                let delay = 0;
-                let message = "";
-                let trigger = "";
+                // Each feature that matches the session runs its own grace
+                // period (see pendingTerminations); the first to run out
+                // stops the stream, with that feature's message.
+                const matches: { trigger: string; delay: number; message: string; key: string }[] = [];
 
                 if (maintenanceEnabled && !settings.maintenanceExcludedUsers.includes(session.username)) {
-                  shouldTerminate = true;
-                  delay = maintenanceDelayMs;
-                  message = maintenanceMsg;
-                  trigger = "maintenance mode";
+                  matches.push({
+                    trigger: "maintenance mode",
+                    delay: maintenanceDelayMs,
+                    message: maintenanceMsg,
+                    key: `${sessionKey}:maintenance`,
+                  });
                 }
 
                 // A hardware encode costs the CPU little, so the admin can opt
@@ -527,50 +531,55 @@ async function runEnforcerPass() {
                 }
 
                 if (transcodeEnabled && !hardwareExempt && !settings.transcodeManagerExcludedUsers.includes(session.username) && sessionMatchesCriteria(session, criteria, sourceResolution)) {
-                  if (!shouldTerminate || transcodeDelayMs < delay) {
-                    delay = transcodeDelayMs;
-                    message = transcodeMsg;
-                    trigger = "transcode manager";
+                  matches.push({
+                    trigger: "transcode manager",
+                    delay: transcodeDelayMs,
+                    message: transcodeMsg,
+                    key: `${sessionKey}:transcode`,
+                  });
+                }
+
+                // A feature that no longer matches (stopped transcoding, user
+                // just excluded, settings changed) drops its entry, so a later
+                // re-match starts a FRESH grace period instead of firing off a
+                // stale first-seen timestamp. (The end-of-tick prune only
+                // removes sessions that vanished entirely.)
+                for (const suffix of ["maintenance", "transcode"]) {
+                  const key = `${sessionKey}:${suffix}`;
+                  if (!matches.some((m) => m.key === key)) pendingTerminations.delete(key);
+                }
+                if (matches.length === 0) continue;
+
+                for (const match of matches) {
+                  activeSessionKeys.add(match.key);
+                  if (!pendingTerminations.has(match.key)) {
+                    pendingTerminations.set(match.key, now);
+                    logger.info(
+                      "Enforcer",
+                      `Session "${session.username}" on "${server.name}" (${formatSessionMediaTitle(session)}) pending termination by ${match.trigger} (delay: ${match.delay / 1000}s)`
+                    );
                   }
-                  shouldTerminate = true;
                 }
 
-                if (!shouldTerminate) {
-                  // The session was seen but no longer matches (stopped
-                  // transcoding, user just excluded, settings changed). Drop any
-                  // pending entry so a later re-match starts a FRESH grace
-                  // period instead of firing instantly off a stale first-seen
-                  // timestamp. (The end-of-tick prune only removes sessions that
-                  // vanished entirely; a still-present non-matching session
-                  // would otherwise keep its stale timer.)
-                  pendingTerminations.delete(sessionKey);
-                  continue;
-                }
-
-                // Track first-seen time
-                if (!pendingTerminations.has(sessionKey)) {
-                  pendingTerminations.set(sessionKey, now);
-                  logger.info(
-                    "Enforcer",
-                    `Session "${session.username}" on "${server.name}" (${formatSessionMediaTitle(session)}) pending termination (delay: ${delay / 1000}s)`
-                  );
-                }
-
-                const firstSeen = pendingTerminations.get(sessionKey)!;
-                if (now - firstSeen >= delay) {
+                // Of the features whose grace has run out, the shorter delay's
+                // message wins (as when both match on the same tick).
+                const due = matches
+                  .filter((m) => now - pendingTerminations.get(m.key)! >= m.delay)
+                  .sort((a, b) => a.delay - b.delay)[0];
+                if (due) {
                   const termination = {
                     serverId: server.id,
                     serverName: server.name,
                     sessionId: session.sessionId,
-                    trigger,
-                    reason: message,
+                    trigger: due.trigger,
+                    reason: due.message,
                     session,
                   };
                   try {
-                    await client.terminateSession(session.sessionId, message);
+                    await client.terminateSession(session.sessionId, due.message);
                     tick.recordTerminated(server.id, session.sessionId);
                     logTermination(termination);
-                    pendingTerminations.delete(sessionKey);
+                    for (const m of matches) pendingTerminations.delete(m.key);
                   } catch (error) {
                     logger.error(TERMINATION_SOURCE, terminationFailureMessage(termination, String(error)), {
                       error: String(error),
@@ -593,7 +602,7 @@ async function runEnforcerPass() {
         // their own loop below.
         for (const key of pendingTerminations.keys()) {
           if (!key.startsWith("maint:")) continue;
-          // "maint:<userId>:<serverId>:<sessionId>" — ids never contain ":".
+          // "maint:<userId>:<serverId>:<sessionId>:<trigger>" — ids never contain ":".
           const [, userId, serverId] = key.split(":");
 
           // No longer enforced for this user, or the server was removed or

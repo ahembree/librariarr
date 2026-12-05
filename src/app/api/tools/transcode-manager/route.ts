@@ -11,6 +11,13 @@ const DEFAULT_CRITERIA = {
   remoteTranscoding: false,
 };
 
+/** Stored criteria over the defaults, so every switch has a value (a row may hold a partial object). */
+function withDefaultCriteria(stored: unknown): Record<string, boolean> {
+  return stored && typeof stored === "object" && !Array.isArray(stored)
+    ? { ...DEFAULT_CRITERIA, ...(stored as Record<string, boolean>) }
+    : DEFAULT_CRITERIA;
+}
+
 export const GET = withSession(async (session) => {
   const settings = await prisma.appSettings.findUnique({
     where: { userId: session.userId },
@@ -28,7 +35,7 @@ export const GET = withSession(async (session) => {
     enabled: settings?.transcodeManagerEnabled ?? false,
     message: settings?.transcodeManagerMessage ?? "",
     delay: settings?.transcodeManagerDelay ?? 30,
-    criteria: (settings?.transcodeManagerCriteria as Record<string, boolean> | null) ?? DEFAULT_CRITERIA,
+    criteria: withDefaultCriteria(settings?.transcodeManagerCriteria),
     excludedUsers: settings?.transcodeManagerExcludedUsers ?? [],
     exemptHardware: settings?.transcodeManagerExemptHardware ?? false,
   });
@@ -72,7 +79,7 @@ export const PUT = withSession(async (session, request: NextRequest) => {
     enabled: settings.transcodeManagerEnabled,
     message: settings.transcodeManagerMessage,
     delay: settings.transcodeManagerDelay,
-    criteria: settings.transcodeManagerCriteria ?? DEFAULT_CRITERIA,
+    criteria: withDefaultCriteria(settings.transcodeManagerCriteria),
     excludedUsers: settings.transcodeManagerExcludedUsers,
     exemptHardware: settings.transcodeManagerExemptHardware,
   });

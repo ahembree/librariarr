@@ -44,7 +44,7 @@ Temporarily pause all streaming activity for server maintenance.
 
 | Setting | Description |
 |---------|-------------|
-| **Termination Message** | Message shown to users when their stream is stopped — a preset or a custom message |
+| **Termination Message** | Message shown to users when their stream is stopped — a preset or a custom message (up to 500 characters) |
 | **Termination Delay** | Seconds a stream may play, from when the enforcer first sees it, before it is terminated (default: 30; 0 = immediately; at most 3600, one hour) |
 | **Excluded Users** | Users who can continue streaming during maintenance |
 | **Notify Discord** | Send a Discord notification when maintenance mode is turned on or off (default: off; needs a webhook under Settings → Notifications) |
@@ -67,7 +67,7 @@ When maintenance mode is **disabled**:
 1. No further streams are terminated; pending grace periods are dropped
 2. A Discord notification is sent if **Notify Discord** is on
 
-Editing the message, delay or exclusions while maintenance is on does not send another notification — only turning it on or off does.
+Settings are saved as you change them, whether or not maintenance is on (a toast confirms each save). Editing the message, delay or exclusions does not send another notification — only turning it on or off does.
 
 <Aside>
   The maintenance enforcer polls every 30 seconds (and, with [Real-Time Sync](/docs/features/real-time-sync/) on, also runs when a server reports a session change). Some players may not see the maintenance message immediately — there can be a brief delay before enforcement takes effect.
@@ -100,7 +100,7 @@ Automatically terminate streams that match transcoding criteria.
 | Setting | Description |
 |---------|-------------|
 | **Delay** | Seconds to wait before terminating matching streams (default: 30; at most 3600) |
-| **Custom Message** | Message displayed to users when their session is terminated |
+| **Custom Message** | Message displayed to users when their session is terminated — a preset or your own (up to 500 characters) |
 | **Excluded Users** | Users who bypass transcode restrictions |
 | **Skip Hardware Transcodes** | Never terminate a stream Plex is encoding on a GPU, regardless of criteria (Plex-only; default: off) |
 
@@ -120,7 +120,7 @@ Only the **encode** counts. A hardware *decode* feeding a software encode is sti
 
 ### Enforcement
 
-The enforcer checks active streams every 30 seconds. Sessions matching any enabled criterion are terminated after the configured delay. When a stream is caught by both maintenance mode and the transcode manager, the shorter of the two delays (and that feature's message) applies.
+The enforcer checks active streams every 30 seconds. Sessions matching any enabled criterion are terminated after the configured delay. Maintenance mode and the transcode manager each time a stream separately, from when that feature first matched it: a stream caught by both is stopped when the first of the two delays runs out, with that feature's message, and a stream that only starts matching one of them (maintenance turned off while it was transcoding, say) gets that feature's full delay.
 
 <Aside type="caution">
   Enforcement depends on what your media server reports about each stream. Some player apps may not accurately report their status.
