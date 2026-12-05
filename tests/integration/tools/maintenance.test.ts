@@ -80,6 +80,42 @@ describe("Tools maintenance endpoints", () => {
       expect(buildMaintenanceEmbed).toHaveBeenLastCalledWith(false, "Down for a while");
     });
 
+    it("treats an edit that leaves `enabled` out as no transition, and keeps the state", async () => {
+      const user = await createTestUser();
+      await seedWebhook(user.id);
+      setMockSession({ userId: user.id, isLoggedIn: true });
+      const events: AppEvent[] = [];
+      const unsubscribe = eventBus.subscribe((event) => events.push(event));
+      try {
+        await callRoute(PUT, { url: "/api/tools/maintenance", method: "PUT", body: { enabled: true, message: "Down" } });
+        expect(sendDiscordNotification).toHaveBeenCalledTimes(1);
+
+        // The Settings form saves a message or delay edit on its own.
+        const res = await callRoute(PUT, { url: "/api/tools/maintenance", method: "PUT", body: { message: "Down for a bit" } });
+        const body = await expectJson<{ enabled: boolean; message: string }>(res, 200);
+        expect(body).toMatchObject({ enabled: true, message: "Down for a bit" });
+        await callRoute(PUT, { url: "/api/tools/maintenance", method: "PUT", body: { delay: 60 } });
+
+        expect(sendDiscordNotification).toHaveBeenCalledTimes(1);
+        expect(events.filter((e) => e.type === "settings:changed")).toHaveLength(1);
+      } finally {
+        unsubscribe();
+      }
+    });
+
+    it("saves an edit made while maintenance is off without turning it on", async () => {
+      const user = await createTestUser();
+      setMockSession({ userId: user.id, isLoggedIn: true });
+
+      await callRoute(PUT, { url: "/api/tools/maintenance", method: "PUT", body: { message: "Custom" } });
+      const row = await getTestPrisma().appSettings.findUnique({
+        where: { userId: user.id },
+        select: { maintenanceMode: true, maintenanceMessage: true },
+      });
+      expect(row).toEqual({ maintenanceMode: false, maintenanceMessage: "Custom" });
+      expect(sendDiscordNotification).not.toHaveBeenCalled();
+    });
+
     it("stays silent when the notification is turned off or no webhook is set", async () => {
       const user = await createTestUser();
       await getTestPrisma().appSettings.create({

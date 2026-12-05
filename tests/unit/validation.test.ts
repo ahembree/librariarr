@@ -383,11 +383,11 @@ describe("maintenanceSchema", () => {
     expect(result.success).toBe(true);
   });
 
-  it("rejects missing enabled field", () => {
+  it("accepts an edit without enabled (the form saves fields on their own)", () => {
     const result = maintenanceSchema.safeParse({
       message: "Maintenance",
     });
-    expect(failedPaths(result)).toEqual(["enabled"]);
+    expect(result.success).toBe(true);
   });
 
   it("rejects non-boolean enabled", () => {

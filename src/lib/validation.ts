@@ -336,7 +336,9 @@ export const runJobSchema = z.object({
 // ─── Tools schemas ───
 
 export const maintenanceSchema = z.object({
-  enabled: z.boolean(),
+  // Optional: the Settings form saves a message, delay or exclusion edit on its
+  // own, leaving maintenance on or off as it is.
+  enabled: z.boolean().optional(),
   message: z.string().optional(),
   delay: z.number().int().min(0).max(MAX_TERMINATION_DELAY_SECONDS).optional(),
   discordNotifyMaintenance: z.boolean().optional(),

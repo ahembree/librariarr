@@ -67,7 +67,10 @@ export const PUT = withSession(async (session, request: NextRequest) => {
   // Send Discord notification only when maintenance actually toggled, and only
   // if configured. A new row (prior === null) counts as a transition when
   // enabled is true.
-  const stateChanged = (prior?.maintenanceMode ?? false) !== enabled;
+  // A request that leaves `enabled` out keeps the current state, so it is never
+  // a transition (comparing against undefined announced one on every edit made
+  // while maintenance was on).
+  const stateChanged = (prior?.maintenanceMode ?? false) !== settings.maintenanceMode;
 
   // Tell every open tab. The banner lives in the app shell on every page, and
   // its only other update paths are a 30s poll and a same-tab window event —
@@ -77,7 +80,7 @@ export const PUT = withSession(async (session, request: NextRequest) => {
     eventBus.emit({
       type: "settings:changed",
       userId: session.userId,
-      meta: { maintenanceMode: enabled },
+      meta: { maintenanceMode: settings.maintenanceMode },
     });
   }
 
@@ -88,7 +91,7 @@ export const PUT = withSession(async (session, request: NextRequest) => {
       // The STORED message: a request may leave `message` out to keep the
       // current one (the public API's PUT documents exactly that), and the
       // notice then went out with no message at all.
-      embeds: [buildMaintenanceEmbed(enabled, settings.maintenanceMessage)],
+      embeds: [buildMaintenanceEmbed(settings.maintenanceMode, settings.maintenanceMessage)],
     }).catch(() => {});
   }
 

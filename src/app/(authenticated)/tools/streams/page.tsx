@@ -472,6 +472,36 @@ function ExcludedUsersSelect({
   );
 }
 
+// --- Debounced settings save ---
+
+/**
+ * Coalesces rapid edits (typing a message or a delay) into one save once the
+ * input settles, so keystroke saves cannot land out of order and leave a stale
+ * value stored. A pending save is flushed on unmount rather than dropped.
+ */
+function useDebouncedSave<T>(save: (value: T) => void, ms = 500) {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pending = useRef<{ value: T } | null>(null);
+  const saveRef = useRef(save);
+  useEffect(() => {
+    saveRef.current = save;
+  });
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+    if (pending.current) saveRef.current(pending.current.value);
+  }, []);
+  return useCallback((value: T) => {
+    if (timer.current) clearTimeout(timer.current);
+    pending.current = { value };
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      const next = pending.current;
+      pending.current = null;
+      if (next) saveRef.current(next.value);
+    }, ms);
+  }, [ms]);
+}
+
 // --- Message Selector Component ---
 
 function MessageSelector({
@@ -510,7 +540,8 @@ function MessageSelector({
         onValueChange={(val) => {
           if (val === CUSTOM_VALUE) {
             setCustomMode(true);
-            onSelect(customMessage || "");
+            // Nothing to save until a custom message is typed.
+            if (customMessage) onSelect(customMessage);
           } else {
             setCustomMode(false);
             onSelect(val);
@@ -533,10 +564,7 @@ function MessageSelector({
         <Input
           placeholder="Enter a custom message..."
           value={customMode ? (isPreset ? customMessage : selectedMessage) : customMessage}
-          onChange={(e) => {
-            onCustomChange(e.target.value);
-            onSelect(e.target.value);
-          }}
+          onChange={(e) => onCustomChange(e.target.value)}
           autoFocus
         />
       )}
@@ -1456,14 +1484,10 @@ function MaintenanceModePanel({ knownUsers }: { knownUsers: string[] }) {
     void (async () => { await fetchMaintenance(); })();
   }, [fetchMaintenance]);
 
-  const saveMaintenance = async (overrides: { enabled?: boolean; message?: string; delay?: number; discordNotifyMaintenance?: boolean; excludedUsers?: string[] }) => {
-    const payload = {
-      enabled: overrides.enabled ?? maintenanceEnabled,
-      message: overrides.message ?? maintenanceMessage,
-      delay: overrides.delay ?? maintenanceDelay,
-      ...(overrides.discordNotifyMaintenance !== undefined && { discordNotifyMaintenance: overrides.discordNotifyMaintenance }),
-      ...(overrides.excludedUsers !== undefined && { excludedUsers: overrides.excludedUsers }),
-    };
+  // Sends exactly the fields given: the route keeps the rest, so a save that
+  // lands late can never write back another field's stale value (or flip the
+  // switch).
+  const saveMaintenance = async (payload: { enabled?: boolean; message?: string; delay?: number; discordNotifyMaintenance?: boolean; excludedUsers?: string[] }) => {
     try {
       const res = await fetch("/api/tools/maintenance", {
         method: "PUT",
@@ -1480,7 +1504,9 @@ function MaintenanceModePanel({ knownUsers }: { knownUsers: string[] }) {
     setMaintenanceSaving(true);
     setMaintenanceEnabled(enabled);
     try {
-      const ok = await saveMaintenance({ enabled });
+      // The message shown is what the enforcer should send, so it goes with the
+      // toggle (a fresh row stores "" while the form shows the first preset).
+      const ok = await saveMaintenance({ enabled, message: maintenanceMessage });
       if (!ok) {
         setMaintenanceEnabled(!enabled);
         toast.error("Couldn't update maintenance mode");
@@ -1501,17 +1527,28 @@ function MaintenanceModePanel({ knownUsers }: { knownUsers: string[] }) {
     if (!ok) {
       toast.error("Couldn't save maintenance settings");
       await fetchMaintenance();
+      return;
     }
+    toast.success("Maintenance settings saved", { id: "maintenance-settings-saved" });
   };
+
+  // Saved whether or not maintenance is on, so edits made while it is off
+  // survive a reload.
+  const saveMaintenanceMessage = useDebouncedSave((message: string) => {
+    void persistMaintenance({ message });
+  });
+  const saveMaintenanceDelay = useDebouncedSave((delay: number) => {
+    void persistMaintenance({ delay });
+  });
 
   const updateMaintenanceMessage = (message: string) => {
     setMaintenanceMessage(message);
-    if (maintenanceEnabled) void persistMaintenance({ message });
+    if (message) saveMaintenanceMessage(message);
   };
 
   const updateMaintenanceDelay = (delay: number) => {
     setMaintenanceDelay(delay);
-    if (maintenanceEnabled) void persistMaintenance({ delay });
+    saveMaintenanceDelay(delay);
   };
 
   return (
@@ -1575,7 +1612,7 @@ function MaintenanceModePanel({ knownUsers }: { knownUsers: string[] }) {
             customMessage={maintenanceCustom}
             onCustomChange={(msg) => {
               setMaintenanceCustom(msg);
-              if (msg) updateMaintenanceMessage(msg);
+              updateMaintenanceMessage(msg);
             }}
           />
 
@@ -1655,7 +1692,8 @@ function TranscodeManagerPanel({ knownUsers }: { knownUsers: string[] }) {
     void (async () => { await fetchTranscodeManager(); })();
   }, [fetchTranscodeManager]);
 
-  const saveTranscodeManager = async (overrides: {
+  // Sends exactly the fields given (see saveMaintenance).
+  const saveTranscodeManager = async (payload: {
     enabled?: boolean;
     message?: string;
     delay?: number;
@@ -1663,14 +1701,6 @@ function TranscodeManagerPanel({ knownUsers }: { knownUsers: string[] }) {
     excludedUsers?: string[];
     exemptHardware?: boolean;
   }) => {
-    const payload = {
-      enabled: overrides.enabled ?? transcodeEnabled,
-      message: overrides.message ?? transcodeMessage,
-      delay: overrides.delay ?? transcodeDelay,
-      criteria: overrides.criteria ?? transcodeCriteria,
-      ...(overrides.excludedUsers !== undefined && { excludedUsers: overrides.excludedUsers }),
-      exemptHardware: overrides.exemptHardware ?? transcodeExemptHardware,
-    };
     try {
       const res = await fetch("/api/tools/transcode-manager", {
         method: "PUT",
@@ -1687,7 +1717,7 @@ function TranscodeManagerPanel({ knownUsers }: { knownUsers: string[] }) {
     setTranscodeSaving(true);
     setTranscodeEnabled(enabled);
     try {
-      const ok = await saveTranscodeManager({ enabled });
+      const ok = await saveTranscodeManager({ enabled, message: transcodeMessage });
       if (!ok) {
         setTranscodeEnabled(!enabled);
         toast.error("Couldn't update transcode manager");
@@ -1705,47 +1735,28 @@ function TranscodeManagerPanel({ knownUsers }: { knownUsers: string[] }) {
     if (!ok) {
       toast.error("Couldn't save transcode settings");
       await fetchTranscodeManager();
+      return;
     }
+    toast.success("Transcode settings saved", { id: "transcode-settings-saved" });
   };
 
-  // Settings are saved whether or not the manager is on, so a message typed
-  // while it is off survives a reload. Typing saves once the input settles, so
-  // out-of-order keystroke saves cannot leave a truncated message stored.
-  const messageSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (messageSaveTimer.current) clearTimeout(messageSaveTimer.current);
-  }, []);
+  // Saved whether or not the manager is on, so edits made while it is off
+  // survive a reload.
+  const saveTranscodeMessage = useDebouncedSave((message: string) => {
+    void persistTranscode({ message });
+  });
+  const saveTranscodeDelay = useDebouncedSave((delay: number) => {
+    void persistTranscode({ delay });
+  });
 
   const updateTranscodeMessage = (message: string) => {
     setTranscodeMessage(message);
-    if (messageSaveTimer.current) clearTimeout(messageSaveTimer.current);
-    messageSaveTimer.current = setTimeout(() => {
-      messageSaveTimer.current = null;
-      // Message only: this runs after later renders, so the rest of this
-      // render's settings may be stale and must not be written back.
-      void (async () => {
-        let ok = false;
-        try {
-          const res = await fetch("/api/tools/transcode-manager", {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ message }),
-          });
-          ok = res.ok;
-        } catch {
-          // reported below
-        }
-        if (!ok) {
-          toast.error("Couldn't save transcode settings");
-          await fetchTranscodeManager();
-        }
-      })();
-    }, 500);
+    if (message) saveTranscodeMessage(message);
   };
 
   const updateTranscodeDelay = (delay: number) => {
     setTranscodeDelay(delay);
-    void persistTranscode({ delay });
+    saveTranscodeDelay(delay);
   };
 
   const updateTranscodeCriteria = (key: keyof TranscodeCriteria, checked: boolean) => {
@@ -1859,7 +1870,7 @@ function TranscodeManagerPanel({ knownUsers }: { knownUsers: string[] }) {
             messages={TRANSCODE_PRESET_MESSAGES}
             onCustomChange={(msg) => {
               setTranscodeCustom(msg);
-              if (msg) updateTranscodeMessage(msg);
+              updateTranscodeMessage(msg);
             }}
           />
 
