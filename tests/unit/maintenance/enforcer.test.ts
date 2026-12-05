@@ -1250,6 +1250,94 @@ describe("enforcer: stale grace timer on re-match", () => {
   });
 });
 
+describe("enforcer: maintenance and transcode grace periods are separate", () => {
+  beforeEach(() => {
+    _resetForTesting();
+    vi.clearAllMocks();
+    vi.mocked(prisma.blackoutSchedule.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.prerollSchedule.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(null);
+    vi.mocked(prisma.mediaItem.findMany).mockResolvedValue([]);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const VIDEO = { anyTranscoding: false, videoTranscoding: true, audioTranscoding: false, fourKTranscoding: false, remoteTranscoding: false };
+
+  function mockTranscodingSession(terminate: ReturnType<typeof vi.fn>) {
+    vi.mocked(createMediaServerClient).mockReturnValue({
+      getSessions: vi.fn().mockResolvedValue([
+        {
+          sessionId: "sess1",
+          username: "bob",
+          title: "Movie",
+          player: { local: true },
+          session: { bandwidth: 1, location: "lan" },
+          transcoding: { videoDecision: "transcode", audioDecision: "copy" },
+        },
+      ]),
+      terminateSession: terminate,
+      setPrerollPath: vi.fn(),
+      clearPreroll: vi.fn(),
+    } as unknown as ReturnType<typeof createMediaServerClient>);
+  }
+
+  it("gives the transcode manager its own grace when maintenance is turned off late in its delay", async () => {
+    const terminate = vi.fn().mockResolvedValue(undefined);
+    mockTranscodingSession(terminate);
+    vi.useFakeTimers();
+
+    // Maintenance (10 min) and the transcode manager (60 s) both match.
+    vi.mocked(prisma.appSettings.findMany).mockResolvedValue(
+      transcodeOnlySettings(VIDEO, {
+        maintenanceMode: true,
+        maintenanceDelay: 600,
+        maintenanceMessage: "Maint",
+        transcodeManagerEnabled: false,
+        transcodeManagerDelay: 60,
+      }),
+    );
+    vi.setSystemTime(new Date(2026, 0, 5, 12, 0, 0));
+    await runEnforcerTick();
+
+    // Nine minutes later maintenance goes off and the transcode manager on.
+    vi.mocked(prisma.appSettings.findMany).mockResolvedValue(
+      transcodeOnlySettings(VIDEO, { transcodeManagerDelay: 60 }),
+    );
+    vi.setSystemTime(new Date(2026, 0, 5, 12, 9, 0));
+    await runEnforcerTick();
+    expect(terminate).not.toHaveBeenCalled(); // its own 60 s starts now
+
+    vi.setSystemTime(new Date(2026, 0, 5, 12, 10, 1));
+    await runEnforcerTick();
+    expect(terminate).toHaveBeenCalledWith("sess1", "Stop");
+  });
+
+  it("stops the stream when the first of two matching features runs out, with its message", async () => {
+    const terminate = vi.fn().mockResolvedValue(undefined);
+    mockTranscodingSession(terminate);
+    vi.useFakeTimers();
+    vi.mocked(prisma.appSettings.findMany).mockResolvedValue(
+      transcodeOnlySettings(VIDEO, {
+        maintenanceMode: true,
+        maintenanceDelay: 120,
+        maintenanceMessage: "Maint",
+        transcodeManagerDelay: 30,
+      }),
+    );
+
+    vi.setSystemTime(new Date(2026, 0, 5, 12, 0, 0));
+    await runEnforcerTick();
+    vi.setSystemTime(new Date(2026, 0, 5, 12, 0, 20));
+    await runEnforcerTick();
+    expect(terminate).not.toHaveBeenCalled();
+
+    vi.setSystemTime(new Date(2026, 0, 5, 12, 0, 31));
+    await runEnforcerTick();
+    expect(terminate).toHaveBeenCalledTimes(1);
+    expect(terminate).toHaveBeenCalledWith("sess1", "Stop");
+  });
+});
+
 describe("enforcer: block_new_only device & unreachable", () => {
   function blackout(action: string) {
     // A window open around the moment the test runs, read at call time so a

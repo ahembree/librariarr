@@ -251,6 +251,31 @@ describe("Tools transcode manager endpoints", () => {
       expect(body.criteria).toEqual(customCriteria);
     });
 
+    it("refuses a partial criteria object and saves nothing", async () => {
+      const user = await createTestUser();
+      setMockSession({ userId: user.id, isLoggedIn: true });
+
+      const response = await callRoute(PUT, {
+        url: "/api/tools/transcode-manager",
+        method: "PUT",
+        body: { criteria: { videoTranscoding: true } },
+      });
+      await expectJson(response, 400);
+      expect(await getTestPrisma().appSettings.findUnique({ where: { userId: user.id } })).toBeNull();
+    });
+
+    it("fills criteria a stored row lacks with the defaults", async () => {
+      const user = await createTestUser();
+      setMockSession({ userId: user.id, isLoggedIn: true });
+      await getTestPrisma().appSettings.create({
+        data: { userId: user.id, transcodeManagerCriteria: { videoTranscoding: true } },
+      });
+
+      const response = await callRoute(GET, { url: "/api/tools/transcode-manager" });
+      const body = await expectJson<{ criteria: Record<string, boolean> }>(response, 200);
+      expect(body.criteria).toEqual({ ...DEFAULT_CRITERIA, videoTranscoding: true });
+    });
+
     it("sets custom delay on creation", async () => {
       const user = await createTestUser();
       setMockSession({ userId: user.id, isLoggedIn: true });

@@ -472,6 +472,64 @@ function ExcludedUsersSelect({
   );
 }
 
+// --- Debounced settings save ---
+
+/**
+ * Coalesces rapid edits (typing a message or a delay) into one save once the
+ * input settles, so keystroke saves cannot land out of order and leave a stale
+ * value stored. A pending save is flushed on unmount rather than dropped.
+ */
+function useDebouncedSave<T>(save: (value: T) => void, ms = 500) {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pending = useRef<{ value: T } | null>(null);
+  const saveRef = useRef(save);
+  useEffect(() => {
+    saveRef.current = save;
+  });
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+    if (pending.current) saveRef.current(pending.current.value);
+  }, []);
+  return useCallback((value: T) => {
+    if (timer.current) clearTimeout(timer.current);
+    pending.current = { value };
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      const next = pending.current;
+      pending.current = null;
+      if (next) saveRef.current(next.value);
+    }, ms);
+  }, [ms]);
+}
+
+// --- Termination delay input ---
+
+/**
+ * Seconds, 0 to MAX_TERMINATION_DELAY_SECONDS. Holds its own text while the
+ * user edits, so the field can be emptied to type a new number: bound straight
+ * to the number, clearing it snapped back to the last digit left.
+ */
+function DelayInput({ value, onChange }: { value: number; onChange: (seconds: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <Input
+      type="number"
+      min={0}
+      max={MAX_TERMINATION_DELAY_SECONDS}
+      inputMode="numeric"
+      value={draft ?? String(value)}
+      onChange={(e) => {
+        const text = e.target.value;
+        setDraft(text);
+        const val = parseInt(text, 10);
+        if (!isNaN(val) && val >= 0) onChange(Math.min(val, MAX_TERMINATION_DELAY_SECONDS));
+      }}
+      onBlur={() => setDraft(null)}
+      className="w-full sm:w-24"
+    />
+  );
+}
+
 // --- Message Selector Component ---
 
 function MessageSelector({
@@ -490,6 +548,13 @@ function MessageSelector({
   const CUSTOM_VALUE = "__custom__";
   const isPreset = messages.includes(selectedMessage);
   const [customMode, setCustomMode] = useState(!isPreset);
+  // The saved message arrives after the first render: when it is not a preset,
+  // open custom mode so the saved custom message is shown, not a blank select.
+  const [seenMessage, setSeenMessage] = useState(selectedMessage);
+  if (seenMessage !== selectedMessage) {
+    setSeenMessage(selectedMessage);
+    if (!isPreset && selectedMessage && !customMode) setCustomMode(true);
+  }
 
   const selectValue = customMode ? CUSTOM_VALUE : selectedMessage;
 
@@ -503,7 +568,8 @@ function MessageSelector({
         onValueChange={(val) => {
           if (val === CUSTOM_VALUE) {
             setCustomMode(true);
-            onSelect(customMessage || "");
+            // Nothing to save until a custom message is typed.
+            if (customMessage) onSelect(customMessage);
           } else {
             setCustomMode(false);
             onSelect(val);
@@ -525,11 +591,9 @@ function MessageSelector({
       {customMode && (
         <Input
           placeholder="Enter a custom message..."
+          maxLength={500}
           value={customMode ? (isPreset ? customMessage : selectedMessage) : customMessage}
-          onChange={(e) => {
-            onCustomChange(e.target.value);
-            onSelect(e.target.value);
-          }}
+          onChange={(e) => onCustomChange(e.target.value)}
           autoFocus
         />
       )}
@@ -1449,14 +1513,10 @@ function MaintenanceModePanel({ knownUsers }: { knownUsers: string[] }) {
     void (async () => { await fetchMaintenance(); })();
   }, [fetchMaintenance]);
 
-  const saveMaintenance = async (overrides: { enabled?: boolean; message?: string; delay?: number; discordNotifyMaintenance?: boolean; excludedUsers?: string[] }) => {
-    const payload = {
-      enabled: overrides.enabled ?? maintenanceEnabled,
-      message: overrides.message ?? maintenanceMessage,
-      delay: overrides.delay ?? maintenanceDelay,
-      ...(overrides.discordNotifyMaintenance !== undefined && { discordNotifyMaintenance: overrides.discordNotifyMaintenance }),
-      ...(overrides.excludedUsers !== undefined && { excludedUsers: overrides.excludedUsers }),
-    };
+  // Sends exactly the fields given: the route keeps the rest, so a save that
+  // lands late can never write back another field's stale value (or flip the
+  // switch).
+  const saveMaintenance = async (payload: { enabled?: boolean; message?: string; delay?: number; discordNotifyMaintenance?: boolean; excludedUsers?: string[] }) => {
     try {
       const res = await fetch("/api/tools/maintenance", {
         method: "PUT",
@@ -1473,7 +1533,9 @@ function MaintenanceModePanel({ knownUsers }: { knownUsers: string[] }) {
     setMaintenanceSaving(true);
     setMaintenanceEnabled(enabled);
     try {
-      const ok = await saveMaintenance({ enabled });
+      // The message shown is what the enforcer should send, so it goes with the
+      // toggle (a fresh row stores "" while the form shows the first preset).
+      const ok = await saveMaintenance({ enabled, message: maintenanceMessage });
       if (!ok) {
         setMaintenanceEnabled(!enabled);
         toast.error("Couldn't update maintenance mode");
@@ -1494,17 +1556,28 @@ function MaintenanceModePanel({ knownUsers }: { knownUsers: string[] }) {
     if (!ok) {
       toast.error("Couldn't save maintenance settings");
       await fetchMaintenance();
+      return;
     }
+    toast.success("Maintenance settings saved", { id: "maintenance-settings-saved" });
   };
+
+  // Saved whether or not maintenance is on, so edits made while it is off
+  // survive a reload.
+  const saveMaintenanceMessage = useDebouncedSave((message: string) => {
+    void persistMaintenance({ message });
+  });
+  const saveMaintenanceDelay = useDebouncedSave((delay: number) => {
+    void persistMaintenance({ delay });
+  });
 
   const updateMaintenanceMessage = (message: string) => {
     setMaintenanceMessage(message);
-    if (maintenanceEnabled) void persistMaintenance({ message });
+    if (message) saveMaintenanceMessage(message);
   };
 
   const updateMaintenanceDelay = (delay: number) => {
     setMaintenanceDelay(delay);
-    if (maintenanceEnabled) void persistMaintenance({ delay });
+    saveMaintenanceDelay(delay);
   };
 
   return (
@@ -1526,8 +1599,8 @@ function MaintenanceModePanel({ knownUsers }: { knownUsers: string[] }) {
               </CardTitle>
               <CardDescription>
                 {maintenanceEnabled
-                  ? `New streams will be automatically terminated after ${maintenanceDelay} seconds`
-                  : "When enabled, all new streams will be automatically terminated with your chosen message"}
+                  ? `Streams will be automatically terminated after ${maintenanceDelay} seconds`
+                  : "When enabled, every stream from a non-excluded user is terminated after the delay with your chosen message"}
               </CardDescription>
             </div>
             <Switch
@@ -1539,25 +1612,18 @@ function MaintenanceModePanel({ knownUsers }: { knownUsers: string[] }) {
           </div>
         </CardHeader>
 
-        <CardContent className="space-y-4">
+        <CardContent>
+          {/* Disabled until the saved settings load: an edit made before then
+              would be saved over them with the form's defaults. */}
+          <fieldset disabled={maintenanceLoading} className="space-y-4 min-w-0 border-0 p-0 m-0">
           {/* Delay input */}
           <div className="space-y-1.5">
             <Label className="eyebrow">
               Termination Delay (seconds)
             </Label>
-            <Input
-              type="number"
-              min={0}
-              max={MAX_TERMINATION_DELAY_SECONDS}
-              value={maintenanceDelay}
-              onChange={(e) => {
-                const val = parseInt(e.target.value, 10);
-                if (!isNaN(val) && val >= 0) updateMaintenanceDelay(Math.min(val, MAX_TERMINATION_DELAY_SECONDS));
-              }}
-              className="w-full sm:w-24"
-            />
+            <DelayInput value={maintenanceDelay} onChange={updateMaintenanceDelay} />
             <p className="text-[11px] text-muted-foreground">
-              Time before a new stream is terminated (0 for immediate)
+              Time before a stream is terminated (0 for immediate)
             </p>
           </div>
 
@@ -1568,7 +1634,7 @@ function MaintenanceModePanel({ knownUsers }: { knownUsers: string[] }) {
             customMessage={maintenanceCustom}
             onCustomChange={(msg) => {
               setMaintenanceCustom(msg);
-              if (msg) updateMaintenanceMessage(msg);
+              updateMaintenanceMessage(msg);
             }}
           />
 
@@ -1600,6 +1666,7 @@ function MaintenanceModePanel({ knownUsers }: { knownUsers: string[] }) {
             }}
             knownUsers={knownUsers}
           />
+          </fieldset>
         </CardContent>
       </Card>
     </div>
@@ -1648,7 +1715,8 @@ function TranscodeManagerPanel({ knownUsers }: { knownUsers: string[] }) {
     void (async () => { await fetchTranscodeManager(); })();
   }, [fetchTranscodeManager]);
 
-  const saveTranscodeManager = async (overrides: {
+  // Sends exactly the fields given (see saveMaintenance).
+  const saveTranscodeManager = async (payload: {
     enabled?: boolean;
     message?: string;
     delay?: number;
@@ -1656,14 +1724,6 @@ function TranscodeManagerPanel({ knownUsers }: { knownUsers: string[] }) {
     excludedUsers?: string[];
     exemptHardware?: boolean;
   }) => {
-    const payload = {
-      enabled: overrides.enabled ?? transcodeEnabled,
-      message: overrides.message ?? transcodeMessage,
-      delay: overrides.delay ?? transcodeDelay,
-      criteria: overrides.criteria ?? transcodeCriteria,
-      ...(overrides.excludedUsers !== undefined && { excludedUsers: overrides.excludedUsers }),
-      exemptHardware: overrides.exemptHardware ?? transcodeExemptHardware,
-    };
     try {
       const res = await fetch("/api/tools/transcode-manager", {
         method: "PUT",
@@ -1680,7 +1740,7 @@ function TranscodeManagerPanel({ knownUsers }: { knownUsers: string[] }) {
     setTranscodeSaving(true);
     setTranscodeEnabled(enabled);
     try {
-      const ok = await saveTranscodeManager({ enabled });
+      const ok = await saveTranscodeManager({ enabled, message: transcodeMessage });
       if (!ok) {
         setTranscodeEnabled(!enabled);
         toast.error("Couldn't update transcode manager");
@@ -1698,23 +1758,34 @@ function TranscodeManagerPanel({ knownUsers }: { knownUsers: string[] }) {
     if (!ok) {
       toast.error("Couldn't save transcode settings");
       await fetchTranscodeManager();
+      return;
     }
+    toast.success("Transcode settings saved", { id: "transcode-settings-saved" });
   };
+
+  // Saved whether or not the manager is on, so edits made while it is off
+  // survive a reload.
+  const saveTranscodeMessage = useDebouncedSave((message: string) => {
+    void persistTranscode({ message });
+  });
+  const saveTranscodeDelay = useDebouncedSave((delay: number) => {
+    void persistTranscode({ delay });
+  });
 
   const updateTranscodeMessage = (message: string) => {
     setTranscodeMessage(message);
-    if (transcodeEnabled) void persistTranscode({ message });
+    if (message) saveTranscodeMessage(message);
   };
 
   const updateTranscodeDelay = (delay: number) => {
     setTranscodeDelay(delay);
-    if (transcodeEnabled) void persistTranscode({ delay });
+    saveTranscodeDelay(delay);
   };
 
   const updateTranscodeCriteria = (key: keyof TranscodeCriteria, checked: boolean) => {
     const updated = { ...transcodeCriteria, [key]: checked };
     setTranscodeCriteria(updated);
-    if (transcodeEnabled) void persistTranscode({ criteria: updated });
+    void persistTranscode({ criteria: updated });
   };
 
   return (
@@ -1749,23 +1820,16 @@ function TranscodeManagerPanel({ knownUsers }: { knownUsers: string[] }) {
           </div>
         </CardHeader>
 
-        <CardContent className="space-y-4">
+        <CardContent>
+          {/* Disabled until the saved settings load: an edit made before then
+              would be saved over them with the form's defaults. */}
+          <fieldset disabled={transcodeLoading} className="space-y-4 min-w-0 border-0 p-0 m-0">
           {/* Delay input */}
           <div className="space-y-1.5">
             <Label className="eyebrow">
               Termination Delay (seconds)
             </Label>
-            <Input
-              type="number"
-              min={0}
-              max={MAX_TERMINATION_DELAY_SECONDS}
-              value={transcodeDelay}
-              onChange={(e) => {
-                const val = parseInt(e.target.value, 10);
-                if (!isNaN(val) && val >= 0) updateTranscodeDelay(Math.min(val, MAX_TERMINATION_DELAY_SECONDS));
-              }}
-              className="w-full sm:w-24"
-            />
+            <DelayInput value={transcodeDelay} onChange={updateTranscodeDelay} />
             <p className="text-[11px] text-muted-foreground">
               Time before a matching stream is terminated (0 for immediate)
             </p>
@@ -1822,7 +1886,7 @@ function TranscodeManagerPanel({ knownUsers }: { knownUsers: string[] }) {
             messages={TRANSCODE_PRESET_MESSAGES}
             onCustomChange={(msg) => {
               setTranscodeCustom(msg);
-              if (msg) updateTranscodeMessage(msg);
+              updateTranscodeMessage(msg);
             }}
           />
 
@@ -1835,6 +1899,7 @@ function TranscodeManagerPanel({ knownUsers }: { knownUsers: string[] }) {
             }}
             knownUsers={knownUsers}
           />
+          </fieldset>
         </CardContent>
       </Card>
     </div>
