@@ -339,7 +339,8 @@ export const maintenanceSchema = z.object({
   // Optional: the Settings form saves a message, delay or exclusion edit on its
   // own, leaving maintenance on or off as it is.
   enabled: z.boolean().optional(),
-  message: z.string().optional(),
+  // The same 500-character bound as the public API and a manual termination.
+  message: z.string().max(500, "Message must be 500 characters or fewer").optional(),
   delay: z.number().int().min(0).max(MAX_TERMINATION_DELAY_SECONDS).optional(),
   discordNotifyMaintenance: z.boolean().optional(),
   excludedUsers: z.array(z.string()).optional(),
@@ -347,9 +348,17 @@ export const maintenanceSchema = z.object({
 
 export const transcodeManagerSchema = z.object({
   enabled: z.boolean().optional(),
-  message: z.string().optional(),
+  message: z.string().max(500, "Message must be 500 characters or fewer").optional(),
   delay: z.number().int().min(0).max(MAX_TERMINATION_DELAY_SECONDS).optional(),
-  criteria: z.record(z.string(), z.boolean()).optional(),
+  // Every criterion, and nothing else: a partial object was stored as sent,
+  // leaving the form's switches with no value for the missing ones.
+  criteria: z.strictObject({
+    anyTranscoding: z.boolean(),
+    videoTranscoding: z.boolean(),
+    audioTranscoding: z.boolean(),
+    fourKTranscoding: z.boolean(),
+    remoteTranscoding: z.boolean(),
+  }).optional(),
   excludedUsers: z.array(z.string()).optional(),
   exemptHardware: z.boolean().optional(),
 });

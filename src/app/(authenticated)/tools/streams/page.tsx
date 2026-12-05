@@ -502,6 +502,34 @@ function useDebouncedSave<T>(save: (value: T) => void, ms = 500) {
   }, [ms]);
 }
 
+// --- Termination delay input ---
+
+/**
+ * Seconds, 0 to MAX_TERMINATION_DELAY_SECONDS. Holds its own text while the
+ * user edits, so the field can be emptied to type a new number: bound straight
+ * to the number, clearing it snapped back to the last digit left.
+ */
+function DelayInput({ value, onChange }: { value: number; onChange: (seconds: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <Input
+      type="number"
+      min={0}
+      max={MAX_TERMINATION_DELAY_SECONDS}
+      inputMode="numeric"
+      value={draft ?? String(value)}
+      onChange={(e) => {
+        const text = e.target.value;
+        setDraft(text);
+        const val = parseInt(text, 10);
+        if (!isNaN(val) && val >= 0) onChange(Math.min(val, MAX_TERMINATION_DELAY_SECONDS));
+      }}
+      onBlur={() => setDraft(null)}
+      className="w-full sm:w-24"
+    />
+  );
+}
+
 // --- Message Selector Component ---
 
 function MessageSelector({
@@ -563,6 +591,7 @@ function MessageSelector({
       {customMode && (
         <Input
           placeholder="Enter a custom message..."
+          maxLength={500}
           value={customMode ? (isPreset ? customMessage : selectedMessage) : customMessage}
           onChange={(e) => onCustomChange(e.target.value)}
           autoFocus
@@ -1570,8 +1599,8 @@ function MaintenanceModePanel({ knownUsers }: { knownUsers: string[] }) {
               </CardTitle>
               <CardDescription>
                 {maintenanceEnabled
-                  ? `New streams will be automatically terminated after ${maintenanceDelay} seconds`
-                  : "When enabled, all new streams will be automatically terminated with your chosen message"}
+                  ? `Streams will be automatically terminated after ${maintenanceDelay} seconds`
+                  : "When enabled, every stream from a non-excluded user is terminated after the delay with your chosen message"}
               </CardDescription>
             </div>
             <Switch
@@ -1583,25 +1612,18 @@ function MaintenanceModePanel({ knownUsers }: { knownUsers: string[] }) {
           </div>
         </CardHeader>
 
-        <CardContent className="space-y-4">
+        <CardContent>
+          {/* Disabled until the saved settings load: an edit made before then
+              would be saved over them with the form's defaults. */}
+          <fieldset disabled={maintenanceLoading} className="space-y-4 min-w-0 border-0 p-0 m-0">
           {/* Delay input */}
           <div className="space-y-1.5">
             <Label className="eyebrow">
               Termination Delay (seconds)
             </Label>
-            <Input
-              type="number"
-              min={0}
-              max={MAX_TERMINATION_DELAY_SECONDS}
-              value={maintenanceDelay}
-              onChange={(e) => {
-                const val = parseInt(e.target.value, 10);
-                if (!isNaN(val) && val >= 0) updateMaintenanceDelay(Math.min(val, MAX_TERMINATION_DELAY_SECONDS));
-              }}
-              className="w-full sm:w-24"
-            />
+            <DelayInput value={maintenanceDelay} onChange={updateMaintenanceDelay} />
             <p className="text-[11px] text-muted-foreground">
-              Time before a new stream is terminated (0 for immediate)
+              Time before a stream is terminated (0 for immediate)
             </p>
           </div>
 
@@ -1644,6 +1666,7 @@ function MaintenanceModePanel({ knownUsers }: { knownUsers: string[] }) {
             }}
             knownUsers={knownUsers}
           />
+          </fieldset>
         </CardContent>
       </Card>
     </div>
@@ -1797,23 +1820,16 @@ function TranscodeManagerPanel({ knownUsers }: { knownUsers: string[] }) {
           </div>
         </CardHeader>
 
-        <CardContent className="space-y-4">
+        <CardContent>
+          {/* Disabled until the saved settings load: an edit made before then
+              would be saved over them with the form's defaults. */}
+          <fieldset disabled={transcodeLoading} className="space-y-4 min-w-0 border-0 p-0 m-0">
           {/* Delay input */}
           <div className="space-y-1.5">
             <Label className="eyebrow">
               Termination Delay (seconds)
             </Label>
-            <Input
-              type="number"
-              min={0}
-              max={MAX_TERMINATION_DELAY_SECONDS}
-              value={transcodeDelay}
-              onChange={(e) => {
-                const val = parseInt(e.target.value, 10);
-                if (!isNaN(val) && val >= 0) updateTranscodeDelay(Math.min(val, MAX_TERMINATION_DELAY_SECONDS));
-              }}
-              className="w-full sm:w-24"
-            />
+            <DelayInput value={transcodeDelay} onChange={updateTranscodeDelay} />
             <p className="text-[11px] text-muted-foreground">
               Time before a matching stream is terminated (0 for immediate)
             </p>
@@ -1883,6 +1899,7 @@ function TranscodeManagerPanel({ knownUsers }: { knownUsers: string[] }) {
             }}
             knownUsers={knownUsers}
           />
+          </fieldset>
         </CardContent>
       </Card>
     </div>

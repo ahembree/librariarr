@@ -7,6 +7,7 @@ import {
   authSettingsSchema,
   serverAddSchema,
   maintenanceSchema,
+  transcodeManagerSchema,
   authSetupSchema,
   arrInstanceCreateSchema,
   seerrInstanceCreateSchema,
@@ -359,6 +360,33 @@ describe("arrInstanceCreateSchema", () => {
       expect(seerrInstanceUpdateSchema.safeParse({ externalUrl }).success).toBe(true);
     },
   );
+});
+
+describe("transcodeManagerSchema", () => {
+  const criteria = {
+    anyTranscoding: false,
+    videoTranscoding: true,
+    audioTranscoding: false,
+    fourKTranscoding: false,
+    remoteTranscoding: false,
+  };
+
+  it("accepts every criterion", () => {
+    expect(transcodeManagerSchema.safeParse({ criteria }).success).toBe(true);
+  });
+
+  it("refuses a partial criteria object", () => {
+    const { remoteTranscoding: _omit, ...partial } = criteria;
+    expect(failedPaths(transcodeManagerSchema.safeParse({ criteria: partial }))).toEqual(["criteria.remoteTranscoding"]);
+  });
+
+  it("refuses an unknown criterion", () => {
+    expect(transcodeManagerSchema.safeParse({ criteria: { ...criteria, eightK: true } }).success).toBe(false);
+  });
+
+  it("refuses a message over 500 characters", () => {
+    expect(failedPaths(transcodeManagerSchema.safeParse({ message: "x".repeat(501) }))).toEqual(["message"]);
+  });
 });
 
 describe("maintenanceSchema", () => {
