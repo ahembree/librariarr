@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
-import { Pool } from "pg";
+import type { Pool } from "pg";
 import { makeWorkerUtils } from "graphile-worker";
+import { createJobsTestPool } from "../../setup/jobs-pool";
 import { cleanDatabase, disconnectTestDb } from "../../setup/test-db";
 import { setMockSession, clearMockSession } from "../../setup/mock-session";
 import { callRoute, createTestUser, createTestServer, createTestLibrary } from "../../setup/test-helpers";
@@ -53,7 +54,7 @@ function enqueueRealtimeRefresh(serverId: string) {
 
 describe("watch-history refresh enqueues sharing one jobKey (real graphile_worker schema)", () => {
   beforeAll(async () => {
-    pool = new Pool({ connectionString: process.env.DATABASE_URL!, max: 2 });
+    pool = createJobsTestPool(2);
     await pool.query("DROP SCHEMA IF EXISTS graphile_worker CASCADE");
     const utils = await makeWorkerUtils({ pgPool: pool });
     await utils.migrate();
