@@ -84,6 +84,40 @@ export function notesSinceVersion<T extends { version: string }>(
     .sort((a, b) => compareSemver(b.version, a.version));
 }
 
+/** Where a release note's pull request references point. */
+export const RELEASE_PULL_URL_BASE = "https://github.com/ahembree/librariarr/pull/";
+
+export interface ReleaseItemRef {
+  number: number;
+  url: string;
+}
+
+/**
+ * Pull the pull-request references off a release-please item:
+ * "add tiles ([#589](https://github.com/…/issues/589))" → text "add tiles",
+ * refs [#589]. release-please links them under `/issues/`; each ref is rebuilt
+ * from its number under `RELEASE_PULL_URL_BASE` so the link opens the PR and
+ * never carries an href the release body supplied.
+ */
+export function splitReleaseItemRefs(item: string): { text: string; refs: ReleaseItemRef[] } {
+  const refs: ReleaseItemRef[] = [];
+  const add = (num: string) => {
+    const number = Number(num);
+    if (!refs.some((ref) => ref.number === number)) {
+      refs.push({ number, url: `${RELEASE_PULL_URL_BASE}${number}` });
+    }
+    return "";
+  };
+  const text = item
+    // ([#589](url)) or (#589)
+    .replace(/\s*\((?:\[#(\d{1,7})\]\([^)]*\)|#(\d{1,7}))\)/g, (_, linked?: string, bare?: string) =>
+      add(linked ?? bare ?? ""),
+    )
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  return { text, refs };
+}
+
 /** A release-please item's conventional-commit scope ("sync: keep counts" → "sync"), if it has one. */
 export function splitReleaseItemScope(item: string): { scope: string | null; text: string } {
   const match = item.match(/^([\w./-]{1,40}):\s+(.+)$/);

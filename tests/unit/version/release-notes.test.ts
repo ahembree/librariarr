@@ -8,6 +8,7 @@ import {
   parseReleaseSections,
   releaseSectionKind,
   selectWhatsNew,
+  splitReleaseItemRefs,
   splitReleaseItemScope,
 } from "@/lib/version/release-notes";
 
@@ -69,6 +70,32 @@ describe("splitReleaseItemScope", () => {
   it("leaves an item without a scope whole", () => {
     expect(splitReleaseItemScope("keep play counts")).toEqual({ scope: null, text: "keep play counts" });
     expect(splitReleaseItemScope("ratio 1:2 fixed")).toEqual({ scope: null, text: "ratio 1:2 fixed" });
+  });
+});
+
+describe("splitReleaseItemRefs", () => {
+  it("turns release-please's issue links into pull request links", () => {
+    const item = cleanReleaseItem(
+      "**rules:** add User Last Played criterion ([#556](https://github.com/ahembree/librariarr/issues/556)) ([5d76873](https://github.com/ahembree/librariarr/commit/5d7687324be90cd8a0a6257475d34ebb39f267ab))",
+    );
+    expect(splitReleaseItemRefs(item)).toEqual({
+      text: "rules: add User Last Played criterion",
+      refs: [{ number: 556, url: "https://github.com/ahembree/librariarr/pull/556" }],
+    });
+  });
+
+  it("reads bare refs and never takes the href from the body", () => {
+    expect(splitReleaseItemRefs("fix it (#12) ([#13](https://evil.example/x))")).toEqual({
+      text: "fix it",
+      refs: [
+        { number: 12, url: "https://github.com/ahembree/librariarr/pull/12" },
+        { number: 13, url: "https://github.com/ahembree/librariarr/pull/13" },
+      ],
+    });
+  });
+
+  it("leaves an item without refs alone", () => {
+    expect(splitReleaseItemRefs("keep play counts")).toEqual({ text: "keep play counts", refs: [] });
   });
 });
 

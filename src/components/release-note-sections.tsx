@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import {
   countReleaseItemsByKind,
   parseReleaseSections,
+  splitReleaseItemRefs,
   splitReleaseItemScope,
   type ReleaseSection,
   type ReleaseSectionKind,
@@ -80,7 +81,8 @@ function ReleaseSectionList({ section }: { section: ReleaseSection }) {
       </h4>
       <ul className="space-y-1.5">
         {section.items.map((item, i) => {
-          const { scope, text } = splitReleaseItemScope(item);
+          const { text: withoutRefs, refs } = splitReleaseItemRefs(item);
+          const { scope, text } = splitReleaseItemScope(withoutRefs);
           return (
             <li key={i} className="flex gap-2.5 text-sm leading-relaxed text-foreground/85">
               <span className={cn("mt-[0.55rem] h-1.5 w-1.5 shrink-0 rounded-full", style.dot)} />
@@ -89,6 +91,17 @@ function ReleaseSectionList({ section }: { section: ReleaseSection }) {
                   <ColorChip className="mr-1.5 py-px align-[1px] font-mono text-[11px]">{scope}</ColorChip>
                 )}
                 {sentenceCase(text)}
+                {refs.map((ref) => (
+                  <a
+                    key={ref.number}
+                    href={ref.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="ml-1.5 font-mono text-xs text-primary hover:underline"
+                  >
+                    #{ref.number}
+                  </a>
+                ))}
               </span>
             </li>
           );
