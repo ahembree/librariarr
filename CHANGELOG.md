@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.36.0](https://github.com/ahembree/librariarr/compare/v0.35.0...v0.36.0) (2026-12-05)
+
+
+### Features
+
+* add dashboard breakdown value search to Query page ([#589](https://github.com/ahembree/librariarr/issues/589)) ([f717732](https://github.com/ahembree/librariarr/commit/f7177329bd5e016156e6d3b805f9b5a00e6019ec))
+* add system data fixes for resolution aspect ratio correction ([#586](https://github.com/ahembree/librariarr/issues/586)) ([987aa75](https://github.com/ahembree/librariarr/commit/987aa755508d399b220a4260cc50b96cf63f2925))
+* **lifecycle:** add Plex collection sort fields and direction ([#558](https://github.com/ahembree/librariarr/issues/558)) ([b352ee4](https://github.com/ahembree/librariarr/commit/b352ee4cf678bb3493a29762564803ed1aadbfd6))
+* **lifecycle:** preview a Plex collection's order with unsaved rules ([#559](https://github.com/ahembree/librariarr/issues/559)) ([0ad8ef9](https://github.com/ahembree/librariarr/commit/0ad8ef96e23c771d3ef5a4bb7b40ea9000752dec))
+* preserve original date added across file replacements ([#573](https://github.com/ahembree/librariarr/issues/573)) ([38967c1](https://github.com/ahembree/librariarr/commit/38967c18d8f95094f6c77671c15336d40ab32694))
+* **rules:** add User Last Played criterion ([#556](https://github.com/ahembree/librariarr/issues/556)) ([5d76873](https://github.com/ahembree/librariarr/commit/5d7687324be90cd8a0a6257475d34ebb39f267ab))
+* **sync:** store every Plex rating provider's score ([#567](https://github.com/ahembree/librariarr/issues/567)) ([ce9664d](https://github.com/ahembree/librariarr/commit/ce9664d8555c1c4d204b6edb4c7eb686d09e2aae))
+
+
+### Bug Fixes
+
+* **dashboard:** fit top played to phone widths and hide its unused lists ([#588](https://github.com/ahembree/librariarr/issues/588)) ([553b497](https://github.com/ahembree/librariarr/commit/553b4978397d06387c928fdb73d72daf38eb96b5))
+* debounce maintenance/transcode settings and separate grace periods ([#602](https://github.com/ahembree/librariarr/issues/602)) ([c6829ef](https://github.com/ahembree/librariarr/commit/c6829ef5eecdf2f246b89d4b81c09e1edf534c34))
+* **deps:** update cross-spawn to 7.1.2 and hold @types/node to node 24 ([#592](https://github.com/ahembree/librariarr/issues/592)) ([a33e0a6](https://github.com/ahembree/librariarr/commit/a33e0a6d24293bc2680f4c3ef87070e0e619c947))
+* **deps:** update minimatch to 11.0.10 ([#600](https://github.com/ahembree/librariarr/issues/600)) ([bb43977](https://github.com/ahembree/librariarr/commit/bb4397789fb689e60ffd31b430c6c5297469ca4a))
+* **jobs:** log jobs pool errors and give test pools error handlers ([#591](https://github.com/ahembree/librariarr/issues/591)) ([33fb293](https://github.com/ahembree/librariarr/commit/33fb2936126a285ec44260188bcb09667510695b))
+* **play-history:** open tracearr stream details on tap ([#568](https://github.com/ahembree/librariarr/issues/568)) ([87a9f31](https://github.com/ahembree/librariarr/commit/87a9f310c18b70a37716d4fa3c54d6d30ec621bf))
+* **sync:** keep 4:3 content at the resolution tier Plex gives it ([#587](https://github.com/ahembree/librariarr/issues/587)) ([480b3a7](https://github.com/ahembree/librariarr/commit/480b3a7079e8509e3afef15dc1d589b1717e8c67))
+* **trash:** list managed items removed from the guide so they can be unmanaged ([#572](https://github.com/ahembree/librariarr/issues/572)) ([f52b9d4](https://github.com/ahembree/librariarr/commit/f52b9d42288f46d0128a8fc120e27be78d386315))
+
 ## [0.35.0](https://github.com/ahembree/librariarr/compare/v0.34.0...v0.35.0) (2026-11-22)
 
 
