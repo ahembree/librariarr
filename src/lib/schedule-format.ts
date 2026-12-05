@@ -3,6 +3,8 @@
  * recurring weekly window, or a one-time / seasonal date range. Client-safe.
  */
 
+import { seasonalDateString } from "@/lib/maintenance/schedule-activity";
+
 /** Day labels indexed by `Date.getDay()` (0 = Sunday), as schedules store days. */
 export const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
@@ -47,7 +49,7 @@ const DATE_TIME_OPTIONS: Intl.DateTimeFormatOptions = {
  * "Every Mon, Wed 9:00 AM - 5:00 PM" for a recurring window (days in week
  * order — the stored list is copied, never sorted in place, since it is the
  * page's state), "Dec 1, 2026, 12:00 AM - Dec 26, 2026, 11:59 PM" for a
- * one-time or seasonal one.
+ * one-time one, "Dec 1 - Dec 26" for a seasonal one (its year is ignored).
  */
 export function formatScheduleWindow(schedule: ScheduleWindow, options: ScheduleFormatOptions = {}): string {
   const { timeStyle = "raw", missing = "?" } = options;
@@ -63,7 +65,19 @@ export function formatScheduleWindow(schedule: ScheduleWindow, options: Schedule
     return `Every ${dayText} ${time(schedule.startTime, options.defaultStartTime)} - ${time(schedule.endTime, options.defaultEndTime)}`;
   }
 
-  if (schedule.scheduleType === "one_time" || schedule.scheduleType === "seasonal") {
+  if (schedule.scheduleType === "seasonal") {
+    // Whole calendar days, every year: "Dec 1 - Dec 26", read as the
+    // enforcer reads them (`seasonalDateString`), not as instants in the
+    // browser's timezone.
+    const date = (value: string | null | undefined) => {
+      if (!value) return missing;
+      const [y, m, d] = seasonalDateString(value).split("-").map(Number);
+      return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    };
+    return `${date(schedule.startDate)} - ${date(schedule.endDate)}`;
+  }
+
+  if (schedule.scheduleType === "one_time") {
     const date = (value: string | null | undefined) =>
       value ? new Date(value).toLocaleString(undefined, DATE_TIME_OPTIONS) : missing;
     return `${date(schedule.startDate)} - ${date(schedule.endDate)}`;

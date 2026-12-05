@@ -352,3 +352,36 @@ describe("checkConflict agrees with isPrerollWindowActive", () => {
     expect([...outcomes].sort()).toEqual(["one_time:false", "one_time:true", "seasonal:false", "seasonal:true"]);
   });
 });
+
+describe("checkConflict — seasonal Feb 29", () => {
+  const rec = (start: string, end: string) => ({
+    id: "other",
+    name: "Other",
+    enabled: true,
+    scheduleType: "seasonal",
+    startDate: new Date(start),
+    endDate: new Date(end),
+    daysOfWeek: null,
+    startTime: null,
+    endTime: null,
+  });
+
+  it("flags a Feb 28 season against a Feb 29 one, which plays on Feb 28 in other years", () => {
+    const input = { scheduleType: "seasonal", startDate: "2027-02-28", endDate: "2027-02-28" };
+    expect(checkConflict(input, [rec("2028-02-29", "2028-02-29")])).not.toBeNull();
+  });
+
+  it("flags a one-time window on Feb 28 of a common year against a Feb 29 season", () => {
+    const input = {
+      scheduleType: "one_time",
+      startDate: new Date(2027, 1, 28, 10).toISOString(),
+      endDate: new Date(2027, 1, 28, 12).toISOString(),
+    };
+    expect(checkConflict(input, [rec("2028-02-29", "2028-02-29")])).not.toBeNull();
+  });
+
+  it("does not flag a Mar 1 season against a Feb 29 one", () => {
+    const input = { scheduleType: "seasonal", startDate: "2027-03-01", endDate: "2027-03-01" };
+    expect(checkConflict(input, [rec("2028-02-29", "2028-02-29")])).toBeNull();
+  });
+});

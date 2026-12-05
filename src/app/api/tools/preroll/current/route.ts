@@ -4,27 +4,32 @@ import { prisma } from "@/lib/db";
 import { PlexClient } from "@/lib/plex/client";
 import { isUnreachable } from "@/lib/media-server/health-cache";
 
+/**
+ * The preroll currently set on Plex. Servers are asked in a fixed order (the
+ * oldest first) and the first that answers is reported: a `findFirst` with no
+ * order picked whichever row Postgres returned, so with two Plex servers the
+ * value could come from either from one load to the next, and one that was
+ * down hid the value of one that was up.
+ */
 export const GET = withSession(async (session) => {
-  const server = await prisma.mediaServer.findFirst({
+  const servers = await prisma.mediaServer.findMany({
     where: { userId: session.userId, type: "PLEX", enabled: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     select: { url: true, accessToken: true, tlsSkipVerify: true },
   });
 
-  if (!server) {
-    return NextResponse.json({ currentPreroll: "", available: false });
+  for (const server of servers) {
+    if (isUnreachable(server.url)) continue;
+    try {
+      const client = new PlexClient(server.url, server.accessToken, {
+        skipTlsVerify: server.tlsSkipVerify,
+      });
+      const currentPreroll = await client.getPrerollSetting();
+      return NextResponse.json({ currentPreroll, available: true });
+    } catch {
+      // Try the next server.
+    }
   }
 
-  if (isUnreachable(server.url)) {
-    return NextResponse.json({ currentPreroll: "", available: false });
-  }
-
-  try {
-    const client = new PlexClient(server.url, server.accessToken, {
-      skipTlsVerify: server.tlsSkipVerify,
-    });
-    const currentPreroll = await client.getPrerollSetting();
-    return NextResponse.json({ currentPreroll, available: true });
-  } catch {
-    return NextResponse.json({ currentPreroll: "", available: false });
-  }
+  return NextResponse.json({ currentPreroll: "", available: false });
 });

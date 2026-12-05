@@ -54,6 +54,17 @@ describe("formatScheduleWindow", () => {
     );
   });
 
+  it("writes a seasonal range as its calendar days, without the year it was saved in", () => {
+    const day = (m: number, d: number) => new Date(2000, m - 1, d).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    expect(
+      formatScheduleWindow({
+        scheduleType: "seasonal",
+        startDate: "2026-12-01T00:00:00.000Z",
+        endDate: "2026-12-26T00:00:00.000Z",
+      }),
+    ).toBe(`${day(12, 1)} - ${day(12, 26)}`);
+  });
+
   it("says so for a type it does not know", () => {
     expect(formatScheduleWindow({ scheduleType: "weird" })).toBe("Unknown schedule type");
   });

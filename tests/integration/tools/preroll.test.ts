@@ -155,6 +155,40 @@ describe("GET /api/tools/preroll/current", () => {
     const body = await expectJson<{ currentPreroll: string; available: boolean }>(await callRoute(getPrerollCurrent));
     expect(body).toEqual({ currentPreroll: "", available: false });
   });
+
+  it("asks the oldest server first and moves on to the next when it cannot be read", async () => {
+    const user = await createTestUser();
+    const older = await createTestServer(user.id, { url: "http://plex-a:32400" });
+    const newer = await createTestServer(user.id, { url: "http://plex-b:32400" });
+    const prisma = getTestPrisma();
+    // The newer row first on disk, so an unordered read would return it.
+    await prisma.mediaServer.update({ where: { id: older.id }, data: { createdAt: new Date(2020, 0, 1) } });
+    await prisma.mediaServer.update({ where: { id: newer.id }, data: { createdAt: new Date(2024, 0, 1) } });
+    setMockSession({ isLoggedIn: true, userId: user.id });
+
+    vi.mocked(PlexClient).mockImplementation(function (url: string) {
+      return {
+        getPrerollSetting: vi.fn().mockResolvedValue(url === older.url ? "/a.mp4" : "/b.mp4"),
+      } as never;
+    });
+    expect(await expectJson(await callRoute(getPrerollCurrent))).toEqual({ currentPreroll: "/a.mp4", available: true });
+
+    vi.mocked(PlexClient).mockImplementation(function (url: string) {
+      return {
+        getPrerollSetting:
+          url === older.url ? vi.fn().mockRejectedValue(new Error("down")) : vi.fn().mockResolvedValue("/b.mp4"),
+      } as never;
+    });
+    expect(await expectJson(await callRoute(getPrerollCurrent))).toEqual({ currentPreroll: "/b.mp4", available: true });
+
+    vi.mocked(PlexClient).mockImplementation(function () {
+      return {
+        getPrerollSetting: vi.fn().mockResolvedValue("/movies/preroll.mp4"),
+        setPrerollPath: vi.fn().mockResolvedValue(undefined),
+        clearPreroll: vi.fn().mockResolvedValue(undefined),
+      } as never;
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -601,6 +635,56 @@ describe("POST /api/tools/preroll/schedules", () => {
     });
     const body = await expectJson<{ error: string }>(res, 400);
     expect(body.error).toBe("Days of week must be a non-empty array for recurring schedules");
+  });
+
+  it("saves a seasonal schedule's calendar days as given, a single day included", async () => {
+    const user = await createTestUser();
+    setMockSession({ isLoggedIn: true, userId: user.id });
+
+    const res = await callRoute(postSchedule, {
+      method: "POST",
+      body: {
+        name: "New Year's Eve",
+        prerollPath: "/prerolls/nye.mp4",
+        scheduleType: "seasonal",
+        startDate: "2026-12-31",
+        endDate: "2026-12-31",
+      },
+    });
+    const { schedule } = await expectJson<{ schedule: { startDate: string; endDate: string } }>(res, 201);
+    // UTC midnight: the calendar day itself, whatever the server's timezone.
+    expect(schedule.startDate).toBe("2026-12-31T00:00:00.000Z");
+    expect(schedule.endDate).toBe("2026-12-31T00:00:00.000Z");
+  });
+
+  it("refuses a seasonal schedule whose start day comes after its end day", async () => {
+    const user = await createTestUser();
+    setMockSession({ isLoggedIn: true, userId: user.id });
+
+    const res = await callRoute(postSchedule, {
+      method: "POST",
+      body: {
+        name: "Backwards",
+        prerollPath: "/prerolls/x.mp4",
+        scheduleType: "seasonal",
+        startDate: "2026-12-26",
+        endDate: "2026-12-01",
+      },
+    });
+    expect((await expectJson<{ error: string }>(res, 400)).error).toBe("Start date must not be after end date");
+  });
+
+  it("GET lists schedules of equal priority newest first", async () => {
+    const user = await createTestUser();
+    setMockSession({ isLoggedIn: true, userId: user.id });
+    const prisma = getTestPrisma();
+    const base = { userId: user.id, prerollPath: "/x.mp4", scheduleType: "recurring", priority: 0 };
+    await prisma.prerollSchedule.create({ data: { ...base, name: "old", createdAt: new Date(2020, 0, 1) } });
+    await prisma.prerollSchedule.create({ data: { ...base, name: "high", priority: 5, createdAt: new Date(2019, 0, 1) } });
+    await prisma.prerollSchedule.create({ data: { ...base, name: "new", createdAt: new Date(2024, 0, 1) } });
+
+    const body = await expectJson<{ schedules: { name: string }[] }>(await callRoute(getPreroll));
+    expect(body.schedules.map((s) => s.name)).toEqual(["high", "new", "old"]);
   });
 
   it("GET after POST returns created schedule", async () => {

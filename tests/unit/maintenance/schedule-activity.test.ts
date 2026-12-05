@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   isBlackoutWindowActive,
   isPrerollWindowActive,
+  seasonalDateString,
   type ScheduleWindow,
 } from "@/lib/maintenance/schedule-activity";
 
@@ -103,5 +104,67 @@ describe("one-time windows", () => {
     };
     expect(isPrerollWindowActive(once, new Date("2026-10-16T11:00:00.000Z"))).toBe(true);
     expect(isPrerollWindowActive(once, new Date("2027-10-16T11:00:00.000Z"))).toBe(false);
+  });
+});
+
+/** Run `fn` with the process in another timezone (Node reads TZ on change). */
+function inTimezone<T>(tz: string, fn: () => T): T {
+  const previous = process.env.TZ;
+  process.env.TZ = tz;
+  try {
+    return fn();
+  } finally {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  }
+}
+
+describe("seasonal calendar days", () => {
+  it("reads a date saved as a calendar day (UTC midnight) as that day in any timezone", () => {
+    for (const tz of ["UTC", "America/New_York", "Europe/Berlin", "Pacific/Auckland", "Pacific/Honolulu"]) {
+      expect(inTimezone(tz, () => seasonalDateString("2026-12-01T00:00:00.000Z")), tz).toBe("2026-12-01");
+      expect(inTimezone(tz, () => seasonalDateString(new Date("2026-12-26"))), tz).toBe("2026-12-26");
+    }
+  });
+
+  it("reads an older instant in local time, as it always was", () => {
+    // Berlin's midnight on Dec 1 is Nov 30 23:00 UTC.
+    expect(inTimezone("Europe/Berlin", () => seasonalDateString("2026-11-30T23:00:00.000Z"))).toBe("2026-12-01");
+  });
+
+  it("opens and closes on the saved days whatever the server's timezone", () => {
+    // Saved from a browser elsewhere, it used to arrive as that browser's
+    // midnight and be read in the server's timezone: a day early or late.
+    const christmas: ScheduleWindow = {
+      ...base,
+      scheduleType: "seasonal",
+      startDate: "2026-12-01T00:00:00.000Z",
+      endDate: "2026-12-26T00:00:00.000Z",
+    };
+    for (const tz of ["UTC", "America/New_York", "Europe/Berlin", "Pacific/Auckland"]) {
+      inTimezone(tz, () => {
+        expect(isPrerollWindowActive(christmas, new Date(2027, 10, 30, 23, 59)), `${tz} Nov 30`).toBe(false);
+        expect(isPrerollWindowActive(christmas, new Date(2027, 11, 1, 0, 0)), `${tz} Dec 1`).toBe(true);
+        expect(isPrerollWindowActive(christmas, new Date(2027, 11, 26, 23, 59)), `${tz} Dec 26`).toBe(true);
+        expect(isPrerollWindowActive(christmas, new Date(2027, 11, 27, 0, 0)), `${tz} Dec 27`).toBe(false);
+      });
+    }
+  });
+
+  it("plays a Feb 29 season on Feb 28 in a year without Feb 29", () => {
+    const leapDay: ScheduleWindow = {
+      ...base,
+      scheduleType: "seasonal",
+      startDate: "2028-02-29T00:00:00.000Z",
+      endDate: "2028-02-29T00:00:00.000Z",
+    };
+    expect(isPrerollWindowActive(leapDay, new Date(2028, 1, 29, 12))).toBe(true);
+    expect(isPrerollWindowActive(leapDay, new Date(2028, 1, 28, 12))).toBe(false);
+    expect(isPrerollWindowActive(leapDay, new Date(2027, 1, 28, 12))).toBe(true);
+    expect(isPrerollWindowActive(leapDay, new Date(2027, 2, 1, 12))).toBe(false);
+
+    const toLeapDay: ScheduleWindow = { ...leapDay, startDate: "2028-02-20T00:00:00.000Z" };
+    expect(isPrerollWindowActive(toLeapDay, new Date(2027, 1, 28, 12))).toBe(true);
+    expect(isPrerollWindowActive(toLeapDay, new Date(2027, 2, 1, 12))).toBe(false);
   });
 });

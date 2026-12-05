@@ -14,6 +14,7 @@ import {
   type ScheduleWindow,
 } from "./schedule-activity";
 import { logger } from "@/lib/logger";
+import { PREROLL_SCHEDULE_ORDER } from "@/lib/preroll/schedule-order";
 import type { MediaSession } from "@/lib/media-server/types";
 import type { MediaServerType } from "@/generated/prisma/client";
 
@@ -135,7 +136,11 @@ export function isBlackoutActive(schedule: ScheduleWindow): boolean {
 // a schedule was active was skipped as "already applied" until the desired path
 // next changed. `userId` is the server's owner, for the cleanup once that user
 // has no enabled schedule left.
-const lastPrerollPath = new Map<string, { userId: string; path: string }>();
+//
+// `serverValue` is what the server reported holding right after the enforcer
+// set `path` — the value a later read is compared with, so a server that
+// stores the path in another form is not rewritten every tick.
+const lastPrerollPath = new Map<string, { userId: string; path: string; serverValue?: string }>();
 
 /**
  * Clear a server's preroll only when it is one the enforcer would have set:
@@ -156,6 +161,20 @@ async function clearPrerollIfOurs(
   return true;
 }
 
+/**
+ * The value a server reports right after the enforcer set a path, kept as
+ * that path's stored form. A read that fails, or reports nothing usable, is
+ * not kept: the path itself is then the only value taken as correct.
+ */
+async function readBack(client: { getPrerollSetting?(): Promise<string> }): Promise<string | undefined> {
+  try {
+    const value = await client.getPrerollSetting?.();
+    return value && value !== "undefined" && value !== "null" ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Exported for direct testing. */
 export async function processPrerollSchedules() {
   // Re-entrancy guard: a slow Plex call must not let one tick overlap the next.
@@ -164,7 +183,10 @@ export async function processPrerollSchedules() {
   try {
     const schedules = await prisma.prerollSchedule.findMany({
       where: { enabled: true },
-      orderBy: { priority: "desc" },
+      // A total order (PREROLL_SCHEDULE_ORDER): every schedule starts at
+      // priority 0 and a recurring one may overlap a dated one, so ordering by
+      // priority alone let Postgres' row order pick the winner of a tie.
+      orderBy: PREROLL_SCHEDULE_ORDER,
       include: {
         user: {
           select: {
@@ -224,7 +246,8 @@ export async function processPrerollSchedules() {
           });
 
           if (desiredPath) {
-            if (lastPrerollPath.get(server.id)?.path === desiredPath) {
+            const cachedEntry = lastPrerollPath.get(server.id);
+            if (cachedEntry?.path === desiredPath) {
               if (!client.getPrerollSetting) return;
               let current: string;
               try {
@@ -234,7 +257,7 @@ export async function processPrerollSchedules() {
                 logger.debug("Enforcer", "Preroll: could not read server's value", { error: String(error) });
                 return;
               }
-              if (current === desiredPath) return;
+              if (current === desiredPath || current === cachedEntry.serverValue) return;
               logger.warn(
                 "Enforcer",
                 `Preroll: server's value "${current}" differs from schedule "${activeSchedule!.name}"; re-applying`,
@@ -242,18 +265,20 @@ export async function processPrerollSchedules() {
             }
             await client.setPrerollPath?.(desiredPath);
             logger.info("Enforcer", `Preroll: set to "${desiredPath}" for schedule "${activeSchedule!.name}"`);
-          } else {
-            const ownPaths = new Set(schedulePaths);
-            const cached = lastPrerollPath.get(server.id)?.path;
-            if (cached) ownPaths.add(cached);
-            if (await clearPrerollIfOurs(client, ownPaths)) {
-              logger.info("Enforcer", "Preroll: cleared (no active schedule)");
-            }
+            // Recorded only once this server took it. Caching a path a server
+            // did not take would suppress its retries for the rest of the
+            // schedule window; a failed server is retried next tick.
+            lastPrerollPath.set(server.id, { userId, path: desiredPath, serverValue: await readBack(client) });
+            return;
           }
 
-          // Recorded only once this server took it. Caching a path a server
-          // did not take would suppress its retries for the rest of the
-          // schedule window; a failed server is retried next tick.
+          const ownPaths = new Set(schedulePaths);
+          const cachedEntry = lastPrerollPath.get(server.id);
+          if (cachedEntry?.path) ownPaths.add(cachedEntry.path);
+          if (cachedEntry?.serverValue) ownPaths.add(cachedEntry.serverValue);
+          if (await clearPrerollIfOurs(client, ownPaths)) {
+            logger.info("Enforcer", "Preroll: cleared (no active schedule)");
+          }
           lastPrerollPath.set(server.id, { userId, path: desiredPath });
         }),
       );
@@ -270,13 +295,13 @@ export async function processPrerollSchedules() {
     // is forgotten (never contacted), so it gets the path afresh if it comes
     // back. One whose user has no enabled schedule left has the preroll the
     // enforcer set cleared.
-    const toClear = new Map<string, Map<string, string>>(); // userId → serverId → path
-    for (const [serverId, { userId, path }] of lastPrerollPath) {
+    const toClear = new Map<string, Map<string, string[]>>(); // userId → serverId → its paths
+    for (const [serverId, { userId, path, serverValue }] of lastPrerollPath) {
       if (visitedServerIds.has(serverId)) continue;
       lastPrerollPath.delete(serverId);
       if (processedUserIds.has(userId) || !path) continue;
       if (!toClear.has(userId)) toClear.set(userId, new Map());
-      toClear.get(userId)!.set(serverId, path);
+      toClear.get(userId)!.set(serverId, serverValue ? [path, serverValue] : [path]);
     }
 
     // Clear for users with no enabled schedules
@@ -300,7 +325,7 @@ export async function processPrerollSchedules() {
               const client = createMediaServerClient(server.type, server.url, server.accessToken, {
                 skipTlsVerify: server.tlsSkipVerify,
               });
-              if (await clearPrerollIfOurs(client, new Set([paths.get(server.id)!]))) {
+              if (await clearPrerollIfOurs(client, new Set(paths.get(server.id)!))) {
                 logger.info("Enforcer", "Preroll: cleared (no more enabled schedules)");
               }
             } catch (error) {
