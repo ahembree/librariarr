@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { PlexClient } from "@/lib/plex/client";
 import { validateRequest, prerollPathSchema } from "@/lib/validation";
 import { sanitizeErrorDetail } from "@/lib/api/sanitize";
+import { PREROLL_SCHEDULE_ORDER } from "@/lib/preroll/schedule-order";
 
 export const GET = withSession(async (session) => {
   // DB-only payload — never blocks on the media server. The live "currently set"
@@ -19,7 +20,7 @@ export const GET = withSession(async (session) => {
     }),
     prisma.prerollSchedule.findMany({
       where: { userId: session.userId },
-      orderBy: { priority: "desc" },
+      orderBy: PREROLL_SCHEDULE_ORDER,
     }),
   ]);
 

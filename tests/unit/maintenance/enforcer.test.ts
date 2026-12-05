@@ -1599,6 +1599,127 @@ describe("preroll cache resilience", () => {
     expect(setPreroll).toHaveBeenCalledTimes(2);
   });
 
+  describe("re-applies a path the server lost while the schedule is active", () => {
+    const schedule = {
+      id: "p1", userId: "user1", name: "Xmas", enabled: true, priority: 1,
+      prerollPath: "/x.mp4", scheduleType: "seasonal",
+      startDate: new Date(2020, 0, 1), endDate: new Date(2030, 11, 31),
+      daysOfWeek: null, startTime: null, endTime: null,
+      user: { id: "user1", mediaServers: [{ id: "s1", type: "PLEX", url: "http://plex", accessToken: "t", tlsSkipVerify: false }] },
+    };
+
+    it("sets the path again when Plex reports a different value", async () => {
+      vi.mocked(prisma.prerollSchedule.findMany).mockResolvedValue([schedule] as never);
+      const getPreroll = vi.fn().mockResolvedValue("/x.mp4");
+      const setPreroll = vi.fn().mockResolvedValue(undefined);
+      vi.mocked(createMediaServerClient).mockReturnValue({
+        getPrerollSetting: getPreroll,
+        setPrerollPath: setPreroll,
+        clearPreroll: vi.fn().mockResolvedValue(undefined),
+      } as unknown as ReturnType<typeof createMediaServerClient>);
+
+      await processPrerollSchedules();
+      expect(setPreroll).toHaveBeenCalledTimes(1);
+
+      // Still set: checked, not rewritten (one read back after the set, one check).
+      await processPrerollSchedules();
+      expect(getPreroll).toHaveBeenCalledTimes(2);
+      expect(setPreroll).toHaveBeenCalledTimes(1);
+
+      // Plex replaced it (seen in the wild as the literal "undefined").
+      getPreroll.mockResolvedValue("undefined");
+      await processPrerollSchedules();
+      expect(setPreroll).toHaveBeenCalledTimes(2);
+      expect(setPreroll).toHaveBeenLastCalledWith("/x.mp4");
+    });
+
+    it("takes the form the server stored the path in as correct, rather than rewriting it every tick", async () => {
+      vi.mocked(prisma.prerollSchedule.findMany).mockResolvedValue([schedule] as never);
+      // A server that stores the path in its own form.
+      const getPreroll = vi.fn().mockResolvedValue("/X.MP4");
+      const setPreroll = vi.fn().mockResolvedValue(undefined);
+      vi.mocked(createMediaServerClient).mockReturnValue({
+        getPrerollSetting: getPreroll,
+        setPrerollPath: setPreroll,
+        clearPreroll: vi.fn().mockResolvedValue(undefined),
+      } as unknown as ReturnType<typeof createMediaServerClient>);
+
+      await processPrerollSchedules();
+      await processPrerollSchedules();
+      await processPrerollSchedules();
+      expect(setPreroll).toHaveBeenCalledTimes(1);
+
+      // A real change is still corrected.
+      getPreroll.mockResolvedValue("undefined");
+      await processPrerollSchedules();
+      expect(setPreroll).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not take a read-back of \"undefined\" as the server's form of the path", async () => {
+      vi.mocked(prisma.prerollSchedule.findMany).mockResolvedValue([schedule] as never);
+      const getPreroll = vi.fn().mockResolvedValue("undefined");
+      const setPreroll = vi.fn().mockResolvedValue(undefined);
+      vi.mocked(createMediaServerClient).mockReturnValue({
+        getPrerollSetting: getPreroll,
+        setPrerollPath: setPreroll,
+        clearPreroll: vi.fn().mockResolvedValue(undefined),
+      } as unknown as ReturnType<typeof createMediaServerClient>);
+
+      await processPrerollSchedules();
+      await processPrerollSchedules();
+      expect(setPreroll).toHaveBeenCalledTimes(2);
+    });
+
+    it("clears the server's stored form of the path once the schedule ends", async () => {
+      const ended = { ...schedule, endDate: new Date(2020, 11, 31), startDate: new Date(2020, 0, 1) };
+      vi.mocked(prisma.prerollSchedule.findMany).mockResolvedValue([schedule] as never);
+      const clearPreroll = vi.fn().mockResolvedValue(undefined);
+      vi.mocked(createMediaServerClient).mockReturnValue({
+        getPrerollSetting: vi.fn().mockResolvedValue("/X.MP4"),
+        setPrerollPath: vi.fn().mockResolvedValue(undefined),
+        clearPreroll,
+      } as unknown as ReturnType<typeof createMediaServerClient>);
+
+      await processPrerollSchedules();
+      vi.mocked(prisma.prerollSchedule.findMany).mockResolvedValue([
+        { ...ended, scheduleType: "one_time" },
+      ] as never);
+      await processPrerollSchedules();
+      expect(clearPreroll).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves the server alone when its value cannot be read", async () => {
+      vi.mocked(prisma.prerollSchedule.findMany).mockResolvedValue([schedule] as never);
+      const getPreroll = vi.fn().mockResolvedValue("/x.mp4");
+      const setPreroll = vi.fn().mockResolvedValue(undefined);
+      vi.mocked(createMediaServerClient).mockReturnValue({
+        getPrerollSetting: getPreroll,
+        setPrerollPath: setPreroll,
+        clearPreroll: vi.fn().mockResolvedValue(undefined),
+      } as unknown as ReturnType<typeof createMediaServerClient>);
+
+      await processPrerollSchedules();
+      getPreroll.mockRejectedValue(new Error("down"));
+      await processPrerollSchedules();
+      expect(setPreroll).toHaveBeenCalledTimes(1);
+      const { logger } = await import("@/lib/logger");
+      expect(logger.error).not.toHaveBeenCalled();
+
+      // Back with the right value: still nothing to write.
+      getPreroll.mockResolvedValue("/x.mp4");
+      await processPrerollSchedules();
+      expect(setPreroll).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("ranks schedules by a total order, so a priority tie has one winner", async () => {
+    vi.mocked(prisma.prerollSchedule.findMany).mockResolvedValue([]);
+    await processPrerollSchedules();
+    expect(vi.mocked(prisma.prerollSchedule.findMany).mock.calls[0][0]).toMatchObject({
+      orderBy: [{ priority: "desc" }, { createdAt: "desc" }, { id: "asc" }],
+    });
+  });
+
   it("clears the preroll once the last enabled schedule is deleted or disabled", async () => {
     // The "no more enabled schedules" cleanup used to sit behind an early
     // return for an empty schedule list — exactly the state the last deletion

@@ -27,7 +27,7 @@ import { InlineError } from "@/components/inline-error";
 import { PageHeader } from "@/components/page-header";
 import { DayOfWeekPicker } from "@/components/day-of-week-picker";
 import { formatScheduleWindow } from "@/lib/schedule-format";
-import { toDatetimeLocalValue } from "@/lib/format";
+import { localDateString, toDatetimeLocalValue } from "@/lib/format";
 import {
   Dialog,
   DialogContent,
@@ -54,7 +54,7 @@ import {
   Check,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { isPrerollWindowActive } from "@/lib/maintenance/schedule-activity";
+import { isPrerollWindowActive, seasonalDateString } from "@/lib/maintenance/schedule-activity";
 import {
   DndContext,
   closestCenter,
@@ -116,14 +116,23 @@ const HOLIDAYS = [
   { name: "New Year's Eve", startMonth: 12, startDay: 31, endMonth: 12, endDay: 31 },
 ];
 
+// Calendar days (`YYYY-MM-DD`), as every seasonal schedule is saved.
 function getHolidayDates(holiday: typeof HOLIDAYS[number], year: number) {
-  const startDate = new Date(year, holiday.startMonth - 1, holiday.startDay, 0, 0);
   const endYear = holiday.endMonth < holiday.startMonth ? year + 1 : year;
-  const endDate = new Date(endYear, holiday.endMonth - 1, holiday.endDay, 23, 59);
   return {
-    startDate: toDatetimeLocalValue(startDate),
-    endDate: toDatetimeLocalValue(endDate),
+    startDate: localDateString(new Date(year, holiday.startMonth - 1, holiday.startDay)),
+    endDate: localDateString(new Date(endYear, holiday.endMonth - 1, holiday.endDay)),
   };
+}
+
+/**
+ * A seasonal (or holiday) schedule is a range of whole calendar days, edited
+ * and sent as `YYYY-MM-DD` — never as an instant from the browser's clock,
+ * which the server read in its own timezone and could move by a day. A
+ * one-time schedule is a span of time, edited as a local date and time.
+ */
+function isCalendarDayType(scheduleType: string): boolean {
+  return scheduleType === "seasonal" || scheduleType === "holiday";
 }
 
 // --- Helpers ---
@@ -191,16 +200,14 @@ const EMPTY_SCHEDULE_FORM: ScheduleFormState = {
 };
 
 function scheduleToForm(schedule: PrerollSchedule): ScheduleFormState {
+  const formDate = (value: string) =>
+    isCalendarDayType(schedule.scheduleType) ? seasonalDateString(value) : toDatetimeLocalValue(new Date(value));
   return {
     name: schedule.name,
     prerollPath: schedule.prerollPath,
     scheduleType: schedule.scheduleType,
-    startDate: schedule.startDate
-      ? toDatetimeLocalValue(new Date(schedule.startDate))
-      : "",
-    endDate: schedule.endDate
-      ? toDatetimeLocalValue(new Date(schedule.endDate))
-      : "",
+    startDate: schedule.startDate ? formDate(schedule.startDate) : "",
+    endDate: schedule.endDate ? formDate(schedule.endDate) : "",
     daysOfWeek: schedule.daysOfWeek || [],
     startTime: schedule.startTime || "00:00",
     endTime: schedule.endTime || "23:59",
@@ -478,10 +485,12 @@ export default function PrerollManagerPage() {
       prerollPath: scheduleForm.prerollPath,
       scheduleType: apiScheduleType,
       ...(isDateType
-        ? {
-            startDate: new Date(scheduleForm.startDate).toISOString(),
-            endDate: new Date(scheduleForm.endDate).toISOString(),
-          }
+        ? isCalendarDayType(scheduleForm.scheduleType)
+          ? { startDate: scheduleForm.startDate, endDate: scheduleForm.endDate }
+          : {
+              startDate: new Date(scheduleForm.startDate).toISOString(),
+              endDate: new Date(scheduleForm.endDate).toISOString(),
+            }
         : {}),
       ...(scheduleForm.scheduleType === "recurring"
         ? {
@@ -1336,7 +1345,7 @@ export default function PrerollManagerPage() {
                   <Label htmlFor="schedule-start-date">Start Date</Label>
                   <Input
                     id="schedule-start-date"
-                    type="datetime-local"
+                    type={isCalendarDayType(scheduleForm.scheduleType) ? "date" : "datetime-local"}
                     value={scheduleForm.startDate}
                     onChange={(e) =>
                       setScheduleForm((prev) => ({
@@ -1350,7 +1359,7 @@ export default function PrerollManagerPage() {
                   <Label htmlFor="schedule-end-date">End Date</Label>
                   <Input
                     id="schedule-end-date"
-                    type="datetime-local"
+                    type={isCalendarDayType(scheduleForm.scheduleType) ? "date" : "datetime-local"}
                     value={scheduleForm.endDate}
                     onChange={(e) =>
                       setScheduleForm((prev) => ({

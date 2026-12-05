@@ -65,7 +65,7 @@ describe("POST /api/tools/preroll/schedules — validation and conflicts", () =>
     [
       "a seasonal schedule whose start is after its end",
       { ...ONE_TIME, scheduleType: "seasonal", startDate: ONE_TIME.endDate, endDate: ONE_TIME.startDate },
-      "Start date must be before end date",
+      "Start date must not be after end date",
     ],
     [
       "a recurring schedule with no days",

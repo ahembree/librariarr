@@ -18,6 +18,8 @@
  * Windows that only touch (one ends as the other starts) are not a conflict.
  */
 
+import { seasonalIncludes, seasonalRanges } from "@/lib/maintenance/schedule-activity";
+
 interface ScheduleConflictInput {
   scheduleType?: string;
   startDate?: string;
@@ -80,36 +82,16 @@ function weeklyRanges(days: number[], startTime: string, endTime: string): [numb
   return ranges;
 }
 
-/** A date's local month and day as one comparable number (Dec 25 → 1225). */
-function monthDay(date: Date): number {
-  return (date.getMonth() + 1) * 100 + date.getDate();
-}
-
-/**
- * A seasonal schedule's month/days as inclusive ranges, as
- * `isPrerollWindowActive` reads them: the year and time of day are ignored,
- * and a range whose end comes before its start wraps the new year.
- */
-function seasonalRanges(start: Date, end: Date): [number, number][] {
-  const s = monthDay(start);
-  const e = monthDay(end);
-  return e < s ? [[s, 1231], [101, e]] : [[s, e]];
-}
-
-function inSeasonal(md: number, ranges: [number, number][]): boolean {
-  return ranges.some(([s, e]) => md >= s && md <= e);
-}
-
 /**
  * Whether a one-time window spends any time on a day the seasonal schedule is
  * open. Its end is exclusive, like every window here, so one ending at
  * midnight does not reach into the next day.
  */
-function oneTimeMeetsSeasonal(start: Date, end: Date, seasonal: [number, number][]): boolean {
+function oneTimeMeetsSeasonal(start: Date, end: Date, seasonalStart: Date, seasonalEnd: Date): boolean {
   const last = end.getTime() - 1;
   let day = new Date(start.getFullYear(), start.getMonth(), start.getDate());
   for (let i = 0; i <= MAX_DAYS_TO_SCAN && day.getTime() <= last; i++) {
-    if (inSeasonal(monthDay(day), seasonal)) return true;
+    if (seasonalIncludes(seasonalStart, seasonalEnd, day)) return true;
     day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
   }
   return false;
@@ -126,13 +108,16 @@ function dateWindowsOverlap(a: DateWindow, b: DateWindow): boolean {
     return a.start < b.end && b.start < a.end;
   }
   if (a.scheduleType === "seasonal" && b.scheduleType === "seasonal") {
-    const aRanges = seasonalRanges(a.start, a.end);
-    const bRanges = seasonalRanges(b.start, b.end);
-    // Inclusive: a seasonal schedule is open the whole of its last day.
-    return aRanges.some(([as, ae]) => bRanges.some(([bs, be]) => as <= be && bs <= ae));
+    // Inclusive: a seasonal schedule is open the whole of its last day. Both
+    // kinds of year, since one on Feb 29 is on Feb 28 in the others.
+    return [true, false].some((leap) => {
+      const aRanges = seasonalRanges(a.start, a.end, leap);
+      const bRanges = seasonalRanges(b.start, b.end, leap);
+      return aRanges.some(([as, ae]) => bRanges.some(([bs, be]) => as <= be && bs <= ae));
+    });
   }
   const [oneTime, seasonal] = a.scheduleType === "one_time" ? [a, b] : [b, a];
-  return oneTimeMeetsSeasonal(oneTime.start, oneTime.end, seasonalRanges(seasonal.start, seasonal.end));
+  return oneTimeMeetsSeasonal(oneTime.start, oneTime.end, seasonal.start, seasonal.end);
 }
 
 const isDateType = (type: string | undefined) => type === "one_time" || type === "seasonal";

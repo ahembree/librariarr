@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
 import { validateRequest, prerollScheduleUpdateSchema, TIME_REGEX } from "@/lib/validation";
 import { checkConflict } from "@/lib/preroll/schedule-conflict";
+import { scheduleDateOrderError } from "@/lib/preroll/schedule-dates";
 
 const VALID_SCHEDULE_TYPES = ["one_time", "recurring", "seasonal"];
 const VALID_DAYS = [0, 1, 2, 3, 4, 5, 6];
@@ -86,13 +87,9 @@ export const PUT = withSession(async (
         { status: 400 }
       );
     }
-    const start = new Date(merged.startDate);
-    const end = new Date(merged.endDate);
-    if (start >= end) {
-      return NextResponse.json(
-        { error: "Start date must be before end date" },
-        { status: 400 }
-      );
+    const orderError = scheduleDateOrderError(merged.scheduleType, merged.startDate, merged.endDate);
+    if (orderError) {
+      return NextResponse.json({ error: orderError }, { status: 400 });
     }
   }
 

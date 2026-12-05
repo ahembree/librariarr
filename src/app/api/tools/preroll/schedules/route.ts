@@ -3,6 +3,7 @@ import { withSession } from "@/lib/auth/with-session";
 import { prisma } from "@/lib/db";
 import { validateRequest, prerollScheduleCreateSchema, TIME_REGEX } from "@/lib/validation";
 import { checkConflict } from "@/lib/preroll/schedule-conflict";
+import { scheduleDateOrderError } from "@/lib/preroll/schedule-dates";
 
 const VALID_SCHEDULE_TYPES = ["one_time", "recurring", "seasonal"];
 const VALID_DAYS = [0, 1, 2, 3, 4, 5, 6];
@@ -42,9 +43,8 @@ function validateScheduleInput(body: ScheduleInput) {
     if (isNaN(start.getTime()) || isNaN(end.getTime())) {
       return "Invalid date format";
     }
-    if (start >= end) {
-      return "Start date must be before end date";
-    }
+    const orderError = scheduleDateOrderError(scheduleType, startDate, endDate);
+    if (orderError) return orderError;
   }
 
   if (scheduleType === "recurring") {
