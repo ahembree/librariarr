@@ -569,6 +569,8 @@ describe("preroll edge cases", () => {
       await processPrerollSchedules();
       expect(c[B.url].setPrerollPath).toHaveBeenCalledTimes(1);
 
+      // The read-back after the set is not "touching it while disabled".
+      c[B.url].getPrerollSetting.mockClear();
       withServers(A); // B disabled
       await processPrerollSchedules();
       expect(c[B.url].getPrerollSetting).not.toHaveBeenCalled();

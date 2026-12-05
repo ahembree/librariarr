@@ -264,6 +264,22 @@ describe("PUT /api/tools/preroll/schedules/[id] conflicts and writes", () => {
   });
 });
 
+describe("PUT /api/tools/preroll/schedules/[id] seasonal calendar days", () => {
+  it("accepts a seasonal schedule of a single day", async () => {
+    const s = await oneTime({ scheduleType: "seasonal" });
+    await expectJson(await put(s.id, { startDate: "2030-12-31", endDate: "2030-12-31" }), 200);
+    const row = await prisma.prerollSchedule.findUniqueOrThrow({ where: { id: s.id } });
+    expect(row.startDate).toEqual(new Date("2030-12-31T00:00:00Z"));
+    expect(row.endDate).toEqual(new Date("2030-12-31T00:00:00Z"));
+  });
+
+  it("refuses a seasonal start day after the stored end day", async () => {
+    const s = await oneTime({ scheduleType: "seasonal" });
+    const body = await expectJson<{ error: string }>(await put(s.id, { startDate: "2030-12-28" }), 400);
+    expect(body.error).toBe("Start date must not be after end date");
+  });
+});
+
 describe("PUT /api/tools/preroll/schedules/[id] date parsing", () => {
   async function errorOf(res: Response) {
     return (await expectJson<{ error: string }>(res, 400)).error;

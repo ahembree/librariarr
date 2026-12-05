@@ -8,6 +8,8 @@ import { Aside } from "@astrojs/starlight/components";
 
 The Preroll Manager lets you configure videos that play before your media content, with scheduling support for seasonal or event-based prerolls.
 
+The **Current Preroll** card shows the preroll set on your Plex server. With more than one Plex server, it shows the value of the oldest one that answers.
+
 ## Preroll Presets
 
 Presets store references to preroll media files on your server.
@@ -84,10 +86,13 @@ Define an annual date range, or pick the **Holiday** schedule type to start from
 - **Holiday**: New Year's Day, Valentine's Day, St. Patrick's Day, Easter, Mother's Day, Father's Day, Independence Day (US), Halloween, Thanksgiving (US), Christmas and New Year's Eve. Picking one pre-fills a fixed date range (for example, Easter is all of April and Christmas is December 1–26), which you can adjust; it is saved as a seasonal schedule
 - **Seasonal**: Define your own annual date range
 - A seasonal schedule repeats every year; the year in its dates is ignored
+- Its dates are whole calendar days (no time of day): it starts at the beginning of its start day and runs to the end of its end day, in the server's timezone (`TZ`). A single day is allowed (start and end on the same date)
+- A range starting or ending on February 29 uses February 28 in years without a February 29
+- A seasonal schedule saved before calendar days were introduced keeps its old reading until you open and save it again
 
 ### Priority
 
-Each schedule has a priority value. When multiple schedules are active simultaneously, the highest-priority schedule's preroll path is used.
+Each schedule has a priority value. When multiple schedules are active simultaneously, the highest-priority schedule's preroll path is used. Between active schedules of the same priority, the most recently created one wins. The schedule list is shown in the same order.
 
 ### Overlapping Schedules
 
@@ -115,6 +120,7 @@ The preroll enforcer checks every 30 seconds:
 1. Evaluates which preroll schedules are currently active
 2. Selects the highest-priority active schedule
 3. Sets that schedule's preroll path on every enabled Plex server — including one added or turned back on while the schedule is active
+   - While the schedule stays active, it reads each server's preroll setting on every check and sets the path again when the server's value no longer matches (for example, after Plex replaced it). The value the server reports right after the path is set counts as a match, so a server that stores the path in another form is not rewritten every time. A preroll applied by hand during an active schedule is therefore replaced within 30 seconds
 4. When no schedule is active, clears the preroll — including when no enabled schedule remains (the last one was deleted or turned off) after it had set one
 
 The **Active** badge on the Preroll page uses the same rules, so it shows exactly the schedules the enforcer is applying.
