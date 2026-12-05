@@ -490,6 +490,13 @@ function MessageSelector({
   const CUSTOM_VALUE = "__custom__";
   const isPreset = messages.includes(selectedMessage);
   const [customMode, setCustomMode] = useState(!isPreset);
+  // The saved message arrives after the first render: when it is not a preset,
+  // open custom mode so the saved custom message is shown, not a blank select.
+  const [seenMessage, setSeenMessage] = useState(selectedMessage);
+  if (seenMessage !== selectedMessage) {
+    setSeenMessage(selectedMessage);
+    if (!isPreset && selectedMessage && !customMode) setCustomMode(true);
+  }
 
   const selectValue = customMode ? CUSTOM_VALUE : selectedMessage;
 
@@ -1701,20 +1708,50 @@ function TranscodeManagerPanel({ knownUsers }: { knownUsers: string[] }) {
     }
   };
 
+  // Settings are saved whether or not the manager is on, so a message typed
+  // while it is off survives a reload. Typing saves once the input settles, so
+  // out-of-order keystroke saves cannot leave a truncated message stored.
+  const messageSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (messageSaveTimer.current) clearTimeout(messageSaveTimer.current);
+  }, []);
+
   const updateTranscodeMessage = (message: string) => {
     setTranscodeMessage(message);
-    if (transcodeEnabled) void persistTranscode({ message });
+    if (messageSaveTimer.current) clearTimeout(messageSaveTimer.current);
+    messageSaveTimer.current = setTimeout(() => {
+      messageSaveTimer.current = null;
+      // Message only: this runs after later renders, so the rest of this
+      // render's settings may be stale and must not be written back.
+      void (async () => {
+        let ok = false;
+        try {
+          const res = await fetch("/api/tools/transcode-manager", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ message }),
+          });
+          ok = res.ok;
+        } catch {
+          // reported below
+        }
+        if (!ok) {
+          toast.error("Couldn't save transcode settings");
+          await fetchTranscodeManager();
+        }
+      })();
+    }, 500);
   };
 
   const updateTranscodeDelay = (delay: number) => {
     setTranscodeDelay(delay);
-    if (transcodeEnabled) void persistTranscode({ delay });
+    void persistTranscode({ delay });
   };
 
   const updateTranscodeCriteria = (key: keyof TranscodeCriteria, checked: boolean) => {
     const updated = { ...transcodeCriteria, [key]: checked };
     setTranscodeCriteria(updated);
-    if (transcodeEnabled) void persistTranscode({ criteria: updated });
+    void persistTranscode({ criteria: updated });
   };
 
   return (
