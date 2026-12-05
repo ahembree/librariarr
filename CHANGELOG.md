@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.36.1](https://github.com/ahembree/librariarr/compare/v0.36.0...v0.36.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **preroll:** handle server-side path changes and seasonal date handling ([#605](https://github.com/ahembree/librariarr/issues/605)) ([b93de09](https://github.com/ahembree/librariarr/commit/b93de099dbcd9c7668d2db832f3da8be905856bd))
+* **version:** link release note pull requests in the what's new dialog ([#603](https://github.com/ahembree/librariarr/issues/603)) ([b22686e](https://github.com/ahembree/librariarr/commit/b22686e178f21fea2c6989dcd6dcb268ac2d298c))
+
 ## [0.36.0](https://github.com/ahembree/librariarr/compare/v0.35.0...v0.36.0) (2026-12-05)
 
 
