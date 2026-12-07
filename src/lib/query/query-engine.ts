@@ -943,14 +943,14 @@ async function executeUngrouped(
     orderBy = { [sortField]: order };
   }
 
-  const paged = !useInMemoryPagination && limit > 0;
+  const pageInDb = !useInMemoryPagination && limit > 0;
 
   onProgress?.({ type: "phase", key: "query" });
   const items = await prisma.mediaItem.findMany({
     where,
     orderBy,
     select: selectToUse,
-    ...(paged ? { skip: (page - 1) * limit, take: limit } : {}),
+    ...(pageInDb ? { skip: (page - 1) * limit, take: limit } : {}),
   });
   // Seasons Behind Latest has no column: measured per episode before Phase 2.
   if (hasSeasonsBehindLatestRules(groups)) await attachSeasonsBehindLatest(items as Array<Record<string, unknown>>);

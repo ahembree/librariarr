@@ -210,6 +210,15 @@ describe("formatDate", () => {
     expect(formatDate(null, "N/A")).toBe("N/A");
   });
 
+  it("returns the fallback for an unparseable date", () => {
+    expect(formatDate("not-a-date", "—")).toBe("—");
+  });
+
+  it("formats a short month on request", () => {
+    expect(formatDate("2024-01-15T12:00:00Z", "-", "short")).toBe("Jan 15, 2024");
+    expect(formatDate("2024-01-15T12:00:00Z")).toBe("January 15, 2024");
+  });
+
   it("returns custom fallback for empty string", () => {
     expect(formatDate("", "Unknown")).toBe("Unknown");
   });

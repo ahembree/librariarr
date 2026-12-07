@@ -87,16 +87,18 @@ export function formatDurationClock(ms: number): string {
 }
 
 /**
- * Format a date string for display: "January 1, 2024".
- * Returns the fallback string for null values (defaults to "-").
+ * Format a date string for display: "January 1, 2024" (`month: "short"` →
+ * "Jan 1, 2024"). Returns the fallback for null or unparseable values.
  */
-export function formatDate(date: string | null, fallback: string = "-"): string {
+export function formatDate(
+  date: string | null,
+  fallback: string = "-",
+  month: "long" | "short" = "long",
+): string {
   if (!date) return fallback;
-  return new Date(date).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
+  const d = new Date(date);
+  if (isNaN(d.getTime())) return fallback;
+  return d.toLocaleDateString("en-US", { year: "numeric", month, day: "numeric" });
 }
 
 /**

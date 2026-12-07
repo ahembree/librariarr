@@ -170,7 +170,7 @@ export function SeerrInstanceCard({ match }: { match: SeerrMatch }) {
         {firstRequested && (
           <SeerrDetailRow
             label={requestCount === 1 ? "Requested" : "First Requested"}
-            value={formatDate(firstRequested, "—")}
+            value={formatDate(firstRequested, "—", "short")}
           />
         )}
         <SeerrDetailRow
