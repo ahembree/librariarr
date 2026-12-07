@@ -1,0 +1,10 @@
+# Lifecycle — the query-actions route (`/api/query/actions`)
+
+Part of the `lifecycle` skill. Bare file names are in `src/lib/lifecycle/`.
+
+- **First**, 400 for a whole-record action on results whose criteria a scope-off rule set could not follow under that action: `queryActionScopeViolation` (`src/lib/query/action-scope.ts`, client-safe) = `groupScopeViolation(type, false, query.groups, action)` with the action as the route runs it — tags, search after, and `episodeScope` from `queryActionEpisodeScope(type, includeEpisodes, actionType, criteria)` (Sonarr Unmonitor / Unmonitor & Delete Files / Search act on the selected episodes only in episode view or with an enabled per-episode criterion (`hasEpisodeLevelRules`, a grouped show row then standing for its matched episodes); otherwise on the whole series, so they count as whole-record there). Reason: `queryActionScopeError`. File deletes and episode-view Unmonitor / Unmonitor & Delete Files / Search stay free. No `/api/v1` route reaches it.
+- Evaluability: refuses Arr rules with no selected/existing Arr server for the action's type, Seerr rules with no enabled Seerr or on a MUSIC action, un-established play history (`checkWatchHistoryCompleteness`) and pending Plex ratings.
+- Refuses an action on any instance but the query's own (`arrServerIds[family]`), or a disabled one, when the query uses Arr criteria. Tag changes on a whole-record delete (`deletesArrRecord`) → 400.
+- One action per Arr record (`collapseActionItems`, `src/lib/query/collapse-actions.ts`, members unioned). The deletion ceiling covers the whole run (client-sent `runUnits` from `countActionUnits`, `src/lib/query/batch.ts`, plus a per-`runId` total; `stopped: true` past it). `buildActionBatches` keeps an artist's tracks in one batch; the client refuses an oversized show for a whole-record action (`oversizedActionGroup`). Records already acted on are remembered per `runId` (`src/lib/query/run-records.ts`, pinned) and skipped.
+- The query engine leaves out a media type whose Arr criteria nothing can answer (`resolveQueryArrScope`, `src/lib/query/fetch-arr-data.ts`) and says why in `QueryResult.warnings`.
+
