@@ -120,7 +120,16 @@ Details worth knowing:
 
 Over 80 fields are available for rule conditions. Fields that can never have a value for a library type (for example Sonarr's season count on a movie rule set) are disabled in the builder, and a rule set that uses one anyway is refused when saved.
 
-A criterion whose value belongs to **one episode or one track** can never make a whole show or artist the target of an action. So fields that describe one file, or one episode or track, can't be used while a Series or Music rule set judges whole shows or artists (**Match against entire series** or **Match against entire artist** on): **Year**, **Release Date** (`originallyAvailableAt`), **Rating**, **Audience Rating**, the per-provider ratings (**IMDb Rating (Plex)**, **TMDB Rating (Plex)**, **RT Critic Score (Plex)**, **RT Audience Score (Plex)**, Movies and Series only), **Rating Count**, **Album**, **Duration**, **Genre**, **Studio**, **Content Rating**, **Label**, **Country**, **Is Watchlisted**, every [video](#video-fields) and [audio](#audio-fields) field (**Audio Language**, **Stream Audio Codec** and **Audio Track Count** included), **Container**, **Subtitle Language**, **Subtitle Track Count**, [stream query groups](#stream-query-groups), and, on a Music rule set, **Has External ID**. With the scope off they are checked per episode or track — but not under an action that acts on the whole show or artist (**Delete from Sonarr** or **Lidarr**, **Change Quality Profile**, Arr tags, …), which may then follow only what every episode or track of it answers alike. The builder shows them disabled, and a rule set using one is refused when saved. Movie rule sets can use them all — see [Series scope and aggregate fields](#series-scope-and-aggregate-fields).
+A criterion whose value belongs to **one episode or one track** can never make a whole show or artist the target of an action. So fields that describe one file, or one episode or track, can't be used while a Series or Music rule set judges whole shows or artists (**Match against entire series** or **Match against entire artist** on):
+
+- **Year**, **Release Date** (`originallyAvailableAt`), **Rating**, **Audience Rating**, **Rating Count**
+- the per-provider ratings (**IMDb Rating (Plex)**, **TMDB Rating (Plex)**, **RT Critic Score (Plex)**, **RT Audience Score (Plex)**; Movies and Series only)
+- **Album**, **Duration**, **Genre**, **Studio**, **Content Rating**, **Label**, **Country**, **Is Watchlisted**
+- every [video](#video-fields) and [audio](#audio-fields) field (**Audio Language**, **Stream Audio Codec** and **Audio Track Count** included), **Container**, **Subtitle Language**, **Subtitle Track Count**
+- [stream query groups](#stream-query-groups)
+- on a Music rule set, **Has External ID**
+
+With the scope off they are checked per episode or track — but not under an action that acts on the whole show or artist (**Delete from Sonarr** or **Lidarr**, **Change Quality Profile**, Arr tags, …), which may then follow only what every episode or track of it answers alike. The builder shows them disabled, and a rule set using one is refused when saved. Movie rule sets can use them all — see [Series scope and aggregate fields](#series-scope-and-aggregate-fields).
 
 Each table gives the **Label** the rule editor shows and the **Field** name it stands for. Use the field name wherever a rule is written as data: the `field` of a condition in an exported or imported rule set (see the [Rule Set Library](/docs/guides/rule-set-library/)), and in the JSON sent to the rule set and query routes.
 
@@ -283,7 +292,12 @@ If an item isn't in the linked *arr instance, or a specific field has no value (
 :::caution[*arr criteria need at least one enabled instance]
 If you disable or delete your only Radarr, Sonarr, or Lidarr instance, rule sets using that family's fields are **skipped entirely** by detection, with a warning in System Logs, and previews return an error. This is deliberate: without an instance to check against, `foundInArr = false` would be true for your whole library. Re-add the instance and the rule set resumes on the next detection run.
 
-When a rule set's action is linked to an *arr instance, its *arr criteria are read from **that instance only** — the same one its action runs against. With a 1080p and a 4K Radarr, a rule set acting on the 4K instance sees the 4K copy's tags, monitored state and quality profile, never the 1080p copy's. If that instance is disabled, the rule set is skipped in the same way, even while another instance of the family is enabled. The editor requires an instance for a rule set that uses *arr fields (an **"… instance required"** warning disables Preview, Test Media and Save until you pick one). A rule set saved without one, such as an older one, reads every enabled instance; a title on more than one of them takes the record from the instance that was added first. Changing the *arr instance of a rule set that uses *arr criteria clears its matches and cancels its pending actions, since they were judged on the old instance; the editor asks how to handle matches as it does for a rule change.
+When a rule set's action is linked to an *arr instance, its *arr criteria are read from **that instance only** — the same one its action runs against. With a 1080p and a 4K Radarr, a rule set acting on the 4K instance sees the 4K copy's tags, monitored state and quality profile, never the 1080p copy's.
+
+- If that instance is disabled, the rule set is skipped in the same way, even while another instance of the family is enabled.
+- The editor requires an instance for a rule set that uses *arr fields: an **"… instance required"** warning disables Preview, Test Media and Save until you pick one.
+- A rule set saved without one, such as an older one, reads every enabled instance; a title on more than one of them takes the record from the instance that was added first.
+- Changing the *arr instance of a rule set that uses *arr criteria clears its matches and cancels its pending actions, since they were judged on the old instance. The editor asks how to handle matches as it does for a rule change.
 :::
 
 ### Seerr Fields
@@ -419,7 +433,12 @@ Keep the two newest seasons of every show and free the space taken by the rest. 
 - `seasonsBehindLatest` greaterThanOrEqual `2` — Every season older than the two newest
 - `playCount` greaterThan `0` — Already watched (optional)
 
-With the action **Delete Files Only**, the files of each show's older seasons are deleted, while the two newest seasons are left alone (Sonarr's **Unmonitor Deleted Episodes** setting, or a second rule set with **Unmonitor Only**, keeps Sonarr from downloading them again). **Unmonitor Only** unmonitors those episodes and keeps the files. **Unmonitor & Delete Files** does both: it unmonitors the older seasons and deletes their files, leaving the series and its two newest seasons monitored. Because the criteria decide per season, each older season is unmonitored whole in Sonarr — the season and all its episodes, those you never downloaded included — unless an exception protects one of its episodes (see [Season and episode criteria](#season-and-episode-criteria)). When a new season arrives, the window moves with it on the next run. Use `seasonNumber` instead to target fixed seasons (for example `seasonNumber` between `1,3`).
+With the action **Delete Files Only**, the files of each show's older seasons are deleted while the two newest seasons are left alone. (Sonarr's **Unmonitor Deleted Episodes** setting, or a second rule set with **Unmonitor Only**, keeps Sonarr from downloading them again.) With the other episode actions:
+
+- **Unmonitor Only** unmonitors those episodes and keeps the files.
+- **Unmonitor & Delete Files** does both: it unmonitors the older seasons and deletes their files, leaving the series and its two newest seasons monitored.
+
+Because the criteria decide per season, each older season is unmonitored whole in Sonarr — the season and all its episodes, those you never downloaded included — unless an exception protects one of its episodes (see [Season and episode criteria](#season-and-episode-criteria)). When a new season arrives, the window moves with it on the next run. Use `seasonNumber` instead to target fixed seasons (for example `seasonNumber` between `1,3`).
 
 ### Example: Watched Only By Departed Household Members
 
@@ -445,7 +464,12 @@ In a rule set's JSON the user is the condition's `user` property:
 
 This differs from combining **Watched By User** = `alice` with **Last Played** In Last X Days `30`: those two are checked separately, so that pair also matches a movie alice watched years ago and someone else watched last week.
 
-The date is that user's most recent **counted play** in the synced play history (the same plays **Watched By User** counts, matched on the username without regard to case). A user who never played the item has no date: **Is Empty** matches it, every date comparison fails, and **Not** flips the comparison as usual — so *NOT (User Last Played (alice) In Last X Days 30)* includes items alice never played, while **More Than X Days Ago** does not. A play the media server recorded without a date does not count toward the date. With series or artist scope on, the date is the user's latest play of any episode or track. A condition without a user matches nothing. As a Query page column, User Last Played lists every user's latest play of the item.
+The date is that user's most recent **counted play** in the synced play history (the same plays **Watched By User** counts, matched on the username without regard to case). A play the media server recorded without a date does not count toward the date.
+
+- A user who never played the item has no date: **Is Empty** matches it, every date comparison fails, and **Not** flips the comparison as usual — so *NOT (User Last Played (alice) In Last X Days 30)* includes items alice never played, while **More Than X Days Ago** does not.
+- With series or artist scope on, the date is the user's latest play of any episode or track.
+- A condition without a user matches nothing.
+- As a Query page column, User Last Played lists every user's latest play of the item.
 
 ### Switching between rule sets
 
@@ -484,7 +508,9 @@ Preview is **refused** whenever the rules can't be evaluated faithfully, and the
 
 - *arr criteria with no enabled Sonarr/Radarr/Lidarr instance, or Seerr criteria with no enabled Seerr instance (Seerr criteria on a music rule set are refused permanently).
 - Criteria that describe one episode or track in a rule set with **Match against entire series** or **Match against entire artist** on — see [Series scope and aggregate fields](#series-scope-and-aggregate-fields). The editor turns **Preview**, **Test Media** and **Save** off in that case, and also while such criteria are followed by an action on the whole show or artist with the scope off, so this reaches you only from a rule set saved before the rule existed.
-- Criteria that read play activity — *Watched By User*, *User Last Played*, *Play Count*, *Last Played*, and the series rollups built on them — while any targeted server's play history isn't established yet: it has never synced, was recently cleared, or a [Tracearr](/docs/integrations/tracearr/) history import is still backfilling. Until the history is known, every item looks never-watched, so *Play Count = 0* or *not played in N months* would match the entire library. The warning names the server and which of those applies: a server that is **still importing** clears itself when the import finishes (Settings → Media Servers shows its progress), while one where **no sync has established what was played** clears on the next successful watch-history sync — run one from **Library → History → Refresh**.
+- Criteria that read play activity — *Watched By User*, *User Last Played*, *Play Count*, *Last Played*, and the series rollups built on them — while any targeted server's play history isn't established yet: it has never synced, was recently cleared, or a [Tracearr](/docs/integrations/tracearr/) history import is still backfilling. Until the history is known, every item looks never-watched, so *Play Count = 0* or *not played in N months* would match the entire library. The warning names the server and which of these applies:
+  - **still importing** clears itself when the import finishes (Settings → Media Servers shows its progress);
+  - **no sync has established what was played** clears on the next successful watch-history sync — run one from **Library → History → Refresh**.
 
 The last case also shows a **"Play history not established yet"** warning in the rule editor, naming the servers involved, so you can see a rule set is paused without having to run anything. It clears itself when the import finishes — no reload needed. The same warning pattern already covers a missing *arr or Seerr instance.
 
@@ -513,18 +539,32 @@ Every library type offers the same eight actions, against Radarr (movies), Sonar
 
 The three file-delete actions can **Search for new copy after file deletion**.
 
-**Manage Tags** adds and removes *arr tags alongside the action, including **Do Nothing**. It has two lists, **Add Tags** and **Remove Tags**, and one action can use both — for example, add `archived` while removing `new`. A tag can be in only one of the lists: picking it in one takes it out of the other. Tags are added first, then removed, and the record is written once. **Manage Tags** is unavailable only with **Delete from …**, which removes the *arr record and its tags with it; the file-only deletes keep the record, so tags apply to them. Tags — added, removed or both — belong to the whole series or artist in Sonarr and Lidarr, so on a Series or Music rule set they can't follow criteria that describe one episode or track, **Season Number** and the other [episode fields](#season-and-episode-criteria) included (see [Actions on the whole show with series scope off](#actions-on-the-whole-show-with-series-scope-off)).
+**Manage Tags** adds and removes *arr tags alongside the action, including **Do Nothing**. It has two lists, **Add Tags** and **Remove Tags**, and one action can use both — for example, add `archived` while removing `new`.
+
+- A tag can be in only one of the lists: picking it in one takes it out of the other.
+- Tags are added first, then removed, and the record is written once.
+- **Manage Tags** is unavailable only with **Delete from …**, which removes the *arr record and its tags with it. The file-only deletes keep the record, so tags apply to them.
+- Tags — added, removed or both — belong to the whole series or artist in Sonarr and Lidarr, so on a Series or Music rule set they can't follow criteria that describe one episode or track, **Season Number** and the other [episode fields](#season-and-episode-criteria) included (see [Actions on the whole show with series scope off](#actions-on-the-whole-show-with-series-scope-off)).
 
 ### Which files a file delete removes
 
 **Delete Files**, **Unmonitor & Delete Files** and **Monitor & Delete Files** act only on the episodes or tracks that matched, never on the whole series or artist:
 
-- **Sonarr** finds each matched episode by its season and episode number. If your media server's air date for that episode is more than two days from Sonarr's, the two may number the show differently (common with absolute-ordered anime), and the episode is skipped — unless both give it the same real title (not a placeholder such as *Episode 10*), which shows it is the same episode with a date one of them has wrong. A file that holds several episodes (a double episode) is deleted only when every episode in it matched: otherwise it would also delete an episode that did not match, or one you protected with an exception. **Search after** searches the deleted episodes by id, and **Monitor & Delete Files** also monitors those episodes after the delete, since Sonarr can unmonitor episodes it deletes.
+- **Sonarr** finds each matched episode by its season and episode number.
+  - If your media server's air date for that episode is more than two days from Sonarr's, the two may number the show differently (common with absolute-ordered anime), and the episode is skipped — unless both give it the same real title (not a placeholder such as *Episode 10*), which shows it is the same episode with a date one of them has wrong.
+  - A file that holds several episodes (a double episode) is deleted only when every episode in it matched; otherwise it would also delete an episode that did not match, or one you protected with an exception.
+  - **Search after** searches the deleted episodes by id, and **Monitor & Delete Files** also monitors those episodes after the delete, since Sonarr can unmonitor episodes it deletes.
 - **Lidarr** finds each matched track by its MusicBrainz track id, then by its disc and track number on the album of the same name, then by its exact title on that album. Anything ambiguous is skipped. A track is never matched to the same song on a different album.
 - When none of the matched episodes or tracks can be found in the *arr app, the action is recorded as **failed** rather than completed. The deletion stats count only the files actually deleted.
-- The *arr apps move each file into their recycle bin while the request is open, which takes a while when the recycle bin is on another drive. Files are therefore deleted 25 at a time, each request allowed two minutes. When the app does not answer in time — or a proxy in front of it gives up first (a gateway timeout, Cloudflare's 100-second limit) — the request is never sent again: Librariarr reads the app's files back every few seconds and counts the files as deleted once they are gone. It keeps waiting as long as files keep going, up to an hour; it stops when none has gone for 5 minutes (the app has stopped, say on a permission error) or when the app cannot be reached at all, and only then is the action **failed**, with an error saying which. On the Query page and the Pending page the progress bar moves as the files go and says when it is waiting on the app.
+- Files are deleted 25 at a time, each request allowed two minutes, because the *arr apps move each file into their recycle bin while the request is open — slow when the recycle bin is on another drive.
+  - When the app does not answer in time — or a proxy in front of it gives up first (a gateway timeout, Cloudflare's 100-second limit) — the request is never sent again. Librariarr reads the app's files back every few seconds and counts the files as deleted once they are gone.
+  - It keeps waiting as long as files keep going, up to an hour. It stops when none has gone for 5 minutes (the app has stopped, say on a permission error) or when the app cannot be reached at all, and only then is the action **failed**, with an error saying which.
+  - On the Query page and the Pending page the progress bar moves as the files go and says when it is waiting on the app.
 
-On a music rule set evaluated per artist, the artist is every track in the library with that artist name, except when every track of that name carries a MusicBrainz artist id and they carry two or more different ones: then each id is its own artist, so two bands called "Nirvana" are evaluated, and deleted, separately. If any track of the name has no id, the name stays one artist, since an untagged track could belong to either and splitting it off would leave its plays out. Before **Delete** removes such an artist, Librariarr asks Lidarr about the other ids under the same name, and refuses if Lidarr says one of them is the same artist (an artist MusicBrainz has merged can appear under its old and new ids).
+On a music rule set evaluated per artist, the artist is every track in the library with that artist name. The exception: when every track of that name carries a MusicBrainz artist id and they carry two or more different ones, each id is its own artist, so two bands called "Nirvana" are evaluated, and deleted, separately.
+
+- If any track of the name has no id, the name stays one artist, since an untagged track could belong to either and splitting it off would leave its plays out.
+- Before **Delete** removes such an artist, Librariarr asks Lidarr about the other ids under the same name, and refuses if Lidarr says one of them is the same artist (an artist MusicBrainz has merged can appear under its old and new ids).
 
 On a music rule set evaluated per track, an artist-level action (**Delete**, **Unmonitor**, **Change Quality Profile**, **Search**) runs once per artist, covering the artist's matched tracks; file deletes stay per track. Copies of the same track on two servers count as one.
 
@@ -557,7 +597,13 @@ Each action links a rule set to an *arr instance:
 </Aside>
 
 <Aside type="note">
-  **Repeat scheduling.** A non-destructive action (Unmonitor, Do Nothing, Search for New Copy, Change Quality Profile) leaves the item in your library, so it keeps matching the rule. To avoid re-running the *same* action every cycle, Librariarr won't re-schedule an item that already has a completed action with an **identical configuration**. The comparison covers the whole action — its type, target quality profile, Arr instance, search-after toggle, and tag set — so you can **re-configure a rule's action without recreating the rule** and it will fire again. For example, changing the action from *Search for New Copy* to *Delete from Radarr*, editing the tags an action applies, or pointing a *Change Quality Profile* action at a different profile all schedule the action again, because the new action has never run on that item. The suppression lasts only while the item **stays matched**: if it stops matching (for example its quality profile was changed back by hand, or it was watched) and later matches again, that is a new match and the action is scheduled again. With **sticky matches** on the match is never dropped, so this does not apply. Completed **Delete** actions are always eligible to re-schedule, so a deleted title that is re-downloaded (or whose delete failed silently) is acted on again. With series scope off, a completed **Unmonitor Only** or **Search for New Copy** covers only the episodes it acted on: an episode of the same show that matches later (one watched since, under an "unmonitor watched episodes" rule) gets an action of its own, for just the new episodes. On a Series rule set this is tracked per episode, whichever episode the show's match happens to be stored against, so an episode an earlier run covered is never acted on twice. A whole-series action (series scope on) waits while every episode it matches has been covered; when one it never covered starts matching — including after a switch from series scope off — the series action runs once more.
+  **Repeat scheduling.** A non-destructive action (Unmonitor, Do Nothing, Search for New Copy, Change Quality Profile) leaves the item in your library, so it keeps matching the rule. To avoid re-running the *same* action every cycle, Librariarr won't re-schedule an item that already has a completed action with an **identical configuration**.
+
+  - The comparison covers the whole action — its type, target quality profile, Arr instance, search-after toggle, and tag set — so you can **re-configure a rule's action without recreating the rule** and it will fire again. Changing the action from *Search for New Copy* to *Delete from Radarr*, editing the tags an action applies, or pointing a *Change Quality Profile* action at a different profile all schedule the action again, because the new action has never run on that item.
+  - The suppression lasts only while the item **stays matched**. If it stops matching (for example its quality profile was changed back by hand, or it was watched) and later matches again, that is a new match and the action is scheduled again. With **sticky matches** on the match is never dropped, so this does not apply.
+  - Completed **Delete** actions are always eligible to re-schedule, so a deleted title that is re-downloaded (or whose delete failed silently) is acted on again.
+  - With series scope off, a completed **Unmonitor Only** or **Search for New Copy** covers only the episodes it acted on: an episode of the same show that matches later (one watched since, under an "unmonitor watched episodes" rule) gets an action of its own, for just the new episodes. On a Series rule set this is tracked per episode, whichever episode the show's match happens to be stored against, so an episode an earlier run covered is never acted on twice.
+  - A whole-series action (series scope on) waits while every episode it matches has been covered. When one it never covered starts matching — including after a switch from series scope off — the series action runs once more.
 </Aside>
 
 <Aside type="tip">
@@ -634,7 +680,12 @@ For each Plex library the collection lives in, it lists:
 - the items **leaving** the collection;
 - how many moves the sync would make, or that Plex keeps the order itself (Title and Release date ascending).
 
-With **Sort by: Action date**, a match that has no action scheduled yet is shown with an **estimated** date: today plus the rule's action delay — only where saving would schedule one (a non-destructive action that already ran on the item with the same settings is not scheduled again). With **Sticky matches** on and the rules, servers and scope unchanged, the preview keeps the stored matches the save keeps. Renaming the collection in the editor compares against the collection under its current name. Matches excluded by a [lifecycle exception](/docs/features/deletion-safety/#lifecycle-exceptions-are-honored-at-every-step) are left out, as the sync leaves them out. If Plex can't be reached, the preview still shows the new order, without the comparison.
+With **Sort by: Action date**, a match that has no action scheduled yet is shown with an **estimated** date: today plus the rule's action delay — only where saving would schedule one (a non-destructive action that already ran on the item with the same settings is not scheduled again).
+
+- With **Sticky matches** on and the rules, servers and scope unchanged, the preview keeps the stored matches the save keeps.
+- Renaming the collection in the editor compares against the collection under its current name.
+- Matches excluded by a [lifecycle exception](/docs/features/deletion-safety/#lifecycle-exceptions-are-honored-at-every-step) are left out, as the sync leaves them out.
+- If Plex can't be reached, the preview still shows the new order, without the comparison.
 
 ### Action-date ordering across rules
 
@@ -674,21 +725,63 @@ Rules are evaluated in two steps:
 For **Series** rule sets, the **Match against entire series** toggle (series scope) controls the unit of evaluation:
 
 - **Series scope on** — the rule is evaluated against the whole show, and an action applies to the entire series. Every episode is a member of the match.
-- **Series scope off** — the rule is evaluated against individual episodes, then results are grouped by show. A member-scoped action (such as **Delete Files Only**) acts only on the episodes that matched. **Unmonitor Only**, **Unmonitor & Delete Files** and **Search for New Copy** also act only on the matched episodes: Sonarr unmonitors or searches those episodes (and deletes their files) and leaves the rest of the show as it is; on criteria that decide per season, the matched seasons are unmonitored whole (see [Season and episode criteria](#season-and-episode-criteria)). **Unmonitor & Delete Files** acts per episode only when a criterion describes one episode: on criteria every episode of a show shares (the series name, the *arr fields, the series aggregates), the whole show matches or none of it, and it unmonitors the series as it does with series scope on. **Delete from Sonarr**, **Change Quality Profile** and **Monitor & Delete Files** (which monitors the series) and tags are properties of the series in Sonarr and apply to the whole show — so they can't follow per-episode criteria (see [Actions on the whole show with series scope off](#actions-on-the-whole-show-with-series-scope-off)).
+- **Series scope off** — the rule is evaluated against individual episodes, then results are grouped by show.
+  - A member-scoped action (such as **Delete Files Only**) acts only on the episodes that matched.
+  - **Unmonitor Only**, **Unmonitor & Delete Files** and **Search for New Copy** also act only on the matched episodes: Sonarr unmonitors or searches those episodes (and deletes their files) and leaves the rest of the show as it is. On criteria that decide per season, the matched seasons are unmonitored whole (see [Season and episode criteria](#season-and-episode-criteria)).
+  - **Unmonitor & Delete Files** acts per episode only when a criterion describes one episode. On criteria every episode of a show shares (the series name, the *arr fields, the series aggregates), the whole show matches or none of it, and it unmonitors the series as it does with series scope on.
+  - **Delete from Sonarr**, **Change Quality Profile**, **Monitor & Delete Files** (which monitors the series) and tags are properties of the series in Sonarr and apply to the whole show, so they can't follow per-episode criteria (see [Actions on the whole show with series scope off](#actions-on-the-whole-show-with-series-scope-off)).
 
-With series scope on, a rule judges the **whole show**, and its action covers every episode. The show's own values are the same whichever episode you look at: its name (**Title** and **Artist / Series**), **Play Count** (the total of every episode), **File Size** (the sum), **Last Played** (the latest play of any episode), **Date Added** (the earliest), **Watched By User** (anyone who watched an episode), **User Last Played** (the user's latest play of any episode), **Has External ID** (the show's ids, which every episode stores), the series-aggregate fields below and every *arr and Seerr field. Only these can be used with series scope on, and a show is checked once against them — together with **Matched By Rule Set**, **Has Pending Action** and **Server Count**, which each episode has its own of: with one of those, a show matches only when the rule holds for **every** episode (see [below](#cross-system-criteria-in-series-and-artist-scope)).
+With series scope on, a rule judges the **whole show**, and its action covers every episode. Only fields whose value is the same whichever episode you look at can be used, and a show is checked once against them:
+
+- its name (**Title** and **Artist / Series**)
+- **Play Count** (the total of every episode), **File Size** (the sum), **Last Played** (the latest play of any episode), **Date Added** (the earliest)
+- **Watched By User** (anyone who watched an episode), **User Last Played** (the user's latest play of any episode)
+- **Has External ID** (the show's ids, which every episode stores)
+- the series-aggregate fields below, and every *arr and Seerr field
+
+**Matched By Rule Set**, **Has Pending Action** and **Server Count** can be used too, but each episode has its own of those: with one of them, a show matches only when the rule holds for **every** episode (see [below](#cross-system-criteria-in-series-and-artist-scope)).
 
 #### Criteria not allowed with series scope on
 
-Criteria that describe **one episode or its file** can't be used with series scope on: **Resolution** and every other video and audio field, **Container**, **Duration**, the stream fields (**Audio Language**, **Subtitle Language**, **Stream Audio Codec**, the track counts) and stream query groups, **Year**, **Release Date** (the episode's own — the *arr **Release Date** and **First Aired** describe the series and stay available), **Rating**, **Audience Rating**, the per-provider ratings (**IMDb Rating (Plex)**, **TMDB Rating (Plex)**, **RT Critic Score (Plex)**, **RT Audience Score (Plex)**), **Rating Count**, **Album**, the [episode fields](#season-and-episode-criteria) (**Season Number**, **Episode Number**, **Seasons Behind Latest**), and the metadata Librariarr stores per episode: **Genre**, **Studio**, **Content Rating**, **Label**, **Country** and **Is Watchlisted**. Judging a whole show by one of them lets a single episode decide for every other: *Resolution = 4K* matched a show with one 4K episode, and **Delete from Sonarr** then deleted every 1080p episode with it. The metadata fields are no different: an episode keeps its own genres (it takes the show's only when it has none), its own studio and content rating on Jellyfin and Emby, its own labels on Plex, and its own favourite flag on Jellyfin and Emby (a new episode also reads as not on your Plex watchlist until the next full sync), so *NOT Content Rating = TV-MA* would match a show with one TV-14 episode. To act on episodes by their resolution, codec or genre, turn series scope off and use an action that acts only on the matched episodes: each episode is checked on its own, and a file delete acts only on the episodes that matched.
+Criteria that describe **one episode or its file** can't be used with series scope on:
+
+- **Resolution** and every other video and audio field, **Container**, **Duration**
+- the stream fields (**Audio Language**, **Subtitle Language**, **Stream Audio Codec**, the track counts) and stream query groups
+- **Year**, **Release Date** (the episode's own — the *arr **Release Date** and **First Aired** describe the series and stay available)
+- **Rating**, **Audience Rating**, the per-provider ratings (**IMDb Rating (Plex)**, **TMDB Rating (Plex)**, **RT Critic Score (Plex)**, **RT Audience Score (Plex)**), **Rating Count**
+- **Album**
+- the [episode fields](#season-and-episode-criteria) (**Season Number**, **Episode Number**, **Seasons Behind Latest**)
+- the metadata Librariarr stores per episode: **Genre**, **Studio**, **Content Rating**, **Label**, **Country** and **Is Watchlisted**
+
+Judging a whole show by one of them lets a single episode decide for every other: *Resolution = 4K* would match a show with one 4K episode, and **Delete from Sonarr** would then delete every 1080p episode with it. The metadata fields are no different, since an episode keeps its own:
+
+- genres (it takes the show's only when it has none);
+- studio and content rating on Jellyfin and Emby;
+- labels on Plex;
+- favourite flag on Jellyfin and Emby (a new episode also reads as not on your Plex watchlist until the next full sync).
+
+So *NOT Content Rating = TV-MA* would match a show with one TV-14 episode. To act on episodes by their resolution, codec or genre, turn series scope off and use an action that acts only on the matched episodes: each episode is checked on its own, and a file delete acts only on the episodes that matched.
 
 - **In the editor** these fields, and **Stream Query**, are offered disabled while series scope is on, with the reason on hover. Turning series scope on over rules that use one shows a warning naming them, with a **Turn off series scope** button — offered only when the action acts on the matched episodes alone; with **Delete from Sonarr** or another whole-show action the warning says to switch the action as well. Each such condition is marked too, and **Save**, **Preview** and **Test Media** stay off, the reason on hover, until you resolve it.
 - **Saving** such a rule set is refused by the server as well as the editor, with the criteria named; so is turning series scope on over them. A rule set already in that state can still be turned off with its switch in the rule set list.
-- **A rule set saved before this rule**, or restored from a backup that has one, is **not evaluated**: detection skips it and keeps its matches as they are. The reason shows in System Logs, in the **Re-evaluate** notification on the Matches page, as **Preview** and **Test Media** errors, and as a **Needs edit** chip (the reason on hover) in the rule set list. Its pending actions are **held**: they don't run on schedule, from **Execute** or **Execute All** on the Pending page, from **Retry** or through the API, and the Pending page marks them **Held** with the reason. Edit the rule set to release them. Removing the criteria and choosing **Save only** keeps its matches and holds its actions until the next detection run re-checks them, as any change to the rules does (see [Editing a rule set](#editing-a-rule-set)); actions whose item still matches then run as scheduled. Turning series scope off clears its matches and cancels its pending actions, as any change of scope does.
+- **A rule set saved before this rule**, or restored from a backup that has one, is **not evaluated**: detection skips it and keeps its matches as they are.
+  - The reason shows in System Logs, in the **Re-evaluate** notification on the Matches page, as **Preview** and **Test Media** errors, and as a **Needs edit** chip (the reason on hover) in the rule set list.
+  - Its pending actions are **held**: they don't run on schedule, from **Execute** or **Execute All** on the Pending page, from **Retry** or through the API, and the Pending page marks them **Held** with the reason. Edit the rule set to release them.
+  - Removing the criteria and choosing **Save only** keeps its matches and holds its actions until the next detection run re-checks them, as any change to the rules does (see [Editing a rule set](#editing-a-rule-set)); actions whose item still matches then run as scheduled.
+  - Turning series scope off clears its matches and cancels its pending actions, as any change of scope does.
 
 #### Actions on the whole show with series scope off
 
-With series scope off each episode is checked on its own, so an action that acts on the **whole show** would let one matching episode decide for every other: *Resolution = 4K* with **Delete from Sonarr** deletes a show with a single 4K episode, and *Play Count = 0* deletes a show with one unwatched episode, however much of the rest was watched yesterday. Those actions — **Delete from Sonarr**, **Monitor & Delete Files**, **Change Quality Profile**, and any action with Arr tags — may follow only what every episode of a show answers alike: **Artist / Series** (the show's name), **Has External ID**, the series-aggregate fields, and every *arr and Seerr field. Everything else is the episode's own with series scope off, **Title**, **Play Count**, **Last Played**, **Date Added**, **File Size**, **Watched By User**, **User Last Played**, the cross-system fields and the [episode fields](#season-and-episode-criteria) included.
+With series scope off each episode is checked on its own, so an action that acts on the **whole show** would let one matching episode decide for every other: *Resolution = 4K* with **Delete from Sonarr** deletes a show with a single 4K episode, and *Play Count = 0* deletes a show with one unwatched episode, however much of the rest was watched yesterday.
+
+Those actions — **Delete from Sonarr**, **Monitor & Delete Files**, **Change Quality Profile**, and any action with Arr tags — may follow only what every episode of a show answers alike:
+
+- **Artist / Series** (the show's name)
+- **Has External ID**
+- the series-aggregate fields
+- every *arr and Seerr field
+
+Everything else is the episode's own with series scope off — **Title**, **Play Count**, **Last Played**, **Date Added**, **File Size**, **Watched By User**, **User Last Played**, the cross-system fields and the [episode fields](#season-and-episode-criteria) included.
 
 - **In the editor**, while the rules use such a criterion, those actions are offered disabled in the action picker, and **Manage Tags** with them, the reason on hover; and while one of them is chosen, the criteria it can't follow are offered disabled in the builder. A rule set that has both anyway shows a warning naming them, with the ways out: remove the criteria, switch to an action that acts only on the matched episodes (**Delete Files Only**, **Unmonitor & Delete Files**, **Unmonitor Only** or **Search for New Copy**, without tags), or — when the show itself answers every one of them, as it does **Play Count** (its total) — **Turn on series scope**.
 - **Saving** it is refused, whether by the rules, a new action type, its tags, or switching the action on. A save that only turns the action off, or switches it to one on the matched episodes, is always allowed.
@@ -703,10 +796,21 @@ Some fields are **series-aggregate** fields — `availableEpisodeCount`, `watche
 :::note[Plays by other users count too]
 **Play Count**, **Last Played** and **Series Last Played** reflect plays by **every** user on your media server, not just the account Librariarr signs in as. They're kept in step with the same watch history the [History page](/docs/features/library/) shows, so if a rule ever disagrees with History for a title, run a sync.
 
-**Is Watchlisted** is different: a Plex watchlist belongs to *your* Plex account, and Librariarr reads it during a full sync — so watchlist changes appear on the next full sync rather than instantly. Every item in the library is checked against the watchlist on that sync, whether or not its own metadata changed, so removing a title from your watchlist clears the flag just as adding one sets it. If the watchlist cannot be fetched in full (plex.tv unreachable, token expired, or its pages stopping before the total it reports), the stored flags are kept unchanged for that sync and the failure is logged, rather than every item missing from a partial answer being marked as not watchlisted. The watchlist is read in pages, so a watchlist of any size is read whole.
+**Is Watchlisted** is different: a Plex watchlist belongs to *your* Plex account, and Librariarr reads it during a full sync — so watchlist changes appear on the next full sync rather than instantly.
+
+- Every item in the library is checked against the watchlist on that sync, whether or not its own metadata changed, so removing a title from your watchlist clears the flag just as adding one sets it.
+- The watchlist is read in pages, so a watchlist of any size is read whole.
+- If the watchlist cannot be fetched in full (plex.tv unreachable, token expired, or its pages stopping before the total it reports), the stored flags are kept unchanged for that sync and the failure is logged, rather than every item missing from a partial answer being marked as not watchlisted.
 :::
 
-When Series Scope is **off** and your rule mixes an aggregate field with a per-episode field (for example, *available episode count ≥ 20 **and** resolution = 4K*), each episode is checked on its own, with the show's aggregate values carried over to it. The show matches when at least one episode passes — whichever episode that is — and a member-scoped file delete acts only on the episodes that passed (here, just the 4K episodes), not every episode of the series. A show none of whose episodes passes on its own is not matched, even when the show as a whole would (a **File Size** only the whole show adds up to, say). Every field except the aggregates and the *arr and Seerr fields is the episode's own here, exactly as without an aggregate field: **Play Count** is the episode's plays, not the show's total, and **Matched By Rule Set** is whether a rule set matched that episode. A rule reading only aggregate, *arr or Seerr fields is checked once per show and matches all of its episodes or none. With Series Scope **on**, the same rule can't be saved: **Resolution** describes one episode.
+When Series Scope is **off** and your rule mixes an aggregate field with a per-episode field (for example, *available episode count ≥ 20 **and** resolution = 4K*), each episode is checked on its own, with the show's aggregate values carried over to it.
+
+- The show matches when at least one episode passes — whichever episode that is — and a member-scoped file delete acts only on the episodes that passed (here, just the 4K episodes), not every episode of the series.
+- A show none of whose episodes passes on its own is not matched, even when the show as a whole would (a **File Size** only the whole show adds up to, say).
+- Every field except the aggregates and the *arr and Seerr fields is the episode's own here, exactly as without an aggregate field: **Play Count** is the episode's plays, not the show's total, and **Matched By Rule Set** is whether a rule set matched that episode.
+- A rule reading only aggregate, *arr or Seerr fields is checked once per show and matches all of its episodes or none.
+
+With Series Scope **on**, the same rule can't be saved: **Resolution** describes one episode.
 
 #### Cross-system criteria in series and artist scope
 
@@ -723,9 +827,24 @@ The matched criteria on the Matches page, in **Preview** and in **Test Media** f
 
 ### Season and episode criteria
 
-**Season Number**, **Episode Number** and **Seasons Behind Latest** describe a single episode, so they need **series scope off**: a whole show has no season or episode number, and one episode's must never decide for the whole show. They follow the same rules as every other criterion of one episode (see [Criteria not allowed with series scope on](#criteria-not-allowed-with-series-scope-on) and [Actions on the whole show with series scope off](#actions-on-the-whole-show-with-series-scope-off)): the editor disables them while series scope is on, a rule set saved with one in series scope is refused, and one already in that state (restored from a backup, say) is skipped by detection and its actions held until it is edited. With series scope off the show is matched through the episodes that satisfy the rule, and the actions on the matched episodes — **Delete Files Only**, **Unmonitor & Delete Files**, **Unmonitor Only**, **Search for New Copy** and **Do Nothing**, without tags — act on exactly those episodes. **Unmonitor Only** and **Unmonitor & Delete Files** unmonitor the matched episodes, never the series. When the rules decide per season — **Season Number** or **Seasons Behind Latest**, beside only criteria every episode of a show shares (the series name, the *arr fields, the series aggregates) — every episode of a matched season matches, so they unmonitor that season in Sonarr as a whole: the season and all its episodes, including those never downloaded. *Seasons Behind Latest > 2* thus stops Sonarr re-grabbing anything of the older seasons while the newest stay monitored. A season keeps its monitoring when an exception protects one of its episodes, when another server holds an episode of it that is not a copy of a matched one, or when Sonarr numbers its episodes differently. With any criterion of one episode beside them (**Episode Number**, **Resolution**, a play count, **Watched By User**, …) only the matched episodes are unmonitored — an "unmonitor watched episodes" rule never unmonitors the episodes still to come of a season that is airing. The Pending page marks such a rule set **Whole seasons**. An action on the whole series can't follow them: **Delete from Sonarr**, **Change Quality Profile** and **Monitor & Delete Files** (which monitors the whole series) and Arr tags are offered disabled and refused on save.
+**Season Number**, **Episode Number** and **Seasons Behind Latest** describe a single episode, so they need **series scope off**: a whole show has no season or episode number, and one episode's must never decide for the whole show. They follow the same rules as every other criterion of one episode (see [Criteria not allowed with series scope on](#criteria-not-allowed-with-series-scope-on) and [Actions on the whole show with series scope off](#actions-on-the-whole-show-with-series-scope-off)):
 
-**Seasons Behind Latest** is measured by season number against the newest numbered season of the same show **in the same library** that has a file — the placeholder episodes Jellyfin and Emby can list for missing or announced episodes don't count, so an announced season never pushes the seasons you have further back: with seasons 1–5 in the library, season 5 is `0` and season 1 is `4`. A gap in numbering counts (seasons 1, 2 and 5 give season 2 a value of `3`), and the value is re-measured on every run, so it follows the show as new seasons are added. Specials (season 0) and episodes without a season number have no value: they never match a comparison such as *≥ 2*, and match *Is Empty*.
+- The editor disables them while series scope is on, and a rule set saved with one in series scope is refused. One already in that state (restored from a backup, say) is skipped by detection and its actions held until it is edited.
+- An action on the whole series can't follow them: **Delete from Sonarr**, **Change Quality Profile** and **Monitor & Delete Files** (which monitors the whole series) and Arr tags are offered disabled and refused on save.
+
+With series scope off the show is matched through the episodes that satisfy the rule, and the actions on the matched episodes — **Delete Files Only**, **Unmonitor & Delete Files**, **Unmonitor Only**, **Search for New Copy** and **Do Nothing**, without tags — act on exactly those episodes. **Unmonitor Only** and **Unmonitor & Delete Files** unmonitor the matched episodes, never the series.
+
+**Whole seasons.** When the rules decide per season — **Season Number** or **Seasons Behind Latest**, beside only criteria every episode of a show shares (the series name, the *arr fields, the series aggregates) — every episode of a matched season matches, so they unmonitor that season in Sonarr as a whole: the season and all its episodes, including those never downloaded. *Seasons Behind Latest > 2* thus stops Sonarr re-grabbing anything of the older seasons while the newest stay monitored. The Pending page marks such a rule set **Whole seasons**.
+
+- A season keeps its monitoring when an exception protects one of its episodes, when another server holds an episode of it that is not a copy of a matched one, or when Sonarr numbers its episodes differently.
+- With any criterion of one episode beside them (**Episode Number**, **Resolution**, a play count, **Watched By User**, …) only the matched episodes are unmonitored — an "unmonitor watched episodes" rule never unmonitors the episodes still to come of a season that is airing.
+
+**Seasons Behind Latest** is measured by season number against the newest numbered season of the same show **in the same library** that has a file. With seasons 1–5 in the library, season 5 is `0` and season 1 is `4`.
+
+- The placeholder episodes Jellyfin and Emby can list for missing or announced episodes don't count, so an announced season never pushes the seasons you have further back.
+- A gap in numbering counts: seasons 1, 2 and 5 give season 2 a value of `3`.
+- The value is re-measured on every run, so it follows the show as new seasons are added.
+- Specials (season 0) and episodes without a season number have no value: they never match a comparison such as *≥ 2*, and match *Is Empty*.
 
 A rule that mixes these with a series-aggregate field (for example, *watched episode % ≥ 90 **and** seasons behind latest ≥ 2*) is checked episode by episode with the show's aggregate values carried over, as described [above](#series-scope-and-aggregate-fields): the show matches through the episodes that satisfy every condition, and those are the episodes its action acts on.
 
@@ -733,7 +852,19 @@ A rule that mixes these with a series-aggregate field (for example, *watched epi
 
 **Music** rule sets have the same switch, **Match against entire artist**. On, the rules are evaluated against each artist's tracks taken together and an action covers the artist: only the artist's own values (its name, play total, summed size, latest play, listeners and the Lidarr fields) can be used, and each artist is checked once against them — together with the cross-system fields, which each track has its own of: an artist matches only when the rule holds for every track ([as in series scope](#cross-system-criteria-in-series-and-artist-scope)).
 
-As in series scope, criteria that describe **one track or its file** can't be used with artist scope on: **Audio Codec** and every other audio and video field, **Container**, **Duration**, the stream fields and stream query groups, **Year**, **Release Date**, **Rating**, **Audience Rating**, **Rating Count**, **Album**, and the metadata stored per track — **Genre**, **Studio**, **Content Rating**, **Label**, **Country**, **Is Watchlisted** and **Has External ID** (a track carries its own recording id, and not every track carries its artist's). One FLAC track would otherwise make *Audio Codec = FLAC* match the whole artist, and *NOT Genre contains Rock* match a rock band with one untagged track, and **Delete from Lidarr** remove every other album with it. The editor disables them, a save using one is refused, and a rule set already holding one is skipped by detection and its actions held until it is edited, exactly as [with series scope](#criteria-not-allowed-with-series-scope-on). Off (track scope), the rules are evaluated per track, then grouped by artist, and every criterion is available to **Delete Files Only** (without **Search after**) and **Do Nothing** (without tags), which act on the matched tracks only. Every other Lidarr action acts on the whole artist — **Delete from Lidarr**, **Unmonitor Only**, **Search for New Copy**, **Change Quality Profile**, **Unmonitor & Delete Files** and **Monitor & Delete Files** (which unmonitor or monitor the artist), **Search after** a file delete (which searches the artist) and tags — and may follow only **Artist / Series** and the Lidarr fields, as [with series scope off](#actions-on-the-whole-show-with-series-scope-off).
+As in series scope, criteria that describe **one track or its file** can't be used with artist scope on:
+
+- **Audio Codec** and every other audio and video field, **Container**, **Duration**
+- the stream fields and stream query groups
+- **Year**, **Release Date**, **Rating**, **Audience Rating**, **Rating Count**, **Album**
+- the metadata stored per track — **Genre**, **Studio**, **Content Rating**, **Label**, **Country**, **Is Watchlisted** and **Has External ID** (a track carries its own recording id, and not every track carries its artist's)
+
+One FLAC track would otherwise make *Audio Codec = FLAC* match the whole artist, *NOT Genre contains Rock* match a rock band with one untagged track, and **Delete from Lidarr** remove every other album with it. The editor disables them, a save using one is refused, and a rule set already holding one is skipped by detection and its actions held until it is edited, exactly as [with series scope](#criteria-not-allowed-with-series-scope-on).
+
+Off (track scope), the rules are evaluated per track, then grouped by artist:
+
+- Every criterion is available to **Delete Files Only** (without **Search after**) and **Do Nothing** (without tags), which act on the matched tracks only.
+- Every other Lidarr action acts on the whole artist — **Delete from Lidarr**, **Unmonitor Only**, **Search for New Copy**, **Change Quality Profile**, **Unmonitor & Delete Files** and **Monitor & Delete Files** (which unmonitor or monitor the artist), **Search after** a file delete (which searches the artist) and tags — and may follow only **Artist / Series** and the Lidarr fields, as [with series scope off](#actions-on-the-whole-show-with-series-scope-off).
 
 ### How series actions are named
 
@@ -767,13 +898,20 @@ Changing the rules prompts **Save and re-detect** (shows a **Match Changes Previ
 
 In the editor both prompt **Save and re-detect** or **Save only**, as a change to the rules does. Action-only changes save directly and are copied onto the pending actions. Turning off **Enabled** or **Enable lifecycle action** cancels the pending actions.
 
-A save also reaches whatever is already running for the rule set. A detection run that read the rule set before you saved — the scheduled one, say, still evaluating when **Save and re-detect** has finished — writes nothing and schedules nothing: its matches and actions are of the old rules, and it leaves them to the next run (System Logs says so; a **Re-evaluate** that lost its result that way lists the rule set as skipped). An execution under way — the scheduled one, or **Execute All** — acts on each item only while the rule set is still as it was when the execution read it, so a save mid-run stops it before the next item: the scheduled run leaves the rest pending for its next pass, and **Execute All** reports how many it executed and why it stopped (nothing at all ran: the request is refused). One item already with the *arr app when you save finishes.
+A save also reaches whatever is already running for the rule set:
+
+- **A detection run** that read the rule set before you saved — the scheduled one, say, still evaluating when **Save and re-detect** has finished — writes nothing and schedules nothing. Its matches and actions are of the old rules, so it leaves them to the next run. System Logs says so, and a **Re-evaluate** that lost its result that way lists the rule set as skipped.
+- **An execution under way** — the scheduled one, or **Execute All** — acts on each item only while the rule set is still as it was when the execution read it, so a save mid-run stops it before the next item. The scheduled run leaves the rest pending for its next pass; **Execute All** reports how many it executed and why it stopped (if nothing at all ran, the request is refused).
+- One item already with the *arr app when you save finishes.
 
 On the **Pending Actions** page, a rule set whose **Unmonitor Only** or **Unmonitor & Delete Files** unmonitors whole seasons (see [Season and episode criteria](#season-and-episode-criteria)) carries a **Whole seasons** chip on its group, with what that means on hover.
 
 On the **Pending Actions** page a held rule set's group, and each of its pending and failed actions, carry a **Held** chip; hover it to see since when. Its **Execute**, **Execute All** and **Retry** buttons are turned off until the next detection run, and **Execute All** says how many actions it skips. To release them straight away, use the rule set's **Re-evaluate** button on the Matches page. The page updates by itself when the detection run finishes.
 
-A rule set that judges whole shows or artists on criteria describing one episode or track, or follows such criteria with an action on the whole show or artist with the scope off (saved before that was refused — see [Criteria not allowed with series scope on](#criteria-not-allowed-with-series-scope-on) and [Actions on the whole show with series scope off](#actions-on-the-whole-show-with-series-scope-off)), is held the same way, with that reason on its **Held** chip, until you edit it; **Execute All** then says its actions are held "until the rule set is edited". A pending action is held too when its own action is such a one, even after the rule set's action was changed (a backup restored over it, say).
+A rule set is held the same way, with that reason on its **Held** chip, until you edit it, when it judges whole shows or artists on criteria describing one episode or track, or follows such criteria with an action on the whole show or artist with the scope off (saved before that was refused — see [Criteria not allowed with series scope on](#criteria-not-allowed-with-series-scope-on) and [Actions on the whole show with series scope off](#actions-on-the-whole-show-with-series-scope-off)).
+
+- **Execute All** then says its actions are held "until the rule set is edited".
+- A pending action is held too when its own action is such a one, even after the rule set's action was changed (a backup restored over it, say).
 
 ## Deletion Stats
 

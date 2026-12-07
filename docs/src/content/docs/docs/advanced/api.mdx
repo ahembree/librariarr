@@ -18,7 +18,10 @@ Librariarr has a public REST API at `/api/v1` for dashboards, home automation, s
    - **Read-only**: every read scope. The key can read everything the API exposes and cannot change anything.
    - **Custom scopes**: pick exactly what the key may read and do (see [Scopes](#scopes)). Choosing a write scope also adds the read scope it depends on.
 4. Choose when the key **expires**: 7 days, 30 days, 90 days (the default), 1 year, a custom date (the key works until the end of that day), or never.
-5. If your account has a password and password sign-in is on, enter it. A key keeps working after you sign out, so creating one is confirmed by something a signed-in browser alone does not have. An account that signs in only with Plex or SSO — or whose password sign-in is turned off, when the password is accepted for nothing — has no password to enter; it must instead have signed in within the last 15 minutes. If it has been longer, the dialog asks you to confirm it's you — **Sign in with Plex** or **Sign in with SSO** in a pop-up, or **Confirm with SSO** behind a forward-auth proxy — and creates the key as soon as you do, without signing out. Setting a first password and linking a Plex account or SSO identity ask the same way (an account with a password confirms with it). **Sign in with Plex** is offered only while **Allow Plex Login** is on.
+5. Confirm it's you. A key keeps working after you sign out, so creating one needs something a signed-in browser alone does not have:
+   - If your account has a password and password sign-in is on, enter it.
+   - An account that signs in only with Plex or SSO — or whose password sign-in is turned off, so the password is accepted for nothing — must instead have signed in within the last 15 minutes. If it has been longer, the dialog asks you to confirm it's you — **Sign in with Plex** or **Sign in with SSO** in a pop-up, or **Confirm with SSO** behind a forward-auth proxy — and creates the key as soon as you do, without signing out. **Sign in with Plex** is offered only while **Allow Plex Login** is on.
+   - Setting a first password and linking a Plex account or SSO identity ask the same way (an account with a password confirms with it).
 6. Click **Create Key**, then copy the key and give it to the application.
 
 </Steps>
@@ -82,7 +85,12 @@ A **read-only** key has every `:read` scope. Every `GET` endpoint needs a read s
 
 ## OpenAPI document
 
-Librariarr describes this API in an OpenAPI 3.1 document, generated from the running version — it is never a file that can fall behind the code. Under **Settings → Authentication → API Keys**, **API docs** opens an interactive reference (Swagger UI, bundled with Librariarr — no internet needed) where every endpoint can be browsed and, after pasting a key into **Authorize**, tried against your own instance; the key is not saved. **Download** saves the document as `librariarr-openapi.json` for Postman, Insomnia or a client generator, and the raw JSON is one click away on the docs page. Applications can fetch the same document with any valid key from `GET /api/v1/openapi.json`, and the [API Reference](/docs/advanced/api-reference/) page on this site renders the one for the latest release. Every operation carries an `x-scope` naming the scope its key needs, and the `servers` URL is the address you fetched it from.
+Librariarr describes this API in an OpenAPI 3.1 document generated from the running version, so it never falls behind the code. Every operation carries an `x-scope` naming the scope its key needs, and the `servers` URL is the address you fetched it from.
+
+- **API docs** (under **Settings → Authentication → API Keys**) opens an interactive reference (Swagger UI, bundled with Librariarr — no internet needed). Browse every endpoint and, after pasting a key into **Authorize**, try it against your own instance; the key is not saved.
+- **Download** saves the document as `librariarr-openapi.json` for Postman, Insomnia or a client generator. The raw JSON is one click away on the docs page.
+- Applications can fetch the same document with any valid key from `GET /api/v1/openapi.json`.
+- The [API Reference](/docs/advanced/api-reference/) page on this site renders the document for the latest release.
 
 ## Endpoints
 
@@ -144,16 +152,44 @@ curl -H "Authorization: Bearer lbr_…" \
 | Method | Path | Scope | Description |
 |--------|------|-------|-------------|
 | `GET` | `/api/v1/lifecycle/rules` | `lifecycle:read` | Rule sets. The owner's user id is omitted |
-| `GET` | `/api/v1/lifecycle/rules/matches` | `lifecycle:read` | Current matches per rule set. Each match carries the item as detection stored it, without its file path. The stored item leaves out what no rule reads — the cast and crew lists, tagline and original title among them — so read `/api/v1/media/{id}` for those (a match detected by an earlier version may still carry them). Not paged: each call counts as 20 requests |
-| `GET` | `/api/v1/lifecycle/actions` | `lifecycle:read` | Actions by `status`: `PENDING` (default), `COMPLETED`, `FAILED` or `ALL`, grouped by rule set. Each group's `ruleSet.actionsHeldSince` is the time the rule set's rules, servers or sticky matches were changed, or it was enabled again, while its actions wait for the next detection run to re-check its matches (executing or retrying one answers `409` until then), and `null` otherwise. Its `ruleSet.scopeHoldReason` is set, a sentence, while its actions are held because it uses per-episode or per-track criteria with series or artist scope on, or follows them with an action on the whole show or artist (Delete from Sonarr or Lidarr, Change Quality Profile, Arr tags, …) with the scope off (executing or retrying one answers `409` with that reason until the rule set is edited), and `null` otherwise. Its `ruleSet.wholeSeasons` is `true` when its Sonarr Unmonitor (Only, or & Delete Files) acts on the matched episodes on criteria that decide per season (Season Number or Seasons Behind Latest), so a season every episode of which in the library matched is unmonitored whole, the episodes the library does not hold included. A series action's `mediaItem.title` is the show, or `<Show> SxxExx` (for example `Breaking Bad S03E10`) when the action acts on a single episode; its `parentTitle` is `null`. A failed action's error has internal paths and addresses redacted, and the owner's user id is omitted. Not paged: each call counts as 20 requests |
+| `GET` | `/api/v1/lifecycle/rules/matches` | `lifecycle:read` | Current matches per rule set. Each match carries the item as detection stored it, without its file path and without what no rule reads (the cast and crew lists, tagline and original title among them) — read `/api/v1/media/{id}` for those; a match detected by an earlier version may still carry them. Not paged: each call counts as 20 requests |
+| `GET` | `/api/v1/lifecycle/actions` | `lifecycle:read` | Actions by `status`: `PENDING` (default), `COMPLETED`, `FAILED` or `ALL`, grouped by rule set. Fields are described under [Reading actions](#reading-actions). Not paged: each call counts as 20 requests |
 | `GET` | `/api/v1/lifecycle/exceptions` | `lifecycle:read` | Exceptions; `type` = `MOVIE`, `SERIES`, `MUSIC` or `ALL`. The owner's user id is omitted. Not paged: each call counts as 20 requests |
 | `GET` | `/api/v1/lifecycle/stats` | `lifecycle:read` | Deletion statistics |
 | `POST` | `/api/v1/lifecycle/exceptions` | `lifecycle:write` | Exclude an item from every rule: `{ "mediaItemId": "…", "reason": "…", "scope": "individual" }` (`scope` can also be `series`, `artist` or `album`). Answers `201`; the owner's user id is omitted |
 | `POST` | `/api/v1/jobs/detection` | `lifecycle:write` | Queue lifecycle detection for every enabled rule set, like **Run now**. Answers `202` with `{ "queued": true, "jobs": 1 }`; read the result from `/api/v1/lifecycle/rules/matches` once the job has run |
 | `DELETE` | `/api/v1/lifecycle/exceptions` | `lifecycle:execute` | Remove exceptions: `{ "ids": ["…"] }`, at most 25. Counts against the [deletion limits](#deletion-limits) |
 | `DELETE` | `/api/v1/lifecycle/exceptions/{id}` | `lifecycle:execute` | Remove one exception. Counts against the [deletion limits](#deletion-limits) |
-| `POST` | `/api/v1/lifecycle/actions/execute` | `lifecycle:execute` | Run a rule set's action now on named matches: `{ "ruleSetId": "…", "mediaItemIds": ["…"] }`. `mediaItemIds` is required (1 to 25 ids); there is no "every match". Only ids that are current matches of the rule set are acted on: an id that is not a match, or an item protected by an exception, is skipped and the rest run, so compare `executed` + `failed` with what you sent (`400` when nothing is left). The rule set must be enabled, with actions turned on (`400` otherwise). `409` if an item changed since it matched, if the rule set was edited (its rules, servers or sticky matches) or enabled again since its matches were detected (run detection for it first), if it uses per-episode or per-track criteria with series or artist scope on, or follows them with an action on the whole show or artist with the scope off (edit it first), or while another execution of the same rule set covers one of the named items (so an overlapping call never repeats its deletions; calls naming different items run side by side). Each item is acted on only while the rule set is still as the call read it: edited mid-call, the items not yet reached are left and the `200` carries `stopped`, a sentence saying why (`409` when it was edited before the first). The `200` also lists `failures` (each failed item's `title` and `error`) and `notActedOn` (each episode or track an action that ran left alone, with its `title` and `reason`; at most 200, `notActedOnCount` counts them all). A deleting action counts against the [deletion limits](#deletion-limits) |
+| `POST` | `/api/v1/lifecycle/actions/execute` | `lifecycle:execute` | Run a rule set's action now on named matches: `{ "ruleSetId": "…", "mediaItemIds": ["…"] }` (1 to 25 ids). See [Running actions on named matches](#running-actions-on-named-matches). A deleting action counts against the [deletion limits](#deletion-limits) |
 | `POST` | `/api/v1/jobs/execution` | `lifecycle:execute` | Queue lifecycle execution (every due pending action), like **Run now**. Answers `202` with `{ "queued": true, "jobs": 1 }`. The run is held, deleting nothing, if it would exceed the [deletion limits](#deletion-limits) |
+
+#### Reading actions
+
+Each group's `ruleSet` carries three fields that explain why its actions may be held:
+
+- `actionsHeldSince` — the time the rule set's rules, servers or sticky matches were changed, or it was enabled again, while its actions wait for the next detection run to re-check its matches. Executing or retrying one answers `409` until then. `null` otherwise.
+- `scopeHoldReason` — a sentence, set while its actions are held because it uses per-episode or per-track criteria with series or artist scope on, or follows them with an action on the whole show or artist (Delete from Sonarr or Lidarr, Change Quality Profile, Arr tags, …) with the scope off. Executing or retrying one answers `409` with that reason until the rule set is edited. `null` otherwise.
+- `wholeSeasons` — `true` when its Sonarr Unmonitor (Only, or & Delete Files) acts on the matched episodes on criteria that decide per season (Season Number or Seasons Behind Latest), so a season every episode of which in the library matched is unmonitored whole, the episodes the library does not hold included.
+
+On each action:
+
+- A series action's `mediaItem.title` is the show, or `<Show> SxxExx` (for example `Breaking Bad S03E10`) when the action acts on a single episode; its `parentTitle` is `null`.
+- A failed action's error has internal paths and addresses redacted.
+- The owner's user id is omitted.
+
+#### Running actions on named matches
+
+`POST /api/v1/lifecycle/actions/execute` requires `mediaItemIds` (1 to 25 ids); there is no "every match".
+
+- Only ids that are current matches of the rule set are acted on. An id that is not a match, or an item protected by an exception, is skipped and the rest run, so compare `executed` + `failed` with what you sent (`400` when nothing is left).
+- The rule set must be enabled, with actions turned on (`400` otherwise).
+- It answers `409`:
+  - if an item changed since it matched;
+  - if the rule set was edited (its rules, servers or sticky matches) or enabled again since its matches were detected — run detection for it first;
+  - if it uses per-episode or per-track criteria with series or artist scope on, or follows them with an action on the whole show or artist with the scope off — edit it first;
+  - while another execution of the same rule set covers one of the named items, so an overlapping call never repeats its deletions. Calls naming different items run side by side.
+- Each item is acted on only while the rule set is still as the call read it. If it is edited mid-call, the items not yet reached are left and the `200` carries `stopped`, a sentence saying why (`409` when it was edited before the first).
+- The `200` also lists `failures` (each failed item's `title` and `error`) and `notActedOn` (each episode or track an action that ran left alone, with its `title` and `reason`; at most 200, `notActedOnCount` counts them all).
 
 ### Streams
 
