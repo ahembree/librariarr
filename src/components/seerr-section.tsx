@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { ColorChip } from "@/components/color-chip";
 import { ExternalLink } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { formatDate } from "@/lib/format";
 import { QualityChip } from "@/components/quality-chips";
 import { INTEGRATION_APP_STYLES } from "@/lib/theme/integration-colors";
 
@@ -67,13 +68,6 @@ const MIXED_REQUEST_STATUS_STYLE = {
   label: "Mixed",
   classes: STATUS_TONES.neutral,
 };
-
-function formatDate(value: string | null): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (isNaN(date.getTime())) return "—";
-  return date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
-}
 
 function summarizeRequesters(requests: SeerrRequestSummary[]): { display: string; full: string } {
   const unique = Array.from(new Set(requests.map((r) => r.requestedBy)));
@@ -176,7 +170,7 @@ export function SeerrInstanceCard({ match }: { match: SeerrMatch }) {
         {firstRequested && (
           <SeerrDetailRow
             label={requestCount === 1 ? "Requested" : "First Requested"}
-            value={formatDate(firstRequested)}
+            value={formatDate(firstRequested, "—")}
           />
         )}
         <SeerrDetailRow

@@ -99,8 +99,6 @@ export function buildGroupConditions(
   return result;
 }
 
-
-// ─── Pre-filter composition (EXTERNAL-aware) ───────────────────────────────
 //
 // When Phase 2 in-memory evaluation will run, the Phase 1 WHERE acts only as
 // a PRE-FILTER and must be a SUPERSET of the in-memory result — dropping a

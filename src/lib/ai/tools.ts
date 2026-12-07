@@ -82,8 +82,6 @@ function clampInt(value: unknown, def: number, min: number, max: number): number
   return Math.max(min, Math.min(max, Math.floor(n)));
 }
 
-// ─── Tools ──────────────────────────────────────────────────────────────
-
 const getLibraryOverview: AiTool = {
   definition: {
     name: "get_library_overview",

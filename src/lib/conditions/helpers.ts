@@ -5,8 +5,6 @@ import { STREAM_QUERY_FIELDS, isStreamQueryGroup } from "./stream-query";
 import type { Condition, ConditionGroup, ConditionFieldType } from "./types";
 import { USER_LAST_PLAYED_FIELD } from "./user-last-played";
 
-// ─── Field-set predicates ────────────────────────────────────────────────
-
 const ARR_FIELD_VALUES = new Set(
   CONDITION_FIELDS.filter((f) => f.requiresArr).map((f) => f.value),
 );
@@ -88,8 +86,6 @@ export function episodeLevelValue(item: Record<string, unknown>, field: string):
 export function isEnumerableField(field: string): boolean {
   return ENUMERABLE_FIELD_VALUES.has(field);
 }
-
-// ─── Operator validity ──────────────────────────────────────────────────
 
 const ALL_FIELD_TYPE_MAP = new Map<string, ConditionFieldType>(
   [...CONDITION_FIELDS, ...STREAM_QUERY_FIELDS].map((f) => [f.value, f.type]),
@@ -308,8 +304,6 @@ export const EXTERNAL_ID_FIELD = "hasExternalId";
  * no column and is evaluated only in Phase 2.
  */
 export const SEASONS_BEHIND_LATEST_FIELD = "seasonsBehindLatest";
-
-// ─── Tree walkers ────────────────────────────────────────────────────────
 
 /**
  * Whether any ENABLED rule in the tree satisfies `visitRule`, or any enabled

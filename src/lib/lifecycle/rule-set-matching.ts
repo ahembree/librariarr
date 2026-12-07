@@ -61,8 +61,6 @@ export function releasesStoredMatches(
   return (stored.stickyMatches && next.stickyMatches === false) || (!stored.enabled && next.enabled === true);
 }
 
-// ─── The rule set a run read ─────────────────────────────────────────────
-
 /**
  * The rule set columns a detection run's matches, and the actions scheduled
  * or run from them, depend on: what it matches (rules, scope, servers, the

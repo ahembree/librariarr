@@ -136,7 +136,6 @@ export const authRateLimiter = new RateLimiter(10, 15 * 60 * 1000, 10_000);
 // the admin's budget, as it always did.
 export const authGlobalRateLimiter = new RateLimiter(60, 15 * 60 * 1000);
 
-// ─── Addresses a sign-in has succeeded from ───
 //
 // Remembered by `AuthAttempt.succeeded()` and by `rememberAuthenticatedAddress`
 // for `KNOWN_ADDRESS_TTL_MS` (sliding), bounded so a run of successful
@@ -253,7 +252,6 @@ export function _resetKnownAddressesForTesting(): void {
 // charged through `checkAuthRateLimit(request, "ai-test")`.
 export const aiRateLimiter = new RateLimiter(30, 5 * 60 * 1000);
 
-// ─── Public API (/api/v1) ───
 //
 // A key is 256 bits of randomness, so no limiter here is what stops guessing —
 // nothing needs to. What they must never do is let one client's failures lock
@@ -342,7 +340,6 @@ export function checkRateLimit(
 // one admin account showed nowhere — but a line per refused request would let
 // the same run fill the log.
 const lockoutLogLimiter = new RateLimiter(1, 15 * 60 * 1000, 1_000);
-
 
 /**
  * `address` is the client address whose own budget ran out, or `null` when it

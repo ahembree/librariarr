@@ -249,7 +249,7 @@ export function Sidebar({ mobileOpen, onMobileOpenChange, initialCollapsed = fal
   // Auto-close mobile drawer on navigation
   useEffect(() => {
     if (isMobile) onMobileOpenChange(false);
-  }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps -- on navigation only
 
   // ⌘K / Ctrl+K opens the global title search palette.
   useEffect(() => {

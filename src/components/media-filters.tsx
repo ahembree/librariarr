@@ -1037,6 +1037,28 @@ function InlineSliderPopover({
   );
 }
 
+// Keys that are handled by popovers (not chip dropdowns)
+const RANGE_KEYS = new Set([
+  "search", "fileSizeMin", "fileSizeMax", "durationMin", "durationMax",
+  "yearConditions", "yearLogic",
+  "playCountConditions", "playCountLogic",
+  "ratingConditions", "ratingLogic",
+  "audienceRatingConditions", "audienceRatingLogic",
+  ...PROVIDER_RATING_FIELDS.flatMap((f) => [`${f}Conditions`, `${f}Logic`]),
+  "videoBitrateConditions", "videoBitrateLogic",
+  "audioBitrateConditions", "audioBitrateLogic",
+  "lastPlayedAtMin", "lastPlayedAtMax", "lastPlayedAtDays",
+  "addedAtMin", "addedAtMax", "addedAtDays",
+  "originallyAvailableAtMin", "originallyAvailableAtMax", "originallyAvailableAtDays",
+  "audioStreamCountConditions", "audioStreamCountLogic",
+  "subtitleStreamCountConditions", "subtitleStreamCountLogic",
+  "isWatchlisted",
+  "episodeCountConditions", "episodeCountLogic",
+  "watchedEpisodeCountConditions", "watchedEpisodeCountLogic",
+  "watchedEpisodePercentageConditions", "watchedEpisodePercentageLogic",
+  "lastEpisodeAiredAtMin", "lastEpisodeAiredAtMax", "lastEpisodeAiredAtDays",
+]);
+
 export function MediaFilters({ onFilterChange, externalFilters, mediaType, prefix, seriesAggregateFilters = false, streamCountFilters = false, resetKey }: MediaFiltersProps) {
   const [filters, setFilters] = useState<MediaFilterValues>({});
   const [searchInput, setSearchInput] = useState("");
@@ -1130,7 +1152,7 @@ export function MediaFilters({ onFilterChange, externalFilters, mediaType, prefi
       isExternalUpdate.current = false;
       onFilterChange(filters);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- reacts to filter changes only
   }, [filters]);
 
   // The filter options come from `/api/media/distinct-values`, a scan of every
@@ -1208,7 +1230,7 @@ export function MediaFilters({ onFilterChange, externalFilters, mediaType, prefi
       updateFilter("search", searchInput || undefined);
     }, 300);
     return () => clearTimeout(timeout);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- debounce keyed on typing only
   }, [searchInput]);
 
   // Computed slider bounds
@@ -1299,28 +1321,6 @@ export function MediaFilters({ onFilterChange, externalFilters, mediaType, prefi
     setDurationRange(null);
     onFilterChange({});
   };
-
-  // Keys that are handled by popovers (not chip dropdowns)
-  const RANGE_KEYS = new Set([
-    "search", "fileSizeMin", "fileSizeMax", "durationMin", "durationMax",
-    "yearConditions", "yearLogic",
-    "playCountConditions", "playCountLogic",
-    "ratingConditions", "ratingLogic",
-    "audienceRatingConditions", "audienceRatingLogic",
-    ...PROVIDER_RATING_FIELDS.flatMap((f) => [`${f}Conditions`, `${f}Logic`]),
-    "videoBitrateConditions", "videoBitrateLogic",
-    "audioBitrateConditions", "audioBitrateLogic",
-    "lastPlayedAtMin", "lastPlayedAtMax", "lastPlayedAtDays",
-    "addedAtMin", "addedAtMax", "addedAtDays",
-    "originallyAvailableAtMin", "originallyAvailableAtMax", "originallyAvailableAtDays",
-    "audioStreamCountConditions", "audioStreamCountLogic",
-    "subtitleStreamCountConditions", "subtitleStreamCountLogic",
-    "isWatchlisted",
-    "episodeCountConditions", "episodeCountLogic",
-    "watchedEpisodeCountConditions", "watchedEpisodeCountLogic",
-    "watchedEpisodePercentageConditions", "watchedEpisodePercentageLogic",
-    "lastEpisodeAiredAtMin", "lastEpisodeAiredAtMax", "lastEpisodeAiredAtDays",
-  ]);
 
   // Build categorized filter options from distinct data
   const categories = useMemo<FilterCategory[]>(() => {
@@ -1495,7 +1495,6 @@ export function MediaFilters({ onFilterChange, externalFilters, mediaType, prefi
   // Compute active filter chips (exclude range/date/search keys)
   const chipFilterKeys = useMemo(() => {
     return Object.keys(filters).filter((k) => !RANGE_KEYS.has(k));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters]);
 
   // Find a display label for a filter value (supports multi-select pipe-separated values)

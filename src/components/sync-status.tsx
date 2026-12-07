@@ -94,7 +94,7 @@ export function SyncStatus() {
         clearTimeout(hideTimerRef.current);
       }
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fetchStatus]);
 
   // This card had no SSE subscription at all — it duplicated sync-indicator's
   // 2s poll on the same page while every event it needed was already being

@@ -445,8 +445,6 @@ export function instanceRecycleBinRoutes(config: IntegrationConfig<RecycleBinCli
   return { GET };
 }
 
-// ─── Instance metadata (dropdown values) ───
-
 /**
  * How long an instance's metadata answer is kept: the rule editor and the
  * Query page read it on every visit and every instance pick, and each read

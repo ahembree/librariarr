@@ -139,7 +139,6 @@ export async function checkForUpdate(): Promise<UpdateCheckResult> {
           },
         );
 
-
         if (!response.ok) {
           logger.debug(
             "VersionCheck",
@@ -176,8 +175,6 @@ export async function checkForUpdate(): Promise<UpdateCheckResult> {
     unknownLatest,
   );
 }
-
-// ─── Changelog / Release Notes ───
 
 interface ReleaseNote {
   version: string;
@@ -267,7 +264,6 @@ export async function fetchReleaseNotes(): Promise<ReleaseNote[]> {
             signal: controller.signal,
           },
         );
-
 
         if (!response.ok) {
           logger.debug(

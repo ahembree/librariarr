@@ -199,8 +199,12 @@ function buildBaseWhere(
   return where;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function serializeItem(item: any): Record<string, unknown> {
+type SelectedItem = {
+  fileSize?: bigint | null;
+  library: { mediaServer: { id: string; name: string; type: string } | null };
+};
+
+function serializeItem(item: SelectedItem): Record<string, unknown> {
   return {
     ...item,
     fileSize: item.fileSize?.toString() ?? null,
@@ -939,16 +943,15 @@ async function executeUngrouped(
     orderBy = { [sortField]: order };
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const findArgs: any = { where, orderBy, select: selectToUse };
-
-  if (!useInMemoryPagination && limit > 0) {
-    findArgs.skip = (page - 1) * limit;
-    findArgs.take = limit;
-  }
+  const paged = !useInMemoryPagination && limit > 0;
 
   onProgress?.({ type: "phase", key: "query" });
-  const items = await prisma.mediaItem.findMany(findArgs);
+  const items = await prisma.mediaItem.findMany({
+    where,
+    orderBy,
+    select: selectToUse,
+    ...(paged ? { skip: (page - 1) * limit, take: limit } : {}),
+  });
   // Seasons Behind Latest has no column: measured per episode before Phase 2.
   if (hasSeasonsBehindLatestRules(groups)) await attachSeasonsBehindLatest(items as Array<Record<string, unknown>>);
 
@@ -1594,8 +1597,7 @@ function lookupExternalMeta(
   arrDataByType?: Record<string, ArrDataMap>,
   seerrDataByType?: Record<string, SeerrDataMap>,
 ): { arrMeta: ArrMetadata | undefined; seerrMeta: SeerrMetadata | undefined } {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const externalIds = ((item as any).externalIds ?? []) as Array<{ source: string; externalId: string }>;
+  const externalIds = (item.externalIds ?? []) as Array<{ source: string; externalId: string }>;
   const itemType = String(item.type ?? "");
 
   let arrMeta: ArrMetadata | undefined;

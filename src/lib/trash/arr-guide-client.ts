@@ -25,8 +25,6 @@ export class GuideArrClient {
     this.client = createIntegrationHttp(label, baseURL, apiKeyHeaders(apiKey), { timeout: 20000 });
   }
 
-  // ─── Custom formats ───
-
   async getCustomFormats(): Promise<ArrCustomFormat[]> {
     const { data } = await this.client.get<ArrCustomFormat[]>("/api/v3/customformat");
     return data;
@@ -45,14 +43,10 @@ export class GuideArrClient {
     return data;
   }
 
-  // ─── Languages (Radarr profile language resolution) ───
-
   async getLanguages(): Promise<ArrLanguage[]> {
     const { data } = await this.client.get<ArrLanguage[]>("/api/v3/language");
     return data;
   }
-
-  // ─── Quality profiles ───
 
   async getQualityProfiles(): Promise<ArrQualityProfile[]> {
     const { data } = await this.client.get<ArrQualityProfile[]>("/api/v3/qualityprofile");
@@ -82,8 +76,6 @@ export class GuideArrClient {
     return data;
   }
 
-  // ─── Quality definitions ───
-
   async getQualityDefinitions(): Promise<ArrQualityDefinition[]> {
     const { data } = await this.client.get<ArrQualityDefinition[]>("/api/v3/qualitydefinition");
     return data;
@@ -96,8 +88,6 @@ export class GuideArrClient {
     );
     return data;
   }
-
-  // ─── Naming config ───
 
   async getNamingConfig(): Promise<ArrNamingConfig> {
     const { data } = await this.client.get<ArrNamingConfig>("/api/v3/config/naming");

@@ -225,7 +225,6 @@ export function isGroupRecord(record: Record<string, unknown>): boolean {
 /** The series-aggregate fields (`isSeriesAggregate` in the registry). */
 const SERIES_AGGREGATE_FIELDS = CONDITION_FIELDS.filter((f) => f.isSeriesAggregate).map((f) => f.value);
 
-// ─── A group judged through its members ───────────────────────────────────
 //
 // A show (its episodes) or an artist (its tracks) evaluated as a whole is ONE
 // record. Some of its fields have a value for the whole group; every other

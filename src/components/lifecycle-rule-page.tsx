@@ -17,7 +17,9 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { RuleBuilder, ruleBuilderConfig, countAllRules, validateAllRules, groupScopeGateOf } from "@/components/rule-builder";
+import { RuleBuilder, ruleBuilderConfig, groupScopeGateOf } from "@/components/rule-builder";
+import { countAllRules } from "@/components/builder/tree-utils";
+import { validateConditionGroups } from "@/components/builder/condition-rules";
 import { BuilderWithPseudocode } from "@/components/builder/builder-with-pseudocode";
 import { IntegrationUnreachableBanner } from "@/components/integration-unreachable-banner";
 import { deriveIntegrationsStatus, arrTypeForMediaType } from "@/hooks/use-integrations-health";
@@ -665,7 +667,7 @@ export function LifecycleRulePage({
   // The only list this tab reads for itself; the rest come with `data`.
   useEffect(() => {
     void (async () => { await fetchCollections(); })();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, on mount
 
   // Fetch arr-specific metadata (tags, quality profiles, languages) when an instance is selected.
   // The "reset when arrInstanceId is cleared" half of this lives in handleArrInstanceChange below
@@ -1372,7 +1374,7 @@ export function LifecycleRulePage({
         `${window.location.pathname}?ruleSet=${encodeURIComponent(found.id)}#${targetHash}`,
       );
     }
-  }, [ruleSetIdFromUrl, editorData.ruleSets]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ruleSetIdFromUrl, editorData.ruleSets]); // eslint-disable-line react-hooks/exhaustive-deps -- re-runs only when the URL param or the loaded rule sets change
 
   const toggleRuleSetEnabled = async (id: string, currentEnabled: boolean) => {
     try {
@@ -2236,7 +2238,7 @@ export function LifecycleRulePage({
                             !!scopeBlockedReason ||
                             !collectionName.trim() ||
                             groups.length === 0 ||
-                            !validateAllRules(groups) ||
+                            !validateConditionGroups(groups) ||
                             serverIds.length === 0 ||
                             (ruleUsesArr && !arrInstanceId) ||
                             (ruleUsesSeerr && !seerrConnected)
@@ -2392,12 +2394,12 @@ export function LifecycleRulePage({
               blockedReason={scopeBlockedReason}
               onPreview={handlePreview}
               loading={previewing}
-              disabled={groups.length === 0 || !validateAllRules(groups) || serverIds.length === 0 || (ruleUsesArr && !arrInstanceId) || (ruleUsesSeerr && !seerrConnected)}
+              disabled={groups.length === 0 || !validateConditionGroups(groups) || serverIds.length === 0 || (ruleUsesArr && !arrInstanceId) || (ruleUsesSeerr && !seerrConnected)}
             />
             <TestMediaButton
               blockedReason={scopeBlockedReason}
               onTest={() => setShowTestMediaDialog(true)}
-              disabled={groups.length === 0 || !validateAllRules(groups) || serverIds.length === 0 || (ruleUsesArr && !arrInstanceId) || (ruleUsesSeerr && !seerrConnected)}
+              disabled={groups.length === 0 || !validateConditionGroups(groups) || serverIds.length === 0 || (ruleUsesArr && !arrInstanceId) || (ruleUsesSeerr && !seerrConnected)}
             />
             <SaveRuleSetButton
               blockedReason={scopeBlockedReason}
@@ -2413,7 +2415,7 @@ export function LifecycleRulePage({
                   setShowNewSaveOptions(true);
                 }
               }}
-              disabled={!isDirty || justSaved || !name || groups.length === 0 || !validateAllRules(groups) || loading || serverIds.length === 0 || (actionEnabled && (actionType !== "DO_NOTHING" || addArrTags.length > 0 || removeArrTags.length > 0) && !arrInstanceId) || (actionEnabled && isQualityProfileChangeAction(actionType) && targetQualityProfileId === null) || (actionEnabled && targetProfileMissing) || (actionEnabled && isQualityProfileChangeAction(actionType) && !!arrInstanceId && arrProfilesStatus !== "ready") || (collectionEnabled && !collectionName?.trim()) || (ruleUsesArr && !arrInstanceId) || (ruleUsesSeerr && !seerrConnected)}
+              disabled={!isDirty || justSaved || !name || groups.length === 0 || !validateConditionGroups(groups) || loading || serverIds.length === 0 || (actionEnabled && (actionType !== "DO_NOTHING" || addArrTags.length > 0 || removeArrTags.length > 0) && !arrInstanceId) || (actionEnabled && isQualityProfileChangeAction(actionType) && targetQualityProfileId === null) || (actionEnabled && targetProfileMissing) || (actionEnabled && isQualityProfileChangeAction(actionType) && !!arrInstanceId && arrProfilesStatus !== "ready") || (collectionEnabled && !collectionName?.trim()) || (ruleUsesArr && !arrInstanceId) || (ruleUsesSeerr && !seerrConnected)}
             />
             <div className="ml-auto flex gap-2">
               <Button

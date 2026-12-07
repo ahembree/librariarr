@@ -18,36 +18,8 @@ import {
 import { generateId } from "@/lib/utils";
 import { BaseBuilder } from "./builder/base-builder";
 import type { BuilderConfig, FieldContext } from "./builder/types";
-import {
-  countAllRules as _countAllRules,
-  validateAllRules as _validateAllRules,
-} from "./builder/tree-utils";
 
-// Backward-compat type aliases
-type QueryRule = Condition;
-type QueryGroup = ConditionGroup;
-
-// ─── Re-exports for backward compatibility ──────────────────────────────────
-
-export function countAllRules(groups: QueryGroup[]): number {
-  return _countAllRules(groups);
-}
-
-export function validateAllRules(groups: QueryGroup[]): boolean {
-  return _validateAllRules(
-    groups,
-    (field) =>
-      CONDITION_FIELDS.find((f) => f.value === field)?.type
-      ?? STREAM_QUERY_FIELDS.find((f) => f.value === field)?.type
-      ?? "text",
-    (op) => op === "isNull" || op === "isNotNull",
-    (field) => getConditionField(field)?.requiresUser === true,
-  );
-}
-
-// ─── Config ─────────────────────────────────────────────────────────────────
-
-function createRule(): QueryRule {
+function createRule(): Condition {
   return {
     id: generateId(),
     field: "title",
@@ -71,7 +43,7 @@ function fieldInvalidForSelectedTypes(
   return mediaTypes.every((t) => invalidFor.includes(t));
 }
 
-export const queryBuilderConfig: BuilderConfig<QueryRule, QueryGroup> = {
+export const queryBuilderConfig: BuilderConfig<Condition, ConditionGroup> = {
   fields: CONDITION_FIELDS,
   operators: CONDITION_OPERATORS,
   sections: CONDITION_SECTIONS,
@@ -177,11 +149,9 @@ export const queryBuilderConfig: BuilderConfig<QueryRule, QueryGroup> = {
   },
 };
 
-// ─── Component ──────────────────────────────────────────────────────────────
-
 interface QueryBuilderProps {
-  groups: QueryGroup[];
-  onChange: (groups: QueryGroup[]) => void;
+  groups: ConditionGroup[];
+  onChange: (groups: ConditionGroup[]) => void;
   distinctValues?: Record<string, string[]>;
   arrConnected?: boolean;
   arrUnreachable?: boolean;
@@ -211,7 +181,7 @@ export function QueryBuilder({
     includeEpisodes,
   };
   return (
-    <BaseBuilder<QueryRule, QueryGroup>
+    <BaseBuilder<Condition, ConditionGroup>
       groups={groups}
       onChange={onChange}
       distinctValues={distinctValues}

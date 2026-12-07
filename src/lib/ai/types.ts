@@ -16,8 +16,6 @@ export interface AiConfig {
   model: string;
 }
 
-// ─── Chat message model (provider-neutral) ──────────────────────────────
-
 export interface AiToolCall {
   id: string;
   name: string;
@@ -53,8 +51,6 @@ export interface AiProviderClient {
   testConnection(signal?: AbortSignal): Promise<{ ok: boolean; error?: string; model?: string }>;
 }
 
-// ─── Tool layer ─────────────────────────────────────────────────────────
-
 export type AiEvidenceKind =
   | "overview"
   | "breakdown"
@@ -83,8 +79,6 @@ export interface AiTool {
   definition: AiToolDefinition;
   execute(userId: string, args: Record<string, unknown>): Promise<AiToolResult>;
 }
-
-// ─── Streaming (NDJSON) contract with the browser ───────────────────────
 
 /** Intermediate events emitted while the assistant works (live "thinking"). */
 export type AiStreamEvent =

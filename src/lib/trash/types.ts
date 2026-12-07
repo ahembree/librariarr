@@ -8,8 +8,6 @@
  * Plus the derived catalog / status / plan types the API and UI consume.
  */
 
-// ─── Service + resource discriminators ───
-
 export const SERVICE_TYPES = ["SONARR", "RADARR"] as const;
 export type ServiceType = (typeof SERVICE_TYPES)[number];
 
@@ -27,8 +25,6 @@ export type ResourceType = (typeof RESOURCE_TYPES)[number];
 
 /** Synthetic trashId used for the singleton per-instance resources. */
 export const NAMING_TRASH_ID = "naming";
-
-// ─── TRaSH Guides JSON shapes ───
 
 export interface TrashSpecification {
   name: string;
@@ -110,8 +106,6 @@ export interface TrashNaming {
     anime?: Record<string, string>;
   };
 }
-
-// ─── Arr v3 API shapes (subset we touch) ───
 
 export interface ArrField {
   name: string;
@@ -206,8 +200,6 @@ export interface ArrNamingConfig {
   [key: string]: unknown;
 }
 
-// ─── Catalog (parsed guide, cached) ───
-
 export interface TrashCatalog {
   service: ServiceType;
   ref: string;
@@ -222,8 +214,6 @@ export interface TrashCatalog {
   naming: TrashNaming | null;
   fetchedAt: string;
 }
-
-// ─── Naming selection (stored on the managed resource) ───
 
 export interface NamingSelection {
   // Radarr
@@ -263,8 +253,6 @@ export interface QualityProfileSelection {
   /** Custom-format names excluded from the reset (exact, case-insensitive). */
   resetExcept?: string[];
 }
-
-// ─── Status (cross-reference guide ↔ instance ↔ managed) ───
 
 export type ItemStatus =
   /** Not present in the Arr and not managed — can be added. */
@@ -333,8 +321,6 @@ export interface StaleProfileFormats {
   /** The formats in the row's selection that are no longer in the guide. */
   formats: { trashId: string; name: string }[];
 }
-
-// ─── Sync plan / report (dry-run + apply) ───
 
 export type PlanAction = "CREATE" | "UPDATE" | "NOOP" | "SKIP" | "ERROR";
 

@@ -27,8 +27,6 @@ import { ReauthDialogHost } from "@/components/reauth-dialog-host";
 import { PlexLoginPrompt } from "@/components/plex-login-prompt";
 import { SERVER_TYPE_STYLES } from "@/lib/server-styles";
 
-// ─── Types ───
-
 interface PlexConnection {
   protocol: string;
   address: string;
@@ -116,8 +114,6 @@ function OnboardingContent({ onAskPlexLogin }: { onAskPlexLogin: () => void }) {
   const [manualLibraries, setManualLibraries] = useState<DiscoveredLibrary[]>([]);
   const [manualLibSelections, setManualLibSelections] = useState<Record<string, boolean>>({});
 
-  // ─── Plex OAuth (for users without a Plex token) ───
-
   /** Lists the account's Plex servers; true when there was a Plex token to list them with. */
   const fetchPlexServers = useCallback(async (): Promise<boolean> => {
     try {
@@ -171,8 +167,6 @@ function OnboardingContent({ onAskPlexLogin }: { onAskPlexLogin: () => void }) {
     },
   });
 
-  // ─── Mount: detect Plex token ───
-
   useEffect(() => {
     async function detect() {
       try {
@@ -189,10 +183,8 @@ function OnboardingContent({ onAskPlexLogin }: { onAskPlexLogin: () => void }) {
       }
     }
     detect();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- detect once, on mount
   }, []);
-
-  // ─── Plex server handlers ───
 
   const addPlexServer = async (server: PlexServer) => {
     setAddingServer(server.clientIdentifier);
@@ -294,8 +286,6 @@ function OnboardingContent({ onAskPlexLogin }: { onAskPlexLogin: () => void }) {
       [clientIdentifier]: { ...prev[clientIdentifier], [key]: !prev[clientIdentifier]?.[key] },
     }));
   };
-
-  // ─── Manual server handlers (Jellyfin/Emby) ───
 
   // Connect only TESTS the connection; the server is created on "Select
   // Libraries". Connect used to create it, and the form stays editable after a
@@ -399,8 +389,6 @@ function OnboardingContent({ onAskPlexLogin }: { onAskPlexLogin: () => void }) {
     }
   }, [manualServerId, manualLibraries, manualLibSelections]);
 
-  // ─── Navigation helpers ───
-
   const handleChooseServerType = (type: "PLEX" | "JELLYFIN" | "EMBY") => {
     if (type === "PLEX") {
       if (hasPlexToken) {
@@ -427,8 +415,6 @@ function OnboardingContent({ onAskPlexLogin }: { onAskPlexLogin: () => void }) {
     setMode("choose");
   };
 
-  // ─── Loading state ───
-
   if (loading) {
     return (
       <div className="flex min-h-dvh items-center justify-center">
@@ -436,8 +422,6 @@ function OnboardingContent({ onAskPlexLogin }: { onAskPlexLogin: () => void }) {
       </div>
     );
   }
-
-  // ─── Choose mode ───
 
   if (mode === "choose") {
     return (
@@ -517,8 +501,6 @@ function OnboardingContent({ onAskPlexLogin }: { onAskPlexLogin: () => void }) {
       </div>
     );
   }
-
-  // ─── Plex mode ───
 
   if (mode === "plex") {
     return (
@@ -714,8 +696,6 @@ function OnboardingContent({ onAskPlexLogin }: { onAskPlexLogin: () => void }) {
       </div>
     );
   }
-
-  // ─── Manual mode (Jellyfin / Emby) ───
 
   const colors = MANUAL_COLORS[manualType];
   const typeLabel = manualType === "JELLYFIN" ? "Jellyfin" : "Emby";

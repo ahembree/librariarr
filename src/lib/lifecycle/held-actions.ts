@@ -39,8 +39,6 @@
 import { formatDateTime } from "@/lib/format";
 import { groupScopeHoldReason, groupScopeViolation, type GroupScopeAction } from "@/lib/conditions/group-scope";
 
-// ─── The rule (server) ───────────────────────────────────────────────────
-
 /** A rule set's row, as far as whether its actions may run: its rules, scope and action. */
 export interface ActionHoldSubject extends GroupScopeAction {
   type: string;
@@ -104,8 +102,6 @@ export function scopeHoldReason(ruleSet: Omit<ActionHoldSubject, "actionsHeldSin
   const hold = actionHoldOf({ ...ruleSet, actionsHeldSince: null });
   return hold?.kind === "groupScope" ? hold.reason : null;
 }
-
-// ─── The Pending page ────────────────────────────────────────────────────
 
 /** A listing group's rule set, as far as its hold goes. */
 export interface HoldingRuleSet {

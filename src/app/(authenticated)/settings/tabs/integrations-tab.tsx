@@ -7,8 +7,6 @@ import { useIntegrationInstances } from "../use-integration-instances";
 import { IntegrationInstanceSection, type IntegrationSectionConfig } from "./integration-instance-section";
 import { INTEGRATION_APP_STYLES } from "@/lib/theme/integration-colors";
 
-// ─── Per-type configuration ───
-
 const ARR_EXTERNAL_URL_HINT = 'Used for "Open in" links. Falls back to URL above if empty.';
 
 const SONARR: IntegrationSectionConfig = {
@@ -113,8 +111,6 @@ const TRACEARR: IntegrationSectionConfig = {
   ),
 };
 
-// ─── Props ───
-
 interface IntegrationsTabProps {
   /** Each type's instances, as the page last read them. */
   instances: Record<IntegrationType, IntegrationInstance[]>;
@@ -123,8 +119,6 @@ interface IntegrationsTabProps {
   /** A Tracearr instance was edited: its URL may now name another Tracearr. */
   onTracearrUpdated: (id: string) => unknown;
 }
-
-// ─── Component ───
 
 /**
  * The instance lists come from the page (it loads them with the other tabs'

@@ -27,8 +27,6 @@ import type {
 } from "./types";
 import { diffValues } from "./diff";
 
-// ─── Custom formats ───
-
 /** TRaSH stores spec fields as an object ({ value: x }); the Arr API wants [{ name, value }]. */
 export function specFieldsToArray(fields: TrashSpecification["fields"]): ArrField[] {
   if (!fields) return [];
@@ -144,8 +142,6 @@ export function projectManagedFields(before: CfComparable, after: CfComparable):
   return { ...before, specifications };
 }
 
-// ─── Managed resource identity ───
-
 /** Names compare trimmed and case-insensitively, as the apps themselves do. */
 export const nameKey = (name: string) => name.trim().toLowerCase();
 
@@ -223,8 +219,6 @@ export function sameQualityProfileContent(
   const after = profileComparable(payload, service);
   return diffValues({ ...profileComparable(candidate, service), name: after.name }, after).length === 0;
 }
-
-// ─── Profile custom-format overlays (PROFILE_CF) ───
 
 /** A managed PROFILE_CF overlay: the profile it targets and its format scores. */
 export interface ProfileOverlay {
@@ -321,8 +315,6 @@ export function profileScoreOverrides(
   return out;
 }
 
-// ─── Quality definitions (sizes) ───
-
 /**
  * Merge TRaSH quality sizes into the instance's existing definitions. Existing
  * definitions are preserved (id/quality/title/weight); only the size fields for
@@ -371,8 +363,6 @@ export function qualityDefsComparable(defs: ArrQualityDefinition[]) {
   }
   return out;
 }
-
-// ─── Quality profiles ───
 
 function flattenSchemaQualities(items: ArrProfileItem[]): Map<string, ArrQualityRef> {
   const map = new Map<string, ArrQualityRef>();
@@ -707,8 +697,6 @@ export function findManagedQualityProfile(
       : undefined,
   );
 }
-
-// ─── Naming ───
 
 export function applyNaming(
   trash: TrashNaming,

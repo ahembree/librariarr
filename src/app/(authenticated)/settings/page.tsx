@@ -41,7 +41,6 @@ import { readUrlHash } from "@/lib/url-hash";
 import { tabFromHash, useHashTab } from "@/hooks/use-hash-tab";
 import { useHydrated } from "@/hooks/use-hydrated";
 
-// ─── Tab components ───
 // Each tab's code loads on demand (`lazySettingsTab`), with its data: the
 // page's own script carries none of them. Types only, from the tab modules.
 import { lazySettingsTab } from "./lazy-tab";
@@ -49,7 +48,6 @@ import type { AddServerDialogState, AddServerFormState, PurgeDialogState, SyncPr
 import type { CredentialsForm, PromptForm } from "./tabs/authentication-tab";
 import type { AiProvider } from "./tabs/ai-tab";
 
-// ─── Shared types ───
 import type {
   MediaServer,
   TracearrInstance,
@@ -81,8 +79,6 @@ const NO_INTEGRATION_INSTANCES: IntegrationInstanceLists = {
 
 /** Stable empty reference — see `visibleTracearrImportStatus`. */
 const NO_TRACEARR_IMPORT_STATUS: TracearrImportStatus[] = [];
-
-// ─── Tab navigation ───
 
 type SettingsTab = "general" | "scheduling" | "servers" | "integrations" | "notifications" | "authentication" | "ai" | "system";
 
@@ -135,10 +131,6 @@ const REALTIME_STATUS_POLL_MS = 60_000;
 /** The message to show for a failed integration save. */
 const integrationSaveError = responseErrorMessage;
 
-
-
-// ─── Tab navigation helpers ───
-
 /** Sticky vertical sub-nav for the settings panel (handoff §11). */
 function SettingsSubNav({
   activeTab,
@@ -189,8 +181,6 @@ function SettingsSubNav({
     </nav>
   );
 }
-
-// ─── Main component ───
 
 // The page's opening reads go out as one request (`GET /api/settings/bundle`);
 // a fetcher's later reads, after a save or an event, go to its route. A fresh
@@ -380,7 +370,6 @@ export default function SettingsPage() {
   const [chipColors, setChipColors] = useState<ChipColorMap>(DEFAULT_CHIP_COLORS);
   const { updateColors: updateChipColorContext } = useChipColors();
 
-
   // Log retention
   const [logRetentionDays, setLogRetentionDays] = useState(7);
   // Backup
@@ -432,8 +421,6 @@ export default function SettingsPage() {
   const [aiTesting, setAiTesting] = useState(false);
   const [aiTestResult, setAiTestResult] = useState<TestResult | null>(null);
 
-  // ─── Fetchers ───
-
   // Bumped each time a server list is applied: a progress read that was asked
   // for before it may be older than that list (see `fetchSyncProgress`).
   const serversRead = useRef(0);
@@ -474,7 +461,6 @@ export default function SettingsPage() {
       console.error("Failed to fetch schedule info:", error);
     }
   }, []);
-
 
   // The three schedules: a preset picker or a custom cron expression each,
   // saved to its route, after which the next-run times are re-read.
@@ -890,8 +876,6 @@ export default function SettingsPage() {
     }
   }, []);
 
-  // ─── Initial data loading ───
-
   // Each tab renders as soon as its OWN data is in. The page used to wait for
   // every tab's — two dozen requests, including the GitHub release check
   // behind system info — so the slowest of them decided when anything showed.
@@ -1105,8 +1089,6 @@ export default function SettingsPage() {
   // importer's own events already refetch.
   const pollTracearrImport = hasTracearrInstance && tracearrBackfillRunning;
   useFallbackPoll(() => { void fetchTracearrImportStatus(); }, TRACEARR_IMPORT_POLL_MS, pollTracearrImport);
-
-  // ─── Server handlers ───
 
   const testAddServerConnection = async () => {
     if (!addServerDialog) return;
@@ -1529,8 +1511,6 @@ export default function SettingsPage() {
     }
   };
 
-  // ─── Schedule handlers ───
-
   const handleScheduledJobTimeChange = async (value: string) => {
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) {
       setScheduledJobTime(value);
@@ -1581,8 +1561,6 @@ export default function SettingsPage() {
       setRunningJob(null);
     }
   };
-
-  // ─── General tab handlers ───
 
   const saveAccentColor = async (name: string) => {
     setAccentColor(name);
@@ -1968,8 +1946,6 @@ export default function SettingsPage() {
     }
   };
 
-  // ─── Notification handlers ───
-
   const saveDiscordSettings = async () => {
     setDiscordSaving(true);
     setDiscordTestResult(null);
@@ -2028,8 +2004,6 @@ export default function SettingsPage() {
       setDiscordTesting(false);
     }
   };
-
-  // ─── AI assistant handlers ───
 
   const saveAiSettings = async () => {
     setAiSaving(true);
@@ -2095,8 +2069,6 @@ export default function SettingsPage() {
       setAiTesting(false);
     }
   };
-
-  // ─── Authentication handlers ───
 
   const handlePlexLink = () => plexOAuth.startAuth();
 
@@ -2270,8 +2242,6 @@ export default function SettingsPage() {
     }
   };
 
-  // ─── System handlers ───
-
   // Confirmation happens in the SystemTab dialog before this is called.
   const handleClearImageCache = async () => {
     setClearingImageCache(true);
@@ -2290,13 +2260,9 @@ export default function SettingsPage() {
     }
   };
 
-  // ─── Loading gate ───
-
   if (!hydrated) {
     return <SettingsSkeleton />;
   }
-
-  // ─── Render ───
 
   return (
     <div className="p-4 sm:p-6 lg:p-8">

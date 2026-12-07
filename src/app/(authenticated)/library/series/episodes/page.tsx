@@ -80,8 +80,8 @@ export default function AllEpisodesPage() {
     const minWidth = isMobile ? MOBILE_LANDSCAPE_MIN_WIDTHS[size] : LANDSCAPE_MIN_WIDTHS[size];
     const contentWidth = estimateContentWidth(screenWidth);
     return Math.max(2, Math.floor((contentWidth + GRID_GAP) / (minWidth + GRID_GAP)));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [size, actualColumns]); // actualColumns changes on resize, so we recompute
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- actualColumns changes on resize, so the width is re-read
+  }, [size, actualColumns]);
 
   const grid = useVirtualPosterGrid({
     count: items.length,

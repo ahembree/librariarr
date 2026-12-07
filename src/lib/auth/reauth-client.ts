@@ -190,7 +190,6 @@ export function reauthWithPassword(password: string, signal?: AbortSignal): Prom
   return postConfirmation("/api/auth/reauth/password", { password }, "Couldn't confirm it's you", signal);
 }
 
-// ─── The shared prompt ───────────────────────────────────────────────────
 // One prompt at a time, shown by <ReauthDialogHost />. A request made while
 // one is open joins it: one confirmation answers both. Without a host
 // mounted, `confirmIdentity` answers false at once and the caller shows the

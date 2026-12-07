@@ -1,12 +1,10 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository. It states the rules and where things live; the reasoning and incident history behind each rule live in code comments and git history (`git log -S '<symbol>'`).
+Rules and where things live. Subsystem detail is in the project skills (`.claude/skills/`); reasoning and incident history are in code comments and git history (`git log -S '<symbol>'`).
 
 ## Project Overview
 
-Librariarr is a media library management webapp for Plex, Jellyfin, and Emby servers. It signs in with Plex OAuth (or local password / SSO), syncs media metadata from connected servers, provides filterable library browsing, and includes a lifecycle rule engine for automated media management (including deletion through Sonarr/Radarr/Lidarr).
-
-**Librariarr is a single-user (single-admin) application.** Setup permits exactly one admin account (`AppSettings.userId @unique`, setup gate in `src/app/api/auth/setup/route.ts`). Do not add multi-tenant defensiveness — see "Single-user model".
+Librariarr is a media library management webapp for Plex, Jellyfin and Emby: Plex OAuth (or local password / SSO) sign-in, media metadata sync, filterable library browsing, and a lifecycle rule engine for automated media management (including deletion through Sonarr/Radarr/Lidarr). **It is a single-user (single-admin) application** — see "Single-user model".
 
 ## Commands
 
@@ -41,35 +39,32 @@ pnpm exec vitest run tests/path/to/file.test.ts
 
 ### Testing
 
-Vitest 5 against real PostgreSQL test databases: global setup pushes the schema into `librariarr_test` and copies it to one database per worker (`librariarr_test_<VITEST_POOL_ID>`); `tests/setup/worker-env.ts` points each worker's `DATABASE_URL` at its own copy.
+Vitest 5 against real PostgreSQL: one database per worker (`librariarr_test_<VITEST_POOL_ID>`, copied from `librariarr_test`; `tests/setup/worker-env.ts`). Integration-test boilerplate: `api-test` skill.
 
-- `tests/setup/` — global setup, test DB client, session mocks, data factories. `tests/unit/` — pure logic. `tests/unit/hooks/` — React hooks: each file starts with `// @vitest-environment happy-dom` and uses `renderHook`/`act` from `@testing-library/react` (the rest of the suite runs in `node`). `tests/integration/` — route handlers against the real DB with external services mocked.
-- Every integration test mocks `@/lib/db` (test Prisma client) and `@/lib/logger`. External services (Plex, Sonarr, Radarr, Lidarr, …) are mocked with `vi.mock()`. Route imports come after all `vi.mock()` calls.
-- Auth: `setMockSession()` / `clearMockSession()` (`tests/setup/mock-session.ts`). The mock mirrors the real module, including the API-key branch (`rotateSession` throws, `isSessionValid` is true), `authenticatedAt` stamping, and a session object that answers `in`, spreads and `delete` like the real one.
-- `cleanDatabase()` (`tests/setup/test-db.ts`) truncates every table in `public` except `_prisma_migrations` (read from `pg_tables`) and drops the cached library listings (`media-list:`). A test that writes rows directly and then lists again must call `invalidateMediaCaches()`, as the app's writers do.
-- Constructor mocks use the `function()` keyword, not arrow functions (since Vitest 4). Use `vi.hoisted()` for variables referenced inside `vi.mock()` factories. `vi.mock()`, `vi.unmock()` and `vi.hoisted()` must sit at module top level — Vitest 5 throws when one is nested in a function, block or `describe`/`test` (`vi.doMock` is the in-test form). Mock call history is cleared before every test (`clearMocks` defaults to true in Vitest 5); implementations are kept.
-- Call handlers directly: `callRoute(GET, opts)` / `callRouteWithParams(POST, { id }, opts)`; `expectJson<T>(response, status)` parses and asserts the status.
-- Factories (`tests/setup/test-helpers.ts`): `createTestUser`, `createTestServer`, `createTestLibrary`, `createTestMediaItem`, `createTestRuleSet`, `createTestSonarrInstance`, `createTestRadarrInstance`, `createTestLidarrInstance`, `createTestSeerrInstance`, `createTestExternalId`, `createTestLogEntry`, `createTestApiKey` (returns `{ key, row }`).
-- Test files are type-checked by `pnpm build` (tsconfig includes `tests/`): a test that runs but fails `tsc` breaks the build.
-- Config: `pool: "forks"`, two projects — `unit` (`tests/unit/`, files run in parallel, so a unit test never shares a fixed path or port with another file) and `integration` (`tests/integration/`, files also run in parallel, at most 6 workers, each on its own database — so an integration test never shares a fixed path, port or database name with another file either; with `VITEST_SKIP_DB_SETUP` they run serially on `librariarr_test`), unit first (`sequence.groupOrder`); test timeout 15 s, hook timeout 30 s. `tests/setup/worker-env.ts` points `BACKUP_DIR`, `IMAGE_CACHE_DIR` and `LOG_ARCHIVE_DIR` at a per-worker directory of the run's temp dir (`TEST_RUNTIME_DIR`; CI cannot write the `/config` defaults); `tests/unit/setup/runtime-dirs.test.ts` fails if any is unset, under `/config` or shared between workers. A new env-overridable `/config` path goes in both. A test needing its own directory sets the variable before the module loads.
-- **Coverage requirement:** scope is `src/lib/**/*.ts` and `src/app/api/**/*.ts`. Every new or modified file there must have tests: each new route handler under `src/app/api/` gets an integration test in `tests/integration/`, each new `src/lib` module a unit test in `tests/unit/`. A fully covered lib does not make its route covered — bugs hide in the seams (session, validation, rate limiting, DB writes).
+- `tests/setup/` (test DB, session mock, factories in `test-helpers.ts`; `createTestApiKey` returns `{ key, row }`), `tests/unit/`, `tests/unit/hooks/` (`// @vitest-environment happy-dom` + `renderHook`/`act`; everything else runs in `node`), `tests/integration/` (route handlers on the real DB).
+- Integration tests mock `@/lib/db` and `@/lib/logger`, and external services with `vi.mock()`; route imports come after every `vi.mock()`. Constructor mocks use `function()`, not arrows; `vi.hoisted()` for variables used in `vi.mock()` factories. `vi.mock`/`vi.unmock`/`vi.hoisted` only at module top level (`vi.doMock` inside a test). Call history is cleared before every test; implementations are kept.
+- `setMockSession()` / `clearMockSession()` (`tests/setup/mock-session.ts`) mirror the real session module, API-key branch included. `callRoute(GET, opts)` / `callRouteWithParams(POST, { id }, opts)`; `expectJson<T>(response, status)`.
+- `cleanDatabase()` truncates every `public` table but `_prisma_migrations` and drops `media-list:` caches; a test that writes rows directly and then lists again calls `invalidateMediaCaches()`.
+- `pnpm build` type-checks tests: a test that fails `tsc` breaks the build.
+- Projects `unit` then `integration` (`pool: "forks"`, files in parallel, integration ≤ 6 workers; serial on `librariarr_test` under `VITEST_SKIP_DB_SETUP`): **a test never shares a fixed path, port or database name with another file**. Timeouts: test 15 s, hook 30 s.
+- `worker-env.ts` points `BACKUP_DIR`, `IMAGE_CACHE_DIR`, `LOG_ARCHIVE_DIR` at a per-worker dir under `TEST_RUNTIME_DIR` (`tests/unit/setup/runtime-dirs.test.ts`); a new env-overridable `/config` path goes in both. A test needing its own directory sets the variable before the module loads.
+- **Coverage requirement** (`src/lib/**/*.ts`, `src/app/api/**/*.ts`): every new or modified file has tests — a new route handler an integration test, a new `src/lib` module a unit test. A covered lib does not make its route covered.
 
 ### Browser E2E (Playwright)
 
-Real-browser tests in `e2e/*.spec.ts` (Playwright, separate from Vitest). Run with `pnpm e2e:docker` (Postgres + the production image + the Playwright image; browsers pre-baked) or `pnpm build && pnpm e2e:install && pnpm e2e` on the host; CI runs `.github/workflows/e2e.yml` on PRs. Setup, seeding (`e2e/seed.ts`, `dropAppCaches`), dashboard stubbing (`openDashboardInBrowser`), the spec list and the image tag rule are in the **`e2e-tests`** skill.
+`e2e/*.spec.ts`: `pnpm e2e:docker`, or `pnpm build && pnpm e2e:install && pnpm e2e`; CI `.github/workflows/e2e.yml`. Everything else: **`e2e-tests`** skill.
 
 ## Architecture
 
 **Stack:** Next.js 16 (App Router) · React 19 · TypeScript · PostgreSQL 18 · Prisma 7 · Tailwind CSS v4 · shadcn/ui · Docker
 
-- `src/app/(authenticated)/` — protected pages (`layout.tsx` validates the session and redirects): Dashboard (`/`), Settings (`/settings`), Library (`/library/movies`, `/library/series` with `/seasons` and `/episodes`, `/library/music`, `/library/history`), Query, Lifecycle (`/lifecycle/rules`, `/lifecycle/matches`, `/lifecycle/pending`, `/lifecycle/exceptions`), Tools (`/tools/streams`, `/tools/preroll`, `/tools/trash`, `/tools/ai`), System Logs (`/system/logs`).
-- `src/app/login/`, `src/app/onboarding/` — public. After sign-in the login page goes to `/` or `/onboarding` by the response's `hasServers` (`userHasServers`, `src/lib/api/has-servers.ts`, returned by `POST /api/auth/local/login` and both `plex/token` branches).
-- `src/app/api/` — API routes; all require a session except the auth endpoints. `src/app/api/v1/` is the public API (API key only).
-- `src/lib/` — server and shared logic; `src/components/` — UI (`src/components/ui/` is shadcn/ui, never edited directly); `src/hooks/` — React hooks.
+- `src/app/(authenticated)/` — protected pages (`layout.tsx` validates the session): Dashboard, Settings, Library, Query, Lifecycle, Tools, System Logs. `src/app/login/`, `src/app/onboarding/` — public; sign-in responses carry `hasServers` (`src/lib/api/has-servers.ts`) to pick `/` or `/onboarding`.
+- `src/app/api/` — routes, all session-guarded except auth; `src/app/api/v1/` — public API (API key only).
+- `src/lib/` — server and shared logic; `src/components/` — UI (`src/components/ui/` is shadcn/ui, never edited directly); `src/hooks/`.
 
 ### Subsystem skills
 
-Subsystem detail lives in project skills under `.claude/skills/`. **Load the matching skill before changing code in its area** — each one holds the invariants, the file map and the tests that enforce them.
+**Load the matching skill before changing code in its area.**
 
 | Area | Skill |
 |------|-------|
@@ -93,35 +88,24 @@ Subsystem detail lives in project skills under `.claude/skills/`. **Load the mat
 | Scaffolding: routes, tests, schemas, migrations, features | `api-route`, `api-test`, `zod-schema`, `prisma-migration`, `scaffold-feature` |
 | Running the app, screenshots | `run-librariarr` |
 
-**Keep skills current**: a change to behaviour, a default, a file path or an invariant a skill describes updates that skill in the same change. Skills hold rules and pointers; rationale and incident history go in code comments and commit messages.
+**Keep skills current**: a change to behaviour, a default, a file path or an invariant a skill describes updates that skill in the same change.
 
 ### Core libraries
 
-- `src/lib/db.ts` — Prisma singleton. Import `@/lib/db`, NOT `@/lib/prisma`.
-- `src/lib/auth/with-session.ts` — `withSession` (see "Route Session Guard").
-- `src/lib/validation.ts` — every Zod schema + `validateRequest`.
-- `src/lib/api/sanitize.ts` — `sanitize()`, `sanitizeErrorDetail()`.
-- `src/lib/api/json-response.ts` — `jsonResponse(request, body, init?)`: `NextResponse.json` for any route that can return more than a few KB. It never compresses: Next.js (≥ 16.4.6) gzips Route Handler responses itself and, since 16.4.5, drops a handler's own `Content-Encoding` (GHSA-pc58-hwjq-p385), so a body gzipped in a route leaves the server gzipped twice. Never set `Content-Encoding` in a route. Lists over 1,000 rows (up to three levels deep) serialise a slice at a time (`stringifyYielding`, byte-identical to `JSON.stringify`); the flat list routes shape rows with `mapInSlices`. Both yield to the event loop.
-- `src/lib/progress/stream.ts` — `progressStreamResponse(run, { request })`, the NDJSON progress protocol (query, query actions, rule preview, AI chat, history sync): uncompressed (Next.js does not compress `application/x-ndjson`, so each line leaves at once), the result written through `writeJsonYielding`, the run aborted by the request signal, and a `{ type: "heartbeat" }` line after 15 s without one (`HEARTBEAT_INTERVAL_MS`, so idle proxies keep the stream; readers ignore unknown types). A new streaming route passes `request`.
-- `src/lib/cache/` — `appCache`, `invalidateMediaCaches()` (see "In-Memory Cache").
-- `src/lib/integrations/http.ts` — `createIntegrationHttp` (see "Integrations" below).
-- `src/lib/url-normalize.ts` — `stripTrailingSlashes(url)`, the one trailing-slash rule.
-- `src/lib/concurrency.ts` — `mapWithConcurrency` (pool, fails fast), `settleWithConcurrency` (never stops).
-- `src/lib/logger.ts` — `logger` (backend), `apiLogger` (API), `dbLogger` (database); console + `LogEntry` table; debug needs `LOG_DEBUG=true`. A message is written as one bounded line (`logLine`) — it may quote text the app did not write. Sign-in failures and security-relevant changes are logged through `src/lib/auth/audit.ts` (`logSignInFailure`, `logSecurityChange`; `auth-security` skill). `GET /api/system/logs?count=false` skips the total (the page's 5 s refresh counts every 6th tick, `COUNT_EVERY_TICKS`); `/api/system/logs/sources` uses a recursive-CTE loose index scan.
-- `src/lib/theme/accent-colors.ts` — accent presets (OKLCH).
-- `src/lib/format.ts`, `src/lib/media/display-title.ts`, `src/lib/media/quality-chips.ts`, `src/lib/media/hover-data.ts`, `src/lib/media/stream-decision.ts` — the one place for dates, titles, quality chips, hover data and transcode decisions (see the `frontend` skill).
+- `src/lib/db.ts` — Prisma singleton: import `@/lib/db`, NOT `@/lib/prisma`.
+- `src/lib/validation.ts` (Zod schemas, `validateRequest`), `src/lib/auth/with-session.ts`, `src/lib/api/sanitize.ts` — see below.
+- `src/lib/api/json-response.ts` — `jsonResponse(request, body, init?)` for any route that can return more than a few KB; serialises big lists in slices (`stringifyYielding`, `mapInSlices`). Next.js compresses responses itself: **never set `Content-Encoding` in a route**.
+- `src/lib/progress/stream.ts` — `progressStreamResponse(run, { request })`, the NDJSON progress protocol (uncompressed, aborted by the request signal, a `heartbeat` line after 15 s idle; readers ignore unknown types). A new streaming route passes `request`.
+- `src/lib/cache/` — `appCache`, `invalidateMediaCaches()`. `src/lib/integrations/http.ts` — `createIntegrationHttp`.
+- `src/lib/url-normalize.ts` — `stripTrailingSlashes(url)`, the one trailing-slash rule. `src/lib/concurrency.ts` — `mapWithConcurrency` (fails fast), `settleWithConcurrency` (never stops).
+- `src/lib/logger.ts` — `logger`, `apiLogger`, `dbLogger` (console + `LogEntry`; debug needs `LOG_DEBUG=true`); every message is one bounded line (`logLine`). Sign-in failures and security changes go through `src/lib/auth/audit.ts`. `GET /api/system/logs?count=false` skips the total (`COUNT_EVERY_TICKS`); `/api/system/logs/sources` is a recursive-CTE loose index scan.
+- `src/lib/theme/accent-colors.ts` — accent presets. `src/lib/format.ts`, `src/lib/media/{display-title,quality-chips,hover-data,stream-decision}.ts` — the one place for dates, titles, quality chips, hover data, transcode decisions (`frontend` skill).
 
 ## Critical Conventions
 
 ### Single-user model
 
-Librariarr runs with exactly one admin account:
-
-- **Schema**: `AppSettings.userId @unique` — the DB rejects a second admin row.
-- **Setup gate**: `src/app/api/auth/setup/route.ts` and `src/app/api/auth/plex/token/route.ts` reject creating a second user.
-- **Check-setup**: `src/app/api/auth/check-setup/route.ts` uses `findFirst()` because there is one and only one admin.
-
-Code references `session.userId` because per-user resources (`MediaServer`, `RuleSet`, `LifecycleAction`, …) carry a `userId` FK — a normal relation, not a sign that more than one user can exist. **Never** add per-user cache keys, multi-tenant invalidation patterns, "no cross-tenant leak" tests or "tenant isolation" comments.
+Exactly one admin: `AppSettings.userId @unique`; `src/app/api/auth/setup/route.ts` and `src/app/api/auth/plex/token/route.ts` reject a second user; `check-setup` uses `findFirst()`. `userId` FKs are ordinary relations. **Never** add per-user cache keys, multi-tenant invalidation, "no cross-tenant leak" tests or "tenant isolation" comments.
 
 ### Route Session Guard
 
@@ -139,13 +123,11 @@ export const GET = withSession(async (session, request: NextRequest) => {
 export const DELETE = withSession(async (session, request: NextRequest, { params }: { params: Promise<{ id: string }> }) => { … });
 ```
 
-- It reads `getSession()`, so revocation, the settings bundle's `withSharedSession` and `withApiKey`'s principal all apply.
-- Declare only the parameters the handler reads: a handler of `(session)` alone is callable with no arguments (the settings bundle relies on that).
-- Do not write an inline `getSession()` + `isLoggedIn` check in a new route. Inline checks are only for the sign-in flows and where something must run first (a rate limit — `ai/chat`, `settings/ai/test`; the same-origin check — the SSO routes; the bundle's path validation).
+- It reads `getSession()`, so revocation, the settings bundle's `withSharedSession` and `withApiKey`'s principal apply.
+- Declare only the parameters the handler reads (the settings bundle calls `(session)` handlers with no arguments).
+- No inline `getSession()` + `isLoggedIn` check in a new route — only in sign-in flows and where something must run first (rate limit in `ai/chat`, `settings/ai/test`; SSO same-origin check; the bundle's path validation).
 
 ### API Request Validation
-
-All mutation routes validate through `src/lib/validation.ts`:
 
 ```typescript
 import { validateRequest, someSchema } from "@/lib/validation";
@@ -153,179 +135,152 @@ const { data, error } = await validateRequest(request, someSchema);
 if (error) return error;
 ```
 
-- All Zod schemas live in `src/lib/validation.ts` (never inline in a route), imported from `zod/v4`.
-- Validation failure → 400 `{ error: "Validation failed", details: [...] }`; malformed JSON → 400 `{ error: "Invalid JSON in request body" }`.
-- `validateOptionalRequest` for an optional body (`POST /api/servers/[id]/sync`): no body validates as `{}`, a present body must parse and match.
+- Every mutation route validates this way. All Zod schemas live in `src/lib/validation.ts` (never inline), imported from `zod/v4`.
+- 400 `{ error: "Validation failed", details }`; malformed JSON → 400 `{ error: "Invalid JSON in request body" }`. `validateOptionalRequest` for an optional body.
 
 ### API Response Security
 
-- Routes returning server/integration records wrap them in `sanitize()` (`src/lib/api/sanitize.ts`), which recursively masks `accessToken`, `apiKey`, `plexToken`, `passwordHash`, `backupEncryptionPassword`, `oidcClientSecret`, `aiApiKey` with `"••••••••"` (`MASKED_VALUE`).
-  ```typescript
-  return NextResponse.json({ server: sanitize(server) });
-  ```
-- Error text — including a failed connection's — goes through `sanitizeErrorDetail()` (strips internal paths, private IPs and `*.plex.direct` hostnames).
-- **A settings route returns only the fields its tab reads, never a whole `AppSettings` row** (it holds the backup passphrase, OIDC secret, AI key and Discord webhook, which `sanitize()` does not mask by name there). Always `select` on `appSettings` reads that reach a response (`tests/integration/settings/settings.test.ts`).
-- Integration edit flows test through server-side `[id]/test-connection` (POST `/api/integrations/{type}/{id}/test-connection`), never by sending stored keys to the browser. The `[id]` PUT tests the connection only when the URL (trailing slashes aside) or the key actually changes, and the forms require a passing test only then (`changesConnection`). Arr/Seerr forms send `externalUrl` only when it changed; add/edit errors show the first validation `details` entry via `integrationSaveError`.
-- Auth endpoints are rate-limited (see the `auth-security` skill) and answer 429 with `Retry-After`.
+- Server/integration records go out through `sanitize()`, which masks `accessToken`, `apiKey`, `plexToken`, `passwordHash`, `backupEncryptionPassword`, `oidcClientSecret`, `aiApiKey`. Error text goes through `sanitizeErrorDetail()`.
+- **A settings route returns only the fields its tab reads, never a whole `AppSettings` row**: always `select` on `appSettings` reads that reach a response (`tests/integration/settings/settings.test.ts`).
+- Stored keys never go to the browser: edit flows test through POST `/api/integrations/{type}/{id}/test-connection`; the `[id]` PUT tests, and the forms require a passing test, only when URL (trailing slashes aside) or key changes (`changesConnection`); Arr/Seerr forms send `externalUrl` only when it changed; errors show the first `details` entry (`integrationSaveError`).
 - Media queries verify ownership: `findFirst` with `library: { mediaServer: { userId: session.userId } }`, never a bare `findUnique({ where: { id } })`.
 
-### Authentication and step-up (essentials — detail in the `auth-security` skill)
+### Authentication and step-up (detail in the `auth-security` skill)
 
-- The session cookie carries identity only, never a credential; the Plex token is read from the `User` row via `getStoredPlexToken`. `getSession()` enforces revocation (`sessionVersion`).
-- **Every login path establishes its session through `rotateSession()`**, never `getSession()`.
-- Under an API key the cookie is never read; `getSession()` returns the key owner's frozen session.
-- **Actions that add a lasting way in, or expose a credential, need a recent sign-in** (`hasRecentLogin`, refused via `reauthRequired`): API key creation, a first password, Plex/SSO linking, backup create/download/restore and changing the backup encryption password, adding a Plex server by machine id (the token is looked up server-side), a server URL change or turning `tlsSkipVerify` on while its token stays, sending a stored key to a new URL (`refuseStoredKeyToNewUrl`), changing SSO's identity source (turning SSO on, `ssoMode`, `forwardAuthUserHeader`, the issuer while OIDC SSO is on), changing the forward-auth email or name header (copied into the account, which a session reads back; no forward-auth header may name a credential header), and turning password or Plex sign-in back on. The full list is in the `auth-security` skill. **Keep this list closed**: a new route that adds a sign-in method or long-lived credential, or returns or forwards a stored Plex token, must call it, and a route relaying a media server's responses must restrict what it asks for.
-- **Every client call to a recent-login-guarded route goes through `fetchWithReauth`** (`src/lib/auth/reauth-client.ts`); `tests/unit/auth/reauth-callers.test.ts` enforces it.
-- Credential-verifying routes are rate-limited and charged only on failure (`peekAuthRateLimit` + `reserveAuthAttempt`); `src/proxy.ts` applies the CSRF origin check to every non-GET/HEAD/OPTIONS `/api/*` request.
+- The session cookie carries identity only; the Plex token is read from the `User` row (`getStoredPlexToken`). `getSession()` enforces revocation. **Every login path uses `rotateSession()`**, never `getSession()`. Under an API key the cookie is never read.
+- **Actions that add a lasting way in, or expose a credential, need a recent sign-in** (`hasRecentLogin` / `reauthRequired`; full list in the skill). **Keep the list closed**: a new route that adds a sign-in method or long-lived credential, or returns or forwards a stored Plex token, must call it; a route relaying a media server's responses must restrict what it asks for.
+- **Every client call to a recent-login-guarded route goes through `fetchWithReauth`** (`src/lib/auth/reauth-client.ts`; `tests/unit/auth/reauth-callers.test.ts`).
+- Credential-verifying routes are charged only on failure (`peekAuthRateLimit` + `reserveAuthAttempt`) and answer 429 with `Retry-After`. `src/proxy.ts` CSRF-checks every non-GET/HEAD/OPTIONS `/api/*` request.
 
-### Public API (essentials — detail in the `public-api` skill)
+### Public API (detail in the `public-api` skill)
 
-- `/api/v1` accepts only API keys, and keys work nowhere else. Each file is `withApiKey(scope, handler)` over the internal route's handler; GET needs a read scope, every other method a write scope.
-- **Every new v1 route needs** an `API_OPERATIONS` entry (`src/lib/api-keys/openapi.ts`), a row in `tests/integration/api-v1/routes.test.ts`, a row in `docs/src/content/docs/docs/advanced/api.mdx`, and an update to the pinned table in `tests/unit/api-keys/v1-routes.test.ts`. Never wrap a handler that reads the stored Plex token, writes the session, streams, manages credentials, or runs heavy work inline.
-- Every write input a v1 route reaches is bounded with `.max()`; a value placed in a media-server or Arr URL path is one encoded segment. A key can never delete in bulk (fixed limits in `src/lib/api-keys/limits.ts`).
+- `/api/v1` accepts only API keys; keys work nowhere else. Each file is `withApiKey(scope, handler)` over the internal handler; GET needs a read scope, other methods a write scope.
+- **Every new v1 route needs** an `API_OPERATIONS` entry (`src/lib/api-keys/openapi.ts`), rows in `tests/integration/api-v1/routes.test.ts` and `docs/src/content/docs/docs/advanced/api.mdx`, and an update to `tests/unit/api-keys/v1-routes.test.ts`. Never wrap a handler that reads the stored Plex token, writes the session, streams, manages credentials, or runs heavy work inline.
+- Every write input is bounded with `.max()`; a value placed in a media-server or Arr URL path is one encoded segment. A key can never delete in bulk (`src/lib/api-keys/limits.ts`).
 
-### API Pagination
+### API Pagination (detail in the `library-listings` skill)
 
-- Params: `page` (1-based, default 1), `limit` (default 50, capped at 100–200; `0` = all, kept for the public API), `offset`, `sortBy`, `sortOrder`, parsed by `parseListPagination` (`src/lib/api/pagination.ts`); `index=1` adds the listing's index (`total`, A–Z `letters`, header `sums`; `src/lib/media/list-index.ts`).
-- **Library pages never load a whole list** (`limit=0`): `useLibraryList` reads a listing a page (`LIST_PAGE_SIZE`) at a time as the virtualizers scroll (`requestRange`), the index with the first page, and every whole-list feature (counts, sums, the A–Z jump, sorting) comes from the server. Detail and rules in the `frontend` and `library-listings` skills.
+- `parseListPagination` (`src/lib/api/pagination.ts`): `page`, `limit` (`0` = all, kept for the public API), `offset`, `sortBy`, `sortOrder`; `index=1` adds the listing index (`src/lib/media/list-index.ts`).
+- **Library pages never load a whole list**: `useLibraryList` reads a page at a time; counts, sums, the A–Z jump and sorting come from the server (`frontend` skill).
 - **Every pageable list route orders by a total order** — append `{ id: "asc" }` after the user's sort.
-- N+1 trick: fetch `limit + 1`; if over, pop and set `hasMore: true`. Response: `{ items: [...], pagination: { page, limit, hasMore } }`.
-- `startsWith` for server-side alphabet filtering (A–Z, or `#` for non-alpha). List payloads exclude `summary` (list state is typed `MediaListItem`).
-- The series/season and artist/album listings aggregate in SQL; see the `library-listings` skill.
+- Fetch `limit + 1` for `hasMore`; response `{ items, pagination: { page, limit, hasMore } }`. List payloads exclude `summary` (`MediaListItem`).
 
 ### Multi-Server Dedup
 
-- `resolveServerFilter(userId, serverId, libraryType)` (`src/lib/dedup/server-filter.ts`) is the **required first step** of every media query route: `{ serverIds, isSingleServer, preferredTitleServerId, … }`. When `isSingleServer` is false, add `where.dedupCanonical = true`.
-- `dedupKey` is a normalized hash of item metadata; `dedupCanonical = true` marks the preferred copy (`recomputeCanonical`, `src/lib/dedup/recompute-canonical.ts`). Server presence helpers: `getServerPresenceByDedupKey`, `getServerPresenceByGroup`.
+`resolveServerFilter(userId, serverId, libraryType)` (`src/lib/dedup/server-filter.ts`) is the **required first step** of every media query route; when `isSingleServer` is false add `where.dedupCanonical = true` (the preferred copy per `dedupKey`, `src/lib/dedup/recompute-canonical.ts`). Detail: `library-listings` skill.
 
 ### Series identity
 
-Episodes are stored, not shows, so a show is derived — and it is keyed on **`MediaItem.seriesKey`**, never on `parentTitle` (same-titled different shows — The Office UK vs US — would merge, blending the aggregates destructive rules read and letting a `DELETE_SONARR` resolve the wrong series).
+A show is keyed on **`MediaItem.seriesKey`** — never `parentTitle` (same-titled shows merge) or `grandparentRatingKey` (per server).
 
-- **The key** (`src/lib/media/series-key.ts`, the one shared helper): `computeSeriesKey` returns `tvdb:<id>` → else `tmdb:<id>` → else `title:<lower(trim(parentTitle))>`, from the **series-level** external ids every episode stores (the sync resolves show-level Guids via `grandparentRatingKey`). `resolveSeriesKey(row)` prefers the stored column and recomputes only for a row that predates it. `seriesKeySqlExpression()` is the SQL twin (backfill, migration 0015). Keep the three in lockstep (`tests/integration/media/series-key-backfill.test.ts`).
-- Not `grandparentRatingKey`: it is per server, so the same show on two servers would split. `seriesKey` merges the same show across servers (shared TVDB id) and separates same-titled shows.
-- **Written by the sync**: `buildRowParams` in `sync-server.ts` (SERIES rows; others NULL) and the incremental sync; legacy rows are backfilled by `backfillSeriesKeys` in `runBackfillIfNeeded` at startup.
-- **Read everywhere series group**: `series/grouped`, `seasons`, `series`, `all-seasons`, `watch-history` (accept `seriesKey`, legacy `parentTitle` fallback), `group-summary`, `search`; the query engine's grouped SQL and its actions route; both rule engines; the stats layer (`library-stats.ts`, `breakdown.ts`, `watch-analytics.ts`); `lifecycle/exception-guard.ts` (`protectionKey`); the Exceptions page grouping. Anything counting or ranking distinct shows keys on `seriesKey`. Series detail responses return `seriesKey` for use as the React key and for the detail routes.
-- The rule engines group **per library** (`libraryId::seriesKey`, in `evaluateSeriesScope`/`groupSeriesResults`/`aggregateEpisodesIntoSeries`) so a show on two servers stays two aggregates, which `detect-matches` collapses by Arr id. The library listings merge across servers by pure `seriesKey`.
+- `src/lib/media/series-key.ts`: `computeSeriesKey` → `tvdb:<id>`, else `tmdb:<id>`, else `title:<lower(trim(parentTitle))>`, from the series-level ids every episode stores (the sync resolves them via `grandparentRatingKey`); `resolveSeriesKey(row)` prefers the stored column; `seriesKeySqlExpression()` is the SQL twin. Keep the three in lockstep (`tests/integration/media/series-key-backfill.test.ts`).
+- Written by both syncs (`buildRowParams` in `sync-server.ts`; NULL on non-SERIES rows); legacy rows backfilled by `backfillSeriesKeys` in `runBackfillIfNeeded`.
+- **Anything that groups, counts or ranks shows keys on `seriesKey`**: listings and series detail routes (legacy `parentTitle` fallback; responses return `seriesKey`), search, the query engine and its actions, both rule engines (per library, `libraryId::seriesKey`), stats, `lifecycle/exception-guard.ts`, the Exceptions page.
 
 ### Artist identity
 
-Tracks carry the artist as `parentTitle` and every track stores its ARTIST's MusicBrainz id as `MUSICBRAINZ`; there is no artist-identity column. Compare artist titles with `normalizeArtistTitle` (`src/lib/media/artist-key.ts`). Grouping and the whole-artist exception guard are in the `lifecycle` skill.
+No artist-identity column: tracks carry the artist as `parentTitle` and its MusicBrainz id as `MUSICBRAINZ`. Compare titles with `normalizeArtistTitle` (`src/lib/media/artist-key.ts`); grouping: `lifecycle` skill.
 
 ### Naming series and episodes
 
-An episode row's `title` is the episode's name; the show is `parentTitle`. Name TV items through `src/lib/media/display-title.ts`: a show → `seriesTitleOf`; one episode → `formatEpisodeTitle` (`"<Show> SxxExx"`) or `formatMediaItemTitle` for any type; `formatEpisodeCode` is the bare `S01E02`; a playback session → `formatSessionMediaTitle` (`src/lib/media-server/session-title.ts`, from `grandparentTitle`, never `parentTitle`). Lifecycle actions are named with `actionTargetTitle` (`lifecycle` skill). Use the episode's own title only where the show is already on screen.
+An episode's `title` is its own name; the show is `parentTitle`. Name TV items only through `src/lib/media/display-title.ts` (`seriesTitleOf`, `formatEpisodeTitle`, `formatMediaItemTitle`, `formatEpisodeCode`), sessions through `formatSessionMediaTitle` (`grandparentTitle`, never `parentTitle`), lifecycle actions through `actionTargetTitle`. Rules: `frontend` skill.
 
 ### Play state and watch history (detail in the `watch-history` skill)
 
-- **`MediaItem.playCount` and `lastPlayedAt` only ever move forward**: every writer uses `GREATEST`/`Math.max`, never `= EXCLUDED`. DELETE rules read these columns.
-- A `WatchHistory` row is one play event. **"Counts as a play" has one definition**, `src/lib/media/watch-completion.ts` (`completedPlaySql` / `COMPLETED_PLAY_FILTER`, admitting the NULL a native row carries). Every consumer feeding play counts, `watchedByUser` rules or Seerr watch correlation must use it; a new consumer decides explicitly.
-- Every path that destroys watch history in bulk must withdraw the server's watch-history evidence (`src/lib/media/watch-evidence.ts`), and every withdrawal needs a writer that can restore it.
+- **`MediaItem.playCount` and `lastPlayedAt` only move forward**: `GREATEST`/`Math.max`, never `= EXCLUDED`.
+- **"Counts as a play" has one definition**, `src/lib/media/watch-completion.ts` (`completedPlaySql` / `COMPLETED_PLAY_FILTER`); every consumer of play counts, `watchedByUser` or Seerr watch correlation uses it, and a new one decides explicitly.
+- A path that destroys watch history in bulk withdraws the server's watch-history evidence (`src/lib/media/watch-evidence.ts`); every withdrawal needs a writer that can restore it.
 
 ### Events and polling (detail in the `realtime-events` skill)
 
-- **Events carry no figures** — only `meta.serverId` or a scope; the receiver refetches the route that owns the number.
-- **Every `AppEventType` must have at least one `useRealtime` subscriber** (`tests/unit/events/event-subscriber-coverage.test.ts`), or a `SERVER_ONLY` entry with a reason.
-- Polls are fallbacks: run them through `useFallbackPoll`, never delete one. **Do not remove `AuthenticatedShell`'s `useRealtime` call** — it keeps the shared `EventSource` open across navigations.
+- **Events carry no figures** — only `meta.serverId` or a scope; the receiver refetches.
+- **Every `AppEventType` has a `useRealtime` subscriber** or a `SERVER_ONLY` entry with a reason (`tests/unit/events/event-subscriber-coverage.test.ts`).
+- Polls are fallbacks through `useFallbackPoll`; never delete one. **Do not remove `AuthenticatedShell`'s `useRealtime` call.**
 
 ### Integrations (detail in `arr-api`, `seerr-api`, `watch-history`, `media-server-api`)
 
-- **Every integration client gets its axios instance from `createIntegrationHttp`** (`src/lib/integrations/http.ts`), which registers `configureRetry` before the `IntegrationError` converter (axios runs interceptors in order). **Every axios instance that carries a stored credential is created with `confineCredentials(baseURL)`** (`src/lib/http-credentials.ts`: no absolute request URLs, no credential on a redirect that leaves the configured origin) — the Arr/Seerr/Tracearr clients, both media-server clients and the AI provider. Writes are retried only when the failure provably preceded sending. `NO_RETRY` for interactive tests and probes. Media-server clients use `instrumentMediaServerClient`.
-- Integration routes are one-line builders over `src/lib/integrations/instance-routes.ts`. Stored keys never go to the browser — edit flows test through `[id]/test-connection`.
+- **Every integration client gets its axios instance from `createIntegrationHttp`.** **Every axios instance carrying a stored credential uses `confineCredentials(baseURL)`** (`src/lib/http-credentials.ts`) — Arr/Seerr/Tracearr, both media-server clients, the AI provider. `NO_RETRY` for interactive tests and probes; media-server clients use `instrumentMediaServerClient`.
+- Integration routes are one-line builders over `src/lib/integrations/instance-routes.ts`.
 - Bound every call to a possibly-dead instance (`withTimeout`, `UnreachableInstances`); a write's timeout is never a host-level failure.
 
 ### Lifecycle safety (detail in the `lifecycle` and `rule-engine` skills)
 
-- A rule set whose criteria depend on an external source that cannot answer (no enabled Arr/Seerr instance, un-established play history, Plex ratings a full sync has not read yet) is **skipped, never evaluated as empty** — `src/lib/lifecycle/evaluability.ts` is the single policy point, and every call site passes the Arr instance and servers it evaluates against (the rule set's, the editor's unsaved values, the tested item's server, or the query's servers).
-- A criterion whose value belongs to one episode or track may never make a whole show or artist an action's target: not at series/artist scope (every field the sync stores per episode or track is blocked there, Genre, Studio, Content Rating included), and not with the scope off under an action on the whole Sonarr series / Lidarr artist (`WHOLE_RECORD_ACTION_TYPES`, Arr tags, Lidarr's search after). `groupScopeViolation(type, seriesScope, rules, action)` (`src/lib/conditions/group-scope.ts`) is the one predicate: every save refuses it (an action-only change too), detection skips it, `actionHoldOf`/`actionHoldFor` (`src/lib/lifecycle/held-actions.ts`) hold its actions on every execution path (a scheduled action by its own snapshot as well), the editor gates criteria and actions on it, Preview, Test Media and the match diff refuse it with the editor's unsaved action (`src/lib/lifecycle/editor-action.ts`), and the Query page's own actions refuse a whole-record action on a query's per-episode/per-track criteria with it (`queryActionScopeViolation`, `src/lib/query/action-scope.ts`; server 400 and the action bar). A new condition field or action type must be classified, per library type and judgement, in `tests/unit/conditions/group-scope.test.ts`. The cross-system criteria series/artist scope allows (Matched By Rule Set, Has Pending Action, Server Count) are each member's own, so a show or artist matches only when the rule holds for EVERY member (`isEveryMemberField`, `matchGroupThroughMembers`) — never on a value folded across them.
-- An action never runs against matches or members computed from rules other than its rule set's current rules: a save that changes what it matches, turns sticky matches off or enables it again holds the actions (`actionsHeldSince`, `releasesStoredMatches`), and every step already under way re-checks the rule set's version (`ruleSetVersion`, `src/lib/lifecycle/rule-set-matching.ts`) before it writes or acts — detection's match write, hold release and scheduling under a row lock (`lockRuleSetAtVersion`), the executor's pass 2 and the Execute route per item.
-- An exception protects every copy of an item (same `dedupKey`), and a whole-record delete is cancelled when any item of its group is excepted.
-- The lifecycle and query engines share one implementation of both evaluation phases — fix operator/NULL semantics once, in the shared functions. A shared evaluator returning `null` (unknown operator) must match nothing without applying `negate`.
+- A rule set whose criteria need an external source that cannot answer is **skipped, never evaluated as empty**: `src/lib/lifecycle/evaluability.ts` is the single policy point, and every call site passes the Arr instance and servers it evaluates against.
+- A per-episode/per-track criterion may never make a whole show or artist an action's target. `groupScopeViolation(type, seriesScope, rules, action)` (`src/lib/conditions/group-scope.ts`) is the one predicate, checked by saves, detection, every execution path (`actionHoldOf`/`actionHoldFor`), the editor and Query actions (`queryActionScopeViolation`). **A new condition field or action type must be classified in `tests/unit/conditions/group-scope.test.ts`.** Cross-system criteria at series/artist scope must hold for every member (`isEveryMemberField`).
+- An action never runs on matches computed from rules other than its rule set's current ones: a save that changes what it matches holds its actions (`actionsHeldSince`), and every step under way re-checks `ruleSetVersion` (`src/lib/lifecycle/rule-set-matching.ts`) before it writes or acts.
+- An exception protects every copy of an item (same `dedupKey`); a whole-record delete is cancelled when any item of its group is excepted.
+- Lifecycle and query engines share both evaluation phases — fix operator/NULL semantics once, in the shared functions. A shared evaluator returning `null` matches nothing without applying `negate`.
 - Never sync a Plex collection per rule set — membership is the union of every contributing rule set.
 
 ### Cross-bundle singletons
 
-In a production build the job worker and the realtime manager (started from `instrumentation.ts`) load their own copy of every module, and the route handlers another. **Any in-process state both sides read or write — a bus, registry, cache, lock — must be pinned to `globalThis` unconditionally** (`globalForX.x ??= new X()`), never with the dev-only HMR idiom (`if (process.env.NODE_ENV !== "production") global… = …`), which is one object in dev and tests and two in production.
+In production the job worker and realtime manager (from `instrumentation.ts`) and the route handlers load separate module copies. **State both sides read or write (bus, registry, cache, lock) is pinned to `globalThis` unconditionally** (`globalForX.x ??= new X()`), never with the dev-only `if (process.env.NODE_ENV !== "production")` idiom. State one side alone touches needs no pin.
 
-- `tests/unit/events/cross-bundle-state.test.ts` walks the import graph from `instrumentation.ts` and every route/page/layout and lists the module-level state of each module both load; each must be pinned or listed in its `ALLOWED` map with a reason.
-- `tests/unit/events/no-dev-only-global-pin.test.ts` refuses the dev-only pattern under `src/` (only `src/lib/db.ts` is allowed).
-- `tests/unit/events/process-singletons.test.ts` loads each shared registry twice under `NODE_ENV=production` — add new ones there. `e2e/realtime-push.spec.ts` runs the real production build.
-- State only one side touches (e.g. the rate limiters) needs no pin. Pinning can change behaviour: the shared media-server circuit breaker (`health-cache.ts`) is why `testConnection` sends `BYPASS_BREAKER` + `NO_RETRY` (`tests/unit/media-server/connection-test-breaker.test.ts`) and `fetchImage` sends `NO_BREAKER_MARK`.
+- Enforced by `tests/unit/events/cross-bundle-state.test.ts` (pinned or `ALLOWED` with a reason), `no-dev-only-global-pin.test.ts` (only `src/lib/db.ts` exempt) and `process-singletons.test.ts` (add new registries there); `e2e/realtime-push.spec.ts` runs the real build.
+- The pinned media-server circuit breaker (`health-cache.ts`) is why `testConnection` sends `BYPASS_BREAKER` + `NO_RETRY` and `fetchImage` sends `NO_BREAKER_MARK`.
 
 ### In-Memory Cache
 
-`appCache` (`src/lib/cache/memory-cache.ts`) — in-process (no Redis), not persisted, **pinned to `globalThis`** (`tests/unit/cache/memory-cache.test.ts`):
+`appCache` (`src/lib/cache/memory-cache.ts`): in-process, **pinned to `globalThis`**, default TTL 60 s, bounded (`maxEntries`).
 
-- `get<T>(key)`, `set(key, data, ttlMs?)`, `getOrSet(key, compute, ttlMs?, { shouldCache? })` — single-flight; an `invalidate`/`invalidatePrefix`/`clear` hitting a key mid-compute keeps that result out of the cache. Use `shouldCache(value)` to keep a bad result (a `partial` Seerr walk) out while still answering waiters — never cache-then-`invalidate`.
-- `invalidate(key)`, `invalidatePrefix(prefix)`, `clear()`. Default TTL 60 s; bounded (`maxEntries`, expired-then-oldest).
-- **Library listing responses** are cached under `media-list:` by `withListResponseCache` (`src/lib/api/cached-list-response.ts`), and the grouped listings' sorted rows between page requests by `memoListRows` (`src/lib/api/list-rows-memo.ts`, same prefix); see the `library-listings` skill.
-- **Always call `invalidateMediaCaches()`** (`src/lib/cache/invalidate.ts`) after any mutation that changes media items, server membership, dedup canonical selection, or title/artwork preference — sync, purge, server CRUD, the library enable/disable route (`PUT /api/servers/[id]/libraries`), the dedup/title-preference settings routes. It drops every media-derived prefix: `server-filter:`, `stats:`, `group-summary:`, `cross-tab:`, `custom-stats:`, `timeline:`, `distinct-values` (incl. `distinct-values:genres`), `watch-history-filters:`, `recently-added:`, `image-meta:`, `query-action-live:`, `query-distinct-values`, `media-list:` (`tests/unit/cache/invalidate.test.ts`). Never hand-roll partial invalidation. Rule set create/rename/delete calls `invalidateRuleSetNameCaches()`.
+- `get`, `set(key, data, ttlMs?)`, `getOrSet(key, compute, ttlMs?, { shouldCache? })` (single-flight; an invalidation mid-compute keeps the result out), `invalidate`, `invalidatePrefix`, `clear`. Keep a bad result out with `shouldCache` — never cache-then-`invalidate`.
+- Listing responses and grouped rows are cached under `media-list:` (`withListResponseCache`, `memoListRows`; `library-listings` skill).
+- **Always call `invalidateMediaCaches()`** (`src/lib/cache/invalidate.ts`) after any mutation that changes media items, server membership, dedup canonical selection, or title/artwork preference (sync, purge, server CRUD, `PUT /api/servers/[id]/libraries`, dedup/title-preference settings). It drops every media-derived prefix: `server-filter:`, `stats:`, `group-summary:`, `cross-tab:`, `custom-stats:`, `timeline:`, `distinct-values` (incl. `distinct-values:genres`), `watch-history-filters:`, `recently-added:`, `image-meta:`, `query-action-live:`, `query-distinct-values`, `media-list:` (`tests/unit/cache/invalidate.test.ts`). Never hand-roll partial invalidation. Rule set create/rename/delete calls `invalidateRuleSetNameCaches()`.
 
-### Filter Utilities
+### Filter Utilities (detail in the `library-listings` skill)
 
-- `src/lib/filters/build-where.ts` — `applyCommonFilters(where, params, genreSpellings?, resolutionSpellings?, opts?)` mutates a `Prisma.MediaItemWhereInput` from the standard params. Multi-select values are pipe-separated (`?resolution=4K|1080P`); condition filters are `op:value` pairs with logic (`?yearConditions=gte:2020|lte:2024&yearLogic=and`). `applyStartsWithFilter` handles `#` and A–Z.
-- **Every user-supplied value that lands in a LIKE-shaped comparison goes through `escapeLike`** (`src/lib/filters/escape-like.ts`) — Prisma `contains`/`startsWith`/insensitive `equals` and raw `ILIKE` all treat `%`/`_` as wildcards. Escape at the site of use, never in a parser.
-- Pass the genre and resolution spellings (`loadGenreSpellings`, `loadResolutionSpellings`) — genre matching is case-insensitive. Detail in the `library-listings` skill.
+- `applyCommonFilters(where, params, genreSpellings?, resolutionSpellings?, opts?)` (`src/lib/filters/build-where.ts`); pass `loadGenreSpellings` / `loadResolutionSpellings`. `applyStartsWithFilter` handles `#` and A–Z.
+- **Every user-supplied value in a LIKE-shaped comparison goes through `escapeLike`** (`src/lib/filters/escape-like.ts`), at the site of use, never in a parser.
 
 ### Prisma and Database
 
-- Import as `import { prisma } from "@/lib/db"`. The client is generated to `src/generated/prisma` (types: `@/generated/prisma/client`).
-- `fileSize` is `BigInt`: serialize to string in API responses, convert back on the frontend.
-- Production runs `prisma migrate deploy` then `prisma db push` (the entrypoint always runs both). Schema changes need a migration file for production (`prisma-migration` skill); dev uses `db push`.
-- **A new Prisma model must be placed in `BACKUP_TABLE_ORDER` or `BACKUP_EXCLUDED_TABLES`** (`src/lib/backup/backup-service.ts`; `tests/unit/backup/table-order.test.ts`) — see the `backup-restore` skill.
-- **Mind Postgres' JIT on new raw aggregates**: any statement whose estimated cost passes `jit_above_cost` (100,000) pays ~600 ms of compilation. Correlated per-row subqueries cross it easily (`EXPLAIN ANALYZE` shows a `JIT:` section). Prefer a join or a batched `id = ANY($1)` lookup.
-- **A list as long as a library never goes into one `in` list** (32,767 bind parameters per statement. Prisma 7 splits one over-long `in` into several statements for a `findMany` without `orderBy`/`take`/`skip` — beside a relation filter or a short second list too — and for `updateMany`/`deleteMany`; it refuses with P2029 when that `findMany` has `orderBy`, `take` or `skip`, for `count`/`groupBy`/`aggregate`, and when two long lists share one query). Send ONE array parameter in raw SQL (`= ANY($1::text[])`) or slice through `inChunks`/`findInChunks` (`src/lib/conditions/in-chunks.ts`, `IN_CHUNK_SIZE` 10,000), inside one transaction when it must be all-or-nothing (`tests/integration/lifecycle/large-id-lists.test.ts`).
-- **Indexes earn their place with an `EXPLAIN ANALYZE`**, recorded in the migration (see `0030_query_indexes`). An index no plan picks still costs every write.
-- **Some indexes exist only in migration SQL** (`0030`): the expression index `MediaItem(type, LOWER(TRIM("parentTitle")))` and partial GIN trigram indexes on `title`/`parentTitle`/`albumTitle` (created in a guarded `DO` block that skips them with a NOTICE when `pg_trgm` is unavailable). The entrypoint's `db push` leaves expression/partial indexes alone (a plain undeclared index would be dropped; Prisma's `partialIndexes` preview would drop them unless declared). Databases built by `db push` alone (dev, test, e2e) lack them, so a plan measured there is not the production plan.
+- `import { prisma } from "@/lib/db"`; client in `src/generated/prisma` (types `@/generated/prisma/client`). `fileSize` is `BigInt`: a string in responses, converted back on the frontend.
+- Production runs `prisma migrate deploy` then `prisma db push`: schema changes need a migration file (`prisma-migration` skill).
+- **A new model goes in `BACKUP_TABLE_ORDER` or `BACKUP_EXCLUDED_TABLES`** (`src/lib/backup/backup-service.ts`; `tests/unit/backup/table-order.test.ts`).
+- **Mind JIT on new raw aggregates**: past `jit_above_cost` (100,000) a statement pays ~600 ms compiling (`EXPLAIN ANALYZE` shows `JIT:`). Prefer a join or a batched `id = ANY($1)` over correlated per-row subqueries.
+- **A list as long as a library never goes into one `in` list** (32,767 bind parameters; Prisma 7 refuses with P2029 when a `findMany` has `orderBy`/`take`/`skip`, for `count`/`groupBy`/`aggregate`, or for two long lists in one query). Send one array parameter (`= ANY($1::text[])`) or slice with `inChunks`/`findInChunks` (`src/lib/conditions/in-chunks.ts`, `IN_CHUNK_SIZE` 10,000), in one transaction when all-or-nothing (`tests/integration/lifecycle/large-id-lists.test.ts`).
+- **Indexes earn their place with an `EXPLAIN ANALYZE`** recorded in the migration (`0030_query_indexes`). Its expression index (`MediaItem(type, LOWER(TRIM("parentTitle")))`) and trigram GIN indexes exist only in migration SQL, so `db push`-built databases (dev, test, e2e) lack them and their plans are not production's.
 
 ### Styling
 
-- Tailwind CSS v4 with the **OKLCH** colour model (not HSL); CSS variables in `src/app/globals.css`. Dark mode is hardcoded (`className="dark"` on `<html>`). shadcn/ui "new-york".
-- **Fonts**: Sora (`font-display`), Plus Jakarta Sans (`font-sans`), JetBrains Mono (`font-mono`), self-hosted from `@fontsource-variable/*` (imported in `layout.tsx`, families in globals.css `@theme`). Never `next/font/google` (it downloads during `next build`).
-- Every page `<h1>`: `text-2xl sm:text-3xl font-bold font-display tracking-tight` (use `PageHeader`).
-- Accent colours override `--primary`, `--primary-foreground`, `--ring`, `--sidebar-primary`. Preset names are persisted in `AppSettings.accentColor` — never rename them.
-- **Colour comes from tokens, never raw Tailwind palette classes** (`text-green-500`, `bg-blue-500/10`, `text-yellow-500`…). Status is the four status hues with their `-dim` fills (`green` success/active, `amber` pending/warning, `red` failed, `sky` info/running/update — chip `border-<hue>/25 bg-<hue>-dim text-<hue>`, neutral `bg-muted/40 text-muted-foreground`). What a thing *is* takes an identity token, never a status hue: `excluded` (an item under a lifecycle exception), `app-sonarr|radarr|lidarr|seerr|tracearr` through `INTEGRATION_APP_STYLES` (`src/lib/theme/integration-colors.ts`), `media-movie|series|music` through `MEDIA_TYPE_BADGE_COLORS` (they keep the chips' original colours — `media-movie` aliases `sky`, `media-music` aliases `green`, `media-series` is purple), server types through `SERVER_TYPE_STYLES` (Plex is orange everywhere, login and onboarding included). Charts use `--chart-1` … `--chart-15` and `--chart-other` only — `AUTO_HEX`/`OTHER_HEX` in `src/components/dashboard/chart-palette.ts` are `var(--chart-N)` strings, axes `var(--muted-foreground)`, grids `var(--border)`, heatmaps blend with `color-mix()`. `tests/unit/theme/integration-colors.test.ts` and `media-type-colors.test.ts` pin the identity sets.
-- Section headings (`<h2>`) are `text-xl font-bold font-display`; every small uppercase label is the `.eyebrow` class (mono), never a sans `uppercase tracking-wider` copy. Button labels are Title Case. No coloured left-border accents and no decorative gradients (only the atmosphere, auth backdrop, sidebar wash and artwork scrims).
-- **Mobile / PWA**: installable (`src/app/manifest.ts`, theme colour `#0c0d10`, `viewport-fit=cover`). Below `md` (768px) the shell shows a glass header whose hamburger opens the drawer. Safe-area utilities: `.pt-safe`, `.pb-safe`, `.px-safe`/`.pl-safe` (app frame and full-screen panel use `.px-safe`, the drawer `.pl-safe`). Size frames and caps in `dvh`, never `vh` (`h-dvh`, `max-h-[85dvh]`, `min-h-dvh` for a full-page frame; `tests/unit/app/viewport-units.test.ts` refuses `h-screen`, `min-h-screen` and any `h-[…vh]`, `min-h-[…vh]` or `max-h-[…vh]`). Every page must fit 320px: toolbars `flex-wrap`, card headers with actions stack below `sm`, tab strips scroll in their own `max-w-full overflow-x-auto` box (style guide "Phone Widths").
-- **Full style guide:** `docs/src/content/docs/docs/development/style-guide.mdx` — consult when making UI changes.
+- Tailwind v4, **OKLCH** colours (not HSL) in `src/app/globals.css`; dark mode hardcoded (`className="dark"`); shadcn/ui "new-york". Fonts Sora (`font-display`), Plus Jakarta Sans (`font-sans`), JetBrains Mono (`font-mono`), self-hosted from `@fontsource-variable/*` (imported in `layout.tsx`, families in `globals.css` `@theme`) — never `next/font/google`.
+- Page `<h1>`: `text-2xl sm:text-3xl font-bold font-display tracking-tight` (`PageHeader`); `<h2>`: `text-xl font-bold font-display`; small uppercase labels `.eyebrow`; button labels Title Case.
+- Accents override `--primary`, `--primary-foreground`, `--ring`, `--sidebar-primary`; preset names persist in `AppSettings.accentColor` — never rename them.
+- **Colour comes from tokens, never raw palette classes** (`text-green-500`…). Status: `green`/`amber`/`red`/`sky` with `-dim` fills (chip `border-<hue>/25 bg-<hue>-dim text-<hue>`; neutral `bg-muted/40 text-muted-foreground`). Identity never takes a status hue: `excluded`, `INTEGRATION_APP_STYLES` (`src/lib/theme/integration-colors.ts`), `MEDIA_TYPE_BADGE_COLORS` (`media-movie` = `sky`, `media-music` = `green`, `media-series` purple), `SERVER_TYPE_STYLES` (Plex orange everywhere); pinned by `tests/unit/theme/integration-colors.test.ts` and `media-type-colors.test.ts`. Charts use only `--chart-1`…`--chart-15` and `--chart-other` (`src/components/dashboard/chart-palette.ts`), axes `var(--muted-foreground)`, grids `var(--border)`, heatmaps `color-mix()`.
+- No coloured left-border accents or decorative gradients (beyond the atmosphere, auth backdrop, sidebar wash and artwork scrims).
+- **Mobile / PWA** (`src/app/manifest.ts`, theme colour `#0c0d10`, `viewport-fit=cover`): below `md` a glass header opens the drawer; safe-area utilities `.pt-safe`, `.pb-safe`, `.px-safe` (app frame, full-screen panel), `.pl-safe` (drawer). Size in `dvh`, never `vh` (`tests/unit/app/viewport-units.test.ts` refuses `h-screen`, `min-h-screen` and `h-`/`min-h-`/`max-h-[…vh]`). Every page fits 320px: toolbars `flex-wrap`, card headers with actions stack below `sm`, tab strips scroll in their own `max-w-full overflow-x-auto` box (style guide "Phone Widths").
+- **Style guide:** `docs/src/content/docs/docs/development/style-guide.mdx` — consult for UI changes.
 
 ### Data Patterns
 
-- TV episodes are individual `MediaItem` rows with `parentTitle` (series name), `seasonNumber`, `episodeNumber`; series identity is `seriesKey` (above).
-- `LibraryType`: `MOVIE`, `SERIES`, `MUSIC`.
-- External IDs (TMDB, TVDB, IMDB, MUSICBRAINZ, MBID) live in `MediaItemExternalId` — Arr correlation: movies via TMDB → Radarr, series via TVDB → Sonarr, music via the artist's MusicBrainz id → Lidarr.
-- `WatchHistory` rows are play events — see the `watch-history` skill.
-- Dynamic range normalizes to "Dolby Vision", "HDR10+", "HDR10", "HLG" or "SDR"; audio profile to "Dolby Atmos", "Dolby TrueHD", "DTS-HD MA", "DTS:X", etc.
-- The wildcard operators match through `wildcardToRegex` (`src/lib/conditions/wildcard.ts`), a bounded glob matcher — never compile a rule value, or any user- or model-supplied text, into a `RegExp`.
-- Calendar-day fields (`originallyAvailableAt`, `arrReleaseDate`, `arrInCinemasDate`, `arrFirstAired`, `lastEpisodeAiredAt`) are stored as UTC midnight, carry `dateOnly: true` (`DATE_ONLY_FIELDS` in `fields.ts`) and are displayed with `formatDateOnly`; instants use `formatDate`. A new calendar-day field must set the flag.
+- Episodes are `MediaItem` rows (`parentTitle`, `seasonNumber`, `episodeNumber`). `LibraryType`: `MOVIE`, `SERIES`, `MUSIC`.
+- External IDs live in `MediaItemExternalId`: movies TMDB → Radarr, series TVDB → Sonarr, music artist MusicBrainz id → Lidarr.
+- Dynamic range normalizes to "Dolby Vision", "HDR10+", "HDR10", "HLG", "SDR"; audio profile to "Dolby Atmos", "Dolby TrueHD", "DTS-HD MA", "DTS:X", etc.
+- Wildcards match through `wildcardToRegex` (`src/lib/conditions/wildcard.ts`) — never compile a rule value or any user- or model-supplied text into a `RegExp`.
+- Calendar-day fields (`originallyAvailableAt`, `arrReleaseDate`, `arrInCinemasDate`, `arrFirstAired`, `lastEpisodeAiredAt`) are UTC midnight, `dateOnly: true` (`DATE_ONLY_FIELDS`, `fields.ts`), shown with `formatDateOnly` (instants: `formatDate`). A new one must set the flag.
 
 ### Notifications
 
-- `src/lib/discord/client.ts` — Discord webhooks for lifecycle events (action success/failure, match count changes, held deletions), maintenance mode changes, and API keys created or deleted (`buildApiKeyEmbed`, gated by `discordNotifyApiKeys`). A 429 is retried once when Discord asks for ≤ 5 s; an undelivered notification is logged at WARN without the webhook URL.
-- Notification failures never block lifecycle processing (wrapped in try/catch).
-- Embed text is Markdown: anything the app did not write (item titles, Arr error text, rule set and key names, the maintenance message) goes through `escapeDiscordMarkdown`; `buildTruncatedList` escapes its items itself and keeps a single item inside the field. A failed action's title and reason are cut separately, so the reason is never lost to a long title.
+- `src/lib/discord/client.ts` — webhooks for lifecycle events, maintenance changes and API key create/delete (`discordNotifyApiKeys`). One retry on a 429 asking ≤ 5 s; a failure logs WARN without the webhook URL and never blocks lifecycle processing.
+- Text the app did not write goes through `escapeDiscordMarkdown` (`buildTruncatedList` escapes its own items); a failed action's title and reason are cut separately.
 
 ### Next.js Config
 
-- `output: "standalone"` (Docker). Path alias `@/*` → `./src/*`. `experimental.optimizePackageImports: ["radix-ui"]` (compare two builds before relying on it or removing it). The React Compiler stays off (`reactCompiler` unset): the UI formats relative times ("5m ago", "next in 3h") against the clock at render and relies on re-renders to refresh them, which the compiler's memoisation freezes (`StatusStrip`, `LifecyclePipeline`); those need an explicit ticking `now` first.
-- Security headers live in `next.config.ts` `headers()`; the page CSP (with a per-request nonce) is sent by `src/proxy.ts`, and so is `Strict-Transport-Security` when the operator sets `HSTS_MAX_AGE` — opt-in, https requests only (see the `auth-security` skill).
-- **Dependency floors**: `pnpm-workspace.yaml` `overrides` force `sharp` ≥ 0.35.4 and `js-yaml` ≥ 4.3.2. After changing overrides, delete `node_modules/.pnpm-workspace-state-v1.json` (pnpm caches workspace settings). The runtime image installs the Prisma CLI at the exact version the lockfile resolved (`/prisma-version` from the `deps` stage) and removes the parts of it the entrypoint's `migrate deploy` / `db push` never load (Studio's UI, pglite; the build runs the CLI afterwards). Its `runner` stage starts from the plain Node image (Node 24, the same tag as `base`) with npm, corepack and yarn removed: the entrypoint and the app only run `node`, so nothing that needs a package manager belongs at runtime.
+- `output: "standalone"`; alias `@/*` → `./src/*`; `optimizePackageImports: ["radix-ui"]` (compare two builds before changing). **The React Compiler stays off** until relative-time UI (`StatusStrip`, `LifecyclePipeline`) has a ticking `now`.
+- Security headers: `next.config.ts` `headers()`; page CSP (nonce) and opt-in HSTS (`HSTS_MAX_AGE`) from `src/proxy.ts` (`auth-security` skill).
+- **Dependency floors** in `pnpm-workspace.yaml` `overrides`: `sharp` ≥ 0.35.4, `js-yaml` ≥ 4.3.2; after changing them delete `node_modules/.pnpm-workspace-state-v1.json`.
+- Runtime image: Prisma CLI at the lockfile's exact version (`/prisma-version`), trimmed to what `migrate deploy` / `db push` load; `runner` is plain Node 24 (same tag as `base`) without npm, corepack or yarn — nothing needing a package manager belongs at runtime.
 
 ### Documentation Maintenance
 
-When adding features or changing behaviour, **update the documentation in `docs/src/content/docs/docs/` in the same PR** — the `doc-feature` skill maps each area to its page. In particular: changed defaults, env vars or config options → `getting-started/configuration.mdx` and `getting-started/installation.mdx`; rule engine changes → `features/lifecycle-rules.mdx` (field lists, operators, action types and units must match the code). When architecture, conventions or file paths described here or in a skill change, update this file or that skill too.
+Behaviour changes **update `docs/src/content/docs/docs/` in the same PR** (`doc-feature` skill maps pages): defaults, env vars, config → `getting-started/configuration.mdx` and `installation.mdx`; rule engine → `features/lifecycle-rules.mdx` (fields, operators, actions, units match the code). Architecture, convention or path changes update this file or the skill.
 
 ### CI/CD
 
-- `.github/workflows/ci.yml` — lint, test, build and the Docker image build (amd64 as the required `Docker Build` check, plus arm64) on pushes to main and PRs. The integration job applies the migrations (`migrate deploy`) and then fails when `prisma migrate diff` finds the schema has changes no migration makes.
-- `.github/workflows/release-please.yml` — on push to main runs release-please; a created release builds and pushes the Docker image with `latest` + semver tags.
-- `.github/workflows/docker-nightly.yml` — on push to `main` (or manual dispatch) pushes the rolling `nightly` tag and immutable `nightly-<sha>` tags; never `latest`/semver.
-- `.github/workflows/docker-publish.yml` — manual Docker Hub publish.
-- `.github/workflows/docker-image.yml` — the one image build, called by the three publishing workflows with their tags: `linux/amd64` and `linux/arm64`, each on a runner of that architecture (never under emulation — the image carries native binaries), pushed by digest and joined into one multi-arch image, with provenance and SBOM attestations. `docker-nightly.yml` then scans the image (Trivy → code scanning, report only).
-- `.github/workflows/e2e.yml` — Playwright compose stack on PRs.
-- `.github/workflows/docs-deploy.yml` — docs site: the **Build Docs** check on every PR (build only), the deploy on a push to main. **Whenever a change touches `docs/` (or a source the docs build reads), run `pnpm docs:build` and see it pass before committing**; the project hook `.claude/hooks/docs-build-before-commit.sh` (`.claude/settings.json`, PreToolUse on Bash) runs it on every `git commit` whose changes touch those files and blocks the commit when it fails. MDX reads a bare `<word>` as a JSX tag (see the `doc-feature` skill).
-- `.github/workflows/pr-title-lint.yml` — validates every PR **title** against Conventional Commits (see below).
-- **Every action is pinned to a full commit SHA** with its version in a trailing comment (`uses: actions/checkout@<sha> # v7.0.1`); `tests/unit/setup/ci-actions-pinned.test.ts` refuses a tag or branch. Dependabot's `github-actions` updates move the pins.
+- `ci.yml` — lint, test, build, Docker build (amd64 = required `Docker Build` check, plus arm64); fails when `prisma migrate diff` finds schema changes no migration makes.
+- `release-please.yml` (release → `latest` + semver), `docker-nightly.yml` (`nightly`, `nightly-<sha>`, never `latest`/semver; Trivy scan), `docker-publish.yml` (manual), all via `docker-image.yml` (amd64 + arm64 on native runners, never emulated; multi-arch with provenance and SBOM). `e2e.yml` — Playwright on PRs.
+- `docs-deploy.yml` — **Build Docs** on every PR. **A change touching `docs/` (or a source the docs build reads) runs `pnpm docs:build` and passes before committing**; `.claude/hooks/docs-build-before-commit.sh` blocks a failing commit.
+- **Every action is pinned to a full commit SHA** with a version comment (`uses: actions/checkout@<sha> # v7.0.1`; `tests/unit/setup/ci-actions-pinned.test.ts`).
 
 ### Git Conventions
 

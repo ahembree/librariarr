@@ -152,7 +152,6 @@ function hasMixedConnectives(items: Array<{ condition: LifecycleRuleCondition }>
   return conditions.length >= 2 && new Set(conditions).size > 1;
 }
 
-// ─── Predicate (operator + negate) presentation ─────────────────────────────
 // Negation lives in the operator dropdown instead of a separate NOT switch.
 // Operators with dedicated negative twins keep using them; the rest get
 // synthesized "Not …" entries that write { operator, negate: true } — the
@@ -216,8 +215,6 @@ import {
   isDescendantOrSelf,
   countAllRules,
 } from "./tree-utils";
-
-// ─── SortableRuleRow ────────────────────────────────────────────────────────
 
 function SortableRuleRowImpl<R extends BaseRule, G extends BaseGroup<R>>({
   rule,
@@ -795,8 +792,6 @@ function SortableRuleRowImpl<R extends BaseRule, G extends BaseGroup<R>>({
 }
 const SortableRuleRow = memo(SortableRuleRowImpl) as typeof SortableRuleRowImpl;
 
-// ─── Shared constants ────────────────────────────────────────────────────────
-
 // The nesting depth's colour, on the group card's whole border (accent → sky →
 // green → amber, cycling) — never a coloured left bar.
 const BORDER_COLORS = [
@@ -817,8 +812,6 @@ const BG_COLORS = [
   "bg-green/5",
   "bg-amber/5",
 ];
-
-// ─── GroupCard ───────────────────────────────────────────────────────────────
 
 function GroupCardImpl<R extends BaseRule, G extends BaseGroup<R>>({
   group,
@@ -1387,8 +1380,6 @@ function GroupCardImpl<R extends BaseRule, G extends BaseGroup<R>>({
 }
 const GroupCard = memo(GroupCardImpl) as typeof GroupCardImpl;
 
-// ─── SortableGroupCard ──────────────────────────────────────────────────────
-
 function SortableGroupCardImpl<R extends BaseRule, G extends BaseGroup<R>>({
   group,
   parentGroupId,
@@ -1450,7 +1441,6 @@ function SortableGroupCardImpl<R extends BaseRule, G extends BaseGroup<R>>({
 }
 const SortableGroupCard = memo(SortableGroupCardImpl) as typeof SortableGroupCardImpl;
 
-// ─── Collision detection ─────────────────────────────────────────────────────
 // Prefer sortable items (rules/sub-groups) over group drop-zones so that
 // within-group reordering works. Fall back to pointerWithin on drop-zones
 // so that cross-group highlights only appear when the pointer is actually
@@ -1556,8 +1546,6 @@ const sortableFirstCollision: CollisionDetection = (args) => {
     ),
   });
 };
-
-// ─── BaseBuilder ────────────────────────────────────────────────────────────
 
 export function BaseBuilder<R extends BaseRule, G extends BaseGroup<R>>({
   groups,

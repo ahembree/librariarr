@@ -15,7 +15,7 @@ import {
 import { ColorChip } from "@/components/color-chip";
 import { useLocalStorage } from "@/hooks/use-local-storage";
 import { avatarColor } from "@/lib/avatar";
-import { countAllRules } from "@/components/rule-builder";
+import { countAllRules } from "@/components/builder/tree-utils";
 import { groupScopeHoldReason, groupScopeViolation } from "@/lib/conditions/group-scope";
 import type { LifecycleRule, LifecycleRuleGroup } from "@/lib/rules/types";
 import type { SavedRuleSet } from "@/hooks/use-rule-editor-data";

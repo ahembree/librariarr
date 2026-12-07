@@ -68,8 +68,6 @@ export type GroupScopeType = "SERIES" | "MUSIC";
  */
 export type GroupJudgement = "group" | "member";
 
-// ─── Criteria ────────────────────────────────────────────────────────────
-
 /**
  * Fields whose value belongs to one file or one episode/track by nature: the
  * media's own properties, the item's own year, release date and ratings, a
@@ -307,8 +305,6 @@ export function isSeasonDetermined(rules: unknown): boolean {
   return seasonLevel && !other;
 }
 
-// ─── Actions ─────────────────────────────────────────────────────────────
-
 /**
  * The action types that act on the whole Sonarr series or Lidarr artist
  * whatever members matched (`src/lib/lifecycle/actions.ts`):
@@ -413,8 +409,6 @@ export function wholeRecordActionOf(type: string, action: GroupScopeAction | nul
   return null;
 }
 
-// ─── The predicate ───────────────────────────────────────────────────────
-
 /** A rule set judging, or acting on, whole shows or artists on criteria it may not use. */
 export interface GroupScopeViolation extends GroupScopeBlockedCriteria {
   type: GroupScopeType;
@@ -481,8 +475,6 @@ export function wholeRecordActionBlockedBy(
   if (seriesScope || !isWholeRecordActionType(type, actionType)) return null;
   return findGroupScopeBlockedCriteria(rules, type, "member");
 }
-
-// ─── Words ───────────────────────────────────────────────────────────────
 
 /** The label of a stream query group in the lists below (the builder's button). */
 export const STREAM_QUERY_LABEL = "Stream Query";

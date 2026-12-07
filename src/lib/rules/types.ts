@@ -33,7 +33,6 @@ export {
   streamQueryFieldToColumn,
 } from "@/lib/conditions";
 
-// ─── Type aliases ───────────────────────────────────────────────────────
 // `RuleField` was historically a strict union; treat it as `string` going
 // forward (matches `QueryRule.field: string` and the runtime reality).
 export type RuleField = string;
@@ -41,17 +40,14 @@ export type LifecycleRuleCondition = ConditionLogic;
 export type LifecycleRule = Condition;
 export type LifecycleRuleGroup = ConditionGroup;
 
-// ─── Re-exported registries ─────────────────────────────────────────────
 export const RULE_FIELDS = CONDITION_FIELDS;
 export const RULE_OPERATORS = CONDITION_OPERATORS;
 export const FIELD_SECTIONS = CONDITION_SECTIONS;
 
-// ─── Re-exported field-set arrays / sets ─────────────────────────────────
 export const ARR_FIELDS = _ARR_FIELDS;
 export const SEERR_FIELDS = _SEERR_FIELDS;
 export const STREAM_FIELDS = _STREAM_FIELDS;
 
-// ─── Re-exported predicates ─────────────────────────────────────────────
 export const isArrField = _isArrField;
 export const isSeerrField = _isSeerrField;
 export const isStreamField = _isStreamField;

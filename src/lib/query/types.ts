@@ -27,12 +27,10 @@ import {
   type ConditionLogic,
 } from "@/lib/conditions";
 
-// ─── Type aliases ───────────────────────────────────────────────────────
 export type LifecycleRuleCondition = ConditionLogic;
 export type QueryRule = Condition;
 export type QueryGroup = ConditionGroup;
 
-// ─── Field-set sets ──────────────────────────────────────────────────────
 // The query module historically used Sets for these; preserve that shape.
 export const ARR_QUERY_FIELDS = new Set<string>(ARR_FIELDS);
 export const SEERR_QUERY_FIELDS = new Set<string>(SEERR_FIELDS);
@@ -42,7 +40,6 @@ export const LABELS_FIELD = _LABELS_FIELD;
 export const COUNTRY_FIELD = _COUNTRY_FIELD;
 export const EXTERNAL_ID_FIELD = _EXTERNAL_ID_FIELD;
 
-// ─── Predicates ──────────────────────────────────────────────────────────
 export function isCrossSystemQueryField(field: string): boolean {
   return isCrossSystemField(field);
 }
@@ -60,7 +57,6 @@ export const hasArrayFieldRules = _hasArrayFieldRules;
 export const hasStreamCountRules = _hasStreamCountRules;
 export const hasWatchedByUserRules = _hasWatchedByUserRules;
 
-// ─── Query definition shape ──────────────────────────────────────────────
 export interface QueryDefinition {
   mediaTypes: ("MOVIE" | "SERIES" | "MUSIC")[];
   serverIds: string[];

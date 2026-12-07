@@ -266,7 +266,6 @@ function formatDuration(ms: number): string {
   return `${m}m${rs > 0 ? ` ${rs}s` : ""}`;
 }
 
-// ─── Raw SQL batch upsert ─────────────────────────────────────────────────────
 // Replaces N individual `prisma.mediaItem.upsert()` calls with a single
 // INSERT ... ON CONFLICT query. This eliminates Prisma internal state that
 // accumulated ~130 MB per page (34K-item sync) and was never garbage-collected.

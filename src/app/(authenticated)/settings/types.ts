@@ -1,8 +1,6 @@
 import type { ChipColorMap, ChipColorCategory } from "@/lib/theme/chip-colors";
 import type { TracearrImportActivity } from "@/lib/sync/tracearr-import-activity";
 
-// ─── Server types ───
-
 export interface PlexConnection {
   protocol: string;
   address: string;
@@ -155,8 +153,6 @@ export interface TracearrImportStatus {
   activeImport: TracearrImportActivity | null;
 }
 
-// ─── Schedule types ───
-
 export interface ScheduleInfo {
   scheduledJobTime: string;
   timezone: string;
@@ -164,8 +160,6 @@ export interface ScheduleInfo {
   detection: { nextRun: string | null; lastRun: string | null };
   execution: { nextRun: string | null; lastRun: string | null };
 }
-
-// ─── Settings / System types ───
 
 export interface AuthInfo {
   plexConnected: boolean;
@@ -240,8 +234,6 @@ export interface BackupEntry {
   encrypted: boolean;
   configOnly?: boolean;
 }
-
-// ─── Constants ───
 
 export const SCHEDULE_OPTIONS = [
   { value: "MANUAL", label: "Manual only" },

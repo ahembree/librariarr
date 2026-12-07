@@ -79,8 +79,6 @@ import type {
   TracearrServerStatus,
 } from "../types";
 
-// ─── Local helpers ───
-
 function SyncProgressBar({ job }: { job: MediaServer["syncJobs"][0] }) {
   const isPending = job.status === "PENDING";
   const progress = job.totalItems > 0
@@ -185,8 +183,6 @@ function getSyncStatusBadge(status: string) {
   }
 }
 
-// ─── Types ───
-
 export interface AddServerDialogState {
   open: boolean;
   type: "JELLYFIN" | "EMBY";
@@ -245,8 +241,6 @@ export interface WatchHistorySourceDialogState {
   /** Plain-text name of the picked source, for the confirmation copy. */
   sourceLabel: string;
 }
-
-// ─── Watch history source ───
 
 /** Radix rejects "" as a value, so Native needs a sentinel. */
 const NATIVE_WATCH_SOURCE = "native";
@@ -678,7 +672,6 @@ interface ServersTabProps {
   watchHistorySourceDialog: WatchHistorySourceDialogState | null;
   savingWatchHistorySource: string | null;
 
-  // ─── Setters ───
   setAddServerDialog: React.Dispatch<React.SetStateAction<AddServerDialogState | null>>;
   setAddServerForm: React.Dispatch<React.SetStateAction<AddServerFormState>>;
   setAddServerError: (value: string) => void;
@@ -697,7 +690,6 @@ interface ServersTabProps {
   setRemoveServerDialog: (value: RemoveServerDialogState | null) => void;
   setWatchHistorySourceDialog: (value: WatchHistorySourceDialogState | null) => void;
 
-  // ─── Handlers ───
   onSyncServer: (serverId: string, libraryKey?: string) => void;
   onSyncAllServers: () => void;
   onTestServerConnection: (serverId: string) => void;
@@ -714,8 +706,6 @@ interface ServersTabProps {
   /** Resolves false when the change was refused, which keeps the dialog open. */
   onConfirmWatchHistorySource: () => Promise<boolean>;
 }
-
-// ─── Component ───
 
 export function ServersTab({
   servers,

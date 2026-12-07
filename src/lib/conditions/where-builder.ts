@@ -166,7 +166,6 @@ export function isUnconfiguredContainsRule(operator: string, value: string | num
   return false;
 }
 
-// ─── Per-field WHERE-emitting handlers ───────────────────────────────────
 //
 // Shared by the lifecycle rule engine and the query builder. Each handler
 // builds a single-rule Prisma WHERE clause for one field (or one Set of

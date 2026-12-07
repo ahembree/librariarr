@@ -58,7 +58,9 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { QueryBuilder, queryBuilderConfig, countAllRules, validateAllRules } from "@/components/query-builder";
+import { QueryBuilder, queryBuilderConfig } from "@/components/query-builder";
+import { countAllRules } from "@/components/builder/tree-utils";
+import { validateConditionGroups } from "@/components/builder/condition-rules";
 import { BuilderWithPseudocode } from "@/components/builder/builder-with-pseudocode";
 import { IntegrationUnreachableBanner } from "@/components/integration-unreachable-banner";
 import { useIntegrationsHealth, deriveIntegrationsStatus, arrTypeForMediaType, type ArrType } from "@/hooks/use-integrations-health";
@@ -988,7 +990,7 @@ export default function QueryPage() {
   }, [results, allColumns, effectiveVisible, sortBy, sortOrder]);
 
   const isValid = useMemo(() => {
-    return groups.length > 0 && validateAllRules(groups);
+    return groups.length > 0 && validateConditionGroups(groups);
   }, [groups]);
 
   const ruleCount = useMemo(() => countAllRules(groups), [groups]);

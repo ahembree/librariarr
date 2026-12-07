@@ -179,8 +179,6 @@ function safeParseArgs(raw: unknown): Record<string, unknown> {
   return {};
 }
 
-// ─── OpenAI-compatible (OpenAI, Ollama, LM Studio, OpenRouter, Groq, vLLM…) ──
-
 class OpenAiCompatibleClient implements AiProviderClient {
   private http: AxiosInstance;
   private maxTokens = MAX_TOKENS;
@@ -265,8 +263,6 @@ class OpenAiCompatibleClient implements AiProviderClient {
   }
 
 }
-
-// ─── Anthropic (native Claude Messages API) ─────────────────────────────
 
 interface AnthropicBlock {
   type: string;

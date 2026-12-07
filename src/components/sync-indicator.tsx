@@ -214,7 +214,7 @@ export const SyncIndicator = memo(function SyncIndicator({ onSyncActive, onSyncC
   useEffect(() => {
     if (seedJobs !== null) return;
     void (async () => { await fetchStatus(false); })();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, on mount, unless seeded
 
   // Fallback poll only — `sync:progress` above is the primary path, and the
   // poll runs only while pushes are not arriving. The active-sync case no

@@ -64,8 +64,6 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
-// ─── Types (mirror the API responses) ───
-
 type ServiceType = "SONARR" | "RADARR";
 type ResourceType = "CUSTOM_FORMAT" | "QUALITY_PROFILE" | "QUALITY_DEFINITION" | "NAMING";
 type ItemStatus =
@@ -211,8 +209,6 @@ interface QualityProfileSelection {
   resetUnmatchedScores?: boolean;
   resetExcept?: string[];
 }
-
-// ─── Status presentation ───
 
 const STATUS_META: Record<ItemStatus, { label: string; className: string; dot: string }> = {
   NEW: { label: "Not added", className: "bg-muted/40 text-muted-foreground", dot: "bg-muted-foreground/50" },
@@ -367,8 +363,6 @@ function CategorySection({
     </div>
   );
 }
-
-// ─── Page ───
 
 /** In-flight id for an instance-wide/bulk sync (vs a row's trashId). */
 const SYNC_ID = "__sync__";
@@ -550,7 +544,7 @@ export default function TrashSyncPage() {
     // Fetch-on-select: the loading reset is a legitimate effect side-effect.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadStatus(selected);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the selection's identity, not the object
   }, [selectedKey, loadStatus]);
 
   const refreshGuides = async () => {
@@ -563,7 +557,6 @@ export default function TrashSyncPage() {
     if (ok) toast.success("Guide catalog refreshed");
   };
 
-  // ─── Assign / unassign ───
   //
   // Every action captures the instance it started on (`inst`), tags its busy
   // state with it, and — if the user switches instance before it finishes —
@@ -624,8 +617,6 @@ export default function TrashSyncPage() {
       done();
     }
   };
-
-  // ─── Stale items (no longer in the guide) ───
 
   // Bumped after the Stale tab rewrites a Profile Formats row, so that tab
   // re-reads its saved assignments.
@@ -933,8 +924,6 @@ export default function TrashSyncPage() {
     }
   };
 
-  // ─── Preview / sync ───
-
   const preview = async (
     item?: StatusItem,
     selection?: NamingSelection | QualityProfileSelection,
@@ -1051,8 +1040,6 @@ export default function TrashSyncPage() {
       done();
     }
   };
-
-  // ─── Derived ───
 
   const counts = useMemo(() => {
     const c = { managed: 0, conflict: 0, outdated: 0, new: 0, missing: 0 };
@@ -1396,8 +1383,6 @@ export default function TrashSyncPage() {
   );
 }
 
-// ─── Small count pill for the status strip ───
-
 function CountPill({
   dot,
   label,
@@ -1418,8 +1403,6 @@ function CountPill({
     </span>
   );
 }
-
-// ─── Resource list (custom formats / quality profiles) ───
 
 function ResourceList({
   items,
@@ -1785,8 +1768,6 @@ function ResourceRow({
   );
 }
 
-// ─── Stale tab (managed items the guide no longer has) ───
-
 const RESOURCE_TYPE_LABEL: Record<ResourceType, string> = {
   CUSTOM_FORMAT: "Custom Format",
   QUALITY_PROFILE: "Quality Profile",
@@ -1932,8 +1913,6 @@ function StaleTab({
   );
 }
 
-// ─── Quality-definition (singleton) card ───
-
 function SingletonCard({
   item,
   busy,
@@ -1982,8 +1961,6 @@ function SingletonCard({
     </Card>
   );
 }
-
-// ─── Naming card (variant selectors) ───
 
 function NamingCard({
   service,
@@ -2091,8 +2068,6 @@ function NamingCard({
     </Card>
   );
 }
-
-// ─── Profile custom-format assignment ───
 
 /** Custom-format name key, matching the backend's trimmed, case-insensitive lookup. */
 function normalizeCfName(name: string): string {
@@ -2262,7 +2237,6 @@ function ProfileFormatsTab({
       await load();
     })();
   }, [load]);
-
 
   const assignmentFor = (name: string) => assignments.find((a) => a.trashId === name);
   const currentAssignment = selectedProfile ? assignmentFor(selectedProfile) : undefined;
@@ -2965,8 +2939,6 @@ function ProfileFormatsTab({
   );
 }
 
-// ─── Quality-profile options (score set + reset unmatched scores) ───
-
 const GUIDE_DEFAULT_SCORE_SET = "__default__";
 
 function QualityProfileOptionsDialog({
@@ -3108,8 +3080,6 @@ function OptionsForm({
     </>
   );
 }
-
-// ─── Report / diff body ───
 
 function ReportBody({ items, dryRun }: { items: PlanItem[]; dryRun: boolean }) {
   // A dry run hides items that are truly in sync (NOOP), but KEEPS a NOOP item

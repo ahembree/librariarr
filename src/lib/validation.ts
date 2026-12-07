@@ -90,8 +90,6 @@ function validateBody<T extends z.ZodType>(
   return { data: result.data };
 }
 
-// ─── Reusable schemas ───
-
 /**
  * A browser-facing base URL for an integration's "Open in …" links; "" clears
  * it. Restricted to http(s): a bare `z.url()` accepts `seerr.lan:5055` (it
@@ -135,8 +133,6 @@ export const authLoginSchema = z.object({
   username: z.string().min(1, "Username is required"),
   password: z.string().min(1, "Password is required"),
 });
-
-// ─── Settings schemas ───
 
 /**
  * The longest schedule setting accepted. A cron expression that lists every
@@ -333,8 +329,6 @@ export const runJobSchema = z.object({
   job: z.enum(["sync", "detection", "execution"]),
 });
 
-// ─── Tools schemas ───
-
 export const maintenanceSchema = z.object({
   // Optional: the Settings form saves a message, delay or exclusion edit on its
   // own, leaving maintenance on or off as it is.
@@ -435,8 +429,6 @@ export const prerollScheduleCreateSchema = z.object({
 });
 
 export const prerollScheduleUpdateSchema = prerollScheduleCreateSchema.partial();
-
-// ─── Lifecycle schemas ───
 
 /** Validates that rule objects have the required structure (field, operator for flat rules;
  *  condition, rules array for groups). Prevents malformed rules from silently producing
@@ -748,8 +740,6 @@ export const exceptionBulkUpdateSchema = z.object({
   reason: exceptionReasonSchema.optional(),
 });
 
-// ─── Auth schemas ───
-
 export const changePasswordSchema = z.object({
   currentPassword: z.string().optional(),
   newPassword: newPasswordSchema.optional(),
@@ -785,8 +775,6 @@ export const plexLinkSchema = z.object({
   (data) => data.pinId !== undefined || data.authToken !== undefined,
   { message: "Either pinId or authToken must be provided" }
 );
-
-// ─── API key schemas ───
 
 /**
  * Issue an API key for the public `/api/v1` API. `expiresAt` is an ISO
@@ -863,8 +851,6 @@ export const apiExceptionDeleteSchema = z.strictObject({
     .max(API_DESTRUCTIVE_PER_REQUEST, `At most ${API_DESTRUCTIVE_PER_REQUEST} IDs per API request`),
 });
 
-// ─── SSO schemas ───
-
 // A header the proxy uses for credentials would be read back out of the
 // account (`FORWARD_AUTH_CREDENTIAL_HEADERS`, src/lib/sso/forward-secret.ts).
 const forwardAuthHeaderSchema = z
@@ -917,8 +903,6 @@ export const ssoLinkSchema = z.object({
   ssoSubject: z.string().min(1, "SSO subject is required"),
   ssoProvider: z.string().optional(),
 });
-
-// ─── Integration schemas ───
 
 export const seerrInstanceCreateSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -989,8 +973,6 @@ export const arrTestConnectionSchema = z.object({
   ).optional(),
   apiKey: z.string().optional(),
 });
-
-// ─── Server schemas ───
 
 // The media servers `createMediaServerClient` can build. A free string let an
 // unknown type through validation and the factory threw, answering 500.
@@ -1182,8 +1164,6 @@ export const savedQueryUpdateSchema = z.object({
   query: queryDefinitionSchema.optional(),
 });
 
-// ─── Watch History schemas ───
-
 export const watchHistorySyncSchema = z.object({
   serverId: z.string().optional(),
 });
@@ -1191,9 +1171,6 @@ export const watchHistorySyncSchema = z.object({
 export const syncByTypeSchema = z.object({
   libraryType: z.enum(["MOVIE", "SERIES", "MUSIC"]),
 });
-
-
-// ─── TRaSH Guide Sync schemas ───
 
 const trashServiceType = z.enum(["SONARR", "RADARR"]);
 const trashResourceType = z.enum([
@@ -1298,8 +1275,6 @@ export const trashSyncSchema = z.object({
     .optional(),
 });
 
-// ─── AI analysis schemas ───
-
 /** Supported AI backends. "openai-compatible" covers OpenAI, Ollama, LM Studio,
  *  OpenRouter, Groq, vLLM, LocalAI, etc.; "anthropic" is the native Claude API. */
 export const AI_PROVIDERS = ["openai-compatible", "anthropic"] as const;
@@ -1343,8 +1318,6 @@ export const aiChatSchema = z.object({
     .min(1, "At least one message is required")
     .max(40, "Conversation is too long"),
 });
-
-// ─── API routes (perf sweep, area C) ───
 
 /**
  * HH:mm, 00:00–23:59, as the blackout and preroll schedule routes accept it.

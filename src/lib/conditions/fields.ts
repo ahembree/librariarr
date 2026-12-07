@@ -7,7 +7,6 @@ import type { ConditionField } from "./types";
  * builders use to gate availability — no hardcoded `Set` membership checks.
  */
 export const CONDITION_FIELDS: ConditionField[] = [
-  // ─── Content ────────────────────────────────────────────────────────────
   { value: "title", label: "Title", type: "text", section: "content" },
   { value: "parentTitle", label: "Artist / Series", type: "text", section: "content" },
   { value: "albumTitle", label: "Album", type: "text", section: "content" },
@@ -21,7 +20,6 @@ export const CONDITION_FIELDS: ConditionField[] = [
   // field is gated to MOVIE.
   { value: "country", label: "Country", type: "text", section: "content", enumerable: true, invalidForLibraryType: ["SERIES", "MUSIC"] },
 
-  // ─── Activity ───────────────────────────────────────────────────────────
   { value: "playCount", label: "Play Count", type: "number", section: "activity", readsPlayActivity: true },
   { value: "watchedByUser", label: "Watched By User", type: "text", section: "activity", enumerable: true, readsPlayActivity: true },
   { value: "rating", label: "Rating", type: "number", section: "activity" },
@@ -45,7 +43,6 @@ export const CONDITION_FIELDS: ConditionField[] = [
   { value: "addedAt", label: "Date Added", type: "date", section: "activity" },
   { value: "originallyAvailableAt", label: "Release Date", type: "date", section: "activity", dateOnly: true },
 
-  // ─── Video ──────────────────────────────────────────────────────────────
   { value: "resolution", label: "Resolution", type: "text", section: "video", enumerable: true },
   { value: "videoCodec", label: "Video Codec", type: "text", section: "video", enumerable: true },
   { value: "videoProfile", label: "Video Profile", type: "text", section: "video", enumerable: true },
@@ -56,34 +53,28 @@ export const CONDITION_FIELDS: ConditionField[] = [
   { value: "aspectRatio", label: "Aspect Ratio", type: "text", section: "video", enumerable: true },
   { value: "scanType", label: "Scan Type", type: "text", section: "video", enumerable: true },
 
-  // ─── Audio ──────────────────────────────────────────────────────────────
   { value: "audioCodec", label: "Audio Codec", type: "text", section: "audio", enumerable: true },
   { value: "audioProfile", label: "Audio Profile", type: "text", section: "audio", enumerable: true, knownValues: ["Dolby Atmos", "Dolby TrueHD", "DTS-HD MA", "DTS:X"] },
   { value: "audioChannels", label: "Audio Channels", type: "number", section: "audio" },
   { value: "audioSamplingRate", label: "Sample Rate (Hz)", type: "number", section: "audio" },
   { value: "audioBitrate", label: "Audio Bitrate (kbps)", type: "number", section: "audio" },
 
-  // ─── Streams ────────────────────────────────────────────────────────────
   { value: "audioLanguage", label: "Audio Language", type: "text", section: "streams", enumerable: true },
   { value: "subtitleLanguage", label: "Subtitle Language", type: "text", section: "streams", enumerable: true },
   { value: "streamAudioCodec", label: "Stream Audio Codec", type: "text", section: "streams", enumerable: true },
   { value: "audioStreamCount", label: "Audio Track Count", type: "number", section: "streams" },
   { value: "subtitleStreamCount", label: "Subtitle Track Count", type: "number", section: "streams" },
 
-  // ─── File ───────────────────────────────────────────────────────────────
   { value: "fileSize", label: "File Size (MB)", type: "number", section: "file" },
   { value: "container", label: "Container", type: "text", section: "file", enumerable: true },
   { value: "duration", label: "Duration (min)", type: "number", section: "file" },
 
-  // ─── Cross-System ───────────────────────────────────────────────────────
   { value: "serverCount", label: "Server Count", type: "number", section: "cross" },
   { value: "matchedByRuleSet", label: "Matched By Rule Set", type: "text", section: "cross", enumerable: true },
   { value: "hasPendingAction", label: "Has Pending Action", type: "boolean", section: "cross", knownValues: ["true", "false"] },
 
-  // ─── External IDs ───────────────────────────────────────────────────────
   { value: "hasExternalId", label: "Has External ID", type: "text", section: "external", enumerable: true, knownValues: ["TMDB", "TVDB", "IMDB", "MUSICBRAINZ"] },
 
-  // ─── Arr: Status ────────────────────────────────────────────────────────
   { value: "foundInArr", label: "Found In Arr", type: "boolean", section: "arrStatus", knownValues: ["true", "false"], requiresArr: true },
   { value: "arrMonitored", label: "Monitored", type: "boolean", section: "arrStatus", knownValues: ["true", "false"], requiresArr: true },
   { value: "arrTag", label: "Tag", type: "text", section: "arrStatus", enumerable: true, requiresArr: true },
@@ -95,7 +86,6 @@ export const CONDITION_FIELDS: ConditionField[] = [
   { value: "arrEnded", label: "Ended", type: "boolean", section: "arrStatus", knownValues: ["true", "false"], requiresArr: true, invalidForLibraryType: ["MOVIE", "MUSIC"] },
   { value: "arrSeriesType", label: "Series Type", type: "text", section: "arrStatus", enumerable: true, requiresArr: true, invalidForLibraryType: ["MOVIE", "MUSIC"] },
 
-  // ─── Arr: Media ─────────────────────────────────────────────────────────
   { value: "arrRating", label: "IMDB Rating", type: "number", section: "arrMedia", requiresArr: true },
   { value: "arrTmdbRating", label: "TMDB Rating", type: "number", section: "arrMedia", requiresArr: true, invalidForLibraryType: ["SERIES", "MUSIC"] },
   { value: "arrRtCriticRating", label: "RT Critic Rating", type: "number", section: "arrMedia", requiresArr: true, invalidForLibraryType: ["SERIES", "MUSIC"] },
@@ -109,14 +99,12 @@ export const CONDITION_FIELDS: ConditionField[] = [
   { value: "arrDateAdded", label: "Date Added", type: "date", section: "arrMedia", requiresArr: true },
   { value: "arrDownloadDate", label: "Download Date", type: "date", section: "arrMedia", requiresArr: true, invalidForLibraryType: ["SERIES", "MUSIC"] },
 
-  // ─── Arr: Episodes ──────────────────────────────────────────────────────
   { value: "arrSeasonCount", label: "Season Count", type: "number", section: "arrEpisodes", requiresArr: true, invalidForLibraryType: ["MOVIE", "MUSIC"] },
   { value: "arrEpisodeCount", label: "Episode Count", type: "number", section: "arrEpisodes", requiresArr: true, invalidForLibraryType: ["MOVIE", "MUSIC"] },
   { value: "arrHasUnaired", label: "Has Unaired", type: "boolean", section: "arrEpisodes", knownValues: ["true", "false"], requiresArr: true, invalidForLibraryType: ["MOVIE", "MUSIC"] },
   { value: "arrMonitoredSeasonCount", label: "Monitored Seasons", type: "number", section: "arrEpisodes", requiresArr: true, invalidForLibraryType: ["MOVIE", "MUSIC"] },
   { value: "arrMonitoredEpisodeCount", label: "Monitored Episodes", type: "number", section: "arrEpisodes", requiresArr: true, invalidForLibraryType: ["MOVIE", "MUSIC"] },
 
-  // ─── Seerr ──────────────────────────────────────────────────────────────
   // Seerr manages movie/TV requests only — no Seerr data is ever fetched for
   // MUSIC, so a Seerr rule on a music rule set evaluates against the default
   // "never requested" record ("seerrRequested = false" would vacuously match
@@ -129,7 +117,6 @@ export const CONDITION_FIELDS: ConditionField[] = [
   { value: "seerrApprovalDate", label: "Approval Date", type: "date", section: "seerr", requiresSeerr: true, invalidForLibraryType: ["MUSIC"] },
   { value: "seerrDeclineDate", label: "Decline Date", type: "date", section: "seerr", requiresSeerr: true, invalidForLibraryType: ["MUSIC"] },
 
-  // ─── Episode (per-episode fields, judged on each episode) ──────────────
   // Season 0 holds specials. "Seasons Behind Latest" counts season numbers back
   // from the newest numbered season of the show in the episode's library (0 =
   // the newest); specials and unnumbered episodes have no value. See
@@ -138,7 +125,6 @@ export const CONDITION_FIELDS: ConditionField[] = [
   { value: "episodeNumber", label: "Episode Number", type: "number", section: "episode", episodeLevel: true, invalidForLibraryType: ["MOVIE", "MUSIC"] },
   { value: "seasonsBehindLatest", label: "Seasons Behind Latest", type: "number", section: "episode", episodeLevel: true, invalidForLibraryType: ["MOVIE", "MUSIC"] },
 
-  // ─── Series (aggregate fields, computed by aggregating across episodes) ─
   { value: "latestEpisodeViewDate", label: "Latest Episode View Date", type: "date", section: "series", isSeriesAggregate: true, readsPlayActivity: true, invalidForLibraryType: ["MOVIE", "MUSIC"] },
   { value: "seriesLastPlayedAt", label: "Series Last Played", type: "date", section: "series", isSeriesAggregate: true, readsPlayActivity: true, invalidForLibraryType: ["MOVIE", "MUSIC"] },
   { value: "availableEpisodeCount", label: "Available Episode Count", type: "number", section: "series", isSeriesAggregate: true, invalidForLibraryType: ["MOVIE", "MUSIC"] },
