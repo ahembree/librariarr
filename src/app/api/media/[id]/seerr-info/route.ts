@@ -88,7 +88,7 @@ function pickMediaStatuses(
   const any4k = requests.some((r) => r.is4k);
   return {
     mediaStatus: anyStandard ? media.status ?? null : null,
-    mediaStatus4k: any4k ? media.status4k ?? media.status ?? null : null,
+    mediaStatus4k: any4k ? media.status4k ?? null : null,
   };
 }
 
