@@ -396,7 +396,8 @@ export function isTransientTransactionError(error: unknown): boolean {
       if (sqlState === "40P01" || sqlState === "40001") return true;
     }
     if (current instanceof Error) {
-      if (/\b40P01\b|\b40001\b|deadlock detected|could not serialize access/.test(current.message)) return true;
+      // Prisma's raw-query text: "Code: `40P01`. Message: `deadlock detected`".
+      if (/Code: `(40P01|40001)`|deadlock detected|could not serialize access/.test(current.message)) return true;
       current = (current as Error & { cause?: unknown }).cause;
     } else {
       break;
@@ -417,9 +418,22 @@ interface RestoreTransactionOutcome {
  * dying) rolls the TRUNCATEs back with it. Leaves `backup` untouched, so a
  * retry can run it again.
  */
+export interface RestoreOptions {
+  /**
+   * Restore only into a database with no account — the setup-time restore,
+   * which needs no sign-in. Checked inside the transaction under a lock on
+   * `User`, so an admin created after the route's own check (a setup
+   * finishing, another setup-time restore) is never overwritten.
+   */
+  requireNoAccount?: boolean;
+}
+
+export const SETUP_ALREADY_COMPLETED_MESSAGE = "Setup already completed";
+
 async function runRestoreTransaction(
   backup: ParsedBackup,
-  onProgress?: (progress: RestoreProgress) => void,
+  onProgress: ((progress: RestoreProgress) => void) | undefined,
+  options: RestoreOptions,
 ): Promise<RestoreTransactionOutcome> {
   const BATCH_SIZE = 100;
   const tableCount = TABLE_ORDER.length;
@@ -432,6 +446,14 @@ async function runRestoreTransaction(
       SELECT pg_try_advisory_xact_lock(${RESTORE_ADVISORY_LOCK_KEY}) AS locked`;
     if (lock?.locked !== true) {
       throw new RestoreError(RESTORE_IN_PROGRESS_MESSAGE);
+    }
+
+    if (options.requireNoAccount) {
+      // Held to commit: no account can be created between this check and the TRUNCATE.
+      await tx.$executeRawUnsafe(`LOCK TABLE "User" IN ACCESS EXCLUSIVE MODE`);
+      if ((await tx.user.count()) > 0) {
+        throw new RestoreError(SETUP_ALREADY_COMPLETED_MESSAGE);
+      }
     }
 
     // The highest session version in use, read before the rows are dropped —
@@ -583,6 +605,7 @@ export async function restoreBackup(
   filename: string,
   passphrase?: string,
   onProgress?: (progress: RestoreProgress) => void,
+  options: RestoreOptions = {},
 ): Promise<void> {
   let committed = false;
   try {
@@ -612,7 +635,7 @@ export async function restoreBackup(
     let outcome: RestoreTransactionOutcome;
     for (let attempt = 1; ; attempt++) {
       try {
-        outcome = await runRestoreTransaction(backup, onProgress);
+        outcome = await runRestoreTransaction(backup, onProgress, options);
         break;
       } catch (error) {
         if (attempt >= MAX_RESTORE_ATTEMPTS || !isTransientTransactionError(error)) {

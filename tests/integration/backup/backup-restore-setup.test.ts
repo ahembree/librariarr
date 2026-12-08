@@ -156,7 +156,9 @@ describe("POST /api/backup/restore-setup", () => {
     expect(mockRestoreBackup).toHaveBeenCalledWith(
       "librariarr-backup-2024-01-01T03-00-00.json.gz.enc",
       "my-secret",
-      expect.any(Function)
+      expect.any(Function),
+      // Checked again inside the restore's transaction.
+      { requireNoAccount: true },
     );
   });
 
@@ -258,7 +260,38 @@ describe("POST /api/backup/restore-setup", () => {
     expect(mockRestoreBackup).toHaveBeenCalledWith(
       "librariarr-backup-2024-01-01T03-00-00.json.gz",
       undefined,
-      expect.any(Function)
+      expect.any(Function),
+      { requireNoAccount: true },
     );
+  });
+
+  it("returns 403 when an admin appears between the first check and the lease, without restoring", async () => {
+    // Runs after the route's first user count and before it takes the lease:
+    // a setup (or another setup-time restore) finishing in between.
+    mockBackupFileExists.mockImplementation(async () => {
+      await createTestUser();
+      return true;
+    });
+
+    const response = await callRoute(POST, {
+      url: "/api/backup/restore-setup",
+      method: "POST",
+      body: { filename: "librariarr-backup-2024-01-01T03-00-00.json.gz" },
+    });
+    const body = await expectJson<{ error: string }>(response, 403);
+    expect(body.error).toBe("Setup already completed");
+    expect(mockRestoreBackup).not.toHaveBeenCalled();
+
+    // The lease was given back.
+    await cleanDatabase();
+    mockBackupFileExists.mockResolvedValue(true);
+    mockRestoreBackup.mockResolvedValue(undefined);
+    const after = await callRoute(POST, {
+      url: "/api/backup/restore-setup",
+      method: "POST",
+      body: { filename: "librariarr-backup-2024-01-01T03-00-00.json.gz" },
+    });
+    expect(after.status).toBe(200);
+    await readNdjsonStream(after);
   });
 });

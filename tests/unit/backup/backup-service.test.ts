@@ -795,6 +795,9 @@ describe("isTransientTransactionError", () => {
     expect(isTransientTransactionError(p2034)).toBe(true);
     expect(isTransientTransactionError(raw)).toBe(true);
     expect(isTransientTransactionError(new Error("Raw query failed. Code: `40001`. could not serialize access"))).toBe(true);
+    expect(isTransientTransactionError(new Error("Raw query failed. Code: `40001`. Message: `x`"))).toBe(true);
+    // A bare number is not a SQLSTATE.
+    expect(isTransientTransactionError(new Error("connect ECONNREFUSED 10.0.0.5:40001"))).toBe(false);
     expect(isTransientTransactionError(new Error("Failed to clear table logEntry: x", { cause: raw }))).toBe(true);
 
     expect(isTransientTransactionError(new Error("duplicate key"))).toBe(false);

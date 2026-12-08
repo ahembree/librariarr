@@ -40,7 +40,7 @@ vi.mock("@/lib/image-cache/image-cache", () => ({
 // Import route handler AFTER mocks
 import { POST } from "@/app/api/backup/restore/route";
 import { RestoreError, RESTORE_FAILED_UNCHANGED_MESSAGE, RESTORE_FOLLOW_UP_FAILED_MESSAGE } from "@/lib/backup/restore-errors";
-import { RESTORE_ADVISORY_LOCK_KEY, RESTORE_IN_PROGRESS_MESSAGE } from "@/lib/backup/restore-lock";
+import { RESTORE_IN_PROGRESS_MESSAGE, RESTORE_LEASE_LOCK_KEY } from "@/lib/backup/restore-lock";
 import { getTestPrisma } from "../../setup/test-db";
 
 // Helper to read NDJSON stream into parsed events
@@ -335,8 +335,16 @@ describe("POST /api/backup/restore", () => {
     expect(refused.error).toBe(RESTORE_IN_PROGRESS_MESSAGE);
     expect(mockRestoreBackup).toHaveBeenCalledOnce();
 
+    // Another instance sees the lease held for the whole restore, not only its
+    // transaction: this one has not even started restoring.
+    const leaseFree = async () =>
+      (await getTestPrisma().$queryRaw<Array<{ free: boolean }>>`
+        SELECT pg_try_advisory_xact_lock(${RESTORE_LEASE_LOCK_KEY}) AS free`)[0].free;
+    expect(await leaseFree()).toBe(false);
+
     finish();
     expect(await readNdjsonStream(first)).toEqual([{ type: "complete" }]);
+    expect(await leaseFree()).toBe(true);
 
     // The lock went with the first restore's stream.
     mockRestoreBackup.mockResolvedValue(undefined);
@@ -350,7 +358,7 @@ describe("POST /api/backup/restore", () => {
     expect(await readNdjsonStream(third)).toEqual([{ type: "complete" }]);
   });
 
-  it("answers 409 while another instance holds the restore's advisory lock", async () => {
+  it("answers 409 while another instance holds the restore lease", async () => {
     const user = await createTestUser();
     setMockSession({ userId: user.id, isLoggedIn: true, authenticatedAt: Date.now() });
 
@@ -358,7 +366,7 @@ describe("POST /api/backup/restore", () => {
     let held!: () => void;
     const holding = new Promise<void>((resolve) => (held = resolve));
     const holder = getTestPrisma().$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${RESTORE_ADVISORY_LOCK_KEY})`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${RESTORE_LEASE_LOCK_KEY})`;
       held();
       await new Promise<void>((resolve) => (releaseHolder = resolve));
     });

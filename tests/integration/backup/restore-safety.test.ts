@@ -67,9 +67,8 @@ vi.mock("@/lib/media/watch-evidence", async (importOriginal) => {
 });
 
 const { POST } = await import("@/app/api/backup/restore/route");
-const { createBackup, restoreBackup, BACKUP_TABLE_ORDER, BACKUP_EXCLUDED_TABLES } = await import(
-  "@/lib/backup/backup-service"
-);
+const { createBackup, restoreBackup, BACKUP_TABLE_ORDER, BACKUP_EXCLUDED_TABLES, SETUP_ALREADY_COMPLETED_MESSAGE } =
+  await import("@/lib/backup/backup-service");
 const { RestoreError, RESTORE_FAILED_UNCHANGED_MESSAGE, BACKUP_CORRUPT_MESSAGE } = await import(
   "@/lib/backup/restore-errors"
 );
@@ -359,5 +358,34 @@ describe("one restore at a time", () => {
     expect(await refused.json()).toEqual({ error: RESTORE_IN_PROGRESS_MESSAGE });
     const events = (await accepted.text()).split("\n").filter(Boolean).map((line) => JSON.parse(line));
     expect(events.at(-1)).toEqual({ type: "complete" });
+  });
+});
+
+describe("a setup-time restore", () => {
+  it("never restores over an account, checked inside the transaction", async () => {
+    await seed("original");
+    const filename = await createBackup(undefined, false);
+    await cleanDatabase();
+    // An admin created after the setup route's own checks.
+    await seed("live");
+    const before = await rowCounts();
+
+    const failure = await restoreBackup(filename, undefined, undefined, { requireNoAccount: true }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(failure).toBeInstanceOf(RestoreError);
+    expect((failure as Error).message).toBe(SETUP_ALREADY_COMPLETED_MESSAGE);
+    expect(await rowCounts()).toEqual(before);
+    expect(await prisma.mediaServer.findMany({ select: { name: true } })).toEqual([{ name: "live-server" }]);
+  });
+
+  it("restores into a database with no account", async () => {
+    const original = await seed("original");
+    const filename = await createBackup(undefined, false);
+    await cleanDatabase();
+
+    await restoreBackup(filename, undefined, undefined, { requireNoAccount: true });
+    expect(await prisma.user.findMany({ select: { id: true } })).toEqual([{ id: original.id }]);
   });
 });

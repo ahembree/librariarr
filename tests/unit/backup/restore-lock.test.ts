@@ -1,13 +1,34 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { queryRaw } = vi.hoisted(() => ({ queryRaw: vi.fn() }));
-vi.mock("@/lib/db", () => ({ prisma: { $queryRaw: queryRaw } }));
+const pgState = vi.hoisted(() => ({
+  locked: true,
+  connectError: null as Error | null,
+  clients: [] as Array<{ query: ReturnType<typeof vi.fn>; end: ReturnType<typeof vi.fn>; on: ReturnType<typeof vi.fn> }>,
+}));
+vi.mock("pg", () => {
+  const Client = vi.fn(function (this: Record<string, unknown>) {
+    this.connect = vi.fn(async () => {
+      if (pgState.connectError) throw pgState.connectError;
+    });
+    this.query = vi.fn(async () => ({ rows: [{ locked: pgState.locked }] }));
+    this.end = vi.fn(async () => {});
+    this.on = vi.fn();
+    pgState.clients.push(this as never);
+  });
+  return { default: { Client } };
+});
 
 import {
-  isRestoreRunningElsewhere,
-  RESTORE_ADVISORY_LOCK_KEY,
+  RESTORE_LEASE_LOCK_KEY,
+  tryAcquireRestoreLease,
   tryAcquireRestoreLock,
 } from "@/lib/backup/restore-lock";
+
+beforeEach(() => {
+  pgState.locked = true;
+  pgState.connectError = null;
+  pgState.clients.length = 0;
+});
 
 describe("tryAcquireRestoreLock", () => {
   it("hands the lock to one holder at a time", () => {
@@ -38,19 +59,43 @@ describe("tryAcquireRestoreLock", () => {
   });
 });
 
-describe("isRestoreRunningElsewhere", () => {
-  beforeEach(() => queryRaw.mockReset());
+describe("tryAcquireRestoreLease", () => {
+  it("holds the session advisory lock on its own connection until released", async () => {
+    const lease = await tryAcquireRestoreLease();
+    expect(lease).not.toBeNull();
+    const [client] = pgState.clients;
+    expect(client.query).toHaveBeenCalledWith("SELECT pg_try_advisory_lock($1::bigint) AS locked", [
+      RESTORE_LEASE_LOCK_KEY.toString(),
+    ]);
+    // A dropped connection must not crash the process.
+    expect(client.on).toHaveBeenCalledWith("error", expect.any(Function));
+    expect(client.end).not.toHaveBeenCalled();
+    // The in-process lock is held too.
+    expect(await tryAcquireRestoreLease()).toBeNull();
 
-  it("is false when the advisory lock is free", async () => {
-    queryRaw.mockResolvedValue([{ locked: true }]);
-    expect(await isRestoreRunningElsewhere()).toBe(false);
-    // Tagged template: the key is the one bound value.
-    expect(queryRaw.mock.calls[0].slice(1)).toEqual([RESTORE_ADVISORY_LOCK_KEY]);
-    expect(queryRaw.mock.calls[0][0].join("?")).toMatch(/pg_try_advisory_xact_lock\(\?\)/);
+    await lease!.release();
+    await lease!.release();
+    expect(client.end).toHaveBeenCalledOnce();
+    const next = await tryAcquireRestoreLease();
+    expect(next).not.toBeNull();
+    await next!.release();
   });
 
-  it("is true when another session holds it", async () => {
-    queryRaw.mockResolvedValue([{ locked: false }]);
-    expect(await isRestoreRunningElsewhere()).toBe(true);
+  it("is refused, closing its connection and freeing the in-process lock, when another instance holds it", async () => {
+    pgState.locked = false;
+    expect(await tryAcquireRestoreLease()).toBeNull();
+    expect(pgState.clients[0].end).toHaveBeenCalledOnce();
+    const release = tryAcquireRestoreLock();
+    expect(release).not.toBeNull();
+    release!();
+  });
+
+  it("frees the in-process lock when the database cannot be reached", async () => {
+    pgState.connectError = new Error("ECONNREFUSED");
+    await expect(tryAcquireRestoreLease()).rejects.toThrow("ECONNREFUSED");
+    expect(pgState.clients[0].end).toHaveBeenCalledOnce();
+    const release = tryAcquireRestoreLock();
+    expect(release).not.toBeNull();
+    release!();
   });
 });

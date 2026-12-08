@@ -4,11 +4,7 @@ import type { SessionData } from "@/lib/auth/session";
 import { withSession } from "@/lib/auth/with-session";
 import { backupFileExists, restoreBackup, type RestoreProgress } from "@/lib/backup/backup-service";
 import { publicRestoreMessage, restoreCommitted } from "@/lib/backup/restore-errors";
-import {
-  isRestoreRunningElsewhere,
-  RESTORE_IN_PROGRESS_MESSAGE,
-  tryAcquireRestoreLock,
-} from "@/lib/backup/restore-lock";
+import { RESTORE_IN_PROGRESS_MESSAGE, tryAcquireRestoreLease } from "@/lib/backup/restore-lock";
 import { validateRequest, backupRestoreSchema } from "@/lib/validation";
 import { appCache } from "@/lib/cache/memory-cache";
 import { clearImageCache } from "@/lib/image-cache/image-cache";
@@ -32,21 +28,11 @@ export const POST = withSession(async (session, request: NextRequest) => {
     return Response.json({ error: "Backup not found" }, { status: 400 });
   }
 
-  // One restore at a time: concurrent ones deadlock on their TRUNCATEs. The
-  // in-process lock covers this restore from here to the end of its stream;
-  // the advisory lock probe catches one running in another instance.
-  const release = tryAcquireRestoreLock();
-  if (!release) {
+  // One restore at a time, across every instance: concurrent ones deadlock
+  // on their TRUNCATEs. Held from here to the end of the stream.
+  const lease = await tryAcquireRestoreLease();
+  if (!lease) {
     return Response.json({ error: RESTORE_IN_PROGRESS_MESSAGE }, { status: 409 });
-  }
-  try {
-    if (await isRestoreRunningElsewhere()) {
-      release();
-      return Response.json({ error: RESTORE_IN_PROGRESS_MESSAGE }, { status: 409 });
-    }
-  } catch (err) {
-    release();
-    throw err;
   }
 
   const encoder = new TextEncoder();
@@ -102,7 +88,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
           if (restoreCommitted(err)) await dropReplacedCaches();
           send({ type: "error", message: publicRestoreMessage(err) });
         } finally {
-          release();
+          await lease.release();
           controller.close();
         }
       },
