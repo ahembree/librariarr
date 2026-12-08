@@ -144,7 +144,7 @@ describe("GET /api/media/[id]/seerr-info", () => {
     expect(mockGetMovie).toHaveBeenCalledWith("http://seerr:5055", 603);
   });
 
-  it("reports the 4K copy's status when every request is a 4K one", async () => {
+  it("reports only the 4K copy's status when every request is a 4K one", async () => {
     const user = await createTestUser();
     const movie = await movieWith(user.id, [["TMDB", "603"]]);
     await createTestSeerrInstance(user.id);
@@ -153,11 +153,47 @@ describe("GET /api/media/[id]/seerr-info", () => {
       mediaInfo: { status: 1, status4k: 3, requests: [seerrRequest(1, { status: 2, is4k: true })] },
     });
 
-    const body = await expectJson<{ matches: Array<{ mediaStatus: number }> }>(
+    const body = await expectJson<{ matches: Array<{ mediaStatus: number | null; mediaStatus4k: number | null }> }>(
       await callRouteWithParams(GET, { id: movie.id }),
       200,
     );
-    expect(body.matches[0].mediaStatus).toBe(3);
+    expect(body.matches[0]).toMatchObject({ mediaStatus: null, mediaStatus4k: 3 });
+  });
+
+  it("reports each copy's own status when standard and 4K requests are mixed", async () => {
+    const user = await createTestUser();
+    const movie = await movieWith(user.id, [["TMDB", "603"]]);
+    await createTestSeerrInstance(user.id);
+    setMockSession({ userId: user.id, isLoggedIn: true });
+    // The HD copy was deleted; the 4K copy is available — Seerr shows the 4K
+    // request as Available, so the card must not report only "Deleted".
+    mockGetMovie.mockResolvedValue({
+      mediaInfo: {
+        status: 7,
+        status4k: 5,
+        requests: [seerrRequest(1, { status: 5 }), seerrRequest(2, { status: 5, is4k: true })],
+      },
+    });
+
+    const body = await expectJson<{ matches: Array<{ mediaStatus: number | null; mediaStatus4k: number | null }> }>(
+      await callRouteWithParams(GET, { id: movie.id }),
+      200,
+    );
+    expect(body.matches[0]).toMatchObject({ mediaStatus: 7, mediaStatus4k: 5 });
+  });
+
+  it("reports no 4K status when no request is a 4K one", async () => {
+    const user = await createTestUser();
+    const movie = await movieWith(user.id, [["TMDB", "603"]]);
+    await createTestSeerrInstance(user.id);
+    setMockSession({ userId: user.id, isLoggedIn: true });
+    mockGetMovie.mockResolvedValue({ mediaInfo: { status: 5, status4k: 7, requests: [seerrRequest(1)] } });
+
+    const body = await expectJson<{ matches: Array<{ mediaStatus: number | null; mediaStatus4k: number | null }> }>(
+      await callRouteWithParams(GET, { id: movie.id }),
+      200,
+    );
+    expect(body.matches[0]).toMatchObject({ mediaStatus: 5, mediaStatus4k: null });
   });
 
   it("walks the request list for a TVDB-only series", async () => {

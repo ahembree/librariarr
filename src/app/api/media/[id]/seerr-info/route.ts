@@ -23,7 +23,10 @@ interface SeerrMatch {
   matchedVia: "TMDB" | "TVDB";
   externalId: string;
   seerrUrl: string | null;
+  /** Standard copy's `MediaStatus`, when any request is a non-4K one. */
   mediaStatus: number | null;
+  /** 4K copy's `MediaStatus`, when any request is a 4K one. */
+  mediaStatus4k: number | null;
   requests: SeerrRequestSummary[];
 }
 
@@ -70,14 +73,23 @@ async function findRequestsByPagination(
 }
 
 /**
- * The media status the card shows. Seerr tracks the 4K copy separately
- * (`status4k`); when every request is a 4K one, the non-4K `status` describes
- * a copy nobody asked for (typically still UNKNOWN), so report the 4K copy's.
+ * The media statuses the card shows. Seerr tracks the standard and 4K copies
+ * separately (`status` / `status4k`) and shows each request the status of the
+ * copy it asked for, so report each copy a request exists for — never one
+ * copy's status in place of the other's (a deleted HD copy is not the state
+ * of an available 4K copy, and vice versa).
  */
-function pickMediaStatus(media: SeerrMediaInfo | null | undefined, requests: SeerrRequest[]): number | null {
-  if (!media) return null;
-  const only4k = requests.length > 0 && requests.every((r) => r.is4k);
-  return (only4k ? media.status4k ?? media.status : media.status) ?? null;
+function pickMediaStatuses(
+  media: SeerrMediaInfo | null | undefined,
+  requests: SeerrRequest[],
+): { mediaStatus: number | null; mediaStatus4k: number | null } {
+  if (!media) return { mediaStatus: null, mediaStatus4k: null };
+  const anyStandard = requests.some((r) => !r.is4k);
+  const any4k = requests.some((r) => r.is4k);
+  return {
+    mediaStatus: anyStandard ? media.status ?? null : null,
+    mediaStatus4k: any4k ? media.status4k ?? null : null,
+  };
 }
 
 // Each instance is a live call (15s client timeout, plus retries). Query them
@@ -174,7 +186,7 @@ export const GET = withSession(async (
         matchedVia,
         externalId,
         seerrUrl,
-        mediaStatus: pickMediaStatus(media, requests),
+        ...pickMediaStatuses(media, requests),
         requests: requests.map(toSummary),
       };
     } catch (error) {
