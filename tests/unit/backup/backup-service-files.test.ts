@@ -15,16 +15,25 @@ const { backupDir, models, executeRaw, transactions } = vi.hoisted(() => {
   const base = process.env.CLAUDE_SCRATCH_DIR || nodeOs.tmpdir();
   const dir = nodeFs.mkdtempSync(nodePath.join(base, "librariarr-backup-test-"));
   process.env.BACKUP_DIR = dir;
-  const models: Record<string, { findMany: ReturnType<typeof vi.fn>; createMany: ReturnType<typeof vi.fn>; aggregate: ReturnType<typeof vi.fn> }> = {};
+  const models: Record<string, { findMany: ReturnType<typeof vi.fn>; createMany: ReturnType<typeof vi.fn>; aggregate: ReturnType<typeof vi.fn>; count: ReturnType<typeof vi.fn> }> = {};
   // The client each `$transaction` callback was handed, in order.
   return { backupDir: dir, models, executeRaw: vi.fn(), transactions: [] as unknown[] };
 });
+
+/** Rows handed to a model's createMany so far: what its `count()` answers. */
+function created(name: string): number {
+  return (models[name]?.createMany.mock.calls ?? []).reduce(
+    (total, [arg]) => total + ((arg as { data?: unknown[] })?.data?.length ?? 0),
+    0,
+  );
+}
 
 function model(name: string) {
   models[name] ??= {
     findMany: vi.fn().mockResolvedValue([]),
     createMany: vi.fn().mockResolvedValue({ count: 0 }),
     aggregate: vi.fn().mockResolvedValue({ _max: { sessionVersion: null } }),
+    count: vi.fn(async () => created(name)),
   };
   return models[name];
 }
@@ -32,6 +41,8 @@ function model(name: string) {
 vi.mock("@/lib/db", () => {
   const get = (_t: object, prop: string) => {
     if (prop === "$executeRawUnsafe") return executeRaw;
+    // The restore's advisory lock: always free here.
+    if (prop === "$queryRaw") return async () => [{ locked: true }];
     if (prop === "$transaction") {
       return async (fn: (tx: unknown) => Promise<void>) => {
         const tx = new Proxy({}, { get });
@@ -57,6 +68,10 @@ vi.mock("@/lib/media/watch-evidence", () => ({
   restartTracearrBackfillWithoutPlays: restartTracearr,
 }));
 
+// The key repair a restore ends with opens its own transactions; it has its own
+// integration tests (`tests/integration/backup/restore-legacy-track-keys.test.ts`).
+vi.mock("@/lib/dedup/recompute-canonical", () => ({ runBackfillIfNeeded: vi.fn(async () => {}) }));
+
 import { logger } from "@/lib/logger";
 import { createBackup, restoreBackup, listBackups, pruneBackups, deleteBackup } from "@/lib/backup/backup-service";
 
@@ -71,6 +86,7 @@ beforeEach(() => {
     m.findMany.mockResolvedValue([]);
     m.createMany.mockResolvedValue({ count: 0 });
     m.aggregate.mockResolvedValue({ _max: { sessionVersion: null } });
+    m.count.mockImplementation(async () => created(Object.keys(models).find((k) => models[k] === m)!));
   }
   executeRaw.mockResolvedValue(undefined);
   invalidate.mockResolvedValue(0);
@@ -86,12 +102,14 @@ function writeBackup(name: string, content: Buffer | string) {
   fs.writeFileSync(path.join(backupDir, name), content);
 }
 
+// Every restorable backup holds the admin: restore refuses one without.
 const backupJson = (data: Record<string, unknown[]>, metadata: Record<string, unknown> = { createdAt: "2024-05-01T00:00:00.000Z", tables: { systemConfig: 1 } }) =>
-  JSON.stringify({ metadata: { version: 1, appVersion: "t", ...metadata }, data });
+  JSON.stringify({ metadata: { version: 1, appVersion: "t", ...metadata }, data: { user: [{ id: "u1" }], ...data } });
 
 describe("encrypted backups round-trip through real AES-GCM", () => {
   it("restores what it encrypted with the right passphrase, and rejects a wrong one", async () => {
     model("systemConfig").findMany.mockResolvedValue([{ id: "singleton", plexClientId: "client-1", setupCompleted: true }]);
+    model("user").findMany.mockResolvedValue([{ id: "u1" }]);
     const filename = await createBackup("correct horse");
     expect(filename).toMatch(/\.json\.gz\.enc$/);
     const raw = fs.readFileSync(path.join(backupDir, filename));

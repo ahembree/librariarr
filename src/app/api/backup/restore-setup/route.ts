@@ -1,8 +1,13 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
-import { restoreBackup, type RestoreProgress } from "@/lib/backup/backup-service";
+import { backupFileExists, restoreBackup, type RestoreProgress } from "@/lib/backup/backup-service";
+import { publicRestoreMessage } from "@/lib/backup/restore-errors";
+import {
+  isRestoreRunningElsewhere,
+  RESTORE_IN_PROGRESS_MESSAGE,
+  tryAcquireRestoreLock,
+} from "@/lib/backup/restore-lock";
 import { validateRequest, backupRestoreSchema } from "@/lib/validation";
-import { sanitizeErrorDetail } from "@/lib/api/sanitize";
 import { checkAuthRateLimit, SETUP_BUCKET } from "@/lib/rate-limit/rate-limiter";
 
 export async function POST(request: NextRequest) {
@@ -19,6 +24,26 @@ export async function POST(request: NextRequest) {
 
   const { data, error } = await validateRequest(request, backupRestoreSchema);
   if (error) return error;
+
+  // Only a backup the server lists: never a path built from the request.
+  if (!(await backupFileExists(data.filename))) {
+    return Response.json({ error: "Backup not found" }, { status: 400 });
+  }
+
+  // One restore at a time (see the signed-in restore route).
+  const release = tryAcquireRestoreLock();
+  if (!release) {
+    return Response.json({ error: RESTORE_IN_PROGRESS_MESSAGE }, { status: 409 });
+  }
+  try {
+    if (await isRestoreRunningElsewhere()) {
+      release();
+      return Response.json({ error: RESTORE_IN_PROGRESS_MESSAGE }, { status: 409 });
+    }
+  } catch (err) {
+    release();
+    throw err;
+  }
 
   const encoder = new TextEncoder();
 
@@ -40,8 +65,10 @@ export async function POST(request: NextRequest) {
 
           send({ type: "complete" });
         } catch (err) {
-          send({ type: "error", message: sanitizeErrorDetail(err instanceof Error ? err.message : "Restore failed") ?? "Restore failed" });
+          // Only an app-written message: `restoreBackup` logged the detail.
+          send({ type: "error", message: publicRestoreMessage(err) });
         } finally {
+          release();
           controller.close();
         }
       },

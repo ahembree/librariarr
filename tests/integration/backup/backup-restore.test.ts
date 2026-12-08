@@ -20,13 +20,15 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 // Mock backup service
-const { mockRestoreBackup, mockClearImageCache } = vi.hoisted(() => ({
+const { mockRestoreBackup, mockBackupFileExists, mockClearImageCache } = vi.hoisted(() => ({
   mockRestoreBackup: vi.fn(),
+  mockBackupFileExists: vi.fn(),
   mockClearImageCache: vi.fn(),
 }));
 
 vi.mock("@/lib/backup/backup-service", () => ({
   restoreBackup: mockRestoreBackup,
+  backupFileExists: mockBackupFileExists,
 }));
 
 // A successful restore clears the on-disk artwork cache; the real one would
@@ -37,6 +39,9 @@ vi.mock("@/lib/image-cache/image-cache", () => ({
 
 // Import route handler AFTER mocks
 import { POST } from "@/app/api/backup/restore/route";
+import { RestoreError, RESTORE_FAILED_UNCHANGED_MESSAGE, RESTORE_FOLLOW_UP_FAILED_MESSAGE } from "@/lib/backup/restore-errors";
+import { RESTORE_ADVISORY_LOCK_KEY, RESTORE_IN_PROGRESS_MESSAGE } from "@/lib/backup/restore-lock";
+import { getTestPrisma } from "../../setup/test-db";
 
 // Helper to read NDJSON stream into parsed events
 async function readNdjsonStream(response: Response): Promise<unknown[]> {
@@ -53,6 +58,7 @@ describe("POST /api/backup/restore", () => {
     clearMockSession();
     vi.clearAllMocks();
     mockClearImageCache.mockResolvedValue(undefined);
+    mockBackupFileExists.mockResolvedValue(true);
   });
 
   afterAll(async () => {
@@ -220,7 +226,7 @@ describe("POST /api/backup/restore", () => {
     setMockSession({ userId: user.id, isLoggedIn: true, authenticatedAt: Date.now() });
 
     mockRestoreBackup.mockRejectedValue(
-      new Error("Decryption failed — wrong passphrase or corrupted backup")
+      new RestoreError("Decryption failed — wrong passphrase or corrupted backup")
     );
 
     const response = await callRoute(POST, {
@@ -255,7 +261,7 @@ describe("POST /api/backup/restore", () => {
     expect(response.status).toBe(200);
 
     const events = await readNdjsonStream(response);
-    expect(events).toEqual([{ type: "error", message: "Restore failed" }]);
+    expect(events).toEqual([{ type: "error", message: RESTORE_FAILED_UNCHANGED_MESSAGE }]);
   });
 
   it("streams progress events before error when restore partially succeeds", async () => {
@@ -286,10 +292,114 @@ describe("POST /api/backup/restore", () => {
     expect(events).toEqual([
       { type: "progress", phase: "decrypt", message: "Reading and decompressing backup..." },
       { type: "progress", phase: "truncate", message: "Clearing existing data..." },
-      {
-        type: "error",
-        message: "Failed to restore table mediaServer: Unique constraint failed on the fields: (`id`)",
-      },
+      // Never the error's own text: it names tables and Prisma internals.
+      { type: "error", message: RESTORE_FAILED_UNCHANGED_MESSAGE },
     ]);
+  });
+
+  it("returns 400 for a filename that is not in the server's backup list, without restoring", async () => {
+    const user = await createTestUser();
+    setMockSession({ userId: user.id, isLoggedIn: true, authenticatedAt: Date.now() });
+    mockBackupFileExists.mockResolvedValue(false);
+
+    const response = await callRoute(POST, {
+      url: "/api/backup/restore",
+      method: "POST",
+      body: { filename: "../../etc/passwd" },
+    });
+    const body = await expectJson<{ error: string }>(response, 400);
+    expect(body.error).toBe("Backup not found");
+    expect(mockBackupFileExists).toHaveBeenCalledWith("../../etc/passwd");
+    expect(mockRestoreBackup).not.toHaveBeenCalled();
+  });
+
+  it("answers 409 to a second restore while one is in flight, and accepts one after it ends", async () => {
+    const user = await createTestUser();
+    let finish!: () => void;
+    mockRestoreBackup.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+
+    setMockSession({ userId: user.id, isLoggedIn: true, authenticatedAt: Date.now() });
+    const first = await callRoute(POST, {
+      url: "/api/backup/restore",
+      method: "POST",
+      body: { filename: "librariarr-backup-2024-01-01T03-00-00.json.gz" },
+    });
+    expect(first.status).toBe(200);
+
+    const second = await callRoute(POST, {
+      url: "/api/backup/restore",
+      method: "POST",
+      body: { filename: "librariarr-backup-2024-01-01T03-00-00.json.gz" },
+    });
+    const refused = await expectJson<{ error: string }>(second, 409);
+    expect(refused.error).toBe(RESTORE_IN_PROGRESS_MESSAGE);
+    expect(mockRestoreBackup).toHaveBeenCalledOnce();
+
+    finish();
+    expect(await readNdjsonStream(first)).toEqual([{ type: "complete" }]);
+
+    // The lock went with the first restore's stream.
+    mockRestoreBackup.mockResolvedValue(undefined);
+    setMockSession({ userId: user.id, isLoggedIn: true, authenticatedAt: Date.now() });
+    const third = await callRoute(POST, {
+      url: "/api/backup/restore",
+      method: "POST",
+      body: { filename: "librariarr-backup-2024-01-01T03-00-00.json.gz" },
+    });
+    expect(third.status).toBe(200);
+    expect(await readNdjsonStream(third)).toEqual([{ type: "complete" }]);
+  });
+
+  it("answers 409 while another instance holds the restore's advisory lock", async () => {
+    const user = await createTestUser();
+    setMockSession({ userId: user.id, isLoggedIn: true, authenticatedAt: Date.now() });
+
+    let releaseHolder!: () => void;
+    let held!: () => void;
+    const holding = new Promise<void>((resolve) => (held = resolve));
+    const holder = getTestPrisma().$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${RESTORE_ADVISORY_LOCK_KEY})`;
+      held();
+      await new Promise<void>((resolve) => (releaseHolder = resolve));
+    });
+    await holding;
+
+    try {
+      const response = await callRoute(POST, {
+        url: "/api/backup/restore",
+        method: "POST",
+        body: { filename: "librariarr-backup-2024-01-01T03-00-00.json.gz" },
+      });
+      const body = await expectJson<{ error: string }>(response, 409);
+      expect(body.error).toBe(RESTORE_IN_PROGRESS_MESSAGE);
+      expect(mockRestoreBackup).not.toHaveBeenCalled();
+    } finally {
+      releaseHolder();
+      await holder;
+    }
+
+    // Refused without taking the in-process lock for good.
+    mockRestoreBackup.mockResolvedValue(undefined);
+    const after = await callRoute(POST, {
+      url: "/api/backup/restore",
+      method: "POST",
+      body: { filename: "librariarr-backup-2024-01-01T03-00-00.json.gz" },
+    });
+    expect(after.status).toBe(200);
+    await readNdjsonStream(after);
+  });
+
+  it("drops the replaced caches when the restore committed but a later step failed", async () => {
+    const user = await createTestUser();
+    setMockSession({ userId: user.id, isLoggedIn: true, authenticatedAt: Date.now() });
+    mockRestoreBackup.mockRejectedValue(new RestoreError(RESTORE_FOLLOW_UP_FAILED_MESSAGE, { committed: true }));
+
+    const response = await callRoute(POST, {
+      url: "/api/backup/restore",
+      method: "POST",
+      body: { filename: "librariarr-backup-2024-01-01T03-00-00.json.gz" },
+    });
+    expect(await readNdjsonStream(response)).toEqual([{ type: "error", message: RESTORE_FOLLOW_UP_FAILED_MESSAGE }]);
+    expect(mockClearImageCache).toHaveBeenCalledOnce();
   });
 });

@@ -2,9 +2,14 @@ import { NextRequest } from "next/server";
 import type { IronSession } from "iron-session";
 import type { SessionData } from "@/lib/auth/session";
 import { withSession } from "@/lib/auth/with-session";
-import { restoreBackup, type RestoreProgress } from "@/lib/backup/backup-service";
+import { backupFileExists, restoreBackup, type RestoreProgress } from "@/lib/backup/backup-service";
+import { publicRestoreMessage, restoreCommitted } from "@/lib/backup/restore-errors";
+import {
+  isRestoreRunningElsewhere,
+  RESTORE_IN_PROGRESS_MESSAGE,
+  tryAcquireRestoreLock,
+} from "@/lib/backup/restore-lock";
 import { validateRequest, backupRestoreSchema } from "@/lib/validation";
-import { sanitizeErrorDetail } from "@/lib/api/sanitize";
 import { appCache } from "@/lib/cache/memory-cache";
 import { clearImageCache } from "@/lib/image-cache/image-cache";
 import { hasRecentLogin } from "@/lib/auth/recent-login";
@@ -22,6 +27,28 @@ export const POST = withSession(async (session, request: NextRequest) => {
   const { data, error } = await validateRequest(request, backupRestoreSchema);
   if (error) return error;
 
+  // Only a backup the server lists: never a path built from the request.
+  if (!(await backupFileExists(data.filename))) {
+    return Response.json({ error: "Backup not found" }, { status: 400 });
+  }
+
+  // One restore at a time: concurrent ones deadlock on their TRUNCATEs. The
+  // in-process lock covers this restore from here to the end of its stream;
+  // the advisory lock probe catches one running in another instance.
+  const release = tryAcquireRestoreLock();
+  if (!release) {
+    return Response.json({ error: RESTORE_IN_PROGRESS_MESSAGE }, { status: 409 });
+  }
+  try {
+    if (await isRestoreRunningElsewhere()) {
+      release();
+      return Response.json({ error: RESTORE_IN_PROGRESS_MESSAGE }, { status: 409 });
+    }
+  } catch (err) {
+    release();
+    throw err;
+  }
+
   const encoder = new TextEncoder();
 
   return new Response(
@@ -35,18 +62,21 @@ export const POST = withSession(async (session, request: NextRequest) => {
           }
         };
 
+        // Clear in-memory cache so stale server/filter data isn't served, and
+        // the on-disk image cache too — the MediaItem rows it was keyed to were
+        // truncated and recreated, so the cached artwork (and its stats) no
+        // longer correspond to the restored dataset.
+        const dropReplacedCaches = async () => {
+          appCache.clear();
+          await clearImageCache().catch(() => {});
+        };
+
         try {
           await restoreBackup(data.filename, data.passphrase, (progress) => {
             send({ type: "progress", ...progress });
           });
 
-          // Clear in-memory cache so stale server/filter data isn't served
-          appCache.clear();
-
-          // Clear the on-disk image cache too — the MediaItem rows it was keyed
-          // to were truncated and recreated, so the cached artwork (and its
-          // stats) no longer correspond to the restored dataset.
-          await clearImageCache().catch(() => {});
+          await dropReplacedCaches();
 
           // The restore revoked every session, this one included:
           // `revokeRestoredSessions` raised every restored user's
@@ -68,8 +98,11 @@ export const POST = withSession(async (session, request: NextRequest) => {
 
           send({ type: "complete" });
         } catch (err) {
-          send({ type: "error", message: sanitizeErrorDetail(err instanceof Error ? err.message : "Restore failed") ?? "Restore failed" });
+          // Only an app-written message: `restoreBackup` logged the detail.
+          if (restoreCommitted(err)) await dropReplacedCaches();
+          send({ type: "error", message: publicRestoreMessage(err) });
         } finally {
+          release();
           controller.close();
         }
       },

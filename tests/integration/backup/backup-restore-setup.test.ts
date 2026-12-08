@@ -20,10 +20,14 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 // Mock backup service
-const mockRestoreBackup = vi.hoisted(() => vi.fn());
+const { mockRestoreBackup, mockBackupFileExists } = vi.hoisted(() => ({
+  mockRestoreBackup: vi.fn(),
+  mockBackupFileExists: vi.fn(),
+}));
 
 vi.mock("@/lib/backup/backup-service", () => ({
   restoreBackup: mockRestoreBackup,
+  backupFileExists: mockBackupFileExists,
 }));
 
 // The real limiter is exercised in tests/integration/auth/setup-rate-limit.test.ts;
@@ -36,6 +40,8 @@ vi.mock("@/lib/rate-limit/rate-limiter", () => ({
 // Import route handler AFTER mocks
 import { POST } from "@/app/api/backup/restore-setup/route";
 import type { RestoreProgress } from "@/lib/backup/backup-service";
+import { RestoreError, RESTORE_FAILED_UNCHANGED_MESSAGE } from "@/lib/backup/restore-errors";
+import { RESTORE_IN_PROGRESS_MESSAGE } from "@/lib/backup/restore-lock";
 
 // Helper to read NDJSON stream into parsed events
 async function readNdjsonStream(response: Response): Promise<unknown[]> {
@@ -51,6 +57,7 @@ describe("POST /api/backup/restore-setup", () => {
     await cleanDatabase();
     clearMockSession();
     vi.clearAllMocks();
+    mockBackupFileExists.mockResolvedValue(true);
   });
 
   afterAll(async () => {
@@ -154,7 +161,7 @@ describe("POST /api/backup/restore-setup", () => {
   });
 
   it("streams error event when restore fails", async () => {
-    mockRestoreBackup.mockRejectedValue(new Error("Decryption failed — wrong passphrase or corrupted backup"));
+    mockRestoreBackup.mockRejectedValue(new RestoreError("Decryption failed — wrong passphrase or corrupted backup"));
 
     const response = await callRoute(POST, {
       url: "/api/backup/restore-setup",
@@ -183,7 +190,57 @@ describe("POST /api/backup/restore-setup", () => {
     expect(response.status).toBe(200);
 
     const events = await readNdjsonStream(response);
-    expect(events).toEqual([{ type: "error", message: "Restore failed" }]);
+    expect(events).toEqual([{ type: "error", message: RESTORE_FAILED_UNCHANGED_MESSAGE }]);
+  });
+
+  it("never streams an internal error's text", async () => {
+    mockRestoreBackup.mockRejectedValue(
+      new Error("Failed to clear table logEntry: Invalid `prisma.$executeRawUnsafe()` invocation: Code: `40P01`"),
+    );
+
+    const response = await callRoute(POST, {
+      url: "/api/backup/restore-setup",
+      method: "POST",
+      body: { filename: "librariarr-backup-2024-01-01T03-00-00.json.gz" },
+    });
+    expect(await readNdjsonStream(response)).toEqual([{ type: "error", message: RESTORE_FAILED_UNCHANGED_MESSAGE }]);
+  });
+
+  it("returns 400 for a filename that is not in the server's backup list", async () => {
+    mockBackupFileExists.mockResolvedValue(false);
+
+    const response = await callRoute(POST, {
+      url: "/api/backup/restore-setup",
+      method: "POST",
+      body: { filename: "librariarr-backup-../../x.json" },
+    });
+    const body = await expectJson<{ error: string }>(response, 400);
+    expect(body.error).toBe("Backup not found");
+    expect(mockRestoreBackup).not.toHaveBeenCalled();
+  });
+
+  it("answers 409 to a second restore while one is in flight", async () => {
+    let finish!: () => void;
+    mockRestoreBackup.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+
+    const first = await callRoute(POST, {
+      url: "/api/backup/restore-setup",
+      method: "POST",
+      body: { filename: "librariarr-backup-2024-01-01T03-00-00.json.gz" },
+    });
+    expect(first.status).toBe(200);
+
+    const second = await callRoute(POST, {
+      url: "/api/backup/restore-setup",
+      method: "POST",
+      body: { filename: "librariarr-backup-2024-01-01T03-00-00.json.gz" },
+    });
+    const body = await expectJson<{ error: string }>(second, 409);
+    expect(body.error).toBe(RESTORE_IN_PROGRESS_MESSAGE);
+    expect(mockRestoreBackup).toHaveBeenCalledOnce();
+
+    finish();
+    expect(await readNdjsonStream(first)).toEqual([{ type: "complete" }]);
   });
 
   it("does not require authentication (setup endpoint)", async () => {

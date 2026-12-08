@@ -151,14 +151,16 @@ The restore process:
 
 <Steps>
 
-1. Clears all existing data from the database
-2. Restores data table by table (progress is shown in the UI)
+1. Reads, decrypts and checks the whole backup file before changing anything — a truncated or corrupt file, a format from an unsupported version, tables whose rows disagree with the file's own counts, or a backup with no account is refused, and the database is left as it was
+2. In one transaction, clears all existing data and restores it table by table (progress is shown in the UI), then checks that the account, settings and servers hold every row of the file
 3. Brings media restored from an older version's full backup up to date — for example, the keys that tell a track's versions on different albums apart — the same repair Librariarr runs at startup
 4. On completion, signs out every session on every device and redirects you to the login page
 
 </Steps>
 
-The restore runs in a single transaction. If any step fails — a table that cannot be cleared, a row the database refuses — nothing is changed, and the error names the table where it stopped. For a row that cannot be restored it also names the kind of error and the column or constraint involved, but never the row's values: the rows hold your Plex token, password hash and other secrets, and the error is shown in the browser and kept in the system log.
+The restore runs in a single transaction. If any step fails — a table that cannot be cleared, a row the database refuses, the check after the last table — nothing is changed, and the browser shows only *Restore failed — the database was not changed*. The details are in **System → Logs**: the table where it stopped and, for a row that cannot be restored, the kind of error and the column or constraint involved, but never the row's values (the rows hold your Plex token, password hash and other secrets). If the database rolls the transaction back because of a deadlock, the restore retries it on its own, up to three attempts in all.
+
+**Only one restore runs at a time**, across every Librariarr instance using the same database. Starting another while one is running is refused with *Another restore is already in progress*. Only a backup listed in the backup directory can be restored.
 
 ## Storage
 

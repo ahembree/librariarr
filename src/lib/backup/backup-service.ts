@@ -13,6 +13,13 @@ import { runBackfillIfNeeded } from "@/lib/dedup/recompute-canonical";
 import { requeueProviderRatings, rowsPredateProviderRatings } from "@/lib/sync/provider-ratings";
 import { compareSemver } from "@/lib/version/semver";
 import { archiveLogsBeforeRestore, discardPreRestoreArchive } from "@/lib/logs/archive";
+import { RESTORE_ADVISORY_LOCK_KEY, RESTORE_IN_PROGRESS_MESSAGE } from "@/lib/backup/restore-lock";
+import {
+  BACKUP_CORRUPT_MESSAGE,
+  RestoreError,
+  RESTORE_FOLLOW_UP_FAILED_MESSAGE,
+  RESTORE_VERIFICATION_FAILED_MESSAGE,
+} from "@/lib/backup/restore-errors";
 
 // Runtime data directory: env-resolved and outside the project (under /config in
 // the container), so Turbopack's build-time tracer cannot resolve it statically and
@@ -44,11 +51,11 @@ function encryptBuffer(data: Buffer, passphrase: string): Buffer {
 
 function decryptBuffer(data: Buffer, passphrase: string): Buffer {
   if (data.length < ENC_MAGIC.length + SALT_LEN + IV_LEN + TAG_LEN) {
-    throw new Error("Invalid encrypted backup file");
+    throw new RestoreError("Invalid encrypted backup file");
   }
   const magic = data.subarray(0, ENC_MAGIC.length);
   if (!magic.equals(ENC_MAGIC)) {
-    throw new Error("Not an encrypted backup file");
+    throw new RestoreError("Not an encrypted backup file");
   }
   let offset = ENC_MAGIC.length;
   const salt = data.subarray(offset, offset + SALT_LEN);
@@ -65,7 +72,7 @@ function decryptBuffer(data: Buffer, passphrase: string): Buffer {
   try {
     return Buffer.concat([decipher.update(encrypted), decipher.final()]);
   } catch {
-    throw new Error("Decryption failed — wrong passphrase or corrupted backup");
+    throw new RestoreError("Decryption failed — wrong passphrase or corrupted backup");
   }
 }
 
@@ -245,76 +252,188 @@ export interface RestoreProgress {
   totalRows?: number;
 }
 
-export async function restoreBackup(
-  filename: string,
-  passphrase?: string,
-  onProgress?: (progress: RestoreProgress) => void,
-): Promise<void> {
+/** The `metadata.version` every backup is written with (`createBackup`). */
+const BACKUP_FORMAT_VERSION = 1;
+
+/** Attempts of the restore transaction when it is rolled back by a deadlock or serialization failure. */
+const MAX_RESTORE_ATTEMPTS = 3;
+const RESTORE_RETRY_DELAY_MS = 250;
+
+/**
+ * Tables whose row counts are checked before the restore commits (they must
+ * hold exactly the file's rows) and again after it (they must not be empty
+ * where the file had rows; `user` never).
+ */
+const VERIFIED_TABLES = ["user", "appSettings", "mediaServer"] as const;
+
+const BACKUP_NOT_FOUND_MESSAGE = "Backup not found.";
+
+/**
+ * Whether `filename` names a backup in the server's own backup directory, as
+ * `listBackups()` lists it: the backup name pattern (no path components), not
+ * a sidecar, and present in the directory listing — never a path resolved from
+ * the request.
+ */
+export async function backupFileExists(filename: string): Promise<boolean> {
+  if (!FILENAME_REGEX.test(filename) || filename.endsWith(".meta.json")) return false;
+  try {
+    const files = await fs.readdir(/* turbopackIgnore: true */ BACKUP_DIR);
+    return files.includes(filename);
+  } catch {
+    return false;
+  }
+}
+
+interface ParsedBackup {
+  metadata: BackupMetadata;
+  data: Record<string, unknown[]>;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Phase 1 of a restore, which touches nothing: read, decrypt, decompress and
+ * parse the file, and check its shape. Every refusal is a `RestoreError` whose
+ * message the browser may see; the reason in detail is logged.
+ */
+async function readBackupForRestore(filename: string, passphrase: string | undefined): Promise<ParsedBackup> {
   if (!FILENAME_REGEX.test(filename)) {
-    throw new Error("Invalid backup filename");
+    throw new RestoreError("Invalid backup filename");
+  }
+  if (!(await backupFileExists(filename))) {
+    throw new RestoreError(BACKUP_NOT_FOUND_MESSAGE);
+  }
+  const encrypted = filename.endsWith(".enc");
+  if (encrypted && !passphrase) {
+    throw new RestoreError("This backup is encrypted — a passphrase is required to restore it");
   }
 
   const filepath = path.join(/* turbopackIgnore: true */ BACKUP_DIR, filename);
-  const BATCH_SIZE = 100;
-  const tableCount = TABLE_ORDER.length;
+  const corrupt = (reason: string, cause?: unknown): RestoreError => {
+    logger.warn("Backup", `Restore of ${filename} refused before any change: ${reason}`, {
+      ...(cause !== undefined ? { error: String(cause) } : {}),
+    });
+    return new RestoreError(BACKUP_CORRUPT_MESSAGE, { cause });
+  };
 
-  // Step 1: Read, decrypt, decompress — free intermediate buffers to reduce peak memory
-  onProgress?.({ phase: "decrypt", message: "Reading and decompressing backup..." });
+  // Free intermediate buffers as soon as each step is done to reduce peak memory.
   let raw: string;
-  if (filename.endsWith(".enc")) {
-    if (!passphrase) {
-      throw new Error("This backup is encrypted — a passphrase is required to restore it");
+  {
+    let fileData: Buffer;
+    try {
+      fileData = await fs.readFile(/* turbopackIgnore: true */ filepath);
+    } catch (error) {
+      logger.warn("Backup", `Restore of ${filename}: the file could not be read`, { error: String(error) });
+      throw new RestoreError("The backup file could not be read.", { cause: error });
     }
-    // Block-scope so fileData can be GC'd after decrypt
-    const compressed = await (async () => {
-      const fileData = await fs.readFile(/* turbopackIgnore: true */ filepath);
-      return decryptBuffer(fileData, passphrase);
-    })();
-    raw = gunzipSync(compressed).toString("utf-8");
-  } else if (filename.endsWith(".gz")) {
-    const compressed = await fs.readFile(/* turbopackIgnore: true */ filepath);
-    raw = gunzipSync(compressed).toString("utf-8");
-  } else {
-    raw = await fs.readFile(/* turbopackIgnore: true */ filepath, "utf-8");
+    if (encrypted) fileData = decryptBuffer(fileData, passphrase!);
+    if (filename.endsWith(".gz") || encrypted) {
+      try {
+        raw = gunzipSync(fileData).toString("utf-8");
+      } catch (error) {
+        throw corrupt("it does not decompress", error);
+      }
+    } else {
+      raw = fileData.toString("utf-8");
+    }
   }
 
-  // Parse then immediately release the raw string to reduce peak memory
-  const backup = JSON.parse(raw, reviver) as {
-    metadata: BackupMetadata;
-    data: Record<string, unknown[]>;
-  };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw, reviver);
+  } catch (error) {
+    throw corrupt("it is not valid JSON", error);
+  }
   raw = "";
   global.gc?.();
 
-  if (!backup.metadata || !backup.data) {
-    throw new Error("Invalid backup file structure");
+  if (!isPlainObject(parsed) || !isPlainObject(parsed.metadata) || !isPlainObject(parsed.data)) {
+    throw new RestoreError("Invalid backup file structure");
+  }
+  const metadata = parsed.metadata as unknown as BackupMetadata;
+  const data = parsed.data as Record<string, unknown>;
+
+  if (metadata.version !== BACKUP_FORMAT_VERSION) {
+    logger.warn("Backup", `Restore of ${filename} refused: backup format version ${String(metadata.version)}`);
+    throw new RestoreError("This backup's format is not supported by this version of Librariarr.");
   }
 
-  logger.info("Backup", `Restoring from backup: ${filename}`);
-
-  // The restore replaces the log table too. Keep what it holds now in the log
-  // archive first; a restore is a recovery tool, so failing to is logged and
-  // does not stop it.
-  // Reported in the "Restore completed" line: anything logged before the
-  // truncate below is itself replaced.
-  let archivedLogs: string | null = null;
-  let logArchiveError: string | null = null;
-  try {
-    archivedLogs = await archiveLogsBeforeRestore();
-  } catch (error) {
-    logArchiveError = String(error);
-    logger.error("Backup", "Could not archive the log entries before the restore — they will be replaced", {
-      error: logArchiveError,
-    });
+  const declaredCounts = isPlainObject(metadata.tables) ? metadata.tables : {};
+  for (const table of TABLE_ORDER) {
+    const rows = data[table];
+    // A table added to TABLE_ORDER after the backup was taken is absent.
+    if (rows === undefined) continue;
+    if (!Array.isArray(rows)) throw corrupt(`table ${table} is not a list of rows`);
+    if (!rows.every(isPlainObject)) throw corrupt(`table ${table} holds a row that is not an object`);
+    const declared = declaredCounts[table];
+    if (typeof declared === "number" && declared !== rows.length) {
+      throw corrupt(`table ${table} holds ${rows.length} rows, its metadata says ${declared}`);
+    }
   }
 
+  if (!Array.isArray(data.user) || data.user.length === 0) {
+    logger.warn("Backup", `Restore of ${filename} refused: the backup holds no user`);
+    throw new RestoreError("The backup holds no account — restoring it would leave no way to sign in.");
+  }
+
+  return { metadata, data: data as Record<string, unknown[]> };
+}
+
+/**
+ * A rollback the database asks the client to retry: a deadlock (SQLSTATE
+ * 40P01) or a serialization failure (40001), as Prisma reports them — P2034
+ * for its own queries, the SQLSTATE in the message or `meta.code` of a raw
+ * statement's P2010. Looks through `cause`, which the restore's own wrapping
+ * errors keep.
+ */
+export function isTransientTransactionError(error: unknown): boolean {
+  for (let current: unknown = error, depth = 0; current && depth < 5; depth++) {
+    if (current instanceof Prisma.PrismaClientKnownRequestError) {
+      if (current.code === "P2034") return true;
+      const sqlState = (current.meta as { code?: unknown } | undefined)?.code;
+      if (sqlState === "40P01" || sqlState === "40001") return true;
+    }
+    if (current instanceof Error) {
+      if (/\b40P01\b|\b40001\b|deadlock detected|could not serialize access/.test(current.message)) return true;
+      current = (current as Error & { cause?: unknown }).cause;
+    } else {
+      break;
+    }
+  }
+  return false;
+}
+
+interface RestoreTransactionOutcome {
   /** Tracearr-mapped servers whose archive walk the restore restarted. */
-  let tracearrRestarted = 0;
-  let mediaRowsPredateRatings = false;
-  let ratingsRequeued = 0;
+  tracearrRestarted: number;
+  ratingsRequeued: number;
+}
 
-  // Wrap truncate + insert in a transaction so a mid-restore failure rolls back cleanly
-  await prisma.$transaction(async (tx) => {
+/**
+ * Phase 2: replace every table's rows with the file's, in ONE transaction —
+ * a failure anywhere (a refused row, a deadlock, the timeout, the process
+ * dying) rolls the TRUNCATEs back with it. Leaves `backup` untouched, so a
+ * retry can run it again.
+ */
+async function runRestoreTransaction(
+  backup: ParsedBackup,
+  onProgress?: (progress: RestoreProgress) => void,
+): Promise<RestoreTransactionOutcome> {
+  const BATCH_SIZE = 100;
+  const tableCount = TABLE_ORDER.length;
+  let mediaRowsPredateRatings = false;
+
+  return prisma.$transaction(async (tx) => {
+    // First, before anything else: one restore at a time, across every
+    // process and instance on this database. Held until commit or rollback.
+    const [lock] = await tx.$queryRaw<Array<{ locked: boolean }>>`
+      SELECT pg_try_advisory_xact_lock(${RESTORE_ADVISORY_LOCK_KEY}) AS locked`;
+    if (lock?.locked !== true) {
+      throw new RestoreError(RESTORE_IN_PROGRESS_MESSAGE);
+    }
+
     // The highest session version in use, read before the rows are dropped —
     // see `revokeRestoredSessions`.
     const sessionVersionInUse =
@@ -327,7 +446,7 @@ export async function restoreBackup(
       ),
     );
 
-    // Step 2: Truncate all tables in reverse dependency order
+    // Truncate all tables in reverse dependency order
     onProgress?.({ phase: "truncate", message: "Clearing existing data..." });
     const reversedTables = [...TABLE_ORDER].reverse();
     for (const table of reversedTables) {
@@ -336,9 +455,12 @@ export async function restoreBackup(
       } catch (error) {
         // Never swallowed: a failed statement aborts the whole transaction, so
         // every later one fails with "current transaction is aborted" and the
-        // restore would report a later table instead of this cause.
+        // restore would report a later table instead of this cause. The cause
+        // is kept so a deadlock is recognised and retried.
         logger.error("Backup", `Failed to clear table ${table}`, { error: String(error) });
-        throw new Error(`Failed to clear table ${table}: ${error instanceof Error ? error.message : String(error)}`);
+        throw new Error(`Failed to clear table ${table}: ${error instanceof Error ? error.message : String(error)}`, {
+          cause: error,
+        });
       }
     }
 
@@ -350,11 +472,11 @@ export async function restoreBackup(
       (backup.data.collection ?? []).map((row) => (row as { id?: unknown }).id),
     );
 
-    // Step 3: Re-insert data in dependency order, freeing each table after processing
+    // Re-insert data in dependency order. The file's rows stay in `backup`
+    // until the restore is over: a retry needs them again.
     for (let tableIdx = 0; tableIdx < TABLE_ORDER.length; tableIdx++) {
       const table = TABLE_ORDER[tableIdx];
       let rows = backup.data[table];
-      delete backup.data[table]; // Allow GC of previous tables' data
       if (!rows || rows.length === 0) continue;
 
       if (table === "ruleSet") {
@@ -401,14 +523,27 @@ export async function restoreBackup(
           });
         }
       } catch (error) {
-        // Never the error's own message: see `describeRestoreInsertError`.
+        // Never the error's own message: see `describeRestoreInsertError`. The
+        // cause is kept (never logged or sent) so a deadlock is retried.
         const message = `Failed to restore table ${table}: ${describeRestoreInsertError(error, table)}`;
         logger.error("Backup", message);
-        throw new Error(message);
+        throw new Error(message, { cause: error });
       }
 
       // Force GC after large tables to reclaim row arrays
       if (rows.length > 1000) global.gc?.();
+    }
+
+    // Before commit: the key tables hold exactly the file's rows (an insert
+    // `skipDuplicates` dropped, or a cascade, would show here). Throwing rolls
+    // the whole restore back.
+    for (const table of VERIFIED_TABLES) {
+      const expected = backup.data[table]?.length ?? 0;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const actual: number = await (tx as any)[table].count();
+      if (actual !== expected) {
+        throw new Error(`Restore verification failed: ${table} holds ${actual} row(s), the backup ${expected}`);
+      }
     }
 
     // Every `MediaServer` row came back verbatim, Tracearr walk state included,
@@ -421,77 +556,172 @@ export async function restoreBackup(
     // not after it: a crash in between would strand that state for good, and a
     // backfill slice that read it in between and stored a page would leave the
     // server holding rows, and so never restarted.
-    tracearrRestarted = await restartTracearrBackfillWithoutPlays(tx);
+    const tracearrRestarted = await restartTracearrBackfillWithoutPlays(tx);
 
     // Media rows from a backup taken before the per-provider ratings existed
     // come back with them empty and with their old `serverUpdatedAt`, which a
     // full sync reads as "unchanged" and never fetches again — the ratings
     // would stay empty for good. Queue them as the upgrade's migration did.
     // In this transaction, like the walk restart above.
-    if (mediaRowsPredateRatings) ratingsRequeued = await requeueProviderRatings(tx);
-  }, { timeout: 300000 }) // 5 min timeout for large restores
-    .catch(async (error: unknown) => {
-      // Rolled back: the log rows are still in the table, so the copy made of
-      // them is redundant — and each further attempt would leave another.
-      if (archivedLogs) await discardPreRestoreArchive(archivedLogs);
-      throw error;
+    const ratingsRequeued = mediaRowsPredateRatings ? await requeueProviderRatings(tx) : 0;
+
+    return { tracearrRestarted, ratingsRequeued };
+  }, { timeout: 300000 }); // 5 min timeout for large restores
+}
+
+/**
+ * Restore a backup from the server's backup directory.
+ *
+ * Phase 1 reads and validates the whole file and changes nothing; phase 2
+ * replaces every table in one transaction (see `runRestoreTransaction`),
+ * retried whole when the database rolls it back for a deadlock. Any failure
+ * before the commit leaves the database exactly as it was. Errors the browser
+ * may read are `RestoreError`s (`restore-errors.ts`); any other error is
+ * logged here and must be shown to a client only as the generic message.
+ */
+export async function restoreBackup(
+  filename: string,
+  passphrase?: string,
+  onProgress?: (progress: RestoreProgress) => void,
+): Promise<void> {
+  let committed = false;
+  try {
+    // Phase 1: read, decrypt, decompress, validate — nothing is touched yet.
+    onProgress?.({ phase: "decrypt", message: "Reading and decompressing backup..." });
+    const backup = await readBackupForRestore(filename, passphrase);
+
+    logger.info("Backup", `Restoring from backup: ${filename}`);
+
+    // The restore replaces the log table too. Keep what it holds now in the log
+    // archive first; a restore is a recovery tool, so failing to is logged and
+    // does not stop it.
+    // Reported in the "Restore completed" line: anything logged before the
+    // truncate is itself replaced.
+    let archivedLogs: string | null = null;
+    let logArchiveError: string | null = null;
+    try {
+      archivedLogs = await archiveLogsBeforeRestore();
+    } catch (error) {
+      logArchiveError = String(error);
+      logger.error("Backup", "Could not archive the log entries before the restore — they will be replaced", {
+        error: logArchiveError,
+      });
+    }
+
+    // Phase 2: one transaction, retried whole on a deadlock.
+    let outcome: RestoreTransactionOutcome;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        outcome = await runRestoreTransaction(backup, onProgress);
+        break;
+      } catch (error) {
+        if (attempt >= MAX_RESTORE_ATTEMPTS || !isTransientTransactionError(error)) {
+          // Rolled back: the log rows are still in the table, so the copy made
+          // of them is redundant — and each further attempt would leave another.
+          if (archivedLogs) await discardPreRestoreArchive(archivedLogs);
+          throw error;
+        }
+        logger.warn(
+          "Backup",
+          `Restore transaction rolled back by a deadlock or serialization failure — retrying ` +
+            `(attempt ${attempt + 1} of ${MAX_RESTORE_ATTEMPTS})`,
+          { error: error instanceof Error ? error.message : String(error) },
+        );
+        onProgress?.({
+          phase: "restore",
+          message: `The database was busy — retrying the restore (attempt ${attempt + 1} of ${MAX_RESTORE_ATTEMPTS})...`,
+        });
+        await new Promise((resolve) => setTimeout(resolve, RESTORE_RETRY_DELAY_MS * attempt));
+      }
+    }
+    committed = true;
+    const { tracearrRestarted, ratingsRequeued } = outcome;
+
+    if (ratingsRequeued > 0) {
+      logger.info(
+        "Backup",
+        `The backup predates per-provider ratings: queued ${ratingsRequeued} Plex movie(s) and episode(s) ` +
+          `for the next full sync to read their IMDb, TMDB and Rotten Tomatoes scores`,
+      );
+    }
+
+    if (tracearrRestarted > 0) {
+      logger.info(
+        "Backup",
+        `Restarted the Tracearr history import of ${tracearrRestarted} media server(s) ` +
+          `the restore left without Tracearr plays — the next walk starts from the newest play`,
+      );
+    }
+
+    // A full backup from an earlier version brings its media rows back with the
+    // keys of that version — a track's dedupKey without the album, say — and
+    // the startup repair has already run in this process, so nothing else would
+    // re-key them before the next restart. The same repair, now. It never
+    // throws: whatever it cannot finish is resumed at the next start.
+    onProgress?.({ phase: "restore", message: "Updating media keys..." });
+    await runBackfillIfNeeded();
+
+    // Restore TRUNCATEs every table in `TABLE_ORDER` — `MediaItem` and
+    // `WatchHistory` included — and then re-inserts only what the file actually
+    // holds. A config-only backup holds neither, so it empties both and refills
+    // neither: the media comes back on the next sync, and so does the history —
+    // native history is re-fetched, and a Tracearr server's archive walk was
+    // restarted above.
+    //
+    // An empty `WatchHistory` reads as "nobody watched anything", so without this
+    // the first detection run after a restore-plus-resync matches the WHOLE
+    // library on any `watchedByUser` negative. Done outside the transaction: it
+    // is a safety marker, not part of the restore's atomicity, and it is asked of
+    // the rows rather than of the operation so it cannot miss a server.
+    const marked = await invalidateServersWithoutWatchHistory();
+    if (marked > 0) {
+      logger.info(
+        "Backup",
+        `Marked ${marked} media server(s) as having no watch history yet — ` +
+          `watchedByUser lifecycle rules are paused for them until a sync refills it`,
+      );
+    }
+
+    // After commit: the restored account, settings and servers are there.
+    // Never reported as a plain success when they are not.
+    const missing: string[] = [];
+    for (const table of VERIFIED_TABLES) {
+      const expected = table === "user" ? 1 : Math.min(backup.data[table]?.length ?? 0, 1);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const actual: number = await (prisma as any)[table].count();
+      if (actual < expected) missing.push(table);
+    }
+    if (missing.length > 0) {
+      logger.error("Backup", `Restore from ${filename} committed, but verification found these tables empty: ${missing.join(", ")}`);
+      throw new RestoreError(RESTORE_VERIFICATION_FAILED_MESSAGE, { committed: true });
+    }
+
+    onProgress?.({ phase: "complete", message: "Restore completed" });
+    logger.info(
+      "Backup",
+      `Restore completed from ${filename}` +
+        (archivedLogs ? ` — the log entries from before it are in the log archive as ${archivedLogs}` : ""),
+    );
+    if (logArchiveError) {
+      logger.warn("Backup", "The log entries from before the restore could not be archived and were replaced", {
+        error: logArchiveError,
+      });
+    }
+  } catch (error) {
+    if (error instanceof RestoreError) throw error;
+    if (committed) {
+      logger.error("Backup", `Restore from ${filename} committed, but a step after it failed`, {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw new RestoreError(RESTORE_FOLLOW_UP_FAILED_MESSAGE, { committed: true, cause: error });
+    }
+    // The table-level failures logged their own safe description; this records
+    // that the whole restore was rolled back. The message of an insert failure
+    // is already the safe description (see `describeRestoreInsertError`).
+    logger.error("Backup", `Restore from ${filename} failed and was rolled back — the database was not changed`, {
+      error: error instanceof Error ? error.message : String(error),
     });
-
-  if (ratingsRequeued > 0) {
-    logger.info(
-      "Backup",
-      `The backup predates per-provider ratings: queued ${ratingsRequeued} Plex movie(s) and episode(s) ` +
-        `for the next full sync to read their IMDb, TMDB and Rotten Tomatoes scores`,
-    );
-  }
-
-  if (tracearrRestarted > 0) {
-    logger.info(
-      "Backup",
-      `Restarted the Tracearr history import of ${tracearrRestarted} media server(s) ` +
-        `the restore left without Tracearr plays — the next walk starts from the newest play`,
-    );
-  }
-
-  // A full backup from an earlier version brings its media rows back with the
-  // keys of that version — a track's dedupKey without the album, say — and
-  // the startup repair has already run in this process, so nothing else would
-  // re-key them before the next restart. The same repair, now. It never
-  // throws: whatever it cannot finish is resumed at the next start.
-  onProgress?.({ phase: "restore", message: "Updating media keys..." });
-  await runBackfillIfNeeded();
-
-  // Restore TRUNCATEs every table in `TABLE_ORDER` — `MediaItem` and
-  // `WatchHistory` included — and then re-inserts only what the file actually
-  // holds. A config-only backup holds neither, so it empties both and refills
-  // neither: the media comes back on the next sync, and so does the history —
-  // native history is re-fetched, and a Tracearr server's archive walk was
-  // restarted above.
-  //
-  // An empty `WatchHistory` reads as "nobody watched anything", so without this
-  // the first detection run after a restore-plus-resync matches the WHOLE
-  // library on any `watchedByUser` negative. Done outside the transaction: it
-  // is a safety marker, not part of the restore's atomicity, and it is asked of
-  // the rows rather than of the operation so it cannot miss a server.
-  const marked = await invalidateServersWithoutWatchHistory();
-  if (marked > 0) {
-    logger.info(
-      "Backup",
-      `Marked ${marked} media server(s) as having no watch history yet — ` +
-        `watchedByUser lifecycle rules are paused for them until a sync refills it`,
-    );
-  }
-
-  onProgress?.({ phase: "complete", message: "Restore completed" });
-  logger.info(
-    "Backup",
-    `Restore completed from ${filename}` +
-      (archivedLogs ? ` — the log entries from before it are in the log archive as ${archivedLogs}` : ""),
-  );
-  if (logArchiveError) {
-    logger.warn("Backup", "The log entries from before the restore could not be archived and were replaced", {
-      error: logArchiveError,
-    });
+    throw error;
   }
 }
 
