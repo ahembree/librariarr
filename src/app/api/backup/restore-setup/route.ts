@@ -1,8 +1,9 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
-import { restoreBackup, type RestoreProgress } from "@/lib/backup/backup-service";
+import { backupFileExists, restoreBackup, type RestoreProgress } from "@/lib/backup/backup-service";
+import { publicRestoreMessage } from "@/lib/backup/restore-errors";
+import { RESTORE_IN_PROGRESS_MESSAGE, tryAcquireRestoreLease } from "@/lib/backup/restore-lock";
 import { validateRequest, backupRestoreSchema } from "@/lib/validation";
-import { sanitizeErrorDetail } from "@/lib/api/sanitize";
 import { checkAuthRateLimit, SETUP_BUCKET } from "@/lib/rate-limit/rate-limiter";
 
 export async function POST(request: NextRequest) {
@@ -20,6 +21,31 @@ export async function POST(request: NextRequest) {
   const { data, error } = await validateRequest(request, backupRestoreSchema);
   if (error) return error;
 
+  // Only a backup the server lists: never a path built from the request.
+  if (!(await backupFileExists(data.filename))) {
+    return Response.json({ error: "Backup not found" }, { status: 400 });
+  }
+
+  // One restore at a time, across every instance: concurrent ones deadlock
+  // on their TRUNCATEs. Held from here to the end of the stream.
+  const lease = await tryAcquireRestoreLease();
+  if (!lease) {
+    return Response.json({ error: RESTORE_IN_PROGRESS_MESSAGE }, { status: 409 });
+  }
+
+  // Again under the lease: a setup or setup-time restore may have created the
+  // admin since the check above. `requireNoAccount` checks a third time,
+  // inside the restore's transaction.
+  try {
+    if ((await prisma.user.count()) > 0) {
+      await lease.release();
+      return Response.json({ error: "Setup already completed" }, { status: 403 });
+    }
+  } catch (err) {
+    await lease.release();
+    throw err;
+  }
+
   const encoder = new TextEncoder();
 
   return new Response(
@@ -34,14 +60,21 @@ export async function POST(request: NextRequest) {
         };
 
         try {
-          await restoreBackup(data.filename, data.passphrase, (progress) => {
-            send({ type: "progress", ...progress });
-          });
+          await restoreBackup(
+            data.filename,
+            data.passphrase,
+            (progress) => {
+              send({ type: "progress", ...progress });
+            },
+            { requireNoAccount: true },
+          );
 
           send({ type: "complete" });
         } catch (err) {
-          send({ type: "error", message: sanitizeErrorDetail(err instanceof Error ? err.message : "Restore failed") ?? "Restore failed" });
+          // Only an app-written message: `restoreBackup` logged the detail.
+          send({ type: "error", message: publicRestoreMessage(err) });
         } finally {
+          await lease.release();
           controller.close();
         }
       },
