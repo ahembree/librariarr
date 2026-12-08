@@ -59,6 +59,7 @@ type Match = {
   externalId: string;
   seerrUrl: string | null;
   mediaStatus: number | null;
+  mediaStatus4k: number | null;
   requests: { id: number; requestedBy: string }[];
 };
 
@@ -162,14 +163,15 @@ describe("GET /api/media/[id]/seerr-info — series, statuses, timeouts", () => 
     expect(m.getMovie).not.toHaveBeenCalled();
   });
 
-  it("falls back to the plain status when every request is 4K but no 4K status exists", async () => {
+  it("reports no 4K status when Seerr sends none, rather than the standard copy's", async () => {
     const movieLib = (await createTestLibrary((await createTestServer(userId)).id, { type: "MOVIE" })).id;
     const movie = await createTestMediaItem(movieLib, { type: "MOVIE" });
     await createTestExternalId(movie.id, "TMDB", "603");
     await createTestSeerrInstance(userId);
     m.getMovie.mockResolvedValue({ mediaInfo: { status: 2, requests: [req(1, { is4k: true })] } });
     const [match] = await matches(movie.id);
-    expect(match.mediaStatus).toBe(2);
+    expect(match.mediaStatus).toBeNull();
+    expect(match.mediaStatus4k).toBeNull();
   });
 
   it("reports a null status when the media carries none", async () => {
