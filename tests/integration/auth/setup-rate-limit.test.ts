@@ -21,6 +21,7 @@ const { mockListBackups, mockRestoreBackup } = vi.hoisted(() => ({
 vi.mock("@/lib/backup/backup-service", () => ({
   listBackups: mockListBackups,
   restoreBackup: mockRestoreBackup,
+  backupFileExists: vi.fn(async () => true),
 }));
 
 vi.mock("@/lib/db", async () => {
@@ -76,6 +77,8 @@ describe("the setup budget (real limiter)", () => {
         body: { filename: "librariarr-backup-missing.json.gz" },
       });
       expect(res.status).toBe(200);
+      // Read to the end: the restore lease is held until the stream closes.
+      await res.text();
     }
     // Three bad setup attempts (a malformed body is still a request here:
     // none of these routes verifies a credential, so every call counts).

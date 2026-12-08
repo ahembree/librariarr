@@ -18,13 +18,18 @@ const { mockPrismaModels, TABLE_NAMES, mockFs } = vi.hoisted(() => {
   ];
 
   type MockFn = ReturnType<typeof import("vitest")["vi"]["fn"]>;
-  const mockPrismaModels: Record<string, { findMany: MockFn; createMany: MockFn; aggregate: MockFn }> = {};
+  const mockPrismaModels: Record<string, { findMany: MockFn; createMany: MockFn; aggregate: MockFn; count: MockFn }> = {};
   for (const t of TABLE_NAMES) {
+    const createMany = vi.fn().mockResolvedValue({ count: 0 });
     mockPrismaModels[t] = {
       findMany: vi.fn().mockResolvedValue([]),
-      createMany: vi.fn().mockResolvedValue({ count: 0 }),
+      createMany,
       // Restore reads the highest session version in use before truncating.
       aggregate: vi.fn().mockResolvedValue({ _max: { sessionVersion: null } }),
+      // Restore verifies the key tables hold the file's rows: the rows inserted.
+      count: vi.fn(async () =>
+        createMany.mock.calls.reduce((total: number, call: unknown[]) => total + (call[0] as { data: unknown[] }).data.length, 0),
+      ),
     };
   }
 
@@ -47,6 +52,8 @@ vi.mock("@/lib/db", () => ({
       const txProxy = new Proxy({}, {
         get(_target, prop: string) {
           if (prop === "$executeRawUnsafe") return vi.fn().mockResolvedValue(undefined);
+          // The restore's advisory lock: always free here.
+          if (prop === "$queryRaw") return vi.fn().mockResolvedValue([{ locked: true }]);
           const model = mockPrismaModels[prop];
           if (model) return model;
           return undefined;
@@ -227,7 +234,15 @@ describe("createBackup", () => {
 describe("restoreBackup", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Restore reads only a backup the directory lists.
+    mockFs.readdir.mockResolvedValue([
+      "librariarr-backup-2024-01-01T00-00-00.json.gz",
+      "librariarr-backup-2024-01-01T00-00-00.json.gz.enc",
+    ]);
   });
+
+  // Every restorable backup holds the admin: restore refuses one without.
+  const ADMIN = { id: "u1", username: "admin" };
 
   it("drops columns the current schema no longer has", async () => {
     // Migration 0010 dropped six collection* columns from RuleSet. Prisma
@@ -238,6 +253,7 @@ describe("restoreBackup", () => {
     const backupData = {
       metadata: { version: 1, appVersion: "1.0.0", createdAt: new Date().toISOString(), tables: { ruleSet: 1 } },
       data: {
+        user: [ADMIN],
         ruleSet: [{
           id: "rs1", userId: "u1", name: "Old rule", type: "MOVIE", rules: {},
           collectionEnabled: true, collectionName: "Leaving Soon", collectionSort: "ACTION_DATE",
@@ -279,7 +295,7 @@ describe("restoreBackup", () => {
     // Date, and Prisma refused the batch — the backup could not be restored.
     const backupData = {
       metadata: { version: 1, appVersion: "1.0.0", createdAt: new Date().toISOString(), tables: { ruleSet: 1 } },
-      data: { ruleSet: [{ id: "rs1", userId: "u1", name: "2024-01-01T00:00:00Z", type: "MOVIE", rules: {} }] },
+      data: { user: [ADMIN], ruleSet: [{ id: "rs1", userId: "u1", name: "2024-01-01T00:00:00Z", type: "MOVIE", rules: {} }] },
     };
     mockFs.readFile.mockResolvedValue(gzipSync(Buffer.from(JSON.stringify(backupData))));
 
@@ -488,6 +504,7 @@ describe("restoreBackup", () => {
         tables: { ruleSet: 1, lifecycleAction: 1 },
       },
       data: {
+        user: [ADMIN],
         ruleSet: [
           {
             id: "rs1",
@@ -762,5 +779,31 @@ describe("getBackupPassphrase", () => {
 
     const result = await getBackupPassphrase();
     expect(result).toBeUndefined();
+  });
+});
+
+describe("isTransientTransactionError", () => {
+  it("recognises a deadlock or serialization failure, through the restore's wrapping errors", async () => {
+    const { isTransientTransactionError } = await import("@/lib/backup/backup-service");
+    const { Prisma } = await import("@/generated/prisma/client");
+    const p2034 = new Prisma.PrismaClientKnownRequestError("write conflict or deadlock", { code: "P2034", clientVersion: "t" });
+    const raw = new Prisma.PrismaClientKnownRequestError("Raw query failed.", {
+      code: "P2010",
+      clientVersion: "t",
+      meta: { code: "40P01" },
+    });
+    expect(isTransientTransactionError(p2034)).toBe(true);
+    expect(isTransientTransactionError(raw)).toBe(true);
+    expect(isTransientTransactionError(new Error("Raw query failed. Code: `40001`. could not serialize access"))).toBe(true);
+    expect(isTransientTransactionError(new Error("Raw query failed. Code: `40001`. Message: `x`"))).toBe(true);
+    // A bare number is not a SQLSTATE.
+    expect(isTransientTransactionError(new Error("connect ECONNREFUSED 10.0.0.5:40001"))).toBe(false);
+    expect(isTransientTransactionError(new Error("Failed to clear table logEntry: x", { cause: raw }))).toBe(true);
+
+    expect(isTransientTransactionError(new Error("duplicate key"))).toBe(false);
+    expect(
+      isTransientTransactionError(new Prisma.PrismaClientKnownRequestError("fk", { code: "P2003", clientVersion: "t" })),
+    ).toBe(false);
+    expect(isTransientTransactionError("40P01 as a string")).toBe(false);
   });
 });
