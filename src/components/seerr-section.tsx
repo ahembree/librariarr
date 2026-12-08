@@ -22,7 +22,10 @@ export interface SeerrMatch {
   matchedVia: "TMDB" | "TVDB";
   externalId: string;
   seerrUrl: string | null;
+  /** Standard copy's status, when any request is a non-4K one. */
   mediaStatus: number | null;
+  /** 4K copy's status, when any request is a 4K one. */
+  mediaStatus4k: number | null;
   requests: SeerrRequestSummary[];
 }
 
@@ -116,7 +119,8 @@ export function SeerrInstanceCard({ match }: { match: SeerrMatch }) {
         ? REQUEST_STATUS_STYLES[aggregatedRequestStatus] ?? null
         : null;
 
-  const mediaStatusStyle = match.mediaStatus !== null ? MEDIA_STATUS_STYLES[match.mediaStatus] : null;
+  const mediaStatusStyle = match.mediaStatus != null ? MEDIA_STATUS_STYLES[match.mediaStatus] : null;
+  const mediaStatus4kStyle = match.mediaStatus4k != null ? MEDIA_STATUS_STYLES[match.mediaStatus4k] : null;
 
   return (
     <div className="rounded-xl border border-white/6 bg-muted/30 p-5 shadow-[inset_0_1px_0_oklch(1_0_0/3%)] space-y-3">
@@ -150,6 +154,12 @@ export function SeerrInstanceCard({ match }: { match: SeerrMatch }) {
           <SeerrDetailRow
             label="Media Status"
             value={<ColorChip className={cn("text-[10px] font-medium", mediaStatusStyle.classes)}>{mediaStatusStyle.label}</ColorChip>}
+          />
+        )}
+        {mediaStatus4kStyle && (
+          <SeerrDetailRow
+            label="4K Media Status"
+            value={<ColorChip className={cn("text-[10px] font-medium", mediaStatus4kStyle.classes)}>{mediaStatus4kStyle.label}</ColorChip>}
           />
         )}
         {(requestStatusStyle || has4k) && (

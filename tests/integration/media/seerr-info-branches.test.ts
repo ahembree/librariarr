@@ -59,6 +59,7 @@ type Match = {
   externalId: string;
   seerrUrl: string | null;
   mediaStatus: number | null;
+  mediaStatus4k: number | null;
   requests: { id: number; requestedBy: string }[];
 };
 
@@ -169,7 +170,8 @@ describe("GET /api/media/[id]/seerr-info — series, statuses, timeouts", () => 
     await createTestSeerrInstance(userId);
     m.getMovie.mockResolvedValue({ mediaInfo: { status: 2, requests: [req(1, { is4k: true })] } });
     const [match] = await matches(movie.id);
-    expect(match.mediaStatus).toBe(2);
+    expect(match.mediaStatus).toBeNull();
+    expect(match.mediaStatus4k).toBe(2);
   });
 
   it("reports a null status when the media carries none", async () => {
