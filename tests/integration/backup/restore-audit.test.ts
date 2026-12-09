@@ -62,7 +62,7 @@ describe("a restore's audit line", () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     const lines = auditLines();
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatch(new RegExp(`^Backup "${filename.replace(/[.]/g, "\\.")}" restored — every table replaced by system`));
+    expect(lines[0].startsWith(`Backup "${filename}" restored — every table replaced by system`)).toBe(true);
     expect(await prisma.ruleSet.count({ where: { enabled: true } })).toBe(2);
   });
 
