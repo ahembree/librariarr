@@ -107,9 +107,24 @@ export const AUDIT_POLICIES: Record<Prisma.ModelName, AuditPolicy> = {
   },
 };
 
-/** Field names whose values are credentials: the log says they changed, never what to. */
-const SECRET_FIELD = /(token|secret|password|hash|apikey|webhookurl)/i;
+/**
+ * Field names whose values are credentials: the log says they changed, never
+ * what to. Matched on the name's end, so a setting about one
+ * (`discordNotifyApiKeys`) is still printed.
+ */
+const SECRET_FIELD = /(token|secret|password|hash|apikey|webhookurl)$/i;
 
 export function isSecretField(field: string): boolean {
   return SECRET_FIELD.test(field);
+}
+
+/**
+ * Field names holding a URL that is not itself a credential (a server's or
+ * integration's address, the AI base URL): printed with any user info, query
+ * and fragment masked (`redactUrl`), where a token can ride along.
+ */
+const URL_FIELD = /url$/i;
+
+export function isUrlField(field: string): boolean {
+  return URL_FIELD.test(field) && !isSecretField(field);
 }

@@ -190,3 +190,50 @@ describe("rotateSession (real iron-session)", () => {
     await expect(reused.save()).rejects.toThrow(/destroyed session/i);
   });
 });
+
+describe("the audit actor (real session module)", () => {
+  const scopeFor = async () => {
+    const { requestAuditScope } = await import("@/lib/audit/context");
+    return requestAuditScope(new Request("http://localhost/api/lifecycle/rules/rs1", { method: "PUT" }));
+  };
+
+  it("a valid session read marks the request as the admin's", async () => {
+    const { rotateSession, getSession } = await load();
+    const { runWithAuditScope, currentAuditActor } = await import("@/lib/audit/context");
+    const session = await rotateSession();
+    Object.assign(session, { userId: "user-1", isLoggedIn: true, sessionVersion: 4 });
+    await session.save();
+    mockFindUnique.mockResolvedValue({ sessionVersion: 4 });
+
+    const label = await runWithAuditScope(await scopeFor(), async () => {
+      await getSession();
+      return currentAuditActor().label;
+    });
+    expect(label).toBe("admin");
+  });
+
+  it("a revoked session leaves it unauthenticated", async () => {
+    const { rotateSession, getSession } = await load();
+    const { runWithAuditScope, currentAuditActor } = await import("@/lib/audit/context");
+    const session = await rotateSession();
+    Object.assign(session, { userId: "user-1", isLoggedIn: true, sessionVersion: 4 });
+    await session.save();
+    mockFindUnique.mockResolvedValue({ sessionVersion: 5 });
+
+    const label = await runWithAuditScope(await scopeFor(), async () => {
+      await getSession();
+      return currentAuditActor().label;
+    });
+    expect(label).toBe("unauthenticated request");
+  });
+
+  it("a login (rotateSession) marks it as the admin's", async () => {
+    const { rotateSession } = await load();
+    const { runWithAuditScope, currentAuditActor } = await import("@/lib/audit/context");
+    const label = await runWithAuditScope(await scopeFor(), async () => {
+      await rotateSession();
+      return currentAuditActor().label;
+    });
+    expect(label).toBe("admin");
+  });
+});

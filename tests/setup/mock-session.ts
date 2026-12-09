@@ -102,10 +102,15 @@ vi.mock("@/lib/auth/session", async () => {
   // owner and the cookie session is never consulted. The real branch is
   // covered against the real module in tests/unit/auth/session-api-key.test.ts.
   const { apiKeySession, getApiKeyPrincipal } = await import("@/lib/api-keys/principal");
+  // Like the real module, a signed-in read (and every login) marks the
+  // request's audit scope as the admin's.
+  const { markAuditSignedIn } = await import("@/lib/audit/context");
   return {
     getSession: vi.fn().mockImplementation(async () => {
       const principal = getApiKeyPrincipal();
-      return principal ? apiKeySession(principal) : sessionProxy();
+      if (principal) return apiKeySession(principal);
+      if (currentSession.isLoggedIn) markAuditSignedIn();
+      return sessionProxy();
     }),
     // Mirrors the real helper: whatever the visitor was carrying is discarded,
     // and the caller gets an empty session to write the new login into. Like
@@ -116,6 +121,7 @@ vi.mock("@/lib/auth/session", async () => {
         throw new Error("rotateSession() is not available to API key requests");
       }
       currentSession = { isLoggedIn: false, authenticatedAt: Date.now() };
+      markAuditSignedIn();
       return sessionProxy();
     }),
     // The real one reads `getSession()`, so an API key request is valid.

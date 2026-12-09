@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { auditSuppressedFor, currentAuditActor, type AuditActor } from "@/lib/audit/context";
 import {
@@ -19,12 +20,16 @@ import { AUDIT_POLICIES, type AuditPolicy } from "@/lib/audit/models";
  * change (`currentAuditActor`), the request, and each field's previous and
  * new value (credentials masked).
  *
- * How it reads the previous values: a separate read through the base client
- * just before the write. Inside an interactive transaction that read is not
- * part of the transaction, so it sees the committed row (a second update of
- * one row in one transaction is diffed against the committed values), and it
- * takes its own pool connection for a moment. `actor`-mode models are logged
- * from the operation's own arguments and count, with no read.
+ * How it reads the previous values: a read just before the write — through
+ * the transaction's own client inside an interactive transaction (so it sees
+ * the transaction's earlier writes, waits on no lock the transaction holds
+ * and takes no second pool connection), else through the base client.
+ * `actor`-mode models are logged from the operation's own arguments and
+ * count, with no read.
+ *
+ * Inside a transaction (interactive or batch) the lines are held until it
+ * commits and dropped when it rolls back, so the trail never records a
+ * change that did not happen. `$transaction` is wrapped for that.
  *
  * What it cannot see: raw SQL (`$executeRaw`) and database cascades. A raw
  * write to an audited model logs its own line through `logAuditChange`; a
@@ -33,6 +38,43 @@ import { AUDIT_POLICIES, type AuditPolicy } from "@/lib/audit/models";
  * The line is written after the write succeeds and never fails it: a failed
  * read or log is reported on the console only.
  */
+
+/** The transaction a write runs in: its client (interactive only) and the lines it holds until commit. */
+interface TransactionScope {
+  tx: PrismaClient | null;
+  pending: Array<() => Promise<void>>;
+}
+
+// Pinned: the worker and the routes load their own copy of this module in a production build.
+const globalForTransactions = globalThis as unknown as {
+  __librariarrAuditTransaction?: AsyncLocalStorage<TransactionScope>;
+};
+const transactionScopes = (globalForTransactions.__librariarrAuditTransaction ??= new AsyncLocalStorage<TransactionScope>());
+
+interface InternalParams {
+  __internalParams?: { transaction?: { kind?: string } };
+}
+
+/**
+ * The transaction this statement runs in. Prisma marks a statement run in a
+ * transaction (`__internalParams.transaction`); a statement made on the
+ * global client inside a transaction's callback is not in it, and is logged
+ * at once. Without that mark (a later Prisma), the scope alone decides.
+ */
+function transactionOf(params: InternalParams): TransactionScope | undefined {
+  const scope = transactionScopes.getStore();
+  if (!scope) return undefined;
+  if (!("__internalParams" in params) || !params.__internalParams) return scope;
+  return params.__internalParams.transaction ? scope : undefined;
+}
+
+function emitLater(scope: TransactionScope | undefined, emit: () => Promise<void>) {
+  if (scope) {
+    scope.pending.push(emit);
+    return;
+  }
+  Promise.resolve().then(emit).catch(report);
+}
 
 export type AuditSink = (message: string, meta: Record<string, unknown>) => void | Promise<void>;
 
@@ -126,7 +168,7 @@ async function labelsFor(base: PrismaClient, policy: AuditPolicy, rows: Row[]): 
 
 function listRows(rows: Row[], label: (row: Row) => string, total: number): string {
   const listed = rows.slice(0, MAX_LISTED_ROWS).map((row) => label(row).trim());
-  const more = total - listed.length;
+  const more = Math.max(rows.length, total) - listed.length;
   return `${listed.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
 }
 
@@ -151,9 +193,17 @@ async function emitAlways(base: PrismaClient, sink: AuditSink, policy: AuditPoli
   const meta = baseMeta(model, operation, actor);
   const by = byActor(actor);
 
-  const emitCreate = async (rows: Row[], count: number) => {
+  const emitCreate = async (rows: Row[], count: number, exact = true) => {
     if (count === 0) return;
     const label = await labelsFor(base, policy, rows);
+    if (!exact) {
+      // `skipDuplicates` left some out and the result does not say which.
+      await sink(
+        `${count} ${model} row(s) created ${by} (${rows.length - count} of the ${rows.length} requested already existed); requested: ${listRows(rows, label, rows.length)}`,
+        { ...meta, count, requested: rows.length, rows: snapshotMeta(rows, policy) },
+      );
+      return;
+    }
     if (rows.length === 1 && count === 1) {
       const changes = snapshotFields(rows[0], policy);
       // The id is in the label already.
@@ -205,7 +255,8 @@ async function emitAlways(base: PrismaClient, sink: AuditSink, policy: AuditPoli
       const data = rowsOf(args.data);
       const returned = Array.isArray(result) ? rowsOf(result) : [];
       const rows = returned.length ? returned : data;
-      await emitCreate(rows, countOf(result, data.length));
+      const count = countOf(result, data.length);
+      await emitCreate(rows, count, returned.length > 0 || count === data.length);
       return;
     }
     case "update": {
@@ -254,11 +305,13 @@ async function emitAlways(base: PrismaClient, sink: AuditSink, policy: AuditPoli
         });
         return;
       }
-      const more = count - perRow.length;
+      // Rows read but left as they were are not changes; rows past the read are unknown.
+      const unread = count - Math.min(beforeRows.length, MAX_LISTED_ROWS);
+      const unchanged = Math.min(beforeRows.length, MAX_LISTED_ROWS) - perRow.length;
       await sink(
         `${count} ${model} row(s) updated ${by}: ${perRow
           .map(({ row, changes }) => `${label(row).trim()} (${formatChanges(changes, "diff")})`)
-          .join(", ")}${more > 0 ? ` and ${more} more` : ""}`,
+          .join(", ")}${unread > 0 ? ` and ${unread} more` : ""}${unchanged > 0 ? ` (${unchanged} matched but unchanged)` : ""}`,
         {
           ...meta,
           count,
@@ -314,12 +367,11 @@ async function readBefore(delegate: Delegate | undefined, operation: string, arg
 }
 
 /**
- * How long the previous-values read may take before the write goes ahead
- * without it. The read runs outside the caller's transaction: when that
- * transaction holds a table lock a plain read waits on (TRUNCATE, LOCK TABLE),
- * the read would wait for the transaction and the transaction for the read.
- * Past this the write proceeds and its line says the previous values are
- * unavailable; the abandoned read finishes when the lock is released.
+ * How long a previous-values read made outside a transaction may take before
+ * the write goes ahead without it (the line then says the previous values
+ * are unavailable). A read inside an interactive transaction goes through
+ * that transaction and is not bounded: it waits on nothing the transaction
+ * holds, and abandoning it would leave the transaction's connection busy.
  */
 export const BEFORE_READ_TIMEOUT_MS = 2_000;
 
@@ -351,22 +403,23 @@ function report(error: unknown) {
  * the extension for each statement too.
  */
 export function withAuditTrail(base: PrismaClient, sink: AuditSink = logSink): PrismaClient {
-  return base.$extends({
+  const extended = base.$extends({
     query: {
       $allModels: {
-        async $allOperations({ model, operation, args, query }) {
+        async $allOperations(params) {
+          const { model, operation, args, query } = params;
           if (!WRITE_OPERATIONS.has(operation)) return query(args);
           const policy = AUDIT_POLICIES[model as Prisma.ModelName];
           if (!policy || policy.mode === "never" || auditSuppressedFor()) return query(args);
           const writeArgs = (args ?? {}) as Row;
 
+          const transaction = transactionOf(params as InternalParams);
+
           if (policy.mode === "actor") {
             const actor = currentAuditActor();
             if (!actor.request) return query(args);
             const result = await query(args);
-            Promise.resolve()
-              .then(() => emitActor(sink, model, operation, writeArgs, result, actor))
-              .catch(report);
+            emitLater(transaction, () => emitActor(sink, model, operation, writeArgs, result, actor));
             return result;
           }
 
@@ -374,20 +427,50 @@ export function withAuditTrail(base: PrismaClient, sink: AuditSink = logSink): P
           let before: Row | Row[] | null | undefined;
           let beforeFailed = false;
           try {
-            before = await withinBeforeReadTimeout(readBefore(delegateOf(base, model), operation, writeArgs));
+            before = transaction?.tx
+              ? await readBefore(delegateOf(transaction.tx, model), operation, writeArgs)
+              : await withinBeforeReadTimeout(readBefore(delegateOf(base, model), operation, writeArgs));
           } catch (error) {
             beforeFailed = true;
             report(error);
           }
           const result = await query(args);
-          Promise.resolve()
-            .then(() => emitAlways(base, sink, policy, { model, operation, args: writeArgs, result, before, beforeFailed }, actor))
-            .catch(report);
+          emitLater(transaction, () =>
+            emitAlways(base, sink, policy, { model, operation, args: writeArgs, result, before, beforeFailed }, actor),
+          );
           return result;
         },
       },
     },
   }) as unknown as PrismaClient;
+  return holdLinesUntilCommit(extended);
+}
+
+/**
+ * `client` with `$transaction` holding the lines of the writes made in it
+ * until it commits, and dropping them when it throws or rolls back. An
+ * interactive transaction also hands its client to the previous-values read.
+ */
+function holdLinesUntilCommit(client: PrismaClient): PrismaClient {
+  const original = client.$transaction.bind(client) as (input: unknown, options?: unknown) => Promise<unknown>;
+  const $transaction = async (input: unknown, options?: unknown) => {
+    const scope: TransactionScope = { tx: null, pending: [] };
+    const result = await transactionScopes.run(scope, () =>
+      typeof input === "function"
+        ? original((tx: PrismaClient) => {
+            scope.tx = tx;
+            return (input as (tx: PrismaClient) => unknown)(tx);
+          }, options)
+        : original(input, options),
+    );
+    for (const emit of scope.pending) Promise.resolve().then(emit).catch(report);
+    return result;
+  };
+  return new Proxy(client, {
+    get(target, property, receiver) {
+      return property === "$transaction" ? $transaction : Reflect.get(target, property, receiver);
+    },
+  });
 }
 
 /**
@@ -406,6 +489,8 @@ export async function logAuditChange(
 /**
  * One line for a change made as a whole rather than row by row (a backup
  * restore), with the same actor, request and address as the extension's.
+ * Called inside a transaction, the line waits for it to commit like the
+ * extension's lines.
  */
 export async function logAuditEvent(
   description: string,
@@ -413,8 +498,8 @@ export async function logAuditEvent(
   sink: AuditSink = logSink,
 ): Promise<void> {
   const actor = currentAuditActor();
-  try {
-    const { model, operation, ...rest } = meta;
+  const { model, operation, ...rest } = meta;
+  const emit = async () => {
     await sink(`${description} ${byActor(actor)}`, {
       ...(model !== undefined ? { model } : {}),
       ...(operation !== undefined ? { operation } : {}),
@@ -423,6 +508,14 @@ export async function logAuditEvent(
       ...(actor.address ? { address: actor.address } : {}),
       ...rest,
     });
+  };
+  const transaction = transactionScopes.getStore();
+  if (transaction) {
+    transaction.pending.push(emit);
+    return;
+  }
+  try {
+    await emit();
   } catch (error) {
     report(error);
   }

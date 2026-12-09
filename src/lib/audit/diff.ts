@@ -1,4 +1,4 @@
-import { isSecretField, type AuditPolicy } from "@/lib/audit/models";
+import { isSecretField, isUrlField, type AuditPolicy } from "@/lib/audit/models";
 
 /**
  * Pure helpers of the audit layer: what changed between a row and the data a
@@ -151,9 +151,31 @@ export function maskNestedSecrets(value: unknown): unknown {
   return Object.fromEntries(
     Object.entries(value).map(([key, inner]) => [
       key,
-      isSecretField(key) && inner !== null && inner !== undefined ? MASKED : maskNestedSecrets(inner),
+      isSecretField(key) && inner !== null && inner !== undefined
+        ? MASKED
+        : isUrlField(key) && typeof inner === "string"
+          ? redactUrl(inner)
+          : maskNestedSecrets(inner),
     ]),
   );
+}
+
+/**
+ * A URL with its user info, query and fragment masked: the address stays
+ * readable, while a password or token carried in it (`user:pass@`,
+ * `?X-Plex-Token=`, `?key=`) does not reach the log. Text that does not parse
+ * as a URL is masked whole when it holds `@`, `?` or `#`.
+ */
+export function redactUrl(value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return /[@?#]/.test(value) ? MASKED : value;
+  }
+  const auth = url.username || url.password ? `${MASKED}@` : "";
+  const path = url.pathname === "/" && !value.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, "").startsWith("/") ? "" : url.pathname;
+  return `${url.protocol}//${auth}${url.host}${path}${url.search ? `?${MASKED}` : ""}${url.hash ? `#${MASKED}` : ""}`;
 }
 
 /** One value as the message line prints it. */
@@ -162,7 +184,7 @@ export function formatInline(field: string, value: unknown): string {
   if (isSecretField(field) && value !== null) return MASKED;
   if (value === null) return "null";
   if (value instanceof Date) return value.toISOString();
-  if (typeof value === "string") return JSON.stringify(shorten(value, MAX_INLINE_VALUE));
+  if (typeof value === "string") return JSON.stringify(shorten(isUrlField(field) ? redactUrl(value) : value, MAX_INLINE_VALUE));
   const text = canonical(maskNestedSecrets(value));
   return text.length > MAX_INLINE_VALUE ? `(${text.length} chars)` : text;
 }
@@ -173,6 +195,7 @@ export function formatMeta(field: string, value: unknown): unknown {
   if (isSecretField(field) && value !== null) return MASKED;
   if (value instanceof Date) return value.toISOString();
   if (typeof value === "bigint") return value.toString();
+  if (typeof value === "string" && isUrlField(field)) return redactUrl(value);
   const text = typeof value === "string" ? value : canonical(maskNestedSecrets(value));
   if (text.length <= MAX_META_VALUE) return typeof value === "string" ? value : JSON.parse(text);
   return { truncated: true, length: text.length, preview: text.slice(0, MAX_META_VALUE) };

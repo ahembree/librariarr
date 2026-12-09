@@ -10,6 +10,7 @@ import {
   formatMeta,
   isRelationWrite,
   maskNestedSecrets,
+  redactUrl,
   rowLabel,
   snapshotFields,
 } from "@/lib/audit/diff";
@@ -116,6 +117,24 @@ describe("formatting", () => {
     expect(formatInline("previousSsoConfig", { oidcClientSecret: "OIDC-SECRET" })).not.toContain("OIDC-SECRET");
     const nestedWrite = diffFields({ name: "u" }, { user: { update: { plexToken: "TOKEN" } } }, { mode: "always" });
     expect(formatChanges(nestedWrite, "diff")).not.toContain("TOKEN");
+  });
+
+  it("prints a setting about credentials, which is not one", () => {
+    expect(formatChanges([{ field: "discordNotifyApiKeys", from: true, to: false }], "diff")).toBe("discordNotifyApiKeys: true → false");
+    expect(formatMeta("discordNotifyApiKeys", false)).toBe(false);
+  });
+
+  it("keeps an address readable but masks what can carry a credential in it", () => {
+    expect(redactUrl("http://radarr:7878")).toBe("http://radarr:7878");
+    expect(redactUrl("http://radarr:7878/")).toBe("http://radarr:7878/");
+    expect(redactUrl("https://llm.lan/v1")).toBe("https://llm.lan/v1");
+    expect(redactUrl("https://user:pass@llm.lan/v1")).toBe(`https://${MASKED}@llm.lan/v1`);
+    expect(redactUrl("https://llm.lan/v1?key=SECRET#frag")).toBe(`https://llm.lan/v1?${MASKED}#${MASKED}`);
+    expect(redactUrl("not a url")).toBe("not a url");
+    expect(redactUrl("host?token=SECRET")).toBe(MASKED);
+    expect(formatChanges([{ field: "aiBaseUrl", from: null, to: "https://u:p@llm.lan/v1" }], "diff")).toBe(`aiBaseUrl: null → "https://${MASKED}@llm.lan/v1"`);
+    expect(formatMeta("url", "http://plex:32400?X-Plex-Token=T")).toBe(`http://plex:32400?${MASKED}`);
+    expect(JSON.stringify(maskNestedSecrets({ externalUrl: "https://a:b@x.y/" }))).not.toContain("a:b");
   });
 
   it("prints values inline and bounds long ones", () => {

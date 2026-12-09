@@ -18,6 +18,10 @@ import { withAuditTrail, logAuditChange, logAuditEvent } from "@/lib/audit/prism
 import { markAuditSignedIn, runWithAuditScope, withAuditRequestScope, withAuditSuppressed } from "@/lib/audit/context";
 import { MASKED } from "@/lib/audit/diff";
 
+vi.mock("@/lib/db", async () => {
+  const { getTestPrisma } = await import("../../setup/test-db");
+  return { prisma: getTestPrisma() };
+});
 vi.mock("@/lib/logger", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   apiLogger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -213,20 +217,114 @@ describe("withAuditTrail", () => {
     expect(lines).toHaveLength(1);
   });
 
-  it("never deadlocks on a transaction holding a table lock: the write goes ahead without the previous values", async () => {
+  it("reads the previous values through the transaction: no deadlock on its own lock, and its earlier writes seen", async () => {
     const user = await createTestUser();
     const ruleSet = await createTestRuleSet(user.id, { name: "Locked" });
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const started = Date.now();
     await audited.$transaction(async (tx) => {
-      // What a restore's TRUNCATE takes: the audit's own read must wait for it.
+      // What a restore's TRUNCATE takes: a read outside the transaction would wait for it.
       await tx.$executeRawUnsafe('LOCK TABLE "RuleSet" IN ACCESS EXCLUSIVE MODE');
+      await tx.ruleSet.update({ where: { id: ruleSet.id }, data: { name: "Renamed" } });
       await tx.ruleSet.update({ where: { id: ruleSet.id }, data: { enabled: false } });
     }, { timeout: 10_000 });
-    expect(Date.now() - started).toBeLessThan(8_000);
+    expect(Date.now() - started).toBeLessThan(1_500);
+    await settled(2);
+    expect(lines.map((l) => l.message)).toEqual([
+      `RuleSet "Renamed" [MOVIE, ${ruleSet.id}] updated by system: name: "Locked" → "Renamed"`,
+      `RuleSet "Renamed" [MOVIE, ${ruleSet.id}] updated by system: enabled: true → false`,
+    ]);
+  });
+
+  it("writes a transaction's lines only once it commits", async () => {
+    const user = await createTestUser();
+    const ruleSet = await createTestRuleSet(user.id, { name: "Held" });
+    let linesBeforeCommit = -1;
+    await audited.$transaction(async (tx) => {
+      await tx.ruleSet.update({ where: { id: ruleSet.id }, data: { enabled: false } });
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      linesBeforeCommit = lines.length;
+    });
+    expect(linesBeforeCommit).toBe(0);
+    await settled(1);
+    expect(lines).toHaveLength(1);
+  });
+
+  it("never logs a change a rolled-back transaction did not make", async () => {
+    const user = await createTestUser();
+    const ruleSet = await createTestRuleSet(user.id, { name: "Rolled back" });
+    await expect(
+      audited.$transaction(async (tx) => {
+        await tx.ruleSet.update({ where: { id: ruleSet.id }, data: { enabled: false } });
+        await logAuditChange("RuleSet", "raw write in the transaction", {}, sink);
+        throw new Error("later step failed");
+      }),
+    ).rejects.toThrow("later step failed");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(lines).toEqual([]);
+    expect((await getTestPrisma().ruleSet.findUniqueOrThrow({ where: { id: ruleSet.id } })).enabled).toBe(true);
+  });
+
+  it("holds a batch transaction's lines until it commits, and drops them when it fails", async () => {
+    const user = await createTestUser();
+    const ruleSet = await createTestRuleSet(user.id, { name: "Batch" });
+    await expect(
+      audited.$transaction([
+        audited.ruleSet.update({ where: { id: ruleSet.id }, data: { enabled: false } }),
+        audited.ruleSet.update({ where: { id: "missing" }, data: { enabled: false } }),
+      ]),
+    ).rejects.toThrow();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(lines).toEqual([]);
+
+    await audited.$transaction([audited.ruleSet.update({ where: { id: ruleSet.id }, data: { enabled: false } })]);
     const [line] = await settled(1);
-    expect(line.message).toMatch(/updated by system \(previous values unavailable\): enabled: unset → false|enabled: true → false/);
-    errors.mockRestore();
+    expect(line.message).toContain("enabled: true → false");
+  });
+
+  it("logs a write made on the global client inside a transaction's callback at once: it is not in the transaction", async () => {
+    const user = await createTestUser();
+    const ruleSet = await createTestRuleSet(user.id, { name: "Outside" });
+    await expect(
+      audited.$transaction(async () => {
+        await audited.ruleSet.update({ where: { id: ruleSet.id }, data: { enabled: false } });
+        throw new Error("rolled back");
+      }),
+    ).rejects.toThrow("rolled back");
+    const [line] = await settled(1);
+    expect(line.message).toContain("enabled: true → false");
+  });
+
+  it("does not name rows skipDuplicates left out as created", async () => {
+    const user = await createTestUser();
+    const server = await createTestServer(user.id);
+    const library = await createTestLibrary(server.id);
+    const items = await Promise.all([1, 2, 3].map((n) => createTestMediaItem(library.id, { title: `Item ${n}` })));
+    await getTestPrisma().lifecycleException.createMany({
+      data: items.slice(0, 2).map((item) => ({ userId: user.id, mediaItemId: item.id })),
+    });
+
+    await audited.lifecycleException.createMany({
+      data: items.map((item) => ({ userId: user.id, mediaItemId: item.id })),
+      skipDuplicates: true,
+    });
+
+    const [line] = await settled(1);
+    expect(line.message).toMatch(/^1 LifecycleException row\(s\) created by system \(2 of the 3 requested already existed\); requested: /);
+    expect(line.meta).toMatchObject({ count: 1, requested: 3 });
+  });
+
+  it("counts rows an updateMany matched but left unchanged apart from the changed ones", async () => {
+    const user = await createTestUser();
+    await createTestRuleSet(user.id, { name: "A" });
+    await createTestRuleSet(user.id, { name: "B" });
+    const c = await createTestRuleSet(user.id, { name: "C" });
+    await getTestPrisma().ruleSet.update({ where: { id: c.id }, data: { enabled: false } });
+
+    await audited.ruleSet.updateMany({ where: { userId: user.id }, data: { enabled: false } });
+
+    const [line] = await settled(1);
+    expect(line.message).toMatch(/^3 RuleSet row\(s\) updated by system: .*\(enabled: true → false\), .*\(enabled: true → false\) \(1 matched but unchanged\)$/);
+    expect(line.message).not.toContain("more");
   });
 
   it("logs actor-mode models only for writes made in a request", async () => {
