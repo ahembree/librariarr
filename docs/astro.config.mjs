@@ -1,5 +1,7 @@
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
+import sitemap from "@astrojs/sitemap";
+import { lastmodFromGit } from "./sitemap-lastmod.mjs";
 
 export default defineConfig({
   site: "https://librariarr.dev",
@@ -7,6 +9,10 @@ export default defineConfig({
   // this, every table in the docs renders as raw pipe text.
   markdown: { gfm: true },
   integrations: [
+    // The sitemap, with each URL's <lastmod> from git. Starlight adds its own
+    // plain @astrojs/sitemap only when the config has none, so this replaces
+    // it (the site is single-language, so Starlight's would add no i18n).
+    sitemap({ serialize: lastmodFromGit() }),
     starlight({
       title: "Librariarr",
       logo: {
