@@ -92,7 +92,7 @@ export class ServerRealtimeConnection {
 
     let url: string;
     try {
-      url = buildRealtimeUrl(this.config.type, this.config.url, this.config.accessToken);
+      url = buildRealtimeUrl(this.config.type, this.config.url);
     } catch (err) {
       // Unsupported server type — give up (no reconnect); nothing to retry.
       logger.debug("Realtime", `No realtime transport for "${this.config.name}"`, { error: String(err) });

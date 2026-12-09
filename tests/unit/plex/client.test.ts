@@ -1101,6 +1101,21 @@ describe("PlexClient", () => {
       );
     });
 
+    it("drops the token on a redirect that leaves plex.tv", async () => {
+      vi.mocked(axios.get).mockResolvedValueOnce({ data: { MediaContainer: {} } });
+      await client.getWatchlistGuids();
+      const config = vi.mocked(axios.get).mock.calls[0][1]!;
+      const beforeRedirect = config.beforeRedirect as unknown as (options: { href: string; headers: Record<string, unknown> }) => void;
+
+      const offHost = { href: "https://elsewhere.example/login", headers: { "X-Plex-Token": "test-token", Accept: "application/json" } };
+      beforeRedirect(offHost);
+      expect(offHost.headers).toEqual({ Accept: "application/json" });
+
+      const sameHost = { href: "https://metadata.provider.plex.tv/other", headers: { "X-Plex-Token": "test-token" } };
+      beforeRedirect(sameHost);
+      expect(sameHost.headers).toEqual({ "X-Plex-Token": "test-token" });
+    });
+
     it("returns an empty set for an account with nothing watchlisted", async () => {
       // A real answer, distinct from a failure: this one legitimately clears
       // every watchlist flag.
