@@ -752,7 +752,7 @@ Both can be run manually via the **Run Now** button at any time.
 
 Scheduled detection is **incremental**: it adds new matches, refreshes the ones it keeps, and removes matches whose items no longer satisfy the rules — cancelling their pending actions. **Re-evaluate** (per rule set) and **Re-evaluate All** on the Matches page run a **full re-evaluation** instead, replacing each rule set's matches with exactly what its rules select now.
 
-Turn on **Sticky matches** in a rule set to keep items matched after they stop meeting the rules: incremental runs then only add matches, and only a manual re-evaluation removes them. Turning it off holds the rule set's pending actions until the next detection run drops what the rules no longer select (see [Editing a rule set](#editing-a-rule-set)).
+Turn on **Sticky matches** in a rule set to keep items matched after they stop meeting the rules: incremental runs then only add matches, and only a manual re-evaluation removes them. Turning it off holds the rule set's pending actions until the next detection run drops what the rules no longer select (see [Editing a rule set](#editing-a-rule-set)). Each detection line in [System Logs](/docs/features/system-logs/) names the rule set with its type, its sticky setting as the run read it and its id (`"Requested and Unwatched" [MOVIE, sticky on, cmn…]`), and every change to the setting is recorded in the [audit trail](/docs/features/system-logs/#audit-trail).
 
 ### Action delay
 

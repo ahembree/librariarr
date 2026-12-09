@@ -11,6 +11,7 @@ import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { apiKeySession, getApiKeyPrincipal } from "@/lib/api-keys/principal";
 import { sharedSessionRead } from "@/lib/auth/shared-session";
+import { markAuditSignedIn } from "@/lib/audit/context";
 
 /**
  * What the sealed cookie carries: WHO is signed in and whether that sign-in is
@@ -257,7 +258,11 @@ export async function getSession(): Promise<IronSession<SessionData>> {
   if (principal) return apiKeySession(principal);
   // Inside `withSharedSession` (a route answering several handlers at once)
   // the cookie is unsealed and checked once for all of them.
-  return sharedSessionRead(readValidatedSession);
+  const session = await sharedSessionRead(readValidatedSession);
+  // A request whose session checks out acts as the admin from here on: the
+  // writes it makes are audited as theirs (`src/lib/audit/context.ts`).
+  if (session.isLoggedIn) markAuditSignedIn();
+  return session;
 }
 
 async function readValidatedSession(): Promise<IronSession<SessionData>> {
@@ -331,6 +336,9 @@ export async function rotateSession(): Promise<IronSession<SessionData>> {
   previous.destroy();
   const fresh = await getIronSession<SessionData>(cookieStore, options);
   fresh.authenticatedAt = Date.now();
+  // Every login path calls this once the credential is verified: the writes
+  // the sign-in makes from here on are the admin's.
+  markAuditSignedIn();
   return fresh;
 }
 

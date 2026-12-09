@@ -13,6 +13,7 @@ import {
   turnsPasswordSignInOn,
 } from "@/lib/auth/password-sign-in";
 import { announceDisplaySettingsChanged } from "@/lib/settings/display-settings-events";
+import { withAuditRequest } from "@/lib/audit/context";
 
 /**
  * Link an SSO subject identifier to the currently signed-in admin account.
@@ -26,7 +27,7 @@ import { announceDisplaySettingsChanged } from "@/lib/settings/display-settings-
  *
  * Setting a new subject increments sessionVersion to invalidate other sessions.
  */
-export async function POST(request: NextRequest) {
+export const POST = withAuditRequest(async function POST(request: NextRequest) {
   if (!isSameOriginRequest(request)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -105,7 +106,7 @@ export async function POST(request: NextRequest) {
     ssoProvider: user.ssoProvider,
     ssoEnabled: user.ssoEnabled,
   });
-}
+});
 
 /**
  * Unlink the SSO subject from the current user.
@@ -125,7 +126,7 @@ export async function POST(request: NextRequest) {
  * Jellyfin/Emby-only deployments work fine with local credentials as the
  * fallback. (SSO_DISABLE_OVERRIDE is a separate env-var recovery path.)
  */
-export async function DELETE(request: NextRequest) {
+export const DELETE = withAuditRequest(async function DELETE(request: NextRequest) {
   if (!isSameOriginRequest(request)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -230,4 +231,4 @@ export async function DELETE(request: NextRequest) {
     // shows the SSO button.
     globalSsoDisabled: globalSsoEnabled,
   });
-}
+});

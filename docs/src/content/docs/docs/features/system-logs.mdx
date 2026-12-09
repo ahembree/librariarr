@@ -49,7 +49,20 @@ Filter logs by:
 Two sources are worth knowing when you want to see who did what:
 
 - **Auth** — every sign-in, with the client address, and every sign-in that **failed** (wrong password, unknown username, a Plex or SSO account that is not linked). The attempted username and password are never recorded. **RateLimit** records when an address, or the flood of addresses nobody has signed in from, is locked out.
-- **Audit** — changes to sign-in methods and SSO, the Discord webhook, the AI provider, backups (downloaded, deleted, encryption password changed), integrations, media-server connections and log retention, each with the client address. Secrets, and URLs that are secrets, are never written.
+- **Audit** — every change to the app's configuration, plus the security events below. Secrets, and URLs that are secrets, are never written.
+
+### Audit trail
+
+Every create, update and delete of something you configure writes one **Audit** line, whichever page, API key, scheduled job or startup step made it: rule sets, collections, lifecycle exceptions, media servers and their libraries, Sonarr/Radarr/Lidarr/Seerr/Tracearr instances, every setting, API keys, saved queries, blackout and preroll schedules, TRaSH Guide resources, and the admin account. Each line says:
+
+- **What** changed — the kind of record, its name, and in brackets its type and id (two rule sets can share a name across Movies and Series, so the type and id tell them apart): `RuleSet "Requested and Unwatched" [MOVIE, cmn…]`.
+- **Who** changed it — `admin` (a signed-in session), `API key "<name>" (<prefix>)`, `job <name>` (a scheduled job such as `lifecycle-detection`), `unauthenticated request` (a sign-in before it succeeds), or `system` (startup and background work).
+- **Where from** — the request (`PUT /api/lifecycle/rules/…`) and the client address, when there was a request.
+- **Each changed field**, from its previous value to its new one: `stickyMatches: true → false`. A save that changes nothing writes no line. Long values (a rule tree) show their length in the message; **Meta** holds the whole previous and new value. A credential (a token, API key, password, client secret or webhook URL) only says it was **set**, **changed** or **cleared**, including a copy kept inside another setting (the previous SSO configuration). An address (a server, integration or AI base URL) is shown with any user name and password, query string and fragment masked, since a token can ride along in those parts.
+
+Bulk changes (detection holding or releasing a rule set's actions, a TRaSH sync) list each record and the count. A change made as part of a larger save is logged only once the whole save succeeds: a save that fails part-way leaves no line for what it undid. Libraries the sync adds, renames or removes (with how many items and lifecycle exceptions went with a removed one) and a server renamed to match its own name are logged too, as `job sync-server`. A [backup restore](/docs/features/backup-restore/) replaces every table at once and writes one line for the whole restore, naming the backup and how many rows of each table it brought back. Pending, completed and failed lifecycle actions, media rows and play history change constantly on their own and are logged by the lifecycle engine and the syncs; a change you make to them by hand (cancelling, rescheduling or running an action, purging media) is logged as an Audit line too. Rule set matches are logged by each detection run, which names the rule set with its type, its **sticky matches** setting and its id.
+
+Audit lines are kept, archived and pruned like every other log entry (see [Retention & Archival](#retention--archival)): set **Keep logs for** to as long as you need the history.
 
 The client address is the one your reverse proxy reports (see `TRUST_PROXY_HEADERS` in [Installation](/docs/getting-started/installation/)); without a proxy it reads `unknown`.
 

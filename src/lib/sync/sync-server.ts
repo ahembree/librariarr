@@ -1,3 +1,4 @@
+import { logAuditChange } from "@/lib/audit/prisma-audit";
 import { prisma } from "@/lib/db";
 import { createMediaServerClient } from "@/lib/media-server/factory";
 import { isMediaItemNotFound, type MediaServerClient } from "@/lib/media-server/client";
@@ -1000,6 +1001,11 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
           connResult.serverName, server.id,
         );
         logger.info("Sync", `Server name updated: "${server.name}" → "${connResult.serverName}"`);
+        await logAuditChange(
+          "MediaServer",
+          `${JSON.stringify(server.name)} [${server.type}, ${server.id}] renamed to match the server: name: ${JSON.stringify(server.name)} → ${JSON.stringify(connResult.serverName)}`,
+          { id: server.id, changes: { name: { from: server.name, to: connResult.serverName } } },
+        );
         server = { ...server, name: connResult.serverName };
       }
     } catch {
@@ -1178,14 +1184,31 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
       );
 
       const libraryNow = new Date();
-      const libraryRows = await prisma.$queryRawUnsafe<{ id: string; enabled: boolean }[]>(
-        `INSERT INTO "Library" ("id","mediaServerId","key","title","type","createdAt","updatedAt")
+      const libraryRows = await prisma.$queryRawUnsafe<
+        { id: string; enabled: boolean; inserted?: boolean; previousTitle?: string | null }[]
+      >(
+        `WITH "previous" AS (SELECT "title" FROM "Library" WHERE "mediaServerId"=$2 AND "key"=$3)
+         INSERT INTO "Library" ("id","mediaServerId","key","title","type","createdAt","updatedAt")
          VALUES ($1,$2,$3,$4,$5,$6,$6)
          ON CONFLICT ("mediaServerId","key") DO UPDATE SET "title"=EXCLUDED."title","updatedAt"=$6
-         RETURNING "id","enabled"`,
+         RETURNING "id","enabled",(xmax = 0) AS "inserted",(SELECT "title" FROM "previous") AS "previousTitle"`,
         randomUUID(), serverId, lib.key, lib.title, libraryType, libraryNow,
       );
       const library = libraryRows[0];
+      // Raw SQL, which the audit trail does not see.
+      if (library?.inserted) {
+        await logAuditChange(
+          "Library",
+          `${JSON.stringify(lib.title)} [${libraryType}, ${library.id}] created from the server's library list: key: ${JSON.stringify(lib.key)}`,
+          { id: library.id, mediaServerId: serverId, key: lib.key },
+        );
+      } else if (library && typeof library.previousTitle === "string" && library.previousTitle !== lib.title) {
+        await logAuditChange(
+          "Library",
+          `${JSON.stringify(lib.title)} [${libraryType}, ${library.id}] renamed to match the server: title: ${JSON.stringify(library.previousTitle)} → ${JSON.stringify(lib.title)}`,
+          { id: library.id, changes: { title: { from: library.previousTitle, to: lib.title } } },
+        );
+      }
 
       // Skip disabled libraries
       if (!library.enabled) continue;
@@ -1889,6 +1912,12 @@ async function purgeVanishedLibraries(serverId: string, serverKeys: string[]): P
       items.flatMap((item) => [item.thumbUrl, item.parentThumbUrl, item.seasonThumbUrl]),
     );
     await prisma.$queryRawUnsafe(`DELETE FROM "Library" WHERE "id"=$1`, lib.id);
+    // Raw SQL, which the audit trail does not see; its items and their exceptions cascade.
+    await logAuditChange(
+      "Library",
+      `${JSON.stringify(lib.title)} [${lib.type}, ${lib.id}] deleted — no longer on the server, with ${items.length} item(s) and ${exceptions} lifecycle exception(s)`,
+      { id: lib.id, key: lib.key, items: items.length, exceptions },
+    );
     logger.warn(
       "Sync",
       `Library "${lib.title}" (key ${lib.key}) is no longer on the server — removed it and its ${items.length} item(s)` +

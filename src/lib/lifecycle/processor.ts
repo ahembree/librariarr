@@ -48,6 +48,7 @@ import { sendDiscordNotification, buildSuccessSummaryEmbed, buildMatchChangeEmbe
 import type { LifecycleRule, LifecycleRuleGroup } from "@/lib/rules/types";
 import { eventBus } from "@/lib/events/event-bus";
 import { computeDeletedBytes } from "@/lib/lifecycle/deleted-bytes";
+import { ruleSetRef } from "@/lib/lifecycle/rule-set-ref";
 
 function formatTitleWithYear(title: string, year: number | null): string {
   if (!year) return title;
@@ -132,7 +133,7 @@ export async function scheduleActionsForRuleSet(
     if (opts.expectedVersion && !(await lockRuleSetAtVersion(tx, ruleSet.id, opts.expectedVersion))) {
       logger.info(
         "Lifecycle",
-        `Left the actions of rule set "${ruleSet.name}" as they were — it was edited (or detection ran it under newer rules) after these matches were detected; the next detection run schedules them`,
+        `Left the actions of rule set ${ruleSetRef(ruleSet)} as they were — it was edited (or detection ran it under newer rules) after these matches were detected; the next detection run schedules them`,
       );
       return;
     }
@@ -153,7 +154,7 @@ async function scheduleWithin(
     });
     if (deleted.count > 0) {
       const reason = !ruleSet.actionEnabled ? "actions disabled" : "no action type configured";
-      logger.info("Lifecycle", `Deleted ${deleted.count} pending actions for rule set "${ruleSet.name}" (${reason})`);
+      logger.info("Lifecycle", `Deleted ${deleted.count} pending actions for rule set ${ruleSetRef(ruleSet)} (${reason})`);
     }
     return;
   }
@@ -174,7 +175,7 @@ async function scheduleWithin(
         where: { ruleSetId: ruleSet.id, status: "PENDING", mediaItemId: { in: ids } },
       });
     }
-    logger.info("Lifecycle", `Deleted ${stalePendingIds.length} pending actions for items no longer matching rule set "${ruleSet.name}"`);
+    logger.info("Lifecycle", `Deleted ${stalePendingIds.length} pending actions for items no longer matching rule set ${ruleSetRef(ruleSet)}`);
   }
 
   // Delete orphaned pending actions whose media item was purged from the DB (FK is
@@ -184,7 +185,7 @@ async function scheduleWithin(
     where: { ruleSetId: ruleSet.id, status: "PENDING", mediaItemId: null },
   });
   if (orphaned.count > 0) {
-    logger.info("Lifecycle", `Deleted ${orphaned.count} orphaned pending actions (media item no longer exists) for rule set "${ruleSet.name}"`);
+    logger.info("Lifecycle", `Deleted ${orphaned.count} orphaned pending actions (media item no longer exists) for rule set ${ruleSetRef(ruleSet)}`);
   }
 
   // Deduplicate: clean up any duplicate PENDING actions (from concurrent runs)
@@ -206,7 +207,7 @@ async function scheduleWithin(
     for (const ids of inChunks(duplicateIds)) {
       await db.lifecycleAction.deleteMany({ where: { id: { in: ids } } });
     }
-    logger.info("Lifecycle", `Removed ${duplicateIds.length} duplicate pending actions for rule set "${ruleSet.name}"`);
+    logger.info("Lifecycle", `Removed ${duplicateIds.length} duplicate pending actions for rule set ${ruleSetRef(ruleSet)}`);
   }
 
   const matchedItemIds = matchedItems.map((item) => item.id as string);
@@ -352,7 +353,7 @@ export async function processLifecycleRules(userId?: string) {
       const allServerIds = ruleSet.user.mediaServers.map((s) => s.id);
       const serverIds = ruleSet.serverIds.filter((id) => allServerIds.includes(id));
       if (serverIds.length === 0) {
-        logger.debug("Lifecycle", `Skipping rule set "${ruleSet.name}" — no valid servers`);
+        logger.debug("Lifecycle", `Skipping rule set ${ruleSetRef(ruleSet)} — no valid servers`);
         continue;
       }
 
@@ -360,7 +361,7 @@ export async function processLifecycleRules(userId?: string) {
 
       // At least 1 enabled rule is required — skip entirely to avoid matching everything
       if (!hasAnyActiveRules(rules)) {
-        logger.debug("Lifecycle", `Skipping rule set "${ruleSet.name}" — no active rules`);
+        logger.debug("Lifecycle", `Skipping rule set ${ruleSetRef(ruleSet)} — no active rules`);
         continue;
       }
       // The rule set as this run read it, at the start of the run: its
@@ -388,14 +389,14 @@ export async function processLifecycleRules(userId?: string) {
         ruleSet,
       );
       if (!evaluability.evaluable) {
-        logger.warn("Lifecycle", `Skipping rule set "${ruleSet.name}" — ${evaluability.reason}`);
+        logger.warn("Lifecycle", `Skipping rule set ${ruleSetRef(ruleSet)} — ${evaluability.reason}`);
         if (evaluability.permanent) {
           const cancelled = await prisma.lifecycleAction.deleteMany({
             where: { ruleSetId: ruleSet.id, status: "PENDING" },
           });
           const cleared = await prisma.ruleMatch.deleteMany({ where: { ruleSetId: ruleSet.id } });
           if (cancelled.count > 0 || cleared.count > 0) {
-            logger.warn("Lifecycle", `Disarmed permanently unevaluable rule set "${ruleSet.name}" — cancelled ${cancelled.count} pending action(s) and cleared ${cleared.count} stale match(es)`);
+            logger.warn("Lifecycle", `Disarmed permanently unevaluable rule set ${ruleSetRef(ruleSet)} — cancelled ${cancelled.count} pending action(s) and cleared ${cleared.count} stale match(es)`);
           }
         }
         continue;
@@ -510,7 +511,7 @@ export async function processLifecycleRules(userId?: string) {
       // Cancel stale actions and create new ones via shared scheduling function
       await scheduleActionsForRuleSet(ruleSet, matchedItems, episodeIdMap, { expectedVersion: version });
     } catch (error) {
-      logger.error("Lifecycle", `Error processing rule set "${ruleSet.name}"`, { error: String(error) });
+      logger.error("Lifecycle", `Error processing rule set ${ruleSetRef(ruleSet)}`, { error: String(error) });
     }
   }
 

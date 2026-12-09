@@ -17,6 +17,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { arrExternalIdsOf, arrIdSourceFor, copyIdsOf, copyRank, crossServerCopyKeys, groupsTracksByArtist } from "@/lib/lifecycle/cross-server-copies";
 import { identityFingerprint } from "@/lib/lifecycle/match-identity";
 import { lockRuleSetAtVersion, ruleSetVersion } from "@/lib/lifecycle/rule-set-matching";
+import { ruleSetRef } from "@/lib/lifecycle/rule-set-ref";
 
 interface RuleSetConfig {
   id: string;
@@ -88,7 +89,7 @@ async function commitDetection(
     if (!(error instanceof RuleSetChangedDuringRun)) throw error;
     logger.info(
       "Lifecycle",
-      `Discarded this run's matches for rule set "${ruleSet.name}" — it was edited (or detection ran it under newer rules) while this run evaluated it; the next run evaluates it as it is now`,
+      `Discarded this run's matches for rule set ${ruleSetRef(ruleSet)} — it was edited (or detection ran it under newer rules) while this run evaluated it; the next run evaluates it as it is now`,
     );
     return false;
   }
@@ -153,7 +154,7 @@ async function releaseHeldActions(tx: Prisma.TransactionClient, ruleSet: RuleSet
     data: { actionsHeldSince: null },
   });
   if (released.count > 0) {
-    logger.info("Lifecycle", `Rule set "${ruleSet.name}" re-checked under its edited rules — its pending actions are no longer held`);
+    logger.info("Lifecycle", `Rule set ${ruleSetRef(ruleSet)} re-checked under its edited rules — its pending actions are no longer held`);
   }
 }
 
@@ -403,7 +404,7 @@ export async function detectAndSaveMatches(
   if (!hasAnyActiveRules(rules)) {
     if (fullReEval) {
       await prisma.ruleMatch.deleteMany({ where: { ruleSetId: ruleSet.id } });
-      logger.info("Lifecycle", `Skipping rule set "${ruleSet.name}" — no active rules (cleared matches)`);
+      logger.info("Lifecycle", `Skipping rule set ${ruleSetRef(ruleSet)} — no active rules (cleared matches)`);
       return { items: [], count: 0, episodeIdMap: new Map(), currentItems: [] };
     }
     // Incremental: preserve existing matches, add nothing new
@@ -411,7 +412,7 @@ export async function detectAndSaveMatches(
       where: { ruleSetId: ruleSet.id },
       select: { itemData: true },
     });
-    logger.info("Lifecycle", `Skipping rule set "${ruleSet.name}" — no active rules (preserving ${existingMatches.length} existing matches)`);
+    logger.info("Lifecycle", `Skipping rule set ${ruleSetRef(ruleSet)} — no active rules (preserving ${existingMatches.length} existing matches)`);
     return {
       items: existingMatches.map((m) => m.itemData as Record<string, unknown>),
       count: existingMatches.length,
@@ -439,7 +440,7 @@ export async function detectAndSaveMatches(
       where: { ruleSetId: ruleSet.id },
       select: { itemData: true },
     });
-    logger.warn("Lifecycle", `Refusing to evaluate rule set "${ruleSet.name}" — ${evaluability.reason} (preserving ${existingMatches.length} existing matches)`);
+    logger.warn("Lifecycle", `Refusing to evaluate rule set ${ruleSetRef(ruleSet)} — ${evaluability.reason} (preserving ${existingMatches.length} existing matches)`);
     return {
       items: existingMatches.map((m) => m.itemData as Record<string, unknown>),
       count: existingMatches.length,
@@ -587,7 +588,7 @@ export async function detectAndSaveMatches(
         .filter(({ target }) => !isGroupProtected(protectedGroups, target))
         .map(({ item }) => item);
       if (filtered.length < beforeCount) {
-        logger.info("Lifecycle", `Filtered ${beforeCount - filtered.length} excluded items from rule set "${ruleSet.name}"`);
+        logger.info("Lifecycle", `Filtered ${beforeCount - filtered.length} excluded items from rule set ${ruleSetRef(ruleSet)}`);
         enrichedItems.length = 0;
         enrichedItems.push(...filtered);
       }
@@ -637,7 +638,7 @@ export async function detectAndSaveMatches(
       }
       const removedCount = beforeCount - filtered.length;
       if (removedCount > 0) {
-        logger.info("Lifecycle", `Filtered ${removedCount} excluded items from rule set "${ruleSet.name}"`);
+        logger.info("Lifecycle", `Filtered ${removedCount} excluded items from rule set ${ruleSetRef(ruleSet)}`);
       }
       enrichedItems.length = 0;
       enrichedItems.push(...filtered);
@@ -714,7 +715,7 @@ export async function detectAndSaveMatches(
       const dropped = new Set(duplicated.flat().filter((i) => !kept.has(i)));
       logger.info(
         "Lifecycle",
-        `Collapsed ${dropped.size} cross-server duplicate match(es) by external ID for rule set "${ruleSet.name}"`,
+        `Collapsed ${dropped.size} cross-server duplicate match(es) by external ID for rule set ${ruleSetRef(ruleSet)}`,
       );
       const deduped = enrichedItems.filter((i) => !dropped.has(i));
       enrichedItems.length = 0;
@@ -750,7 +751,7 @@ export async function detectAndSaveMatches(
     for (const [from, item] of carried) {
       logger.info(
         "Lifecycle",
-        `Carried match "${item.parentTitle ?? item.title}" in rule set "${ruleSet.name}" over from item ${from} to its copy ${item.id as string}, which still matches`,
+        `Carried match "${item.parentTitle ?? item.title}" in rule set ${ruleSetRef(ruleSet)} over from item ${from} to its copy ${item.id as string}, which still matches`,
       );
     }
   }
@@ -823,7 +824,7 @@ export async function detectAndSaveMatches(
     });
     if (!committed) return DISCARDED;
 
-    logger.info("Lifecycle", `Detected ${enrichedItems.length} matches for rule set "${ruleSet.name}" (full re-evaluation)`);
+    logger.info("Lifecycle", `Detected ${enrichedItems.length} matches for rule set ${ruleSetRef(ruleSet)} (full re-evaluation)`);
     return { items: enrichedItems, count: enrichedItems.length, episodeIdMap, currentItems: enrichedItems };
   }
 
@@ -970,13 +971,13 @@ export async function detectAndSaveMatches(
       const oldCriteria = oldData?.matchedCriteria as Array<{ ruleId: string; field: string; operator: string; value: unknown; negate?: boolean }> | undefined;
 
       if (!oldCriteria?.length) {
-        logger.info("Lifecycle", `Removed stale match "${title}" from rule set "${ruleSet.name}"`);
+        logger.info("Lifecycle", `Removed stale match "${title}" from rule set ${ruleSetRef(ruleSet)}`);
         continue;
       }
 
       const currentItem = staleItemMap.get(id);
       if (!currentItem) {
-        logger.info("Lifecycle", `Removed stale match "${title}" from rule set "${ruleSet.name}" (item no longer exists)`);
+        logger.info("Lifecycle", `Removed stale match "${title}" from rule set ${ruleSetRef(ruleSet)} (item no longer exists)`);
         continue;
       }
 
@@ -986,9 +987,9 @@ export async function detectAndSaveMatches(
       const changedCriteria = oldCriteria.filter((c) => !currentRuleIds.has(c.ruleId));
 
       if (changedCriteria.length > 0) {
-        logger.info("Lifecycle", `Removed stale match "${title}" from rule set "${ruleSet.name}" (no longer matching: ${formatCriteria(changedCriteria)})`);
+        logger.info("Lifecycle", `Removed stale match "${title}" from rule set ${ruleSetRef(ruleSet)} (no longer matching: ${formatCriteria(changedCriteria)})`);
       } else {
-        logger.info("Lifecycle", `Removed stale match "${title}" from rule set "${ruleSet.name}" (was matching: ${formatCriteria(oldCriteria)})`);
+        logger.info("Lifecycle", `Removed stale match "${title}" from rule set ${ruleSetRef(ruleSet)} (was matching: ${formatCriteria(oldCriteria)})`);
       }
     }
   }
@@ -1020,7 +1021,12 @@ export async function detectAndSaveMatches(
   }
 
   const removedCount = ruleSet.stickyMatches ? 0 : staleIds.length;
-  logger.info("Lifecycle", `Detected ${newItems.length} new matches for rule set "${ruleSet.name}" (${existingMatches.length - removedCount} existing, ${removedCount} removed, ${returnItems.length} total)`);
+  logger.info("Lifecycle", `Detected ${newItems.length} new matches for rule set ${ruleSetRef(ruleSet)} (${existingMatches.length - removedCount} existing, ${removedCount} removed, ${returnItems.length} total)`, {
+    ruleSetId: ruleSet.id,
+    type: ruleSet.type,
+    stickyMatches: ruleSet.stickyMatches,
+    ...(ruleSet.stickyMatches && staleIds.length > 0 ? { keptBySticky: staleIds.length } : {}),
+  });
   return { items: returnItems, count: returnItems.length, episodeIdMap: fullEpisodeIdMap, currentItems: enrichedItems };
 }
 
@@ -1126,14 +1132,14 @@ export async function runDetection(
       // how it was triggered.
       const evaluability = await checkLifecycleRuleEvaluability(userId, rs.type, rules, serverIds, rs.arrInstanceId, rs.seriesScope, rs);
       if (!evaluability.evaluable) {
-        logger.warn("Lifecycle", `Skipping rule set "${rs.name}" — ${evaluability.reason}`);
+        logger.warn("Lifecycle", `Skipping rule set ${ruleSetRef(rs)} — ${evaluability.reason}`);
         if (evaluability.permanent) {
           const cancelled = await prisma.lifecycleAction.deleteMany({
             where: { ruleSetId: rs.id, status: "PENDING" },
           });
           const cleared = await prisma.ruleMatch.deleteMany({ where: { ruleSetId: rs.id } });
           if (cancelled.count > 0 || cleared.count > 0) {
-            logger.warn("Lifecycle", `Disarmed permanently unevaluable rule set "${rs.name}" — cancelled ${cancelled.count} pending action(s) and cleared ${cleared.count} stale match(es)`);
+            logger.warn("Lifecycle", `Disarmed permanently unevaluable rule set ${ruleSetRef(rs)} — cancelled ${cancelled.count} pending action(s) and cleared ${cleared.count} stale match(es)`);
           }
         }
         continue;
@@ -1206,7 +1212,7 @@ export async function runDetection(
       });
     } catch (error) {
       if (ruleSetId) throw error;
-      logger.error("Lifecycle", `Error detecting rule set "${rs.name}"`, { error: String(error) });
+      logger.error("Lifecycle", `Error detecting rule set ${ruleSetRef(rs)}`, { error: String(error) });
       failures?.push({
         ruleSetId: rs.id,
         name: rs.name,

@@ -1,8 +1,9 @@
-import { run, runMigrations, parseCrontab, type Runner } from "graphile-worker";
+import { run, runMigrations, parseCrontab, type Runner, type Task, type TaskList } from "graphile-worker";
 import type { Pool } from "pg";
 import { logger } from "@/lib/logger";
 import { getJobsPool } from "@/lib/jobs/client";
 import { taskList } from "@/lib/jobs/tasks";
+import { runWithAuditScope } from "@/lib/audit/context";
 import { TASK_DISPATCH, TASK_ARCHIVE_LOGS, TASK_CLEANUP_ACTIONS, TASK_PRUNE_IMAGE_CACHE } from "@/lib/jobs/constants";
 
 /**
@@ -90,7 +91,7 @@ export async function startWorker(): Promise<void> {
       // Let Graphile install SIGTERM/SIGINT handlers for graceful shutdown.
       noHandleSignals: false,
       pollInterval: 10_000,
-      taskList,
+      taskList: auditedTaskList(taskList),
       parsedCronItems: parseCrontab(CRONTAB),
     });
 
@@ -121,4 +122,19 @@ export async function stopWorker(): Promise<void> {
     runner = undefined;
   }
   startPromise = undefined;
+}
+
+/**
+ * Each task runs in a job audit scope, so the writes it makes are logged as
+ * the job's (`job lifecycle-detection`) rather than an unnamed system write.
+ */
+export function auditedTaskList(tasks: TaskList): TaskList {
+  return Object.fromEntries(
+    Object.entries(tasks)
+      .filter((entry): entry is [string, Task] => typeof entry[1] === "function")
+      .map(([name, task]) => [
+        name,
+        ((payload, helpers) => runWithAuditScope({ kind: "job", name }, () => task(payload, helpers))) as Task,
+      ]),
+  );
 }

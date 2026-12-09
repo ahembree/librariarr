@@ -3,6 +3,7 @@ import type { RealtimeEvent, RealtimeServerConfig, RealtimeConnectionStatus } fr
 import {
   buildRealtimeUrl,
   buildRealtimeHeaders,
+  redactRealtimeToken,
   wsSocketFactory,
   type SocketFactory,
   type RealtimeSocket,
@@ -43,6 +44,15 @@ export class ServerRealtimeConnection {
   private keepaliveTimer: ReturnType<typeof setInterval> | null = null;
   // Last Jellyfin/Emby `Sessions` signature, to drop redundant periodic frames.
   private lastSessionsSignature: string | null = null;
+
+  /**
+   * An error as text for the log, with the server's token taken out: `ws`
+   * puts the whole socket URL — `?X-Plex-Token=` / `?api_key=` — in the error
+   * it throws for a URL it cannot parse.
+   */
+  private safeError(err: unknown): string {
+    return redactRealtimeToken(String(err), this.config.accessToken);
+  }
 
   constructor(
     config: RealtimeServerConfig,
@@ -95,7 +105,7 @@ export class ServerRealtimeConnection {
       url = buildRealtimeUrl(this.config.type, this.config.url, this.config.accessToken);
     } catch (err) {
       // Unsupported server type — give up (no reconnect); nothing to retry.
-      logger.debug("Realtime", `No realtime transport for "${this.config.name}"`, { error: String(err) });
+      logger.debug("Realtime", `No realtime transport for "${this.config.name}"`, { error: this.safeError(err) });
       this.setStatus("disconnected");
       return;
     }
@@ -109,7 +119,7 @@ export class ServerRealtimeConnection {
         headers,
       });
     } catch (err) {
-      logger.debug("Realtime", `Failed to open socket for "${this.config.name}"`, { error: String(err) });
+      logger.debug("Realtime", `Failed to open socket for "${this.config.name}"`, { error: this.safeError(err) });
       this.scheduleReconnect();
       return;
     }
@@ -141,7 +151,7 @@ export class ServerRealtimeConnection {
       // A `close` always follows an error; the reconnect is scheduled there so
       // we don't double-schedule. Log quietly to avoid spamming a down server.
       logger.debug("Realtime", `Socket error for "${this.config.name}"`, {
-        error: String(err?.message ?? err),
+        error: this.safeError(err?.message ?? err),
       });
     });
 
