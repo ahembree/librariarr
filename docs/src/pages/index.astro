@@ -2119,12 +2119,12 @@ const structuredData = {
     <a href="#content" class="skip-link">Skip to content</a>
     <nav class="nav">
       <div class="nav-inner">
-        <a href="/" class="nav-brand">
+        <a href="/" class="nav-brand" aria-label="Librariarr home">
           <LogoMark id="nav" />
           <span>Librariarr</span>
         </a>
         <div class="nav-links">
-          <button type="button" class="nav-search" id="search-open" aria-haspopup="dialog" aria-controls="search-dialog">
+          <button type="button" class="nav-search" id="search-open" aria-haspopup="dialog" aria-controls="search-dialog" aria-label="Search docs">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
             <span class="nav-search-label">Search docs</span>
             <kbd class="nav-search-kbd" aria-hidden="true"><span data-mod-key>Ctrl</span> K</kbd>
@@ -2615,8 +2615,8 @@ const structuredData = {
             <h4>Plex Collections</h4>
             <p>
               Keep a "Leaving Soon" shelf on the Plex home screen in sync with
-              your rules — several rules can feed one collection, ordered by
-              when each item goes.
+              your rules — several rules can feed one collection, sorted by
+              any field, including when each item goes.
             </p>
           </div>
         </a>
@@ -2883,19 +2883,31 @@ const structuredData = {
       });
 
       // Copy buttons: copy `data-copy` and flip to a check for a moment.
+      // Without clipboard access, the commands are selected for a manual copy.
       document.querySelectorAll("[data-copy]").forEach((button) => {
         const label = button.querySelector(".install-copy-label");
+        const name = button.getAttribute("aria-label");
+        let timer;
+        const show = (text, ariaText, copied) => {
+          button.classList.toggle("copied", copied);
+          if (label) label.textContent = text;
+          button.setAttribute("aria-label", ariaText);
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            button.classList.remove("copied");
+            if (label) label.textContent = "Copy";
+            button.setAttribute("aria-label", name);
+          }, 1800);
+        };
         button.addEventListener("click", async () => {
           try {
             await navigator.clipboard.writeText(button.dataset.copy);
-            button.classList.add("copied");
-            if (label) label.textContent = "Copied";
-            setTimeout(() => {
-              button.classList.remove("copied");
-              if (label) label.textContent = "Copy";
-            }, 1800);
+            show("Copied", "Copied install commands", true);
           } catch {
-            if (label) label.textContent = "Select & copy";
+            const code = button.closest(".install")?.querySelector("code");
+            if (code) window.getSelection()?.selectAllChildren(code);
+            const keys = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘C" : "Ctrl C";
+            show(`Press ${keys}`, `Commands selected, press ${keys} to copy`, false);
           }
         });
       });
@@ -2930,6 +2942,7 @@ const structuredData = {
 
       function openSearch() {
         if (searchDialog.open) return;
+        closeLightbox();
         searchDialog.showModal();
         searchInput.select();
         loadPagefind();
@@ -2943,9 +2956,14 @@ const structuredData = {
         items[activeIndex].scrollIntoView({ block: "nearest" });
       }
 
+      // Each keystroke's search; an older one that finishes late is dropped.
+      let searchRun = 0;
+
       async function runSearch() {
+        const run = ++searchRun;
         const query = searchInput.value.trim();
         const pf = await loadPagefind();
+        if (run !== searchRun) return;
         if (!pf) {
           searchResults.replaceChildren();
           searchStatus.innerHTML =
@@ -2958,8 +2976,9 @@ const structuredData = {
           return;
         }
         const search = await pf.debouncedSearch(query, {}, 120);
-        if (search === null) return; // superseded by a newer keystroke
+        if (search === null || run !== searchRun) return; // superseded
         const data = await Promise.all(search.results.slice(0, 8).map((r) => r.data()));
+        if (run !== searchRun) return;
         searchResults.replaceChildren(
           ...data.map((page) => {
             const li = document.createElement("li");
@@ -2988,7 +3007,11 @@ const structuredData = {
       searchOpen.addEventListener("click", openSearch);
       searchInput.addEventListener("input", runSearch);
       searchInput.addEventListener("keydown", (event) => {
-        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        if (event.key === "Escape") {
+          // A search field's Escape would only clear the text; close instead.
+          event.preventDefault();
+          searchDialog.close();
+        } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
           event.preventDefault();
           setActive(activeIndex + (event.key === "ArrowDown" ? 1 : -1));
         } else if (event.key === "Enter") {
