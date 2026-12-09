@@ -677,10 +677,20 @@ const structuredData = {
       }
 
       /* Bento grid */
+      /* Twelve columns: the screenshot cards take half a row each, the icon
+         cards a quarter. */
       .bento {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(12, minmax(0, 1fr));
         gap: 1.25rem;
+      }
+
+      .bento > .bento-card {
+        grid-column: span 3;
+      }
+
+      .bento > .bento-wide {
+        grid-column: span 6;
       }
 
       .bento-card {
@@ -1122,6 +1132,11 @@ const structuredData = {
 
         .bento {
           grid-template-columns: 1fr 1fr;
+        }
+
+        .bento > .bento-card,
+        .bento > .bento-wide {
+          grid-column: auto;
         }
       }
 
@@ -2564,25 +2579,13 @@ const structuredData = {
         <span class="section-eyebrow">And more</span>
         <h2>A complete management toolkit</h2>
         <p>
-          From system insight to backups and notifications — the details that
-          make a self-hosted setup feel effortless.
+          From Plex collections to backups and notifications — the details
+          that make a self-hosted setup feel effortless.
         </p>
       </div>
 
       <div class="bento" data-reveal-stagger>
-        <a class="bento-card" href="/docs/features/system-logs/">
-          <div class="bento-media">
-            <img src="/screenshots/logs.webp" width="1360" height="850" alt="System logs with filterable levels, categories, and sources" loading="lazy" decoding="async" />
-          </div>
-          <div class="bento-body">
-            <h4>System Logs</h4>
-            <p>
-              Full visibility into backend, API, and database activity —
-              filterable by level, category, and source.
-            </p>
-          </div>
-        </a>
-        <a class="bento-card" href="/docs/features/preroll-manager/">
+        <a class="bento-card bento-wide" href="/docs/features/preroll-manager/">
           <div class="bento-media">
             <img src="/screenshots/preroll.webp" width="1360" height="883" alt="Preroll manager showing saved presets and recurring and seasonal schedules" loading="lazy" decoding="async" />
           </div>
@@ -2594,7 +2597,7 @@ const structuredData = {
             </p>
           </div>
         </a>
-        <a class="bento-card" href="/docs/getting-started/configuration/#general-settings">
+        <a class="bento-card bento-wide" href="/docs/getting-started/configuration/#general-settings">
           <div class="bento-media">
             <img src="/screenshots/settings.webp" width="1360" height="850" alt="Settings page with accent color and badge color customization" loading="lazy" decoding="async" />
           </div>
@@ -2603,6 +2606,17 @@ const structuredData = {
             <p>
               Theme accent colors, custom badge palettes, scheduling, and
               retention — tune Librariarr to taste.
+            </p>
+          </div>
+        </a>
+        <a class="bento-card" href="/docs/guides/leaving-soon-collection/">
+          <div class="bento-body">
+            <svg class="bento-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"></rect><path d="M6 3h12M4 5h16"></path></svg>
+            <h4>Plex Collections</h4>
+            <p>
+              Keep a "Leaving Soon" shelf on the Plex home screen in sync with
+              your rules — several rules can feed one collection, ordered by
+              when each item goes.
             </p>
           </div>
         </a>
