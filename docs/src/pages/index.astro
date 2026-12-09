@@ -237,13 +237,17 @@ const structuredData = {
       description: DESCRIPTION,
       url: `${SITE}/`,
       image: `${SITE}/librariarr_hero.png`,
-      screenshot: `${SITE}/screenshots/dashboard.webp`,
+      screenshot: SHOWCASE.map((shot) => `${SITE}${shot.src}`),
       featureList: [
         "Library browsing with filters for resolution, codec, HDR, audio, file size, and play history",
         "Lifecycle rules that automate cleanup through Sonarr, Radarr, and Lidarr",
         "Stream manager with maintenance mode, transcode policies, and blackout schedules",
         "Customizable dashboard with library statistics and insights",
         "Multi-server support with cross-server deduplication",
+        "Query builder with the lifecycle rule engine's criteria",
+        "Plex collections kept in sync with lifecycle rule matches",
+        "TRaSH Guides sync for Sonarr and Radarr",
+        "Read-only AI analysis of the library with OpenAI-compatible, Anthropic or local models",
         "Backup and restore, Discord notifications, and a scoped public API",
       ],
       softwareHelp: { "@type": "CreativeWork", url: `${SITE}/docs/` },
@@ -275,6 +279,8 @@ const structuredData = {
     <link rel="canonical" href="https://librariarr.dev/" />
     <link rel="sitemap" href="/sitemap-index.xml" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#0c0d10" />
     <link rel="alternate" type="text/markdown" href="/llms.txt" title="llms.txt — the docs as an index for language models" />
 
     <!-- Open Graph -->
@@ -741,7 +747,7 @@ const structuredData = {
         color: var(--accent);
       }
 
-      .bento-card h4 {
+      .bento-card h3 {
         font-family: var(--font-display);
         font-size: 1.08rem;
         font-weight: 600;
@@ -2651,7 +2657,7 @@ const structuredData = {
             <img src="/screenshots/preroll.webp" width="1360" height="883" alt="Preroll manager showing saved presets and recurring and seasonal schedules" loading="lazy" decoding="async" />
           </div>
           <div class="bento-body">
-            <h4>Preroll Manager</h4>
+            <h3>Preroll Manager</h3>
             <p>
               Set Plex preroll videos from presets or schedules, and combine
               them in sequential or random order.
@@ -2663,7 +2669,7 @@ const structuredData = {
             <img src="/screenshots/settings.webp" width="1360" height="850" alt="Settings page with accent color and badge color customization" loading="lazy" decoding="async" />
           </div>
           <div class="bento-body">
-            <h4>Make it yours</h4>
+            <h3>Make it yours</h3>
             <p>
               Theme accent colors, custom badge palettes, scheduling, and
               retention — tune Librariarr to taste.
@@ -2673,7 +2679,7 @@ const structuredData = {
         <a class="bento-card" href="/docs/guides/leaving-soon-collection/">
           <div class="bento-body">
             <svg class="bento-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"></rect><path d="M6 3h12M4 5h16"></path></svg>
-            <h4>Plex Collections</h4>
+            <h3>Plex Collections</h3>
             <p>
               Keep a "Leaving Soon" shelf on the Plex home screen in sync with
               your rules — several rules can feed one collection, sorted by
@@ -2684,7 +2690,7 @@ const structuredData = {
         <a class="bento-card" href="/docs/features/trash-guide-sync/">
           <div class="bento-body">
             <svg class="bento-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"></path><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"></path><path d="M21 3v5h-5M3 21v-5h5"></path></svg>
-            <h4>TRaSH Guide Sync</h4>
+            <h3>TRaSH Guide Sync</h3>
             <p>
               Import TRaSH Guides' custom formats, quality profiles, sizes and
               naming into Sonarr and Radarr — nothing is written until you
@@ -2695,7 +2701,7 @@ const structuredData = {
         <a class="bento-card" href="/docs/features/ai-analysis/">
           <div class="bento-body">
             <svg class="bento-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"></path><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"></path></svg>
-            <h4>AI Analysis</h4>
+            <h3>AI Analysis</h3>
             <p>
               Ask questions about your library in plain language and get answers
               from your own data — read-only, with any OpenAI-compatible
@@ -2706,7 +2712,7 @@ const structuredData = {
         <a class="bento-card" href="/docs/features/backup-restore/">
           <div class="bento-body">
             <svg class="bento-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"></path></svg>
-            <h4>Backup &amp; Restore</h4>
+            <h3>Backup &amp; Restore</h3>
             <p>
               Automatic or manual backups — optionally encrypted with a
               passphrase — plus retention policies and scheduled runs.
@@ -2716,7 +2722,7 @@ const structuredData = {
         <a class="bento-card" href="/docs/features/notifications/">
           <div class="bento-body">
             <svg class="bento-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 01-3.46 0"></path></svg>
-            <h4>Notifications</h4>
+            <h3>Notifications</h3>
             <p>
               Discord notifications for lifecycle actions, match changes,
               maintenance mode and API keys — pick the events you care about.
@@ -2726,7 +2732,7 @@ const structuredData = {
         <a class="bento-card" href="/docs/getting-started/configuration/#scheduling">
           <div class="bento-body">
             <svg class="bento-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-            <h4>Flexible Scheduling</h4>
+            <h3>Flexible Scheduling</h3>
             <p>
               Schedule syncs and lifecycle processing independently from
               presets or a custom cadence — or run anything on demand.

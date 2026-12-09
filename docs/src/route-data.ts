@@ -10,6 +10,9 @@
  *   description, in place of the shared hero image.
  * - BreadcrumbList (Home → Documentation → page) + TechArticle JSON-LD, the
  *   latter with the page's last-updated date from git.
+ * - The 404 page is `noindex` and carries no canonical URL, page image or
+ *   structured data: it is served at every missing URL, so none of them
+ *   describe it.
  */
 import { defineRouteMiddleware } from "@astrojs/starlight/route-data";
 import type { StarlightRouteData } from "@astrojs/starlight/route-data";
@@ -59,6 +62,8 @@ export const onRequest = defineRouteMiddleware((context) => {
   const pageUrl = new URL(context.url.pathname, site);
   const docsUrl = new URL("/docs/", site);
   const isDocsIndex = pageUrl.pathname === docsUrl.pathname;
+  const isNotFound =
+    route.id === "404" || /^\/404(\.html|\/)?$/.test(context.url.pathname);
 
   // --- title ---
   const pageTitle = entry.data.seoTitle ?? entry.data.title;
@@ -75,6 +80,19 @@ export const onRequest = defineRouteMiddleware((context) => {
     metaMatcher("property", "og:title"),
     meta("property", "og:title", pageTitle),
   );
+
+  if (isNotFound) {
+    upsert(
+      head,
+      metaMatcher("name", "robots"),
+      meta("name", "robots", "noindex, follow"),
+    );
+    const canonical = head.findIndex(
+      (h) => h.tag === "link" && h.attrs?.rel === "canonical",
+    );
+    if (canonical !== -1) head.splice(canonical, 1);
+    return;
+  }
 
   // --- social image ---
   if (!isDocsIndex) {

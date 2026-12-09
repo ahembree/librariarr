@@ -49,6 +49,11 @@ export default defineConfig({
             content: "index, follow, max-image-preview:large",
           },
         },
+        { tag: "meta", attrs: { name: "theme-color", content: "#0c0d10" } },
+        {
+          tag: "link",
+          attrs: { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
+        },
         {
           tag: "meta",
           attrs: {
