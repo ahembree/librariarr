@@ -73,6 +73,21 @@ function rawToString(data: RawData): string {
   return (data as Buffer).toString("utf8");
 }
 
+const TOKEN_PARAM = /((?:X-Plex-Token|api_key)=)[^&\s"']+/gi;
+
+/**
+ * `text` with the server's token masked wherever it appears — as itself, URL
+ * encoded, or as the value of a `X-Plex-Token` / `api_key` parameter (the
+ * socket URL `buildRealtimeUrl` makes carries it there).
+ */
+export function redactRealtimeToken(text: string, token: string | null | undefined): string {
+  let out = text.replace(TOKEN_PARAM, "$1••••••••");
+  if (token && token.length >= 4) {
+    for (const form of new Set([token, encodeURIComponent(token)])) out = out.split(form).join("••••••••");
+  }
+  return out;
+}
+
 /** Production socket factory backed by the `ws` package. */
 export const wsSocketFactory: SocketFactory = (url, options) => {
   const socket = new WebSocket(url, {

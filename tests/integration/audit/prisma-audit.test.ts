@@ -294,6 +294,22 @@ describe("withAuditTrail", () => {
     expect(line.message).toContain("enabled: true → false");
   });
 
+  it("serves a $transaction set on the client (a spy) as set, and its own again once restored", async () => {
+    const spy = vi.spyOn(audited, "$transaction").mockRejectedValueOnce(new Error("connection reset"));
+    await expect(audited.$transaction(async () => 1)).rejects.toThrow("connection reset");
+    spy.mockRestore();
+    const user = await createTestUser();
+    const ruleSet = await createTestRuleSet(user.id, { name: "After" });
+    await expect(
+      audited.$transaction(async (tx) => {
+        await tx.ruleSet.update({ where: { id: ruleSet.id }, data: { enabled: false } });
+        throw new Error("rolled back");
+      }),
+    ).rejects.toThrow("rolled back");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(lines).toEqual([]);
+  });
+
   it("does not name rows skipDuplicates left out as created", async () => {
     const user = await createTestUser();
     const server = await createTestServer(user.id);
@@ -369,7 +385,7 @@ describe("withAuditTrail", () => {
     const ruleSet = await createTestRuleSet(user.id);
     const updated = await failing.ruleSet.update({ where: { id: ruleSet.id }, data: { enabled: false } });
     expect(updated.enabled).toBe(false);
-    await vi.waitFor(() => expect(errors).toHaveBeenCalledWith("[Audit] Failed to record a change", expect.any(Error)));
+    await vi.waitFor(() => expect(errors).toHaveBeenCalledWith("[Audit] Failed to record a change (Error: log down)"));
     errors.mockRestore();
   });
 

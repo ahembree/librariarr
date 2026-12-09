@@ -392,8 +392,20 @@ async function withinBeforeReadTimeout<T>(read: Promise<T>): Promise<T> {
   }
 }
 
+/**
+ * The console note for a line that could not be recorded: the error's name,
+ * code and first line only. A Prisma error's message goes on to print the
+ * query's arguments, which can hold a credential (a `where` on a key hash).
+ */
+export function describeAuditError(error: unknown): string {
+  if (!(error instanceof Error)) return "unknown error";
+  const code = (error as { code?: unknown }).code;
+  const firstLine = error.message.split("\n").find((line) => line.trim().length > 0)?.trim() ?? "";
+  return `${error.name}${typeof code === "string" ? ` ${code}` : ""}${firstLine ? `: ${firstLine.slice(0, 200)}` : ""}`;
+}
+
 function report(error: unknown) {
-  console.error("[Audit] Failed to record a change", error);
+  console.error(`[Audit] Failed to record a change (${describeAuditError(error)})`);
 }
 
 /**
@@ -466,9 +478,12 @@ function holdLinesUntilCommit(client: PrismaClient): PrismaClient {
     for (const emit of scope.pending) Promise.resolve().then(emit).catch(report);
     return result;
   };
+  const builtIn = Reflect.get(client, "$transaction");
   return new Proxy(client, {
     get(target, property, receiver) {
-      return property === "$transaction" ? $transaction : Reflect.get(target, property, receiver);
+      const value = Reflect.get(target, property, receiver);
+      // Something set on the client since (a test's `vi.spyOn`) is served as set.
+      return property === "$transaction" && value === builtIn ? $transaction : value;
     },
   });
 }
