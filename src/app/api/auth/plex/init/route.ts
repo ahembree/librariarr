@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { createPlexPin, getPlexAuthUrl, getPlexClientId, PLEX_PRODUCT, PLEX_VERSION } from "@/lib/plex/auth";
 import { apiLogger } from "@/lib/logger";
 import { checkAuthRateLimit } from "@/lib/rate-limit/rate-limiter";
+import { withAuditRequest } from "@/lib/audit/context";
 
-export async function POST(request: NextRequest) {
+export const POST = withAuditRequest(async function POST(request: NextRequest) {
   try {
     const rateLimited = checkAuthRateLimit(request, "plex-init");
     if (rateLimited) return rateLimited;
@@ -28,4 +29,4 @@ export async function POST(request: NextRequest) {
       { status: 500 }
     );
   }
-}
+});

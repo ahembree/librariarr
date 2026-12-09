@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
+import { logAuditChange } from "@/lib/audit/prisma-audit";
 import { prisma } from "@/lib/db";
 
 /**
@@ -12,8 +13,11 @@ export async function ensureAppSettingsRow(
   userId: string,
   db: Prisma.TransactionClient = prisma,
 ): Promise<void> {
-  await db.$executeRaw`
+  const id = randomUUID();
+  const created = await db.$executeRaw`
     INSERT INTO "AppSettings" ("id", "userId", "updatedAt")
-    VALUES (${randomUUID()}, ${userId}, NOW())
+    VALUES (${id}, ${userId}, NOW())
     ON CONFLICT ("userId") DO NOTHING`;
+  // Raw SQL, which the audit trail does not see.
+  if (created > 0) await logAuditChange("AppSettings", `[${id}] created with the defaults`, { id, userId });
 }

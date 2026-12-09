@@ -11,6 +11,7 @@ import {
 import { apiLogger } from "@/lib/logger";
 import { checkAuthRateLimit } from "@/lib/rate-limit/rate-limiter";
 import { beginOidcHandshake } from "@/lib/sso/handshake";
+import { withAuditRequest } from "@/lib/audit/context";
 
 /**
  * Initiates the OIDC Authorization Code + PKCE flow. The PKCE verifier and
@@ -19,7 +20,7 @@ import { beginOidcHandshake } from "@/lib/sso/handshake";
  *
  * Returns 302 to the IdP authorization endpoint.
  */
-export async function GET(request: NextRequest) {
+export const GET = withAuditRequest(async function GET(request: NextRequest) {
   const rateLimited = checkAuthRateLimit(request, "sso-oidc-init");
   if (rateLimited) return rateLimited;
 
@@ -60,4 +61,4 @@ export async function GET(request: NextRequest) {
       { status: 500 }
     );
   }
-}
+});

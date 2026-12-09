@@ -84,6 +84,7 @@ import { POST as testItemRoute } from "@/app/api/lifecycle/rules/test-item/route
 import { POST as diffRoute } from "@/app/api/lifecycle/rules/[id]/diff/route";
 import { _resetExecuteInFlightForTesting } from "@/lib/lifecycle/execute-in-flight";
 import { groupScopeHoldReason, groupScopeViolation } from "@/lib/conditions/group-scope";
+import { ruleSetRef } from "@/lib/lifecycle/rule-set-ref";
 
 const prisma = getTestPrisma();
 
@@ -343,7 +344,7 @@ describe("per-episode and per-track criteria at series and artist scope", () => 
 
       await processLifecycleRules(user.id);
 
-      expect(logger.warn).toHaveBeenCalledWith("Lifecycle", `Skipping rule set "${ruleSet.name}" — ${REASON}`);
+      expect(logger.warn).toHaveBeenCalledWith("Lifecycle", `Skipping rule set ${ruleSetRef(ruleSet)} — ${REASON}`);
       // Evaluated, no episode is 720p: the match and its action would be gone.
       expect(await prisma.ruleMatch.count({ where: { ruleSetId: ruleSet.id, mediaItemId: episodes[0].id } })).toBe(1);
       expect(await prisma.lifecycleAction.findUniqueOrThrow({ where: { id: action.id } })).toMatchObject({
@@ -439,7 +440,7 @@ describe("per-episode and per-track criteria at series and artist scope", () => 
         true, // a full re-evaluation would replace every match
       );
 
-      expect(logger.warn).toHaveBeenCalledWith("Lifecycle", expect.stringContaining(`Refusing to evaluate rule set "${ruleSet.name}" — ${REASON}`));
+      expect(logger.warn).toHaveBeenCalledWith("Lifecycle", expect.stringContaining(`Refusing to evaluate rule set ${ruleSetRef(ruleSet)} — ${REASON}`));
       expect(await prisma.ruleMatch.count({ where: { ruleSetId: ruleSet.id, mediaItemId: episodes[0].id } })).toBe(1);
       expect((await prisma.lifecycleAction.findUniqueOrThrow({ where: { id: action.id } })).status).toBe("PENDING");
       expect(user.id).toBeTruthy();
@@ -557,7 +558,7 @@ describe("per-episode and per-track criteria at series and artist scope", () => 
       vi.mocked(logger.warn).mockClear();
 
       await processLifecycleRules(user.id);
-      expect(logger.warn).toHaveBeenCalledWith("Lifecycle", `Skipping rule set "${ruleSet.name}" — ${reason}`);
+      expect(logger.warn).toHaveBeenCalledWith("Lifecycle", `Skipping rule set ${ruleSetRef(ruleSet)} — ${reason}`);
 
       await executeLifecycleActions(user.id);
       expect(actedOn()).toEqual([]);
@@ -709,7 +710,7 @@ describe("per-episode and per-track criteria at series and artist scope", () => 
       vi.mocked(logger.warn).mockClear();
 
       await processLifecycleRules(user.id);
-      expect(logger.warn).toHaveBeenCalledWith("Lifecycle", `Skipping rule set "${ruleSet.name}" — ${reason}`);
+      expect(logger.warn).toHaveBeenCalledWith("Lifecycle", `Skipping rule set ${ruleSetRef(ruleSet)} — ${reason}`);
       const run = await expectJson<{ skipped: Array<{ reason: string }> }>(
         await callRoute(runRoute, { url: "/api/lifecycle/rules/run", method: "POST", body: { ruleSetId: ruleSet.id } }),
         200,

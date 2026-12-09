@@ -20,6 +20,8 @@ import {
   RESTORE_FOLLOW_UP_FAILED_MESSAGE,
   RESTORE_VERIFICATION_FAILED_MESSAGE,
 } from "@/lib/backup/restore-errors";
+import { withAuditSuppressed } from "@/lib/audit/context";
+import { logAuditEvent } from "@/lib/audit/prisma-audit";
 
 // Runtime data directory: env-resolved and outside the project (under /config in
 // the container), so Turbopack's build-time tracer cannot resolve it statically and
@@ -635,7 +637,9 @@ export async function restoreBackup(
     let outcome: RestoreTransactionOutcome;
     for (let attempt = 1; ; attempt++) {
       try {
-        outcome = await runRestoreTransaction(backup, onProgress, options);
+        // Every table is rewritten: one audit line for the restore below,
+        // rather than one per restored row.
+        outcome = await withAuditSuppressed("backup restore", () => runRestoreTransaction(backup, onProgress, options));
         break;
       } catch (error) {
         if (attempt >= MAX_RESTORE_ATTEMPTS || !isTransientTransactionError(error)) {
@@ -659,6 +663,15 @@ export async function restoreBackup(
     }
     committed = true;
     const { tracearrRestarted, ratingsRequeued } = outcome;
+    const restoredRows = Object.fromEntries(
+      Object.entries(backup.data).map(([table, rows]) => [table, Array.isArray(rows) ? rows.length : 0]),
+    );
+    await logAuditEvent(`Backup ${JSON.stringify(filename)} restored — every table replaced`, {
+      operation: "restore",
+      filename,
+      configOnly: backup.metadata.configOnly ?? null,
+      rows: restoredRows,
+    });
 
     if (ratingsRequeued > 0) {
       logger.info(

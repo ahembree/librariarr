@@ -5,8 +5,9 @@ import { publicRestoreMessage } from "@/lib/backup/restore-errors";
 import { RESTORE_IN_PROGRESS_MESSAGE, tryAcquireRestoreLease } from "@/lib/backup/restore-lock";
 import { validateRequest, backupRestoreSchema } from "@/lib/validation";
 import { checkAuthRateLimit, SETUP_BUCKET } from "@/lib/rate-limit/rate-limiter";
+import { withAuditRequest } from "@/lib/audit/context";
 
-export async function POST(request: NextRequest) {
+export const POST = withAuditRequest(async function POST(request: NextRequest) {
   // Open to anyone until the first admin exists, and a restore rewrites the
   // whole database: bounded like the setup route itself (see `SETUP_BUCKET`).
   const rateLimited = checkAuthRateLimit(request, SETUP_BUCKET);
@@ -87,4 +88,4 @@ export async function POST(request: NextRequest) {
       },
     },
   );
-}
+});

@@ -8,6 +8,7 @@ import { peekAuthRateLimit, reserveAuthAttempt } from "@/lib/rate-limit/rate-lim
 import { loadPasswordSignInState, passwordSignInEnabled } from "@/lib/auth/password-sign-in";
 import { userHasServers } from "@/lib/api/has-servers";
 import { auditMeta, logSignInFailure } from "@/lib/auth/audit";
+import { withAuditRequest } from "@/lib/audit/context";
 
 /**
  * A real cost-12 bcrypt hash of a throwaway string. Compared against on the
@@ -18,7 +19,7 @@ const UNKNOWN_USER_DUMMY_HASH =
 
 const LOGIN_BUCKET = "login";
 
-export async function POST(request: NextRequest) {
+export const POST = withAuditRequest(async function POST(request: NextRequest) {
   try {
     // Charged only on a failed sign-in (see `reserveAuthAttempt`): refused
     // early without counting, reserved before the credentials are checked —
@@ -109,4 +110,4 @@ export async function POST(request: NextRequest) {
       { status: 500 }
     );
   }
-}
+});

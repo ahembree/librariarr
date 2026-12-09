@@ -23,7 +23,8 @@ vi.mock("@/lib/logger", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-import { startWorker, stopWorker, recoverOrphanedWorkerLocks } from "@/lib/jobs/worker";
+import { startWorker, stopWorker, recoverOrphanedWorkerLocks, auditedTaskList } from "@/lib/jobs/worker";
+import { currentAuditActor } from "@/lib/audit/context";
 import { taskList } from "@/lib/jobs/tasks";
 
 describe("worker runner", () => {
@@ -43,7 +44,8 @@ describe("worker runner", () => {
 
     const opts = run.mock.calls[0][0];
     expect(opts.pgPool).toBe(m.pool);
-    expect(opts.taskList).toBe(taskList);
+    // Every task runs wrapped in its job's audit scope.
+    expect(Object.keys(opts.taskList)).toEqual(Object.keys(taskList));
     expect(opts.parsedCronItems).toEqual([{ task: "dispatch-scheduled" }]);
     expect(opts.noHandleSignals).toBe(false);
     expect(opts.concurrency).toBe(3);
@@ -138,5 +140,21 @@ describe("worker runner", () => {
     await startWorker();
     expect(run).toHaveBeenCalledTimes(2);
     await stopWorker();
+  });
+});
+
+describe("auditedTaskList", () => {
+  it("runs each task in its job's audit scope and passes its arguments and result through", async () => {
+    const seen: string[] = [];
+    const task = vi.fn(async () => {
+      seen.push(currentAuditActor().label);
+      return ["done"];
+    });
+    const wrapped = auditedTaskList({ "lifecycle-detection": task });
+    const helpers = {} as never;
+    await expect(wrapped["lifecycle-detection"]!({ a: 1 }, helpers)).resolves.toEqual(["done"]);
+    expect(task).toHaveBeenCalledWith({ a: 1 }, helpers);
+    expect(seen).toEqual(["job lifecycle-detection"]);
+    expect(currentAuditActor().label).toBe("system");
   });
 });

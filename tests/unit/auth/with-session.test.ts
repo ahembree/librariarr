@@ -4,6 +4,7 @@ import { setMockSession, clearMockSession } from "../../setup/mock-session";
 import { getSession } from "@/lib/auth/session";
 import { isLoggedInSession, unauthorized, withSession, type LoggedInSession } from "@/lib/auth/with-session";
 import { runAsApiKey } from "@/lib/api-keys/principal";
+import { currentAuditActor, currentAuditScope, requestAuditScope, runWithAuditScope } from "@/lib/audit/context";
 
 /**
  * `withSession` is the signed-in check every app route used to write inline:
@@ -105,5 +106,45 @@ describe("unauthorized", () => {
     expect(a).not.toBe(b);
     expect(await a.json()).toEqual({ error: "Unauthorized" });
     expect(await b.json()).toEqual({ error: "Unauthorized" });
+  });
+});
+
+describe("withSession and the audit trail", () => {
+  it("attributes the handler's writes to the admin, through this request", async () => {
+    setMockSession({ isLoggedIn: true, userId: "user-1" });
+    let actor: ReturnType<typeof currentAuditActor> | undefined;
+    const handler: RouteHandler = async () => {
+      actor = currentAuditActor();
+      return new Response("ok");
+    };
+    const res = await withSession(handler)(new NextRequest(new URL("http://localhost/api/lifecycle/rules/rs1"), { method: "PUT" }));
+    expect(res.status).toBe(200);
+    expect(actor).toMatchObject({ label: "admin", request: "PUT /api/lifecycle/rules/rs1" });
+  });
+
+  it("leaves a refused request unauthenticated, and its scope ends with it", async () => {
+    let scopeDuring: ReturnType<typeof currentAuditScope>;
+    vi.mocked(getSession).mockImplementationOnce(async () => {
+      scopeDuring = currentAuditScope();
+      return { isLoggedIn: false } as never;
+    });
+    const handler: RouteHandler = async () => new Response("ok");
+    const res = await withSession(handler)(request());
+    expect(res.status).toBe(401);
+    expect(scopeDuring).toMatchObject({ kind: "request", path: "/api/test", signedIn: false });
+    expect(currentAuditScope()).toBeUndefined();
+  });
+
+  it("keeps the request scope a wrapper opened first", async () => {
+    setMockSession({ isLoggedIn: true, userId: "user-1" });
+    const outer = new NextRequest(new URL("http://localhost/api/settings/bundle"));
+    let actor: ReturnType<typeof currentAuditActor> | undefined;
+    await runWithAuditScope(requestAuditScope(outer), () =>
+      withSession(async () => {
+        actor = currentAuditActor();
+        return new Response("ok");
+      })(),
+    );
+    expect(actor).toMatchObject({ label: "admin", request: "GET /api/settings/bundle" });
   });
 });

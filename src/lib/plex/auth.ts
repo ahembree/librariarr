@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import axios from "axios";
+import { logAuditChange } from "@/lib/audit/prisma-audit";
 import { prisma } from "@/lib/db";
 import type { PlexPin, PlexUser, PlexResource } from "./types";
 
@@ -14,10 +15,15 @@ export async function getPlexClientId(): Promise<string> {
   // ON CONFLICT rather than an upsert with an empty update, which Prisma runs
   // as a read then a create: two first sign-ins at once both created the row
   // and the second failed on the primary key.
-  await prisma.$executeRaw`
+  const plexClientId = randomUUID();
+  const created = await prisma.$executeRaw`
     INSERT INTO "SystemConfig" ("id", "plexClientId", "updatedAt")
-    VALUES ('singleton', ${randomUUID()}, NOW())
+    VALUES ('singleton', ${plexClientId}, NOW())
     ON CONFLICT ("id") DO NOTHING`;
+  // Raw SQL, which the audit trail does not see.
+  if (created > 0) {
+    await logAuditChange("SystemConfig", `[singleton] created: plexClientId: ${JSON.stringify(plexClientId)}`, { id: "singleton" });
+  }
   const config = await prisma.systemConfig.findUniqueOrThrow({
     where: { id: "singleton" },
     select: { plexClientId: true },

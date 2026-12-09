@@ -108,6 +108,19 @@ describe("DELETE /api/servers/[id] lifecycle cleanup", () => {
       where: { id: ruleSet.id },
     });
     expect(updated!.serverIds).toEqual([server2.id]);
+
+    // The raw UPDATE is invisible to the audit extension, so the route logs
+    // the rule set's change itself, naming the rule set, its type and id.
+    const { apiLogger } = await import("@/lib/logger");
+    await vi.waitFor(() =>
+      expect(apiLogger.info).toHaveBeenCalledWith(
+        "Audit",
+        expect.stringMatching(
+          new RegExp(`^RuleSet "${ruleSet.name}" \\[MOVIE, ${ruleSet.id}\\] lost deleted media server ".*" from serverIds by `),
+        ),
+        expect.objectContaining({ model: "RuleSet", operation: "raw", id: ruleSet.id }),
+      ),
+    );
   });
 
   it("cleans up matches and pending actions when rule set loses all servers (deleteData=false)", async () => {
