@@ -1492,7 +1492,38 @@ const structuredData = {
         display: none;
       }
 
+      .tabs {
+        position: relative;
+      }
+
+      /* The selected tab's pill, moved by script under whichever tab is
+         selected. Without script the selected tab keeps its own fill. */
+      .tab-indicator {
+        position: absolute;
+        top: 0.25rem;
+        bottom: 0.25rem;
+        left: 0;
+        width: 0;
+        border-radius: 9px;
+        background: var(--bg-card-hover);
+        box-shadow: 0 1px 0 oklch(1 0 0 / 6%) inset, 0 4px 12px -6px oklch(0 0 0 / 60%);
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .tabs[data-indicator] .tab-indicator {
+        opacity: 1;
+        transition: transform 0.4s cubic-bezier(0.22, 0.61, 0.36, 1), width 0.4s cubic-bezier(0.22, 0.61, 0.36, 1);
+      }
+
+      .tabs[data-indicator] .tab[aria-selected="true"] {
+        background: transparent;
+        box-shadow: none;
+      }
+
       .tab {
+        position: relative;
+        z-index: 1;
         flex: none;
         display: inline-flex;
         align-items: center;
@@ -1585,9 +1616,28 @@ const structuredData = {
         transform: translateX(-1.3rem);
       }
 
+      /* The panels sit side by side in a track that slides to the selected
+         one; inactive panels are inert, so only the visible one is
+         reachable by keyboard and assistive technology. */
+      .showcase-viewport {
+        overflow: hidden;
+      }
+
+      .showcase-track {
+        display: flex;
+        transition: transform 0.6s cubic-bezier(0.22, 0.61, 0.36, 1);
+        will-change: transform;
+      }
+
       .showcase-panel {
+        flex: 0 0 100%;
         aspect-ratio: 16 / 10;
         overflow: hidden;
+        transition: opacity 0.6s ease;
+      }
+
+      .showcase-panel[inert] {
+        opacity: 0.35;
       }
 
       .showcase-panel img {
@@ -2023,6 +2073,11 @@ const structuredData = {
         .showcase-frame {
           animation: none !important;
         }
+        .showcase-track,
+        .showcase-panel,
+        .tabs[data-indicator] .tab-indicator {
+          transition: none;
+        }
         .tab,
         .hero-badge,
         .install-copy,
@@ -2131,7 +2186,8 @@ const structuredData = {
       </section>
 
       <div class="showcase reveal" style="--reveal-delay: 240ms">
-        <div class="tabs showcase-tabs" role="tablist" aria-label="Product screenshots" data-tabs>
+        <div class="tabs showcase-tabs" role="tablist" aria-label="Product screenshots" data-tabs="slide">
+          <span class="tab-indicator" aria-hidden="true"></span>
           {SHOWCASE.map((shot, i) => (
             <button
               type="button"
@@ -2154,13 +2210,15 @@ const structuredData = {
               <span class="shot-dot"></span>
               <span class="shot-url">librariarr.local</span>
             </div>
+            <div class="showcase-viewport">
+            <div class="showcase-track" data-slide-track>
             {SHOWCASE.map((shot, i) => (
               <div
                 class="showcase-panel"
                 role="tabpanel"
                 id={`shot-panel-${shot.id}`}
                 aria-labelledby={`shot-tab-${shot.id}`}
-                hidden={i !== 0}
+                inert={i !== 0}
               >
                 <img
                   src={shot.src}
@@ -2173,6 +2231,8 @@ const structuredData = {
                 />
               </div>
             ))}
+            </div>
+            </div>
           </div>
         </div>
       </div>
@@ -2385,6 +2445,7 @@ const structuredData = {
 
       <div class="criteria-card reveal">
         <div class="tabs criteria-tabs" role="tablist" aria-label="Rule criteria by library type" data-tabs>
+          <span class="tab-indicator" aria-hidden="true"></span>
           {criteria.map((lib, i) => (
             <button
               type="button"
@@ -2708,19 +2769,53 @@ const structuredData = {
 
       // Tabs (WAI-ARIA tabs pattern): click or arrow keys select a tab and
       // show its panel. Used by the screenshot showcase and the criteria card.
+      // A list marked data-tabs="slide" slides its panels' track instead of
+      // hiding them; every list moves a pill under the selected tab.
       document.querySelectorAll("[data-tabs]").forEach((list) => {
         const tabs = [...list.querySelectorAll('[role="tab"]')];
+        const slide = list.dataset.tabs === "slide";
+        const indicator = list.querySelector(".tab-indicator");
+        const panelOf = (t) => document.getElementById(t.getAttribute("aria-controls"));
+        const track = slide ? panelOf(tabs[0])?.parentElement : null;
+        const placeIndicator = () => {
+          const tab = tabs.find((t) => t.getAttribute("aria-selected") === "true");
+          if (!indicator || !tab) return;
+          indicator.style.width = `${tab.offsetWidth}px`;
+          indicator.style.transform = `translateX(${tab.offsetLeft}px)`;
+        };
         const select = (tab, focus) => {
-          for (const t of tabs) {
+          tabs.forEach((t, i) => {
             const on = t === tab;
             t.setAttribute("aria-selected", on ? "true" : "false");
             t.tabIndex = on ? 0 : -1;
-            const panel = document.getElementById(t.getAttribute("aria-controls"));
-            if (panel) panel.hidden = !on;
-          }
+            const panel = panelOf(t);
+            if (!panel) return;
+            if (slide) {
+              panel.inert = !on;
+              if (on && track) track.style.transform = `translateX(-${i * 100}%)`;
+            } else {
+              panel.hidden = !on;
+            }
+          });
+          placeIndicator();
           if (focus) tab.focus();
-          tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+          if (list.scrollWidth > list.clientWidth) {
+            list.scrollTo({ left: tab.offsetLeft - (list.clientWidth - tab.offsetWidth) / 2, behavior: "smooth" });
+          }
         };
+        // Place the pill without animating, then let it animate from there.
+        placeIndicator();
+        requestAnimationFrame(() => list.setAttribute("data-indicator", ""));
+        document.fonts?.ready.then(placeIndicator);
+        window.addEventListener("resize", placeIndicator);
+        // Slid-out screenshots load once the page has, so a slide never
+        // reveals an empty panel.
+        if (slide) {
+          const eager = () =>
+            tabs.forEach((t) => panelOf(t)?.querySelector("img")?.setAttribute("loading", "eager"));
+          if (document.readyState === "complete") eager();
+          else window.addEventListener("load", eager, { once: true });
+        }
         tabs.forEach((tab, i) => {
           tab.addEventListener("click", () => select(tab, false));
           tab.addEventListener("keydown", (event) => {
