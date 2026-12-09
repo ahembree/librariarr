@@ -22,6 +22,13 @@ import {
   SERIES_ACTION_TYPES,
   MUSIC_ACTION_TYPES,
 } from "../../../src/lib/lifecycle/action-types";
+import {
+  DEMO_ITEMS,
+  DEMO_RULES,
+  INITIAL_DEMO_STATE,
+  renderDemoPreview,
+  renderDemoResult,
+} from "../lib/query-demo";
 
 const version: string = openapi.info.version;
 
@@ -1669,6 +1676,333 @@ const structuredData = {
       }
 
 
+      /* Query builder demo */
+      .qd {
+        --green: oklch(0.72 0.17 150);
+        --red: oklch(0.66 0.2 25);
+        display: grid;
+        grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+        margin-bottom: 1.5rem;
+        border-radius: var(--radius-xl);
+        border: 1px solid var(--border);
+        background: var(--bg-card);
+        overflow: hidden;
+      }
+
+      .qd-builder {
+        padding: 1.25rem;
+        border-right: 1px solid var(--border);
+      }
+
+      .qd-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.5rem 1rem;
+        margin-bottom: 1rem;
+      }
+
+      .qd-hint {
+        color: var(--text-muted);
+        font-size: 0.8rem;
+      }
+
+      .qd-rows {
+        list-style: none;
+        display: grid;
+        gap: 0.55rem;
+        padding: 0.75rem;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        background: oklch(1 0 0 / 2%);
+      }
+
+      .qd-row {
+        display: grid;
+        grid-template-columns: 5.5rem minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 0.7fr) auto;
+        align-items: center;
+        gap: 0.45rem;
+        transition: opacity 0.25s;
+      }
+
+      .qd-row-off .qd-box {
+        opacity: 0.4;
+        text-decoration: line-through;
+      }
+
+      .qd-where {
+        padding-left: 0.4rem;
+        font-family: var(--font-mono);
+        font-size: 0.72rem;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--text-muted);
+      }
+
+      .qd-box {
+        min-width: 0;
+        padding: 0.4rem 0.6rem;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--bg);
+        font-size: 0.8rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        transition: opacity 0.25s;
+      }
+
+      .qd-value {
+        font-family: var(--font-mono);
+        font-size: 0.75rem;
+      }
+
+      .qd-toggle {
+        display: inline-flex;
+        padding: 2px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--bg);
+      }
+
+      .qd-toggle button {
+        flex: 1;
+        padding: 0.25rem 0.4rem;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--text-muted);
+        font: 600 0.7rem var(--font-mono);
+        cursor: pointer;
+        transition: background 0.2s, color 0.2s;
+      }
+
+      .qd-toggle button[aria-pressed="true"] {
+        background: var(--accent-subtle);
+        color: var(--accent);
+      }
+
+      .qd-switch {
+        position: relative;
+        width: 2.1rem;
+        height: 1.2rem;
+        border-radius: 999px;
+        border: 1px solid var(--border-strong);
+        background: oklch(1 0 0 / 6%);
+        cursor: pointer;
+        transition: background 0.2s, border-color 0.2s;
+      }
+
+      .qd-switch::after {
+        content: "";
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: calc(1.2rem - 6px);
+        height: calc(1.2rem - 6px);
+        border-radius: 50%;
+        background: var(--text-muted);
+        transition: transform 0.2s, background 0.2s;
+      }
+
+      .qd-switch[aria-checked="true"] {
+        background: var(--accent);
+        border-color: var(--accent);
+      }
+
+      .qd-switch[aria-checked="true"]::after {
+        background: #fff;
+        transform: translateX(0.9rem);
+      }
+
+      .qd-samples {
+        margin-top: 1.1rem;
+      }
+
+      .qd-sample-list {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.5rem;
+        margin-top: 0.55rem;
+      }
+
+      .qd-sample {
+        display: flex;
+        flex-direction: column;
+        gap: 0.15rem;
+        padding: 0.55rem 0.7rem;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: oklch(1 0 0 / 2%);
+        color: var(--text);
+        text-align: left;
+        cursor: pointer;
+        transition: border-color 0.2s, background 0.2s;
+      }
+
+      .qd-sample:hover {
+        border-color: var(--border-strong);
+      }
+
+      .qd-sample[aria-pressed="true"] {
+        border-color: oklch(0.62 0.2 264 / 55%);
+        background: var(--accent-subtle);
+      }
+
+      .qd-sample-title {
+        font-size: 0.82rem;
+        font-weight: 600;
+      }
+
+      .qd-sample-detail {
+        color: var(--text-muted);
+        font-size: 0.72rem;
+      }
+
+      .qd-preview {
+        display: flex;
+        flex-direction: column;
+        padding: 1.25rem;
+        background: oklch(0.18 0.007 270);
+      }
+
+      .qd-code {
+        margin-top: 1rem;
+        font-family: var(--font-mono);
+        font-size: 0.82rem;
+        line-height: 1.7;
+      }
+
+      .qd-group,
+      .qd-eval {
+        border-radius: 6px;
+        border: 2px solid transparent;
+        padding: 0.15rem 0.5rem;
+        transition: background 0.25s, border-color 0.25s;
+      }
+
+      .qd-eval {
+        margin: 0.15rem 0 0.15rem 1.25rem;
+        border-color: oklch(1 0 0 / 12%);
+      }
+
+      .qd-eval .qd-line {
+        --depth: 0 !important;
+      }
+
+      .qd-group-pass,
+      .qd-eval-pass {
+        border-color: color-mix(in oklab, var(--green) 35%, transparent);
+        background: color-mix(in oklab, var(--green) 7%, transparent);
+      }
+
+      .qd-group-fail,
+      .qd-eval-fail {
+        border-color: color-mix(in oklab, var(--red) 35%, transparent);
+        background: color-mix(in oklab, var(--red) 7%, transparent);
+      }
+
+      .qd-line {
+        padding-left: calc(var(--depth) * 1.25rem);
+        border-radius: 4px;
+      }
+
+      .qd-head,
+      .qd-paren {
+        color: oklch(0.95 0.008 80 / 75%);
+        font-weight: 600;
+      }
+
+      .qd-connector {
+        color: oklch(0.62 0.2 264 / 85%);
+        font-size: 0.72rem;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+      }
+
+      .qd-rule.qd-hit {
+        background: color-mix(in oklab, var(--green) 18%, transparent);
+        box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--green) 40%, transparent);
+        margin-left: calc(var(--depth) * 1.25rem - 0.4rem);
+        padding-left: 0.4rem;
+      }
+
+      .qd-off {
+        color: oklch(0.65 0.015 260 / 45%);
+        text-decoration: line-through;
+      }
+
+      .qd-result-line {
+        min-height: 1.6rem;
+        margin-top: 1rem;
+        color: var(--text-muted);
+        font-size: 0.85rem;
+      }
+
+      .qd-result {
+        display: inline-block;
+        margin-right: 0.4rem;
+        padding: 0.1rem 0.5rem;
+        border-radius: 6px;
+        font-size: 0.75rem;
+        font-weight: 700;
+      }
+
+      .qd-result-pass {
+        color: var(--green);
+        background: color-mix(in oklab, var(--green) 14%, transparent);
+        border: 1px solid color-mix(in oklab, var(--green) 30%, transparent);
+      }
+
+      .qd-result-fail {
+        color: var(--red);
+        background: color-mix(in oklab, var(--red) 14%, transparent);
+        border: 1px solid color-mix(in oklab, var(--red) 30%, transparent);
+      }
+
+      .qd-preview .feature-link {
+        margin-top: auto;
+        padding-top: 1rem;
+      }
+
+      @media (max-width: 880px) {
+        .qd {
+          grid-template-columns: 1fr;
+        }
+        .qd-builder {
+          border-right: 0;
+          border-bottom: 1px solid var(--border);
+        }
+      }
+
+      @media (max-width: 560px) {
+        .qd-row {
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+        }
+        .qd-where,
+        .qd-toggle {
+          grid-column: 1 / -1;
+          justify-self: start;
+        }
+        .qd-op {
+          grid-column: 2 / 4;
+        }
+        .qd-value {
+          grid-column: 1 / 3;
+        }
+        .qd-sample-list {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .qd *,
+        .qd *::after {
+          transition: none !important;
+        }
+      }
+
       /* Rule criteria card */
       .criteria-card {
         border-radius: var(--radius-xl);
@@ -2440,13 +2774,64 @@ const structuredData = {
 
     <section class="section criteria" style="padding-top: 0;">
       <div class="section-heading reveal">
-        <span class="section-eyebrow">Rule Builder</span>
+        <span class="section-eyebrow">Query &amp; Rule Builder</span>
         <h2>If your server knows it, a rule can use it</h2>
         <p>
           Every field below is a criterion in lifecycle rules and the Query
           builder — combined with {CONDITION_OPERATORS.length} operators and
           nested AND/OR groups.
         </p>
+      </div>
+
+      <div class="qd reveal" data-query-demo>
+        <div class="qd-builder">
+          <div class="qd-top">
+            <span class="eyebrow">Query builder</span>
+            <span class="qd-hint">Flip AND/OR or switch a condition off</span>
+          </div>
+          <ol class="qd-rows">
+            {DEMO_RULES.map((rule, i) => (
+              <li class="qd-row">
+                {i === 0 ? (
+                  <span class="qd-where">Where</span>
+                ) : (
+                  <span class="qd-toggle" role="group" aria-label={`How condition ${i + 1} combines with the ones above`}>
+                    <button type="button" data-connector={i - 1} data-value="AND" aria-pressed={INITIAL_DEMO_STATE.connectors[i - 1] === "AND" ? "true" : "false"}>AND</button>
+                    <button type="button" data-connector={i - 1} data-value="OR" aria-pressed={INITIAL_DEMO_STATE.connectors[i - 1] === "OR" ? "true" : "false"}>OR</button>
+                  </span>
+                )}
+                <span class="qd-box qd-field">{rule.field}</span>
+                <span class="qd-box qd-op">{rule.operator}</span>
+                <span class="qd-box qd-value">{rule.value}</span>
+                <button
+                  type="button"
+                  class="qd-switch"
+                  role="switch"
+                  aria-checked={INITIAL_DEMO_STATE.enabled[i] ? "true" : "false"}
+                  aria-label={`Use condition ${i + 1}: ${rule.text}`}
+                  data-enable={i}
+                ></button>
+              </li>
+            ))}
+          </ol>
+          <div class="qd-samples">
+            <span class="eyebrow">Test against</span>
+            <div class="qd-sample-list">
+              {DEMO_ITEMS.map((item) => (
+                <button type="button" class="qd-sample" data-item={item.id} aria-pressed={INITIAL_DEMO_STATE.itemId === item.id ? "true" : "false"}>
+                  <span class="qd-sample-title">{item.title}</span>
+                  <span class="qd-sample-detail">{item.detail}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div class="qd-preview">
+          <span class="eyebrow">Logic Preview</span>
+          <div class="qd-code" data-preview set:html={renderDemoPreview(INITIAL_DEMO_STATE)} />
+          <p class="qd-result-line" data-result aria-live="polite" set:html={renderDemoResult(INITIAL_DEMO_STATE)} />
+          <a class="feature-link" href="/docs/features/query/">Explore the Query builder <svg class="arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+        </div>
       </div>
 
       <div class="criteria-card reveal">
@@ -2659,6 +3044,53 @@ const structuredData = {
     </div>
 
     <script>
+      import {
+        INITIAL_DEMO_STATE,
+        renderDemoPreview,
+        renderDemoResult,
+      } from "../lib/query-demo";
+
+      // Query builder demo: every control changes the state and redraws the
+      // Logic Preview and result from the same renderer the page was built with.
+      document.querySelectorAll("[data-query-demo]").forEach((demo) => {
+        const state = structuredClone(INITIAL_DEMO_STATE);
+        const preview = demo.querySelector("[data-preview]");
+        const result = demo.querySelector("[data-result]");
+        const redraw = () => {
+          preview.innerHTML = renderDemoPreview(state);
+          result.innerHTML = renderDemoResult(state);
+        };
+        demo.querySelectorAll("[data-connector]").forEach((button) => {
+          button.addEventListener("click", () => {
+            const index = Number(button.dataset.connector);
+            state.connectors[index] = button.dataset.value;
+            demo.querySelectorAll(`[data-connector="${index}"]`).forEach((b) =>
+              b.setAttribute("aria-pressed", b === button ? "true" : "false"),
+            );
+            redraw();
+          });
+        });
+        demo.querySelectorAll("[data-enable]").forEach((button) => {
+          button.addEventListener("click", () => {
+            const index = Number(button.dataset.enable);
+            state.enabled[index] = !state.enabled[index];
+            button.setAttribute("aria-checked", state.enabled[index] ? "true" : "false");
+            button.closest(".qd-row")?.classList.toggle("qd-row-off", !state.enabled[index]);
+            redraw();
+          });
+        });
+        demo.querySelectorAll("[data-item]").forEach((button) => {
+          button.addEventListener("click", () => {
+            const same = state.itemId === button.dataset.item;
+            state.itemId = same ? null : button.dataset.item;
+            demo.querySelectorAll("[data-item]").forEach((b) =>
+              b.setAttribute("aria-pressed", !same && b === button ? "true" : "false"),
+            );
+            redraw();
+          });
+        });
+      });
+
       const lightbox = document.getElementById("lightbox");
       const lightboxImg = document.getElementById("lightbox-img");
       const closeBtn = document.getElementById("lightbox-close");
