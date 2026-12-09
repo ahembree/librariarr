@@ -185,19 +185,13 @@ const INSTALL_LINES = [
   'echo "DB_PASSWORD=$(openssl rand -hex 16)" > .env && docker compose up -d',
 ];
 
-// Poster tiles drifting behind the headline, in the hues of the app's own
-// placeholder artwork. Deterministic, so every build renders the same page.
-const POSTER_HUES = [70, 245, 15, 45, 150, 310, 290, 220, 30, 265, 180, 340];
-const posterRow = (offset: number) =>
-  Array.from({ length: 12 }, (_, i) => {
-    const n = i + offset;
-    return {
-      hue: POSTER_HUES[n % POSTER_HUES.length],
-      x: 25 + ((n * 37) % 55),
-      y: 20 + ((n * 53) % 50),
-    };
-  });
-const POSTER_ROWS = [posterRow(0), posterRow(5)];
+// The backdrop behind the headline: a tilted wall of the app's own
+// screenshots (560px thumbnails in public/screenshots/wall/), three rows that
+// drift slowly in alternating directions.
+const WALL = ["dashboard", "movies", "rules", "streams", "insights", "search", "logs", "preroll", "settings"];
+const WALL_ROWS = [0, 3, 6].map((start) =>
+  Array.from({ length: 6 }, (_, i) => WALL[(start + i) % WALL.length]),
+);
 
 // The integration hub diagram: media servers on the left feed Librariarr,
 // which acts through the stack on the right. Coordinates in a 960×420 box.
@@ -1213,51 +1207,74 @@ const structuredData = {
         }
       }
 
-      /* Poster tiles drifting behind the headline */
-      .poster-drift {
+      /* A tilted wall of real screenshots behind the headline */
+      .hero-wall {
         position: absolute;
-        inset: 1.5rem 0 auto;
-        display: none;
-        flex-direction: column;
-        gap: 1.1rem;
-        opacity: 0.22;
+        inset: 0 0 auto;
+        height: 980px;
+        overflow: hidden;
+        perspective: 1600px;
         pointer-events: none;
-        mask-image: radial-gradient(ellipse 60% 85% at 50% 45%, transparent 0%, transparent 32%, #000 62%, transparent 92%);
+        opacity: 0.55;
+        mask-image:
+          radial-gradient(ellipse 30% 40% at 50% 34%, oklch(0 0 0 / 15%) 0%, oklch(0 0 0 / 25%) 40%, #000 100%),
+          linear-gradient(to bottom, #000 0%, #000 45%, transparent 85%);
+        mask-composite: intersect;
       }
 
-      @media (min-width: 768px) {
-        .poster-drift {
-          display: flex;
+      .wall-plane {
+        position: absolute;
+        top: -6%;
+        left: 50%;
+        display: flex;
+        flex-direction: column;
+        gap: 22px;
+        transform: translateX(-50%) rotateX(52deg) rotateZ(-14deg);
+        transform-origin: 50% 0;
+      }
+
+      .wall-row {
+        display: flex;
+        gap: 22px;
+        width: max-content;
+        animation: wall-drift 140s linear infinite;
+      }
+
+      .wall-row-1 {
+        animation-direction: reverse;
+        margin-left: -300px;
+      }
+
+      .wall-row-2 {
+        animation-duration: 180s;
+        margin-left: -140px;
+      }
+
+      .wall-row img {
+        display: block;
+        width: 420px;
+        height: 262px;
+        object-fit: cover;
+        object-position: top left;
+        border-radius: 12px;
+        border: 1px solid oklch(1 0 0 / 14%);
+        box-shadow: 0 30px 60px -20px oklch(0 0 0 / 80%);
+      }
+
+      @keyframes wall-drift {
+        to {
+          transform: translateX(-50%);
         }
       }
 
-      .poster-row {
-        display: flex;
-        gap: 1.1rem;
-        width: max-content;
-        animation: poster-drift 120s linear infinite;
-      }
-
-      .poster-row-1 {
-        animation-direction: reverse;
-        margin-left: -60px;
-      }
-
-      .poster {
-        flex: none;
-        width: 104px;
-        aspect-ratio: 2 / 3;
-        border-radius: 10px;
-        border: 1px solid oklch(1 0 0 / 8%);
-        background:
-          radial-gradient(circle at var(--x) var(--y), transparent 15px, oklch(0.78 0.12 var(--h) / 45%) 16px 18px, transparent 19px),
-          linear-gradient(160deg, transparent 48%, oklch(0.8 0.1 var(--h) / 25%) 49%, transparent 50%),
-          linear-gradient(180deg, oklch(0.5 0.14 var(--h)) 0%, oklch(0.2 0.05 var(--h)) 100%);
-      }
-
-      @keyframes poster-drift {
-        to {
-          transform: translateX(-50%);
+      @media (max-width: 767px) {
+        .hero-wall {
+          height: 640px;
+          opacity: 0.35;
+        }
+        .wall-row img {
+          width: 260px;
+          height: 162px;
         }
       }
 
@@ -2002,7 +2019,7 @@ const structuredData = {
       }
 
       @media (prefers-reduced-motion: reduce) {
-        .poster-row,
+        .wall-row,
         .showcase-frame {
           animation: none !important;
         }
@@ -2052,14 +2069,16 @@ const structuredData = {
         <div class="hero-grid"></div>
         <div class="hero-glow"></div>
       </div>
-      <div class="poster-drift" aria-hidden="true">
-        {POSTER_ROWS.map((row, r) => (
-          <div class={`poster-row poster-row-${r}`}>
-            {[...row, ...row].map((p) => (
-              <span class="poster" style={`--h: ${p.hue}; --x: ${p.x}%; --y: ${p.y}%`}></span>
-            ))}
-          </div>
-        ))}
+      <div class="hero-wall" aria-hidden="true">
+        <div class="wall-plane">
+          {WALL_ROWS.map((row, r) => (
+            <div class={`wall-row wall-row-${r}`}>
+              {[...row, ...row].map((name) => (
+                <img src={`/screenshots/wall/${name}.webp`} width="560" height="350" alt="" decoding="async" />
+              ))}
+            </div>
+          ))}
+        </div>
       </div>
 
       <section class="hero" data-reveal-stagger>
