@@ -1677,52 +1677,106 @@ const structuredData = {
         padding: 1.25rem;
       }
 
-      .criteria-tabs {
-        width: fit-content;
-        margin-bottom: 1.5rem;
+      .criteria-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem 1.5rem;
+        margin-bottom: 1.25rem;
       }
 
+      .criteria-head .criteria-link {
+        margin-top: 0;
+        font-size: 0.875rem;
+      }
+
+      /* Groups pack into balanced columns, so uneven group sizes leave no
+         gaps. */
       .criteria-groups {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-        gap: 1.4rem 1.75rem;
+        columns: 3 240px;
+        column-gap: 1.75rem;
+      }
+
+      .criteria-group {
+        break-inside: avoid;
+        padding-bottom: 1rem;
       }
 
       .criteria-group .eyebrow,
       .criteria-actions .eyebrow {
         display: block;
-        margin-bottom: 0.6rem;
+        margin-bottom: 0.45rem;
+      }
+
+      /* With script, the list starts clipped to a few rows under a fade and
+         "Show all" opens it; without, it is all shown. */
+      .js .criteria-clip[data-collapsed] {
+        max-height: 15rem;
+        overflow: hidden;
+        mask-image: linear-gradient(to bottom, #000 55%, transparent);
+      }
+
+      .criteria-more {
+        display: none;
+        align-items: center;
+        gap: 0.35rem;
+        margin: 0.25rem auto 0;
+        padding: 0.4rem 0.9rem;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: oklch(1 0 0 / 3%);
+        color: var(--text-muted);
+        font: 600 0.8rem var(--font-sans);
+        cursor: pointer;
+        transition: color 0.2s, border-color 0.2s, background 0.2s;
+      }
+
+      .js .criteria-more {
+        display: flex;
+      }
+
+      .criteria-more:hover {
+        color: var(--text);
+        border-color: var(--border-strong);
+        background: oklch(1 0 0 / 6%);
+      }
+
+      .criteria-more svg {
+        width: 0.9rem;
+        height: 0.9rem;
+        transition: transform 0.2s;
+      }
+
+      .criteria-more[aria-expanded="true"] svg {
+        transform: rotate(180deg);
       }
 
       .criteria-chips {
         list-style: none;
         display: flex;
         flex-wrap: wrap;
-        gap: 0.4rem;
+        gap: 0.3rem;
       }
 
       .criteria-chips li {
-        padding: 0.25rem 0.6rem;
-        border-radius: 7px;
+        padding: 0.15rem 0.5rem;
+        border-radius: 6px;
         border: 1px solid var(--border);
         background: oklch(1 0 0 / 3%);
-        font-size: 0.8rem;
+        font-size: 0.75rem;
         color: var(--text);
       }
 
       .criteria-actions {
-        margin-top: 1.75rem;
-        padding-top: 1.4rem;
+        margin-top: 1.1rem;
+        padding-top: 1rem;
         border-top: 1px solid var(--border);
       }
 
       .criteria-chips-action li {
         border-color: oklch(0.62 0.2 264 / 28%);
         background: var(--accent-subtle);
-      }
-
-      .criteria-link {
-        margin-top: 1.5rem;
       }
 
       /* Integration hub diagram */
@@ -2450,6 +2504,7 @@ const structuredData = {
       </div>
 
       <div class="criteria-card reveal">
+        <div class="criteria-head">
         <div class="tabs criteria-tabs" role="tablist" aria-label="Rule criteria by library type" data-tabs>
           <span class="tab-indicator" aria-hidden="true"></span>
           {criteria.map((lib, i) => (
@@ -2467,6 +2522,8 @@ const structuredData = {
             </button>
           ))}
         </div>
+        <a class="feature-link criteria-link" href="/docs/features/lifecycle-rules/">Every field and operator, explained <svg class="arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+        </div>
         {criteria.map((lib, i) => (
           <div
             class="criteria-panel"
@@ -2475,6 +2532,7 @@ const structuredData = {
             aria-labelledby={`criteria-tab-${lib.type}`}
             hidden={i !== 0}
           >
+            <div class="criteria-clip" id={`criteria-groups-${lib.type}`} data-collapsed>
             <div class="criteria-groups">
               {lib.groups.map((group) => (
                 <div class="criteria-group">
@@ -2485,6 +2543,11 @@ const structuredData = {
                 </div>
               ))}
             </div>
+            </div>
+            <button type="button" class="criteria-more" aria-expanded="false" aria-controls={`criteria-groups-${lib.type}`} data-more={`Show all ${lib.count} criteria`}>
+              <span>Show all {lib.count} criteria</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+            </button>
             <div class="criteria-actions">
               <h3 class="eyebrow">Then act · {lib.actions.length} actions</h3>
               <ul class="criteria-chips criteria-chips-action">
@@ -2493,7 +2556,6 @@ const structuredData = {
             </div>
           </div>
         ))}
-        <a class="feature-link criteria-link" href="/docs/features/lifecycle-rules/">Every field and operator, explained <svg class="arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
       </div>
     </section>
 
@@ -2769,6 +2831,18 @@ const structuredData = {
               select(next, true);
             }
           });
+        });
+      });
+
+      // Rule Builder: "Show all" opens a library's clipped criteria list.
+      document.querySelectorAll(".criteria-more").forEach((button) => {
+        const groups = document.getElementById(button.getAttribute("aria-controls"));
+        const label = button.querySelector("span");
+        button.addEventListener("click", () => {
+          const open = button.getAttribute("aria-expanded") !== "true";
+          button.setAttribute("aria-expanded", open ? "true" : "false");
+          groups.toggleAttribute("data-collapsed", !open);
+          label.textContent = open ? "Show fewer" : button.dataset.more;
         });
       });
 
