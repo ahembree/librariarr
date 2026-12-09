@@ -12,6 +12,12 @@ on:
       - "src/lib/api-keys/openapi.ts"
       - "src/lib/api-keys/scopes.ts"
       - "src/lib/api-keys/limits.ts"
+      # The landing page counts rule criteria, operators and actions, and
+      # lists the criteria, from the rule engine's registries.
+      - "src/lib/conditions/fields.ts"
+      - "src/lib/conditions/operators.ts"
+      - "src/lib/conditions/sections.ts"
+      - "src/lib/lifecycle/action-types.ts"
       - "package.json"
   # Every pull request builds the docs, whatever it touches. The build only
   # ran on a push to main, so a page that failed to compile (an MDX `<word>`
@@ -40,7 +46,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Starlight's `lastUpdated` reads each page's date from git; on
+          # Starlight's `lastUpdated` and the sitemap's <lastmod>
+          # (docs/sitemap-lastmod.mjs) read each page's date from git; on
           # the default shallow clone every page gets the one fetched
           # commit's date.
           fetch-depth: 0
