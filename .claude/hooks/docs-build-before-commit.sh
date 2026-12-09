@@ -22,8 +22,9 @@ cd "$repo" || exit 0
 changed=$(git status --porcelain --untracked-files=all | sed -E 's/^.. //; s/^.* -> //')
 
 # The docs build reads docs/ plus the OpenAPI and rule-set-library sources
-# (docs/package.json's generate:openapi and validate:rulesets).
-docs_inputs='^(docs/|scripts/(generate-openapi|validate-rule-set-library|rule-set-library-check)\.ts$|src/lib/api-keys/(openapi|scopes|limits)\.ts$|src/lib/conditions/(fields|operators|types)\.ts$|src/lib/lifecycle/action-types\.ts$|package\.json$)'
+# (docs/package.json's generate:openapi and validate:rulesets) and the rule
+# registries the landing page counts (docs/src/pages/index.astro).
+docs_inputs='^(docs/|scripts/(generate-openapi|validate-rule-set-library|rule-set-library-check)\.ts$|src/lib/api-keys/(openapi|scopes|limits)\.ts$|src/lib/conditions/(fields|operators|sections|types)\.ts$|src/lib/lifecycle/action-types\.ts$|package\.json$)'
 if ! grep -Eq "$docs_inputs" <<<"$changed"; then
   exit 0
 fi
