@@ -69,7 +69,7 @@ MDX reads `<` followed by a letter as a JSX tag, so a bare placeholder such as `
 
 ### Always build the docs
 
-Whenever a change touches `docs/` — or a source the build reads (`scripts/generate-openapi.ts`, `scripts/validate-rule-set-library.ts`, `scripts/rule-set-library-check.ts`, `src/lib/api-keys/{openapi,scopes,limits}.ts`, `src/lib/conditions/{fields,operators,types}.ts`, `src/lib/lifecycle/action-types.ts`, `package.json`) — run `pnpm docs:build` and see it pass before committing. `.claude/hooks/docs-build-before-commit.sh` (wired in `.claude/settings.json`) does this on every `git commit` Claude runs whose changes touch those paths, and blocks the commit with the build's error when it fails; keep its path list in step with what the build reads.
+Whenever a change touches `docs/` — or a source the build reads (`scripts/generate-openapi.ts`, `scripts/validate-rule-set-library.ts`, `scripts/rule-set-library-check.ts`, `src/lib/api-keys/{openapi,scopes,limits}.ts`, `src/lib/conditions/{fields,operators,sections,types}.ts`, `src/lib/lifecycle/action-types.ts`, `package.json`) — run `pnpm docs:build` and see it pass before committing. `.claude/hooks/docs-build-before-commit.sh` (wired in `.claude/settings.json`) does this on every `git commit` Claude runs whose changes touch those paths, and blocks the commit with the build's error when it fails; keep its path list in step with what the build reads.
 
 ## Existing Sidebar Sections
 
@@ -128,7 +128,8 @@ pnpm docs:build    # Production build
 pnpm docs:preview  # Preview built docs
 ```
 
-- `docs/src/pages/index.astro` — the custom landing page (outside Starlight, so it carries its own `<head>`: title, description, canonical, robots, Open Graph/Twitter, JSON-LD whose `softwareVersion` comes from the generated `public/openapi.json`).
+- `docs/src/pages/index.astro` — the custom landing page (outside Starlight, so it carries its own `<head>`: title, description, canonical, robots, Open Graph/Twitter, JSON-LD whose `softwareVersion` comes from the generated `public/openapi.json`). Its stylesheet is `is:global` (the search dialog builds result rows at runtime). Hero: release badge (version from `openapi.json`), quick-start commands (`INSTALL_LINES`, the repository's `docker-compose.yml`), figures and the Rule Builder tabs counted from the app's registries (`CONDITION_FIELDS`, `CONDITION_OPERATORS`, `CONDITION_SECTIONS`, the action-type lists — imported by relative path, so they must stay alias-free), a tabbed screenshot showcase (`SHOWCASE`), and the integration strip and hub diagram, both drawn from `INTEGRATIONS`. The nav's search (⌘K / Ctrl K, `/`) queries Starlight's Pagefind index at `/pagefind/pagefind.js`, which only `pnpm docs:build` produces.
+- `docs/src/pages/llms.txt.ts` — `/llms.txt`, a Markdown index of every docs page and its description, built from the docs collection (the landing page links it with `rel="alternate"`).
 - `docs/src/route-data.ts` — Starlight route middleware adding per-page SEO: `<title>`/`og:title` from the **`seoTitle`** frontmatter (a `docsSchema` extension in `content.config.ts`; the H1 stays `title`), the page's social image, and `BreadcrumbList` + `TechArticle` JSON-LD with `dateModified` from git (`lastUpdated: true`, so `docs-deploy.yml` checks out with `fetch-depth: 0`). Every page keeps a specific `description` (quoted when it contains `: `).
 - `docs/src/pages/og/[...slug].png.ts` — a 1200×630 social image per page (satori → `sharp`), in Sora from `@fontsource/sora`'s static files.
 - Fonts are self-hosted (`@fontsource-variable/*`), never Google Fonts.

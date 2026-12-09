@@ -5,12 +5,210 @@
 import "@fontsource-variable/sora";
 import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource-variable/jetbrains-mono";
-// The app's version, for the SoftwareApplication structured data. The build
-// generates this file from the app's OpenAPI source first (package.json
-// `build`), so it always names the version the docs were built from.
+import LogoMark from "../components/LogoMark.astro";
+// The app's version, for the hero badge and the SoftwareApplication
+// structured data. The build generates this file from the app's OpenAPI
+// source first (package.json `build`), so it always names the version the
+// docs were built from.
 import openapi from "../../public/openapi.json";
+// The rule engine's own registries (alias-free, the same files the rule-set
+// library check reads), so the hero's figures and the criteria tabs always
+// match the app the docs were built from.
+import { CONDITION_FIELDS } from "../../../src/lib/conditions/fields";
+import { CONDITION_OPERATORS } from "../../../src/lib/conditions/operators";
+import { CONDITION_SECTIONS } from "../../../src/lib/conditions/sections";
+import {
+  MOVIE_ACTION_TYPES,
+  SERIES_ACTION_TYPES,
+  MUSIC_ACTION_TYPES,
+} from "../../../src/lib/lifecycle/action-types";
 
 const version: string = openapi.info.version;
+
+interface Integration {
+  name: string;
+  href: string;
+  brand: string;
+  /** "server": a media server Librariarr syncs from; "stack": an app it acts through or reads. */
+  role: "server" | "stack";
+  /** Whether the 24×24 icon is drawn with fill or stroke. */
+  mode: "fill" | "stroke";
+  icon: string;
+}
+
+const INTEGRATIONS: Integration[] = [
+  {
+    name: "Plex",
+    href: "/docs/integrations/plex/",
+    brand: "#EBAF00",
+    role: "server",
+    mode: "fill",
+    icon: "<path d=\"M3.987 8.409c-.96 0-1.587.28-2.12.933v-.72H0v8.88s.038.018.127.037c.138.03.821.187 1.331-.249.441-.377.542-.814.542-1.318v-1.283c.533.573 1.147.813 2 .813 1.84 0 3.253-1.493 3.253-3.48 0-2.12-1.36-3.613-3.266-3.613Zm16.748 5.595.406.591c.391.614.894.906 1.492.908.621-.012 1.064-.562 1.226-.755 0 0-.307-.27-.686-.72-.517-.614-1.214-1.755-1.24-1.803l-1.198 1.779Zm-3.205-1.955c0-2.08-1.52-3.64-3.52-3.64s-3.467 1.587-3.467 3.573a3.48 3.48 0 0 0 3.507 3.52c1.413 0 2.626-.84 3.253-2.293h-2.04l-.093.093c-.427.4-.72.533-1.227.533-.787 0-1.373-.506-1.453-1.266h4.986c.04-.214.054-.307.054-.52Zm-7.671-.219c0 .769.11 1.701.868 2.722l.056.069c-.306.526-.742.88-1.248.88-.399 0-.814-.211-1.138-.579a2.177 2.177 0 0 1-.538-1.441V6.409H9.86l-.001 5.421Zm9.283 3.46h-2.39l2.247-3.332-2.247-3.335h2.39l2.248 3.335-2.248 3.332Zm1.593-1.286Zm-17.162-.342c-.933 0-1.68-.773-1.68-1.72s.76-1.666 1.68-1.666c.92 0 1.68.733 1.68 1.68 0 .946-.733 1.706-1.68 1.706Zm18.361-1.974L24 8.622h-2.391l-.87 1.293 1.195 1.773Zm-9.404-.466c.16-.706.72-1.133 1.493-1.133.773 0 1.373.467 1.507 1.133h-3Z\"></path>",
+  },
+  {
+    name: "Jellyfin",
+    href: "/docs/integrations/jellyfin-emby/",
+    brand: "#00A4DC",
+    role: "server",
+    mode: "fill",
+    icon: "<path d=\"M12 .002C8.826.002-1.398 18.537.16 21.666c1.56 3.129 22.14 3.094 23.682 0C25.384 18.573 15.177 0 12 0zm7.76 18.949c-1.008 2.028-14.493 2.05-15.514 0C3.224 16.9 9.92 4.755 12.003 4.755c2.081 0 8.77 12.166 7.759 14.196zM12 9.198c-1.054 0-4.446 6.15-3.93 7.189.518 1.04 7.348 1.027 7.86 0 .511-1.027-2.874-7.19-3.93-7.19z\"></path>",
+  },
+  {
+    name: "Emby",
+    href: "/docs/integrations/jellyfin-emby/",
+    brand: "#52B54B",
+    role: "server",
+    mode: "fill",
+    icon: "<path d=\"M11.041 0c-.007 0-1.456 1.43-3.219 3.176L4.615 6.352l.512.513.512.512-2.819 2.791L0 12.961l1.83 1.848c1.006 1.016 2.438 2.46 3.182 3.209l1.351 1.359.508-.496c.28-.273.515-.498.524-.498.008 0 1.266 1.264 2.794 2.808L12.97 24l.187-.182c.23-.225 5.007-4.95 5.717-5.656l.52-.516-.502-.513c-.276-.282-.5-.52-.496-.53.003-.009 1.264-1.26 2.802-2.783 1.538-1.522 2.8-2.776 2.803-2.785.005-.012-3.617-3.684-6.107-6.193L17.65 4.6l-.505.505c-.279.278-.517.501-.53.497-.013-.005-1.27-1.267-2.793-2.805A449.655 449.655 0 0011.041 0zM9.223 7.367c.091.038 7.951 4.608 7.957 4.627.003.013-1.781 1.056-3.965 2.32a999.898 999.898 0 01-3.996 2.307c-.019.006-.026-1.266-.026-4.629 0-3.7.007-4.634.03-4.625Z\"></path>",
+  },
+  {
+    name: "Sonarr",
+    href: "/docs/integrations/sonarr/",
+    brand: "#2596BE",
+    role: "stack",
+    mode: "fill",
+    icon: "<path d=\"M21.212 4.282c1.851 2.204 2.777 4.776 2.777 7.718 0 2.848-.867 5.344-2.602 7.489a934.355 934.355 0 0 1-2.101-2.095c-1.477-1.477-1.792-3.293-1.792-5.278 0-2.224.127-3.486 1.577-4.935l2.478-2.478a13.209 13.209 0 0 0-.337-.421Zm-17.7 16.193C1.708 18.678.6 16.59.188 14.213A11.84 11.84 0 0 1 .011 12c0-.28.006-.548.017-.802 0-.026.007-.052.022-.078.153-2.601 1.076-4.889 2.767-6.865-.108.127-.214.256-.316.387 0 0 1.351 1.346 2.329 2.323 1.408 1.409 1.726 3.215 1.726 5.151 0 1.985-.249 3.762-1.781 5.295-1.035 1.035-2.119 2.124-2.119 2.124.112.136.229.271.349.404.029-.027 1.297-1.348 2.123-2.175 1.638-1.637 1.928-3.528 1.928-5.648 0-2.072-.365-3.997-1.873-5.504a620.045 620.045 0 0 0-2.366-2.357c.168-.196.342-.388.523-.576l3.117 3.106-.194.195 1.903 1.898.547-.549L6.81 6.432l-.196.196L3.495 3.52c.01-.009.436-.416.643-.597.009.011 2.28 2.283 2.28 2.283 1.538 1.537 3.5 1.955 5.621 1.955 2.18 0 4.134-.442 5.731-2.038.907-.908 2.153-2.149 2.162-2.16.17.151.491.461.56.528l.013.013-3.111 3.028-.001.002-.197-.194-1.876 1.903.552.543 1.875-1.903-.197-.194 3.109-3.026c.193.203.377.41.553.619-.03.025-2.495 2.546-2.495 2.546-1.556 1.556-1.723 2.9-1.723 5.288 0 2.121.361 4.054 1.939 5.632a576.91 576.91 0 0 0 2.133 2.124c-.183.208-.599.645-.613.66l-3.066-3.174.195-.196-1.995-1.986-.546.549 1.995 1.986.195-.196 3.065 3.172c-.021.019-.385.362-.552.506-.01-.013-1.974-1.978-1.974-1.978-1.842-1.842-3.299-2.039-5.731-2.039-2.338 0-3.92.239-5.632 1.95-.944.944-2.078 2.085-2.089 2.099-.275-.23-.649-.594-.649-.594l3.019-3.024.199.192 1.854-1.925-.558-.538-1.854 1.926.199.191-3.016 3.022ZM12 8.672A3.33 3.33 0 0 0 8.672 12 3.33 3.33 0 0 0 12 15.328 3.33 3.33 0 0 0 15.328 12 3.33 3.33 0 0 0 12 8.672ZM4.52 2.6C6.665.867 9.162 0 12.011 0c2.88 0 5.394.88 7.541 2.639 0 0-1.215 1.209-2.136 2.13-1.496 1.496-3.334 1.892-5.377 1.892-1.985 0-3.829-.37-5.267-1.809L4.52 2.6Zm14.837 18.909a9.507 9.507 0 0 1-.342.256C16.994 23.255 14.659 24 12.011 24c-2.652 0-4.983-.745-6.993-2.235-.104-.074-.208-.15-.31-.227 0 0 1.096-1.101 2.053-2.058 1.602-1.602 3.09-1.804 5.278-1.804 2.28 0 3.651.166 5.377 1.892l1.941 1.941Z\"></path>",
+  },
+  {
+    name: "Radarr",
+    href: "/docs/integrations/radarr/",
+    brand: "#FFCB3D",
+    role: "stack",
+    mode: "fill",
+    icon: "<path d=\"M5.274 0C3.189.039 1.19 1.547 1.19 4.705l.184 14.518c0 1.47 1.103 2.205 2.573 2.021L3.764 3.786c0-1.654.919-1.838 2.022-1.103l14.7 8.27c1.103.734 1.655 1.47 1.838 2.756.92-1.654.552-4.043-1.286-5.33L7.991.846A4.559 4.559 0 0 0 5.274.001zm1.982 6.91-.184 10.107 9.004-5.146Zm13.598 6.064-15.068 8.82c-.92.552-2.022.736-3.124.368.918 1.47 3.307 2.389 5.145 1.47l12.68-7.35c1.102-.736 1.286-2.022.367-3.308z\"></path>",
+  },
+  {
+    name: "Lidarr",
+    href: "/docs/integrations/lidarr/",
+    brand: "#21a366",
+    role: "stack",
+    mode: "stroke",
+    icon: "<path d=\"M9 18V5l11-2v13\"></path><circle cx=\"6\" cy=\"18\" r=\"3\"></circle><circle cx=\"17\" cy=\"16\" r=\"3\"></circle>",
+  },
+  {
+    name: "Seerr",
+    href: "/docs/integrations/seerr/",
+    brand: "#6366f1",
+    role: "stack",
+    mode: "stroke",
+    icon: "<circle cx=\"11\" cy=\"11\" r=\"7\"></circle><line x1=\"21\" y1=\"21\" x2=\"16.5\" y2=\"16.5\"></line>",
+  },
+  {
+    name: "Tracearr",
+    href: "/docs/integrations/tracearr/",
+    brand: "#14b8a6",
+    role: "stack",
+    mode: "stroke",
+    icon: "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"></path><path d=\"M3 3v5h5\"></path><path d=\"M12 7v5l4 2\"></path>",
+  },
+];
+
+const servers = INTEGRATIONS.filter((i) => i.role === "server");
+const stack = INTEGRATIONS.filter((i) => i.role === "stack");
+
+// Rule criteria per library type, grouped by the rule builder's sections.
+const LIBRARIES = [
+  { type: "MOVIE", label: "Movies", actions: MOVIE_ACTION_TYPES },
+  { type: "SERIES", label: "Series", actions: SERIES_ACTION_TYPES },
+  { type: "MUSIC", label: "Music", actions: MUSIC_ACTION_TYPES },
+] as const;
+
+const criteria = LIBRARIES.map((lib) => {
+  const fields = CONDITION_FIELDS.filter(
+    (f) => !f.invalidForLibraryType?.includes(lib.type),
+  );
+  const groups = CONDITION_SECTIONS.map((section) => ({
+    label: section.label,
+    fields: fields.filter((f) => f.section === section.key).map((f) => f.label),
+  })).filter((g) => g.fields.length > 0);
+  const actions = lib.actions
+    .filter((a) => a.value !== "DO_NOTHING")
+    .map((a) => a.label);
+  return { ...lib, count: fields.length, groups, actions };
+});
+
+const STATS = [
+  { value: servers.length, label: "media servers" },
+  { value: INTEGRATIONS.length, label: "integrations" },
+  { value: CONDITION_FIELDS.length, label: "rule criteria" },
+  { value: CONDITION_OPERATORS.length, label: "operators" },
+];
+
+// Screenshots for the hero's tabbed showcase.
+const SHOWCASE = [
+  {
+    id: "dashboard",
+    label: "Dashboard",
+    src: "/screenshots/dashboard.webp",
+    width: 2200,
+    height: 1375,
+    alt: "Librariarr dashboard showing library statistics and a quality breakdown chart",
+  },
+  {
+    id: "library",
+    label: "Library",
+    src: "/screenshots/movies.webp",
+    width: 1760,
+    height: 1100,
+    alt: "Movie library grid with posters and quality details",
+  },
+  {
+    id: "rules",
+    label: "Lifecycle Rules",
+    src: "/screenshots/rules.webp",
+    width: 1760,
+    height: 1401,
+    alt: "Editing a lifecycle rule set with a nested condition group in the rule builder, alongside a live logic preview",
+  },
+  {
+    id: "streams",
+    label: "Streams",
+    src: "/screenshots/streams.webp",
+    width: 1760,
+    height: 1222,
+    alt: "Stream manager showing live playback sessions, maintenance mode, and transcode manager",
+  },
+  {
+    id: "search",
+    label: "Search",
+    src: "/screenshots/search.webp",
+    width: 2200,
+    height: 1376,
+    alt: "Library-wide search palette with results grouped by movies and series",
+  },
+];
+
+// The quick start: the repository's compose file and a generated database
+// password (hex, so letters and digits only, as DATABASE_URL needs).
+const INSTALL_LINES = [
+  "curl -fsSLO https://raw.githubusercontent.com/ahembree/librariarr/main/docker-compose.yml",
+  'echo "DB_PASSWORD=$(openssl rand -hex 16)" > .env && docker compose up -d',
+];
+
+// Poster tiles drifting behind the headline, in the hues of the app's own
+// placeholder artwork. Deterministic, so every build renders the same page.
+const POSTER_HUES = [70, 245, 15, 45, 150, 310, 290, 220, 30, 265, 180, 340];
+const posterRow = (offset: number) =>
+  Array.from({ length: 12 }, (_, i) => {
+    const n = i + offset;
+    return {
+      hue: POSTER_HUES[n % POSTER_HUES.length],
+      x: 25 + ((n * 37) % 55),
+      y: 20 + ((n * 53) % 50),
+    };
+  });
+const POSTER_ROWS = [posterRow(0), posterRow(5)];
+
+// The integration hub diagram: media servers on the left feed Librariarr,
+// which acts through the stack on the right. Coordinates in a 960×420 box.
+const HUB = { x: 390, y: 160, w: 180, h: 120, cy: 220 };
+const NODE = { w: 200, h: 56 };
+const leftNodes = servers.map((s, i) => ({ ...s, x: 40, cy: 106 + i * 114 }));
+const rightNodes = stack.map((s, i) => ({ ...s, x: 720, cy: 68 + i * 76 }));
+const leftPath = (cy: number) =>
+  `M ${40 + NODE.w} ${cy} C 320 ${cy}, 310 ${HUB.cy}, ${HUB.x} ${HUB.cy}`;
+const rightPath = (cy: number) =>
+  `M ${HUB.x + HUB.w} ${HUB.cy} C 650 ${HUB.cy}, 640 ${cy}, 720 ${cy}`;
 
 const SITE = "https://librariarr.dev";
 const DESCRIPTION =
@@ -83,6 +281,7 @@ const structuredData = {
     <link rel="canonical" href="https://librariarr.dev/" />
     <link rel="sitemap" href="/sitemap-index.xml" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="alternate" type="text/markdown" href="/llms.txt" title="llms.txt — the docs as an index for language models" />
 
     <!-- Open Graph -->
     <meta property="og:type" content="website" />
@@ -109,7 +308,9 @@ const structuredData = {
     <script is:inline>
       document.documentElement.classList.add("js");
     </script>
-    <style>
+    <!-- Global: the page is standalone, and the docs search builds its result
+         rows at runtime, outside Astro's scoped-style attributes. -->
+    <style is:global>
       /* Reset & base */
       *,
       *::before,
@@ -222,39 +423,13 @@ const structuredData = {
         overflow: hidden;
       }
 
-      .hero-gradient {
-        position: absolute;
-        inset: 0;
-        background:
-          radial-gradient(ellipse 80% 50% at 50% -10%, oklch(0.35 0.15 264 / 40%) 0%, transparent 60%),
-          radial-gradient(ellipse 60% 40% at 30% 10%, oklch(0.30 0.10 292 / 25%) 0%, transparent 50%),
-          radial-gradient(ellipse 60% 40% at 70% 10%, oklch(0.28 0.12 240 / 20%) 0%, transparent 50%);
-        pointer-events: none;
-      }
-
       .hero {
         position: relative;
         max-width: var(--max-width);
         margin: 0 auto;
         padding: 5.5rem 1.5rem 0;
         text-align: center;
-      }
-
-      .hero-badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.45rem;
-        line-height: 1;
-        padding: 0.4rem 1rem;
-        border-radius: 999px;
-        background: var(--accent-subtle);
-        color: var(--accent);
-        font-family: var(--font-sans);
-        font-size: 0.8rem;
-        font-weight: 600;
-        letter-spacing: 0.03em;
-        margin-bottom: 1.5rem;
-        border: 1px solid oklch(0.62 0.2 264 / 30%);
+        z-index: 1;
       }
 
       .hero h1 {
@@ -274,9 +449,9 @@ const structuredData = {
       }
 
       .hero p.lead {
-        font-size: 1.15rem;
+        font-size: 1.2rem;
         color: var(--text-muted);
-        max-width: 640px;
+        max-width: 560px;
         margin: 0 auto 2.25rem;
         line-height: 1.7;
       }
@@ -375,24 +550,6 @@ const structuredData = {
         display: block;
         width: 100%;
         height: auto;
-      }
-
-      /* Hero screenshot */
-      .hero-shot {
-        position: relative;
-        max-width: 1040px;
-        margin: 3.5rem auto 0;
-        padding: 0 1.5rem;
-      }
-
-      .hero-shot::before {
-        content: "";
-        position: absolute;
-        inset: -10% 10% 30%;
-        background: radial-gradient(ellipse at center, oklch(0.5 0.18 264 / 35%) 0%, transparent 70%);
-        filter: blur(50px);
-        z-index: -1;
-        pointer-events: none;
       }
 
       /* Section scaffolding */
@@ -550,7 +707,12 @@ const structuredData = {
       .bento-card:hover {
         border-color: var(--border-strong);
         background: var(--bg-card-hover);
-        transform: translateY(-3px);
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        .bento-card:hover {
+          transform: scale(1.03);
+        }
       }
 
       .bento-media {
@@ -586,27 +748,6 @@ const structuredData = {
         color: var(--text-muted);
         font-size: 0.9rem;
         line-height: 1.6;
-      }
-
-      /* Integrations bar */
-      .integrations {
-        max-width: var(--max-width);
-        margin: 0 auto;
-        padding: 0 1.5rem 5rem;
-        text-align: center;
-      }
-
-      .integrations h2 {
-        font-family: var(--font-display);
-        font-size: 1.75rem;
-        font-weight: 700;
-        letter-spacing: -0.02em;
-        margin-bottom: 0.5rem;
-      }
-
-      .integrations > p {
-        color: var(--text-muted);
-        margin-bottom: 2.5rem;
       }
 
       .integration-logos {
@@ -1036,6 +1177,843 @@ const structuredData = {
           display: none;
         }
       }
+      /* ── Hero atmosphere ─────────────────────────────────────────── */
+      .hero-atmos {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: radial-gradient(ellipse 90% 45% at 50% -5%, oklch(0.32 0.12 264 / 35%) 0%, transparent 65%);
+      }
+
+      .hero-grid {
+        position: absolute;
+        inset: 0;
+        background-image:
+          linear-gradient(oklch(1 0 0 / 4%) 1px, transparent 1px),
+          linear-gradient(90deg, oklch(1 0 0 / 4%) 1px, transparent 1px);
+        background-size: 56px 56px;
+        background-position: center top;
+        mask-image: radial-gradient(ellipse 70% 55% at 50% 20%, #000 0%, transparent 75%);
+      }
+
+      /* The richer glow only on wide screens; phones keep the plain wash. */
+      .hero-glow {
+        display: none;
+      }
+
+      @media (min-width: 1024px) {
+        .hero-glow {
+          display: block;
+          position: absolute;
+          inset: 0;
+          background:
+            radial-gradient(ellipse 50% 35% at 50% 0%, oklch(0.45 0.18 264 / 35%) 0%, transparent 70%),
+            radial-gradient(ellipse 35% 30% at 22% 18%, oklch(0.35 0.13 292 / 28%) 0%, transparent 70%),
+            radial-gradient(ellipse 35% 30% at 78% 18%, oklch(0.33 0.12 230 / 24%) 0%, transparent 70%);
+        }
+      }
+
+      /* Poster tiles drifting behind the headline */
+      .poster-drift {
+        position: absolute;
+        inset: 1.5rem 0 auto;
+        display: none;
+        flex-direction: column;
+        gap: 1.1rem;
+        opacity: 0.22;
+        pointer-events: none;
+        mask-image: radial-gradient(ellipse 60% 85% at 50% 45%, transparent 0%, transparent 32%, #000 62%, transparent 92%);
+      }
+
+      @media (min-width: 768px) {
+        .poster-drift {
+          display: flex;
+        }
+      }
+
+      .poster-row {
+        display: flex;
+        gap: 1.1rem;
+        width: max-content;
+        animation: poster-drift 120s linear infinite;
+      }
+
+      .poster-row-1 {
+        animation-direction: reverse;
+        margin-left: -60px;
+      }
+
+      .poster {
+        flex: none;
+        width: 104px;
+        aspect-ratio: 2 / 3;
+        border-radius: 10px;
+        border: 1px solid oklch(1 0 0 / 8%);
+        background:
+          radial-gradient(circle at var(--x) var(--y), transparent 15px, oklch(0.78 0.12 var(--h) / 45%) 16px 18px, transparent 19px),
+          linear-gradient(160deg, transparent 48%, oklch(0.8 0.1 var(--h) / 25%) 49%, transparent 50%),
+          linear-gradient(180deg, oklch(0.5 0.14 var(--h)) 0%, oklch(0.2 0.05 var(--h)) 100%);
+      }
+
+      @keyframes poster-drift {
+        to {
+          transform: translateX(-50%);
+        }
+      }
+
+      /* Hero badge: a link to the release notes */
+      .hero-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        line-height: 1;
+        padding: 0.4rem 0.85rem 0.4rem 0.75rem;
+        border-radius: 999px;
+        background: oklch(0.21 0.008 270 / 80%);
+        backdrop-filter: blur(8px);
+        color: var(--text);
+        font-size: 0.8rem;
+        font-weight: 600;
+        margin-bottom: 1.6rem;
+        border: 1px solid var(--border-strong);
+        text-decoration: none;
+        transition: border-color 0.2s, background 0.2s;
+      }
+
+      .hero-badge:hover {
+        border-color: oklch(0.62 0.2 264 / 55%);
+        background: var(--accent-subtle);
+      }
+
+      .badge-sep {
+        width: 1px;
+        height: 0.8rem;
+        background: var(--border-strong);
+      }
+
+      .badge-version {
+        font-family: var(--font-mono);
+        font-size: 0.75rem;
+        color: var(--accent);
+      }
+
+      .hero-badge .arrow {
+        color: var(--text-muted);
+        transition: transform 0.2s ease;
+      }
+
+      .hero-badge:hover .arrow {
+        transform: translateX(2px);
+      }
+
+      .btn-ghost {
+        background: oklch(1 0 0 / 3%);
+        color: var(--text);
+        border: 1px solid var(--border-strong);
+        backdrop-filter: blur(8px);
+      }
+
+      .btn-ghost:hover {
+        background: oklch(1 0 0 / 8%);
+        border-color: oklch(1 0.01 270 / 32%);
+        transform: translateY(-2px);
+      }
+
+      /* Quick-start terminal */
+      .install {
+        max-width: 800px;
+        margin: 2.25rem auto 0;
+        text-align: left;
+        border-radius: 12px;
+        border: 1px solid var(--border-strong);
+        background: oklch(0.13 0.006 270 / 85%);
+        backdrop-filter: blur(12px);
+        box-shadow: 0 24px 48px -28px oklch(0 0 0 / 80%);
+        overflow: hidden;
+      }
+
+      .install-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 0.5rem 0.6rem 0.5rem 1rem;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .install-title,
+      .eyebrow,
+      .hub-label {
+        font-family: var(--font-mono);
+        font-size: 0.7rem;
+        font-weight: 500;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--text-muted);
+      }
+
+      .install-copy {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.35rem 0.65rem;
+        border-radius: 7px;
+        border: 1px solid var(--border);
+        background: var(--bg-card);
+        color: var(--text-muted);
+        font: 600 0.78rem var(--font-sans);
+        cursor: pointer;
+        transition: color 0.2s, border-color 0.2s, background 0.2s;
+      }
+
+      .install-copy:hover {
+        color: var(--text);
+        border-color: var(--border-strong);
+        background: var(--bg-card-hover);
+      }
+
+      .install-copy svg {
+        width: 0.9rem;
+        height: 0.9rem;
+      }
+
+      .install-copy .icon-check,
+      .install-copy.copied .icon-copy {
+        display: none;
+      }
+
+      .install-copy.copied .icon-check {
+        display: block;
+        color: oklch(0.72 0.17 150);
+      }
+
+      .install-code {
+        margin: 0;
+        padding: 0.9rem 1rem;
+        overflow-x: auto;
+        font-family: var(--font-mono);
+        font-size: 0.78rem;
+        line-height: 1.75;
+        color: var(--text);
+      }
+
+      .install-line {
+        display: block;
+        white-space: pre;
+      }
+
+      .install-line::before {
+        content: "$ ";
+        color: var(--accent);
+        user-select: none;
+      }
+
+      .install-more {
+        display: block;
+        padding: 0.6rem 1rem;
+        border-top: 1px solid var(--border);
+        color: var(--text-muted);
+        font-size: 0.82rem;
+        text-decoration: none;
+        transition: color 0.2s, background 0.2s;
+      }
+
+      .install-more:hover {
+        color: var(--text);
+        background: oklch(1 0 0 / 3%);
+      }
+
+      /* Figures under the hero */
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        max-width: 800px;
+        margin: 2.5rem auto 0;
+        border-top: 1px solid var(--border);
+      }
+
+      .stat {
+        display: flex;
+        flex-direction: column-reverse;
+        gap: 0.2rem;
+        padding: 1.25rem 0.5rem 0;
+      }
+
+      .stat + .stat {
+        border-left: 1px solid var(--border);
+      }
+
+      .stat dd {
+        font-family: var(--font-display);
+        font-size: clamp(1.6rem, 4vw, 2.1rem);
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.1;
+      }
+
+      .stat dt {
+        color: var(--text-muted);
+        font-size: 0.85rem;
+      }
+
+      /* Tabs, shared by the showcase and the criteria card */
+      .tabs {
+        display: flex;
+        gap: 0.25rem;
+        max-width: 100%;
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding: 0.25rem;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        background: oklch(0.19 0.008 270 / 80%);
+        backdrop-filter: blur(10px);
+      }
+
+      .tabs::-webkit-scrollbar {
+        display: none;
+      }
+
+      .tab {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.5rem 0.95rem;
+        border: 0;
+        border-radius: 9px;
+        background: transparent;
+        color: var(--text-muted);
+        font: 600 0.875rem var(--font-sans);
+        cursor: pointer;
+        transition: color 0.2s, background 0.2s;
+      }
+
+      .tab:hover {
+        color: var(--text);
+      }
+
+      .tab[aria-selected="true"] {
+        color: var(--text);
+        background: var(--bg-card-hover);
+        box-shadow: 0 1px 0 oklch(1 0 0 / 6%) inset, 0 4px 12px -6px oklch(0 0 0 / 60%);
+      }
+
+      .tab-count {
+        font-family: var(--font-mono);
+        font-size: 0.75rem;
+        font-variant-numeric: tabular-nums;
+        padding: 0.1rem 0.4rem;
+        border-radius: 6px;
+        background: oklch(1 0 0 / 6%);
+        color: var(--text-muted);
+      }
+
+      .tab[aria-selected="true"] .tab-count {
+        background: var(--accent-subtle);
+        color: var(--accent);
+      }
+
+      /* Screenshot showcase */
+      .showcase {
+        position: relative;
+        z-index: 1;
+        max-width: 1080px;
+        margin: 4rem auto 0;
+        padding: 0 1.5rem;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+
+      .showcase-tabs {
+        margin-bottom: 1.5rem;
+      }
+
+      .showcase-stage {
+        position: relative;
+        width: 100%;
+        perspective: 1800px;
+      }
+
+      .showcase-stage::before {
+        content: "";
+        position: absolute;
+        inset: 0 8% 25%;
+        background: radial-gradient(ellipse at center, oklch(0.5 0.18 264 / 40%) 0%, transparent 70%);
+        filter: blur(60px);
+        z-index: -1;
+        pointer-events: none;
+      }
+
+      .showcase-frame {
+        transform-origin: 50% 0;
+        box-shadow:
+          0 1px 0 oklch(1 0 0 / 8%) inset,
+          0 0 0 1px oklch(0.62 0.2 264 / 12%),
+          0 50px 100px -40px oklch(0 0 0 / 90%),
+          0 0 80px -30px oklch(0.55 0.2 264 / 45%);
+      }
+
+      .shot-url {
+        margin-left: auto;
+        margin-right: auto;
+        padding: 0.15rem 0.9rem;
+        border-radius: 6px;
+        background: oklch(1 0 0 / 5%);
+        color: var(--text-muted);
+        font-family: var(--font-mono);
+        font-size: 0.7rem;
+        transform: translateX(-1.3rem);
+      }
+
+      .showcase-panel {
+        aspect-ratio: 16 / 10;
+        overflow: hidden;
+      }
+
+      .showcase-panel img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: top center;
+      }
+
+      /* The frame leans back and settles flat as it scrolls into view, where
+         the browser can drive an animation from scroll position. */
+      @supports (animation-timeline: view()) {
+        @media (prefers-reduced-motion: no-preference) and (min-width: 768px) {
+          .showcase-frame {
+            animation: showcase-settle linear both;
+            animation-timeline: view();
+            animation-range: entry 10% cover 45%;
+          }
+        }
+      }
+
+      @keyframes showcase-settle {
+        from {
+          transform: rotateX(18deg) scale(0.94);
+        }
+        to {
+          transform: none;
+        }
+      }
+
+      /* "Works with" strip */
+      .works-with {
+        position: relative;
+        max-width: var(--max-width);
+        margin: 0 auto;
+        padding: 3.5rem 1.5rem 1rem;
+        text-align: center;
+      }
+
+      .works-with-logos {
+        list-style: none;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 0.5rem 2rem;
+        margin-top: 1.1rem;
+      }
+
+      .works-with-logos a {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.55rem;
+        padding: 0.4rem 0.2rem;
+        color: var(--text-muted);
+        font-family: var(--font-display);
+        font-size: 1rem;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        text-decoration: none;
+        opacity: 0.75;
+        transition: color 0.2s, opacity 0.2s;
+      }
+
+      .works-with-logos a:hover {
+        color: var(--brand);
+        opacity: 1;
+      }
+
+      .works-with-logos svg {
+        width: 1.3rem;
+        height: 1.3rem;
+      }
+
+      /* Rule criteria card */
+      .criteria-card {
+        border-radius: var(--radius-xl);
+        border: 1px solid var(--border);
+        background: var(--bg-card);
+        padding: 1.25rem;
+      }
+
+      .criteria-tabs {
+        width: fit-content;
+        margin-bottom: 1.5rem;
+      }
+
+      .criteria-groups {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+        gap: 1.4rem 1.75rem;
+      }
+
+      .criteria-group .eyebrow,
+      .criteria-actions .eyebrow {
+        display: block;
+        margin-bottom: 0.6rem;
+      }
+
+      .criteria-chips {
+        list-style: none;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+      }
+
+      .criteria-chips li {
+        padding: 0.25rem 0.6rem;
+        border-radius: 7px;
+        border: 1px solid var(--border);
+        background: oklch(1 0 0 / 3%);
+        font-size: 0.8rem;
+        color: var(--text);
+      }
+
+      .criteria-actions {
+        margin-top: 1.75rem;
+        padding-top: 1.4rem;
+        border-top: 1px solid var(--border);
+      }
+
+      .criteria-chips-action li {
+        border-color: oklch(0.62 0.2 264 / 28%);
+        background: var(--accent-subtle);
+      }
+
+      .criteria-link {
+        margin-top: 1.5rem;
+      }
+
+      /* Integration hub diagram */
+      .hub-diagram {
+        display: block;
+        width: 100%;
+        height: auto;
+        overflow: visible;
+      }
+
+      .hub-wire {
+        fill: none;
+        stroke: oklch(1 0 0 / 10%);
+        stroke-width: 1.5;
+      }
+
+      .hub-flow {
+        fill: none;
+        stroke: color-mix(in oklab, var(--brand) 80%, white);
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-dasharray: 2 14;
+        opacity: 0.75;
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        .hub-flow {
+          animation: hub-flow 1.4s linear infinite;
+        }
+      }
+
+      @keyframes hub-flow {
+        from {
+          stroke-dashoffset: 16;
+        }
+        to {
+          stroke-dashoffset: 0;
+        }
+      }
+
+      .hub-core rect {
+        fill: var(--bg-card);
+        stroke: oklch(0.62 0.2 264 / 45%);
+        stroke-width: 1.5;
+        filter: drop-shadow(0 0 28px oklch(0.55 0.2 264 / 45%));
+      }
+
+      .hub-core text {
+        fill: var(--text);
+        font-family: var(--font-display);
+        font-size: 18px;
+        font-weight: 700;
+      }
+
+      .hub-label {
+        fill: var(--text-muted);
+        font-size: 11px;
+      }
+
+      .hub-node rect {
+        fill: var(--bg-card);
+        stroke: color-mix(in oklab, var(--brand) 30%, oklch(1 0 0 / 12%));
+        transition: fill 0.2s, stroke 0.2s;
+      }
+
+      .hub-node-icon-bg {
+        fill: color-mix(in oklab, var(--brand) 16%, transparent);
+      }
+
+      .hub-node svg {
+        color: var(--brand);
+      }
+
+      .hub-node text {
+        fill: var(--text);
+        font-family: var(--font-sans);
+        font-size: 16px;
+        font-weight: 600;
+      }
+
+      .hub-node:hover rect,
+      .hub-node:focus-visible rect {
+        fill: color-mix(in oklab, var(--brand) 9%, var(--bg-card));
+        stroke: var(--brand);
+      }
+
+      .hub-node:focus-visible {
+        outline: none;
+      }
+
+      .hub-fallback {
+        display: none;
+      }
+
+      @media (max-width: 720px) {
+        .hub-diagram {
+          display: none;
+        }
+        .hub-fallback {
+          display: flex;
+        }
+      }
+
+      /* Nav search pill */
+      .nav-search {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.35rem 0.45rem 0.35rem 0.7rem;
+        border-radius: 9px;
+        border: 1px solid var(--border);
+        background: oklch(1 0 0 / 4%);
+        color: var(--text-muted);
+        font: 500 0.85rem var(--font-sans);
+        cursor: pointer;
+        transition: border-color 0.2s, color 0.2s, background 0.2s;
+      }
+
+      .nav-search:hover {
+        color: var(--text);
+        border-color: var(--border-strong);
+        background: oklch(1 0 0 / 7%);
+      }
+
+      .nav-search svg {
+        width: 1rem;
+        height: 1rem;
+      }
+
+      .nav-search-label {
+        min-width: 7.5rem;
+        text-align: left;
+      }
+
+      kbd,
+      .nav-search-kbd {
+        font-family: var(--font-mono);
+        font-size: 0.7rem;
+        padding: 0.12rem 0.4rem;
+        border-radius: 5px;
+        border: 1px solid var(--border-strong);
+        background: var(--bg);
+        color: var(--text-muted);
+      }
+
+      /* Search dialog, styled after the app's own search palette */
+      .search-dialog {
+        margin: 12dvh auto auto;
+        width: min(640px, calc(100% - 2rem));
+        max-height: 76dvh;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--text);
+      }
+
+      .search-dialog::backdrop {
+        background: oklch(0.1 0.005 270 / 70%);
+        backdrop-filter: blur(6px);
+      }
+
+      .search-panel {
+        display: flex;
+        flex-direction: column;
+        max-height: 76dvh;
+        border-radius: 14px;
+        border: 1px solid var(--border-strong);
+        background: var(--bg-card);
+        box-shadow: 0 40px 90px -20px oklch(0 0 0 / 85%);
+        overflow: hidden;
+      }
+
+      .search-field {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.95rem 1.1rem;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .search-field svg {
+        width: 1.15rem;
+        height: 1.15rem;
+        color: var(--text-muted);
+        flex: none;
+      }
+
+      .search-field input {
+        flex: 1;
+        min-width: 0;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        color: var(--text);
+        font: 500 1.05rem var(--font-sans);
+      }
+
+      .search-field input::-webkit-search-cancel-button {
+        display: none;
+      }
+
+      .search-body {
+        overflow-y: auto;
+        padding: 0.6rem;
+      }
+
+      .search-status {
+        padding: 0.35rem 0.6rem 0.5rem;
+        color: var(--text-muted);
+        font-family: var(--font-mono);
+        font-size: 0.72rem;
+        letter-spacing: 0.06em;
+      }
+
+      .search-status a {
+        color: var(--accent);
+      }
+
+      .search-results {
+        list-style: none;
+      }
+
+      .search-results a {
+        display: flex;
+        flex-direction: column;
+        gap: 0.2rem;
+        padding: 0.65rem 0.75rem;
+        border-radius: 9px;
+        color: var(--text);
+        text-decoration: none;
+      }
+
+      .search-results a:hover,
+      .search-results a.active {
+        background: var(--bg-card-hover);
+      }
+
+      .search-title {
+        font-weight: 600;
+        font-size: 0.95rem;
+      }
+
+      .search-excerpt {
+        color: var(--text-muted);
+        font-size: 0.82rem;
+        line-height: 1.5;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+
+      .search-excerpt mark {
+        background: var(--accent-subtle);
+        color: var(--text);
+        border-radius: 3px;
+      }
+
+      .search-foot {
+        display: flex;
+        justify-content: flex-end;
+        gap: 1.1rem;
+        padding: 0.6rem 1rem;
+        border-top: 1px solid var(--border);
+        color: var(--text-muted);
+        font-family: var(--font-mono);
+        font-size: 0.72rem;
+      }
+
+      .search-foot kbd + kbd {
+        margin-left: 0.2rem;
+      }
+
+      .search-foot kbd {
+        margin-right: 0.35rem;
+      }
+
+      @media (max-width: 880px) {
+        .nav-search-label {
+          display: none;
+        }
+      }
+
+      @media (max-width: 640px) {
+        .stats {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .stat:nth-child(3) {
+          border-left: 0;
+        }
+        .nav-search-kbd,
+        .nav-link {
+          display: none;
+        }
+        .search-foot {
+          display: none;
+        }
+        .showcase {
+          margin-top: 3rem;
+          padding: 0 1rem;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .poster-row,
+        .showcase-frame {
+          animation: none !important;
+        }
+        .tab,
+        .hero-badge,
+        .install-copy,
+        .works-with-logos a,
+        .hub-node rect {
+          transition: none;
+        }
+      }
     </style>
   </head>
 
@@ -1044,21 +2022,22 @@ const structuredData = {
     <nav class="nav">
       <div class="nav-inner">
         <a href="/" class="nav-brand">
-          <svg version="1.2" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="32" height="32" aria-hidden="true"><defs><clipPath clipPathUnits="userSpaceOnUse" id="nav-cp1"><path d="M200 390C94.93 390 10 305.07 10 200S94.93 10 200 10s190 84.93 190 190-84.93 190-190 190m155-190c0-85.72-69.28-155-155-155S45 114.28 45 200s69.28 155 155 155 155-69.28 155-155m-155 80c-44.24 0-80-35.76-80-80s35.76-80 80-80 80 35.76 80 80-35.76 80-80 80m164-83v6c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2v-6c0-1.1-.9-2-2-2h-12c-1.1 0-2 .9-2 2m-20.47 82.4-3 5.2c-.55.95-.23 2.18.73 2.73l10.39 6c.96.55 2.18.22 2.73-.73l3-5.2c.56-.95.23-2.18-.73-2.73l-10.39-6c-.96-.55-2.18-.22-2.73.73m-58.93 61.13-5.2 3c-.95.55-1.28 1.77-.73 2.73l6 10.39c.55.96 1.78 1.29 2.73.73l5.2-3c.95-.55 1.28-1.77.73-2.73l-6-10.39a1.997 1.997 0 0 0-2.73-.73M203 364h-6c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h6c1.1 0 2-.9 2-2v-12c0-1.1-.9-2-2-2m-82.4-20.47-5.2-3c-.95-.55-2.18-.23-2.73.73l-6 10.39c-.55.96-.22 2.18.73 2.73l5.2 3c.95.56 2.18.23 2.73-.73l6-10.39c.55-.96.22-2.18-.73-2.73M59.47 284.6l-3-5.2a2.003 2.003 0 0 0-2.73-.73l-10.39 6c-.96.55-1.29 1.78-.73 2.73l3 5.2c.55.95 1.77 1.28 2.73.73l10.39-6c.96-.55 1.28-1.78.73-2.73M36 203v-6c0-1.1-.9-2-2-2H22c-1.1 0-2 .9-2 2v6c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2m20.47-82.4 3-5.2c.55-.95.23-2.18-.73-2.73l-10.39-6c-.96-.55-2.18-.22-2.73.73l-3 5.2c-.56.95-.23 2.18.73 2.73l10.39 6c.96.55 2.18.22 2.73-.73m58.93-61.13 5.2-3c.95-.55 1.28-1.77.73-2.73l-6-10.39a1.99 1.99 0 0 0-2.73-.73l-5.2 3c-.95.55-1.28 1.77-.73 2.73l6 10.39c.55.96 1.78 1.28 2.73.73M197 36h6c1.1 0 2-.9 2-2V22c0-1.1-.9-2-2-2h-6c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2m82.4 20.47 5.2 3c.95.55 2.18.23 2.73-.73l6-10.39c.55-.96.22-2.18-.73-2.73l-5.2-3c-.95-.56-2.18-.23-2.73.73l-6 10.39c-.55.96-.22 2.18.73 2.73m61.13 58.93 3 5.2c.55.95 1.77 1.28 2.73.73l10.39-6c.96-.55 1.29-1.78.73-2.73l-3-5.2a2.003 2.003 0 0 0-2.73-.73l-10.39 6c-.96.55-1.28 1.78-.73 2.73M200 280v75m-69.3-195-64.9-37.5M269.3 160l64.9-37.5"/></clipPath><clipPath clipPathUnits="userSpaceOnUse" id="nav-cp2"><path d="M200 390C94.93 390 10 305.07 10 200S94.93 10 200 10s190 84.93 190 190-84.93 190-190 190m155-190c0-85.72-69.28-155-155-155S45 114.28 45 200s69.28 155 155 155 155-69.28 155-155m-155 80c-44.24 0-80-35.76-80-80s35.76-80 80-80 80 35.76 80 80-35.76 80-80 80m164-83v6c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2v-6c0-1.1-.9-2-2-2h-12c-1.1 0-2 .9-2 2m-20.47 82.4-3 5.2c-.55.95-.23 2.18.73 2.73l10.39 6c.96.55 2.18.22 2.73-.73l3-5.2c.56-.95.23-2.18-.73-2.73l-10.39-6c-.96-.55-2.18-.22-2.73.73m-58.93 61.13-5.2 3c-.95.55-1.28 1.77-.73 2.73l6 10.39c.55.96 1.78 1.29 2.73.73l5.2-3c.95-.55 1.28-1.77.73-2.73l-6-10.39a1.997 1.997 0 0 0-2.73-.73M203 364h-6c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h6c1.1 0 2-.9 2-2v-12c0-1.1-.9-2-2-2m-82.4-20.47-5.2-3c-.95-.55-2.18-.23-2.73.73l-6 10.39c-.55.96-.22 2.18.73 2.73l5.2 3c.95.56 2.18.23 2.73-.73l6-10.39c.55-.96.22-2.18-.73-2.73M59.47 284.6l-3-5.2a2.003 2.003 0 0 0-2.73-.73l-10.39 6c-.96.55-1.29 1.78-.73 2.73l3 5.2c.55.95 1.77 1.28 2.73.73l10.39-6c.96-.55 1.28-1.78.73-2.73M36 203v-6c0-1.1-.9-2-2-2H22c-1.1 0-2 .9-2 2v6c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2m20.47-82.4 3-5.2c.55-.95.23-2.18-.73-2.73l-10.39-6c-.96-.55-2.18-.22-2.73.73l-3 5.2c-.56.95-.23 2.18.73 2.73l10.39 6c.96.55 2.18.22 2.73-.73m58.93-61.13 5.2-3c.95-.55 1.28-1.77.73-2.73l-6-10.39a1.99 1.99 0 0 0-2.73-.73l-5.2 3c-.95.55-1.28 1.77-.73 2.73l6 10.39c.55.96 1.78 1.28 2.73.73M197 36h6c1.1 0 2-.9 2-2V22c0-1.1-.9-2-2-2h-6c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2m82.4 20.47 5.2 3c.95.55 2.18.23 2.73-.73l6-10.39c.55-.96.22-2.18-.73-2.73l-5.2-3c-.95-.56-2.18-.23-2.73.73l-6 10.39c-.55.96-.22 2.18.73 2.73m61.13 58.93 3 5.2c.55.95 1.77 1.28 2.73.73l10.39-6c.96-.55 1.29-1.78.73-2.73l-3-5.2a2.003 2.003 0 0 0-2.73-.73l-10.39 6c-.96.55-1.28 1.78-.73 2.73M200 280v75m-69.3-195-64.9-37.5M269.3 160l64.9-37.5"/></clipPath></defs><style>.ns5{opacity:.12;fill:none;stroke:#fff}.ns14,.ns15{fill:#000;stroke:#fff}.ns14{opacity:.3;stroke-width:1.5}.ns15{opacity:.18}</style><g clip-path="url(#nav-cp1)"><path fill-rule="evenodd" d="M200 390C94.93 390 10 305.07 10 200S94.93 10 200 10s190 84.93 190 190-84.93 190-190 190" style="fill:#0f1923"/></g><g clip-path="url(#nav-cp2)"><path fill-rule="evenodd" d="M200 389.5C95.21 389.5 10.5 304.79 10.5 200S95.21 10.5 200 10.5 389.5 95.21 389.5 200 304.79 389.5 200 389.5z" style="opacity:.35;fill:none;stroke:#fff;stroke-width:2"/></g><g style="opacity:.65"><path d="M251 94.7c49.08 23.77 75.23 78.31 63.04 131.46C301.84 279.32 254.54 317 200 317S98.16 279.32 85.96 226.16C73.77 173.01 99.92 118.47 149 94.7" style="fill:none;stroke:#00a4dc;stroke-linecap:round;stroke-width:32"/><path d="m121.03 84.01 45.1-2.98-17.05 41.81" style="fill:none;stroke:#00a4dc;stroke-linecap:round;stroke-linejoin:round;stroke-width:22"/></g><path fill-rule="evenodd" d="M200 276v83m-65.21-196.63-73.35-42.39M264 163.51 339.29 120" style="fill:#0f1923;stroke:#0f1923;stroke-width:26"/><path fill-rule="evenodd" class="ns5" d="M366 195h12c1.1 0 2 .9 2 2v6c0 1.1-.9 2-2 2h-12c-1.1 0-2-.9-2-2v-6c0-1.1.9-2 2-2zm-19.74 83.67 10.39 6c.96.55 1.29 1.78.73 2.73l-3 5.2c-.55.95-1.77 1.28-2.73.73l-10.39-6a1.997 1.997 0 0 1-.73-2.73l3-5.2c.55-.95 1.77-1.28 2.73-.73zm-58.93 62.59 6 10.39c.55.96.22 2.18-.73 2.73l-5.2 3c-.95.56-2.18.23-2.73-.73l-6-10.39c-.55-.96-.22-2.18.73-2.73l5.2-3c.95-.55 2.18-.23 2.73.73zM205 366v12c0 1.1-.9 2-2 2h-6c-1.1 0-2-.9-2-2v-12c0-1.1.9-2 2-2h6c1.1 0 2 .9 2 2z"/><path fill-rule="evenodd" d="m121.33 346.26-6 10.39c-.55.96-1.78 1.29-2.73.73l-5.2-3a2.003 2.003 0 0 1-.73-2.73l6-10.39c.55-.96 1.78-1.28 2.73-.73l5.2 3c.95.55 1.28 1.77.73 2.73z" style="opacity:.12;fill:none;stroke:#fff;stroke-width:1"/><path fill-rule="evenodd" class="ns5" d="m58.74 287.33-10.39 6c-.96.55-2.18.22-2.73-.73l-3-5.2c-.56-.95-.23-2.18.73-2.73l10.39-6c.96-.55 2.18-.22 2.73.73l3 5.2c.55.95.23 2.18-.73 2.73zM34 205H22c-1.1 0-2-.9-2-2v-6c0-1.1.9-2 2-2h12c1.1 0 2 .9 2 2v6c0 1.1-.9 2-2 2zm19.74-83.67-10.39-6a1.99 1.99 0 0 1-.73-2.73l3-5.2c.55-.95 1.77-1.28 2.73-.73l10.39 6c.96.55 1.28 1.78.73 2.73l-3 5.2c-.55.95-1.77 1.28-2.73.73zm58.93-62.59-6-10.39c-.55-.96-.22-2.18.73-2.73l5.2-3c.95-.56 2.18-.23 2.73.73l6 10.39c.55.96.22 2.18-.73 2.73l-5.2 3c-.95.55-2.18.23-2.73-.73zM195 34V22c0-1.1.9-2 2-2h6c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2h-6c-1.1 0-2-.9-2-2zm83.67 19.74 6-10.39c.55-.96 1.78-1.29 2.73-.73l5.2 3c.95.55 1.28 1.77.73 2.73l-6 10.39c-.55.96-1.78 1.28-2.73.73l-5.2-3a2.003 2.003 0 0 1-.73-2.73zm62.59 58.93 10.39-6c.96-.55 2.18-.22 2.73.73l3 5.2c.56.95.23 2.18-.73 2.73l-10.39 6c-.96.55-2.18.22-2.73-.73l-3-5.2c-.55-.95-.23-2.18.73-2.73z"/><path fill-rule="evenodd" d="M200 213c-7.19 0-13-5.81-13-13s5.81-13 13-13 13 5.81 13 13-5.81 13-13 13" style="fill:#1a2d40"/><path fill-rule="evenodd" d="M200 213c-7.19 0-13-5.81-13-13s5.81-13 13-13 13 5.81 13 13-5.81 13-13 13z" style="opacity:.15;fill:none;stroke:#fff"/><path fill-rule="evenodd" d="M158 171h8c1.66 0 3 1.34 3 3v75c0 1.66-1.34 3-3 3h-8c-1.66 0-3-1.34-3-3v-75c0-1.66 1.34-3 3-3" style="fill:#e5a00d"/><path fill-rule="evenodd" d="M177 147h8c1.66 0 3 1.34 3 3v99c0 1.66-1.34 3-3 3h-8c-1.66 0-3-1.34-3-3v-99c0-1.66 1.34-3 3-3" style="fill:#00a4dc"/><path fill-rule="evenodd" d="M196 181h8c1.66 0 3 1.34 3 3v65c0 1.66-1.34 3-3 3h-8c-1.66 0-3-1.34-3-3v-65c0-1.66 1.34-3 3-3" style="fill:#52b54b"/><path fill-rule="evenodd" d="M215 157h8c1.66 0 3 1.34 3 3v89c0 1.66-1.34 3-3 3h-8c-1.66 0-3-1.34-3-3v-89c0-1.66 1.34-3 3-3" style="fill:#e4881c"/><path fill-rule="evenodd" d="M234 173h8c1.66 0 3 1.34 3 3v73c0 1.66-1.34 3-3 3h-8c-1.66 0-3-1.34-3-3v-73c0-1.66 1.34-3 3-3" style="fill:#9b59b6"/><path fill-rule="evenodd" class="ns14" d="M157 183h10"/><path fill-rule="evenodd" class="ns15" d="M157 190h10"/><path fill-rule="evenodd" class="ns14" d="M176 159h10"/><path fill-rule="evenodd" class="ns15" d="M176 166h10"/><path fill-rule="evenodd" class="ns14" d="M195 193h10"/><path fill-rule="evenodd" class="ns15" d="M195 200h10"/><path fill-rule="evenodd" class="ns14" d="M214 169h10"/><path fill-rule="evenodd" class="ns15" d="M214 176h10"/><path fill-rule="evenodd" class="ns14" d="M233 185h10"/><path fill-rule="evenodd" class="ns15" d="M233 192h10"/><path fill-rule="evenodd" d="M151.5 252h97c.83 0 1.5.67 1.5 1.5s-.67 1.5-1.5 1.5h-97c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5" style="fill:#00a4dc"/></svg>
-          Librariarr
+          <LogoMark id="nav" />
+          <span>Librariarr</span>
         </a>
         <div class="nav-links">
+          <button type="button" class="nav-search" id="search-open" aria-haspopup="dialog" aria-controls="search-dialog">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+            <span class="nav-search-label">Search docs</span>
+            <kbd class="nav-search-kbd" aria-hidden="true"><span data-mod-key>Ctrl</span> K</kbd>
+          </button>
           <a href="/docs/getting-started/installation/" class="nav-link">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg>
             <span>Docs</span>
           </a>
           <a href="https://github.com/ahembree/librariarr" class="nav-link">
-            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
             <span>GitHub</span>
-          </a>
-          <a href="https://hub.docker.com/r/ahembree/librariarr" class="nav-link">
-            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.983 11.078h2.119a.186.186 0 0 0 .186-.185V9.006a.186.186 0 0 0-.186-.186h-2.119a.185.185 0 0 0-.185.185v1.888c0 .102.083.185.185.185m-2.954-5.43h2.118a.186.186 0 0 0 .186-.186V3.574a.186.186 0 0 0-.186-.185h-2.118a.185.185 0 0 0-.185.185v1.888c0 .102.082.186.185.186m0 2.716h2.118a.187.187 0 0 0 .186-.186V6.29a.186.186 0 0 0-.186-.185h-2.118a.185.185 0 0 0-.185.185v1.887c0 .102.082.186.185.186m-2.93 0h2.12a.186.186 0 0 0 .184-.186V6.29a.185.185 0 0 0-.185-.185H8.1a.185.185 0 0 0-.185.185v1.887c0 .102.083.186.185.186m-2.964 0h2.119a.186.186 0 0 0 .185-.186V6.29a.186.186 0 0 0-.185-.185H5.136a.186.186 0 0 0-.186.185v1.887c0 .102.084.186.186.186m5.893 2.715h2.118a.186.186 0 0 0 .186-.185V9.006a.186.186 0 0 0-.186-.186h-2.118a.185.185 0 0 0-.185.185v1.888c0 .102.082.185.185.185m-2.93 0h2.12a.185.185 0 0 0 .184-.185V9.006a.185.185 0 0 0-.184-.186h-2.12a.185.185 0 0 0-.184.185v1.888c0 .102.083.185.185.185m-2.964 0h2.119a.185.185 0 0 0 .185-.185V9.006a.186.186 0 0 0-.185-.186H5.136a.186.186 0 0 0-.186.185v1.888c0 .102.084.185.186.185m-2.92 0h2.12a.185.185 0 0 0 .184-.185V9.006a.185.185 0 0 0-.184-.186h-2.12a.185.185 0 0 0-.184.186v1.887c0 .102.082.185.185.185M23.763 9.89c-.065-.051-.672-.51-1.954-.51-.338.001-.676.03-1.01.087-.248-1.7-1.653-2.53-1.716-2.566l-.344-.199-.226.327c-.284.438-.49.922-.612 1.43-.23.97-.09 1.882.403 2.661-.595.332-1.55.413-1.744.42H.751a.751.751 0 0 0-.75.748 11.376 11.376 0 0 0 .692 4.062c.545 1.428 1.355 2.48 2.41 3.124 1.18.723 3.1 1.137 5.275 1.137.983.003 1.963-.086 2.93-.266a12.248 12.248 0 0 0 3.823-1.389c.98-.567 1.86-1.288 2.61-2.136 1.252-1.418 1.998-2.997 2.553-4.4h.221c1.372 0 2.215-.549 2.68-1.009.309-.293.55-.65.707-1.046l.098-.288Z"/></svg>
-            <span>Docker Hub</span>
           </a>
           <a href="/docs/getting-started/installation/" class="nav-cta">
             Get Started
@@ -1069,48 +2048,132 @@ const structuredData = {
     </nav>
 
     <div class="hero-wrapper" id="content">
-      <div class="hero-gradient"></div>
+      <div class="hero-atmos" aria-hidden="true">
+        <div class="hero-grid"></div>
+        <div class="hero-glow"></div>
+      </div>
+      <div class="poster-drift" aria-hidden="true">
+        {POSTER_ROWS.map((row, r) => (
+          <div class={`poster-row poster-row-${r}`}>
+            {[...row, ...row].map((p) => (
+              <span class="poster" style={`--h: ${p.hue}; --x: ${p.x}%; --y: ${p.y}%`}></span>
+            ))}
+          </div>
+        ))}
+      </div>
+
       <section class="hero" data-reveal-stagger>
-        <span class="hero-badge"><span class="badge-dot"></span>Self-Hosted &middot; Open Source</span>
+        <a class="hero-badge" href="https://github.com/ahembree/librariarr/releases">
+          <span class="badge-dot"></span>
+          <span>Open source</span>
+          <span class="badge-sep" aria-hidden="true"></span>
+          <span class="badge-version">v{version}</span>
+          <svg class="arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+        </a>
         <h1>
-          Browse everything.<br /><span class="accent">Automate the rest.</span>
+          Your library,<br /><span class="accent">on autopilot.</span>
         </h1>
         <p class="lead">
-          A self-hosted webapp for Plex, Jellyfin, and Emby. Filter every title
-          by quality, automate cleanup with lifecycle rules, manage live
-          streams, and integrate with the *arr stack — all from one dashboard.
+          Plex, Jellyfin, and Emby in one place — with automated cleanup through
+          Sonarr, Radarr, and Lidarr.
         </p>
         <div class="hero-actions">
           <a href="/docs/getting-started/installation/" class="btn btn-primary">
             Get Started
             <svg class="arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
           </a>
-          <a
-            href="https://github.com/ahembree/librariarr"
-            class="btn btn-secondary"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"></path></svg>
-            GitHub
+          <a href="https://github.com/ahembree/librariarr" class="btn btn-ghost">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"></path></svg>
+            View on GitHub
           </a>
         </div>
+
+        <div class="install">
+          <div class="install-bar">
+            <span class="install-title">Quick start · Docker Compose</span>
+            <button type="button" class="install-copy" data-copy={INSTALL_LINES.join("\n")} aria-label="Copy install commands">
+              <svg class="icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+              <svg class="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+              <span class="install-copy-label">Copy</span>
+            </button>
+          </div>
+          <pre class="install-code" tabindex="0"><code>{INSTALL_LINES.map((line) => <span class="install-line">{line}</span>)}</code></pre>
+          <a class="install-more" href="/docs/getting-started/installation/">Full install guide, Unraid, and environment variables →</a>
+        </div>
+
+        <dl class="stats">
+          {STATS.map((s) => (
+            <div class="stat">
+              <dt>{s.label}</dt>
+              <dd>{s.value}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
 
-      <div class="hero-shot reveal" style="--reveal-delay: 260ms">
-        <div class="shot">
-          <div class="shot-bar">
-            <span class="shot-dot"></span>
-            <span class="shot-dot"></span>
-            <span class="shot-dot"></span>
-          </div>
-          <img
-            src="/screenshots/dashboard.webp"
-            width="2200"
-            height="1375"
-            alt="Librariarr dashboard showing library statistics and a quality breakdown chart"
-            fetchpriority="high"
-            decoding="async"
-          />
+      <div class="showcase reveal" style="--reveal-delay: 240ms">
+        <div class="tabs showcase-tabs" role="tablist" aria-label="Product screenshots" data-tabs>
+          {SHOWCASE.map((shot, i) => (
+            <button
+              type="button"
+              role="tab"
+              class="tab"
+              id={`shot-tab-${shot.id}`}
+              aria-controls={`shot-panel-${shot.id}`}
+              aria-selected={i === 0 ? "true" : "false"}
+              tabindex={i === 0 ? "0" : "-1"}
+            >
+              {shot.label}
+            </button>
+          ))}
         </div>
+        <div class="showcase-stage">
+          <div class="showcase-frame shot">
+            <div class="shot-bar">
+              <span class="shot-dot"></span>
+              <span class="shot-dot"></span>
+              <span class="shot-dot"></span>
+              <span class="shot-url">librariarr.local</span>
+            </div>
+            {SHOWCASE.map((shot, i) => (
+              <div
+                class="showcase-panel"
+                role="tabpanel"
+                id={`shot-panel-${shot.id}`}
+                aria-labelledby={`shot-tab-${shot.id}`}
+                hidden={i !== 0}
+              >
+                <img
+                  src={shot.src}
+                  width={shot.width}
+                  height={shot.height}
+                  alt={shot.alt}
+                  loading={i === 0 ? "eager" : "lazy"}
+                  fetchpriority={i === 0 ? "high" : "auto"}
+                  decoding="async"
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div class="works-with reveal">
+        <span class="eyebrow">Works with</span>
+        <ul class="works-with-logos">
+          {INTEGRATIONS.map((item) => (
+            <li>
+              <a href={item.href} style={`--brand: ${item.brand}`}>
+                {item.mode === "fill" ? (
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" set:html={item.icon} />
+                ) : (
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={item.icon} />
+                )}
+                {item.name}
+              </a>
+            </li>
+          ))}
+        </ul>
       </div>
     </div>
 
@@ -1290,6 +2353,64 @@ const structuredData = {
       </div>
     </section>
 
+    <section class="section criteria" style="padding-top: 0;">
+      <div class="section-heading reveal">
+        <span class="section-eyebrow">Rule Builder</span>
+        <h2>If your server knows it, a rule can use it</h2>
+        <p>
+          Every field below is a criterion in lifecycle rules and the Query
+          builder — combined with {CONDITION_OPERATORS.length} operators and
+          nested AND/OR groups.
+        </p>
+      </div>
+
+      <div class="criteria-card reveal">
+        <div class="tabs criteria-tabs" role="tablist" aria-label="Rule criteria by library type" data-tabs>
+          {criteria.map((lib, i) => (
+            <button
+              type="button"
+              role="tab"
+              class="tab"
+              id={`criteria-tab-${lib.type}`}
+              aria-controls={`criteria-panel-${lib.type}`}
+              aria-selected={i === 0 ? "true" : "false"}
+              tabindex={i === 0 ? "0" : "-1"}
+            >
+              {lib.label}
+              <span class="tab-count">{lib.count}</span>
+            </button>
+          ))}
+        </div>
+        {criteria.map((lib, i) => (
+          <div
+            class="criteria-panel"
+            role="tabpanel"
+            id={`criteria-panel-${lib.type}`}
+            aria-labelledby={`criteria-tab-${lib.type}`}
+            hidden={i !== 0}
+          >
+            <div class="criteria-groups">
+              {lib.groups.map((group) => (
+                <div class="criteria-group">
+                  <h3 class="eyebrow">{group.label}</h3>
+                  <ul class="criteria-chips">
+                    {group.fields.map((field) => <li>{field}</li>)}
+                  </ul>
+                </div>
+              ))}
+            </div>
+            <div class="criteria-actions">
+              <h3 class="eyebrow">Then act · {lib.actions.length} actions</h3>
+              <ul class="criteria-chips criteria-chips-action">
+                {lib.actions.map((action) => <li>{action}</li>)}
+              </ul>
+            </div>
+          </div>
+        ))}
+        <a class="feature-link criteria-link" href="/docs/features/lifecycle-rules/">Every field and operator, explained <svg class="arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+      </div>
+    </section>
+
     <section class="section" style="padding-top: 0;">
       <div class="section-heading reveal">
         <span class="section-eyebrow">And more</span>
@@ -1371,58 +2492,70 @@ const structuredData = {
     
 </section>
 
-    <section class="integrations">
-      <h2>Built to integrate</h2>
-      <p>Connect your existing media stack.</p>
-      <div class="integration-logos" data-reveal-stagger>
-        <a class="integration-chip" href="/docs/integrations/plex/" style="--brand: #EBAF00">
-          <span class="integration-icon">
-            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.987 8.409c-.96 0-1.587.28-2.12.933v-.72H0v8.88s.038.018.127.037c.138.03.821.187 1.331-.249.441-.377.542-.814.542-1.318v-1.283c.533.573 1.147.813 2 .813 1.84 0 3.253-1.493 3.253-3.48 0-2.12-1.36-3.613-3.266-3.613Zm16.748 5.595.406.591c.391.614.894.906 1.492.908.621-.012 1.064-.562 1.226-.755 0 0-.307-.27-.686-.72-.517-.614-1.214-1.755-1.24-1.803l-1.198 1.779Zm-3.205-1.955c0-2.08-1.52-3.64-3.52-3.64s-3.467 1.587-3.467 3.573a3.48 3.48 0 0 0 3.507 3.52c1.413 0 2.626-.84 3.253-2.293h-2.04l-.093.093c-.427.4-.72.533-1.227.533-.787 0-1.373-.506-1.453-1.266h4.986c.04-.214.054-.307.054-.52Zm-7.671-.219c0 .769.11 1.701.868 2.722l.056.069c-.306.526-.742.88-1.248.88-.399 0-.814-.211-1.138-.579a2.177 2.177 0 0 1-.538-1.441V6.409H9.86l-.001 5.421Zm9.283 3.46h-2.39l2.247-3.332-2.247-3.335h2.39l2.248 3.335-2.248 3.332Zm1.593-1.286Zm-17.162-.342c-.933 0-1.68-.773-1.68-1.72s.76-1.666 1.68-1.666c.92 0 1.68.733 1.68 1.68 0 .946-.733 1.706-1.68 1.706Zm18.361-1.974L24 8.622h-2.391l-.87 1.293 1.195 1.773Zm-9.404-.466c.16-.706.72-1.133 1.493-1.133.773 0 1.373.467 1.507 1.133h-3Z"></path></svg>
-          </span>
-          Plex
-        </a>
-        <a class="integration-chip" href="/docs/integrations/jellyfin-emby/" style="--brand: #00A4DC">
-          <span class="integration-icon">
-            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .002C8.826.002-1.398 18.537.16 21.666c1.56 3.129 22.14 3.094 23.682 0C25.384 18.573 15.177 0 12 0zm7.76 18.949c-1.008 2.028-14.493 2.05-15.514 0C3.224 16.9 9.92 4.755 12.003 4.755c2.081 0 8.77 12.166 7.759 14.196zM12 9.198c-1.054 0-4.446 6.15-3.93 7.189.518 1.04 7.348 1.027 7.86 0 .511-1.027-2.874-7.19-3.93-7.19z"></path></svg>
-          </span>
-          Jellyfin
-        </a>
-        <a class="integration-chip" href="/docs/integrations/jellyfin-emby/" style="--brand: #52B54B">
-          <span class="integration-icon">
-            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.041 0c-.007 0-1.456 1.43-3.219 3.176L4.615 6.352l.512.513.512.512-2.819 2.791L0 12.961l1.83 1.848c1.006 1.016 2.438 2.46 3.182 3.209l1.351 1.359.508-.496c.28-.273.515-.498.524-.498.008 0 1.266 1.264 2.794 2.808L12.97 24l.187-.182c.23-.225 5.007-4.95 5.717-5.656l.52-.516-.502-.513c-.276-.282-.5-.52-.496-.53.003-.009 1.264-1.26 2.802-2.783 1.538-1.522 2.8-2.776 2.803-2.785.005-.012-3.617-3.684-6.107-6.193L17.65 4.6l-.505.505c-.279.278-.517.501-.53.497-.013-.005-1.27-1.267-2.793-2.805A449.655 449.655 0 0011.041 0zM9.223 7.367c.091.038 7.951 4.608 7.957 4.627.003.013-1.781 1.056-3.965 2.32a999.898 999.898 0 01-3.996 2.307c-.019.006-.026-1.266-.026-4.629 0-3.7.007-4.634.03-4.625Z"></path></svg>
-          </span>
-          Emby
-        </a>
-        <a class="integration-chip" href="/docs/integrations/sonarr/" style="--brand: #2596BE">
-          <span class="integration-icon">
-            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.212 4.282c1.851 2.204 2.777 4.776 2.777 7.718 0 2.848-.867 5.344-2.602 7.489a934.355 934.355 0 0 1-2.101-2.095c-1.477-1.477-1.792-3.293-1.792-5.278 0-2.224.127-3.486 1.577-4.935l2.478-2.478a13.209 13.209 0 0 0-.337-.421Zm-17.7 16.193C1.708 18.678.6 16.59.188 14.213A11.84 11.84 0 0 1 .011 12c0-.28.006-.548.017-.802 0-.026.007-.052.022-.078.153-2.601 1.076-4.889 2.767-6.865-.108.127-.214.256-.316.387 0 0 1.351 1.346 2.329 2.323 1.408 1.409 1.726 3.215 1.726 5.151 0 1.985-.249 3.762-1.781 5.295-1.035 1.035-2.119 2.124-2.119 2.124.112.136.229.271.349.404.029-.027 1.297-1.348 2.123-2.175 1.638-1.637 1.928-3.528 1.928-5.648 0-2.072-.365-3.997-1.873-5.504a620.045 620.045 0 0 0-2.366-2.357c.168-.196.342-.388.523-.576l3.117 3.106-.194.195 1.903 1.898.547-.549L6.81 6.432l-.196.196L3.495 3.52c.01-.009.436-.416.643-.597.009.011 2.28 2.283 2.28 2.283 1.538 1.537 3.5 1.955 5.621 1.955 2.18 0 4.134-.442 5.731-2.038.907-.908 2.153-2.149 2.162-2.16.17.151.491.461.56.528l.013.013-3.111 3.028-.001.002-.197-.194-1.876 1.903.552.543 1.875-1.903-.197-.194 3.109-3.026c.193.203.377.41.553.619-.03.025-2.495 2.546-2.495 2.546-1.556 1.556-1.723 2.9-1.723 5.288 0 2.121.361 4.054 1.939 5.632a576.91 576.91 0 0 0 2.133 2.124c-.183.208-.599.645-.613.66l-3.066-3.174.195-.196-1.995-1.986-.546.549 1.995 1.986.195-.196 3.065 3.172c-.021.019-.385.362-.552.506-.01-.013-1.974-1.978-1.974-1.978-1.842-1.842-3.299-2.039-5.731-2.039-2.338 0-3.92.239-5.632 1.95-.944.944-2.078 2.085-2.089 2.099-.275-.23-.649-.594-.649-.594l3.019-3.024.199.192 1.854-1.925-.558-.538-1.854 1.926.199.191-3.016 3.022ZM12 8.672A3.33 3.33 0 0 0 8.672 12 3.33 3.33 0 0 0 12 15.328 3.33 3.33 0 0 0 15.328 12 3.33 3.33 0 0 0 12 8.672ZM4.52 2.6C6.665.867 9.162 0 12.011 0c2.88 0 5.394.88 7.541 2.639 0 0-1.215 1.209-2.136 2.13-1.496 1.496-3.334 1.892-5.377 1.892-1.985 0-3.829-.37-5.267-1.809L4.52 2.6Zm14.837 18.909a9.507 9.507 0 0 1-.342.256C16.994 23.255 14.659 24 12.011 24c-2.652 0-4.983-.745-6.993-2.235-.104-.074-.208-.15-.31-.227 0 0 1.096-1.101 2.053-2.058 1.602-1.602 3.09-1.804 5.278-1.804 2.28 0 3.651.166 5.377 1.892l1.941 1.941Z"></path></svg>
-          </span>
-          Sonarr
-        </a>
-        <a class="integration-chip" href="/docs/integrations/radarr/" style="--brand: #FFCB3D">
-          <span class="integration-icon">
-            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5.274 0C3.189.039 1.19 1.547 1.19 4.705l.184 14.518c0 1.47 1.103 2.205 2.573 2.021L3.764 3.786c0-1.654.919-1.838 2.022-1.103l14.7 8.27c1.103.734 1.655 1.47 1.838 2.756.92-1.654.552-4.043-1.286-5.33L7.991.846A4.559 4.559 0 0 0 5.274.001zm1.982 6.91-.184 10.107 9.004-5.146Zm13.598 6.064-15.068 8.82c-.92.552-2.022.736-3.124.368.918 1.47 3.307 2.389 5.145 1.47l12.68-7.35c1.102-.736 1.286-2.022.367-3.308z"></path></svg>
-          </span>
-          Radarr
-        </a>
-        <a class="integration-chip" href="/docs/integrations/lidarr/" style="--brand: #21a366">
-          <span class="integration-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="17" cy="16" r="3"></circle></svg>
-          </span>
-          Lidarr
-        </a>
-        <a class="integration-chip" href="/docs/integrations/seerr/" style="--brand: #6366f1">
-          <span class="integration-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.5" y2="16.5"></line></svg>
-          </span>
-          Seerr
-        </a>
-        <a class="integration-chip" href="/docs/integrations/tracearr/" style="--brand: #14b8a6">
-          <span class="integration-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M12 7v5l4 2"></path></svg>
-          </span>
-          Tracearr
-        </a>
+    <section class="section hub-section" style="padding-top: 0;">
+      <div class="section-heading reveal">
+        <span class="section-eyebrow">Built to integrate</span>
+        <h2>One hub for your whole media stack</h2>
+        <p>
+          Librariarr syncs from your media servers, then acts through the apps
+          you already run.
+        </p>
+      </div>
+
+      <div class="hub reveal">
+        <svg class="hub-diagram" viewBox="0 0 960 420" role="group" aria-label="Media servers feed Librariarr, which acts through Sonarr, Radarr, Lidarr, Seerr, and Tracearr">
+          <text class="hub-label" x={40 + NODE.w / 2} y={leftNodes[0].cy - 46} text-anchor="middle">Media servers</text>
+          <text class="hub-label" x={720 + NODE.w / 2} y="22" text-anchor="middle">Arr stack &amp; companions</text>
+
+          {leftNodes.map((n) => (
+            <g style={`--brand: ${n.brand}`}>
+              <path class="hub-wire" d={leftPath(n.cy)} />
+              <path class="hub-flow" d={leftPath(n.cy)} />
+            </g>
+          ))}
+          {rightNodes.map((n) => (
+            <g style={`--brand: ${n.brand}`}>
+              <path class="hub-wire" d={rightPath(n.cy)} />
+              <path class="hub-flow" d={rightPath(n.cy)} />
+            </g>
+          ))}
+
+          <g class="hub-core">
+            <rect x={HUB.x} y={HUB.y} width={HUB.w} height={HUB.h} rx="20" />
+            <g transform={`translate(${HUB.x + HUB.w / 2 - 22} ${HUB.y + 20})`}>
+              <LogoMark id="hub" size={44} />
+            </g>
+            <text x={HUB.x + HUB.w / 2} y={HUB.y + 94} text-anchor="middle">Librariarr</text>
+          </g>
+
+          {[...leftNodes, ...rightNodes].map((n) => (
+            <a class="hub-node" href={n.href} style={`--brand: ${n.brand}`}>
+              <rect x={n.x} y={n.cy - NODE.h / 2} width={NODE.w} height={NODE.h} rx="14" />
+              <circle cx={n.x + 30} cy={n.cy} r="16" class="hub-node-icon-bg" />
+              {n.mode === "fill" ? (
+                <svg x={n.x + 20} y={n.cy - 10} width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" set:html={n.icon} />
+              ) : (
+                <svg x={n.x + 20} y={n.cy - 10} width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={n.icon} />
+              )}
+              <text x={n.x + 58} y={n.cy + 5}>{n.name}</text>
+            </a>
+          ))}
+        </svg>
+
+        <div class="integration-logos hub-fallback" data-reveal-stagger>
+          {INTEGRATIONS.map((item) => (
+            <a class="integration-chip" href={item.href} style={`--brand: ${item.brand}`}>
+              <span class="integration-icon">
+                {item.mode === "fill" ? (
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" set:html={item.icon} />
+                ) : (
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={item.icon} />
+                )}
+              </span>
+              {item.name}
+            </a>
+          ))}
+        </div>
       </div>
     </section>
 
@@ -1434,18 +2567,12 @@ const structuredData = {
           control.
         </p>
         <div class="hero-actions">
-          <a
-            href="/docs/getting-started/installation/"
-            class="btn btn-primary"
-          >
+          <a href="/docs/getting-started/installation/" class="btn btn-primary">
             Read the Docs
             <svg class="arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
           </a>
-          <a
-            href="https://hub.docker.com/r/ahembree/librariarr"
-            class="btn btn-secondary"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M13.983 11.078h2.119a.186.186 0 0 0 .186-.185V9.006a.186.186 0 0 0-.186-.186h-2.119a.185.185 0 0 0-.185.185v1.888c0 .102.083.185.185.185m-2.954-5.43h2.118a.186.186 0 0 0 .186-.186V3.574a.186.186 0 0 0-.186-.185h-2.118a.185.185 0 0 0-.185.185v1.888c0 .102.082.186.185.186m0 2.716h2.118a.187.187 0 0 0 .186-.186V6.29a.186.186 0 0 0-.186-.185h-2.118a.185.185 0 0 0-.185.185v1.887c0 .102.082.186.185.186m-2.93 0h2.12a.186.186 0 0 0 .184-.186V6.29a.185.185 0 0 0-.185-.185H8.1a.185.185 0 0 0-.185.185v1.887c0 .102.083.186.185.186m-2.964 0h2.119a.186.186 0 0 0 .185-.186V6.29a.186.186 0 0 0-.185-.185H5.136a.186.186 0 0 0-.186.185v1.887c0 .102.084.186.186.186m5.893 2.715h2.118a.186.186 0 0 0 .186-.185V9.006a.186.186 0 0 0-.186-.186h-2.118a.185.185 0 0 0-.185.185v1.888c0 .102.082.185.185.185m-2.93 0h2.12a.185.185 0 0 0 .184-.185V9.006a.185.185 0 0 0-.184-.186h-2.12a.185.185 0 0 0-.184.185v1.888c0 .102.083.185.185.185m-2.964 0h2.119a.185.185 0 0 0 .185-.185V9.006a.186.186 0 0 0-.185-.186H5.136a.186.186 0 0 0-.186.185v1.888c0 .102.084.185.186.185m-2.92 0h2.12a.185.185 0 0 0 .184-.185V9.006a.185.185 0 0 0-.184-.186h-2.12a.185.185 0 0 0-.184.186v1.887c0 .102.082.185.185.185M23.763 9.89c-.065-.051-.672-.51-1.954-.51-.338.001-.676.03-1.01.087-.248-1.7-1.653-2.53-1.716-2.566l-.344-.199-.226.327c-.284.438-.49.922-.612 1.43-.23.97-.09 1.882.403 2.661-.595.332-1.55.413-1.744.42H.751a.751.751 0 0 0-.75.748 11.376 11.376 0 0 0 .692 4.062c.545 1.428 1.355 2.48 2.41 3.124 1.18.723 3.1 1.137 5.275 1.137.983.003 1.963-.086 2.93-.266a12.248 12.248 0 0 0 3.823-1.389c.98-.567 1.86-1.288 2.61-2.136 1.252-1.418 1.998-2.997 2.553-4.4h.221c1.372 0 2.215-.549 2.68-1.009.309-.293.55-.65.707-1.046l.098-.288Z"/></svg>
+          <a href="https://hub.docker.com/r/ahembree/librariarr" class="btn btn-ghost">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.983 11.078h2.119a.186.186 0 0 0 .186-.185V9.006a.186.186 0 0 0-.186-.186h-2.119a.185.185 0 0 0-.185.185v1.888c0 .102.083.185.185.185m-2.954-5.43h2.118a.186.186 0 0 0 .186-.186V3.574a.186.186 0 0 0-.186-.185h-2.118a.185.185 0 0 0-.185.185v1.888c0 .102.082.186.185.186m0 2.716h2.118a.187.187 0 0 0 .186-.186V6.29a.186.186 0 0 0-.186-.185h-2.118a.185.185 0 0 0-.185.185v1.887c0 .102.082.186.185.186m-2.93 0h2.12a.186.186 0 0 0 .184-.186V6.29a.185.185 0 0 0-.185-.185H8.1a.185.185 0 0 0-.185.185v1.887c0 .102.083.186.185.186m-2.964 0h2.119a.186.186 0 0 0 .185-.186V6.29a.186.186 0 0 0-.185-.185H5.136a.186.186 0 0 0-.186.185v1.887c0 .102.084.186.186.186m5.893 2.715h2.118a.186.186 0 0 0 .186-.185V9.006a.186.186 0 0 0-.186-.186h-2.118a.185.185 0 0 0-.185.185v1.888c0 .102.082.185.185.185m-2.93 0h2.12a.185.185 0 0 0 .184-.185V9.006a.185.185 0 0 0-.184-.186h-2.12a.185.185 0 0 0-.184.185v1.888c0 .102.083.185.185.185m-2.964 0h2.119a.185.185 0 0 0 .185-.185V9.006a.186.186 0 0 0-.185-.186H5.136a.186.186 0 0 0-.186.185v1.888c0 .102.084.185.186.185m-2.92 0h2.12a.185.185 0 0 0 .184-.185V9.006a.185.185 0 0 0-.184-.186h-2.12a.185.185 0 0 0-.184.186v1.887c0 .102.082.185.185.185M23.763 9.89c-.065-.051-.672-.51-1.954-.51-.338.001-.676.03-1.01.087-.248-1.7-1.653-2.53-1.716-2.566l-.344-.199-.226.327c-.284.438-.49.922-.612 1.43-.23.97-.09 1.882.403 2.661-.595.332-1.55.413-1.744.42H.751a.751.751 0 0 0-.75.748 11.376 11.376 0 0 0 .692 4.062c.545 1.428 1.355 2.48 2.41 3.124 1.18.723 3.1 1.137 5.275 1.137.983.003 1.963-.086 2.93-.266a12.248 12.248 0 0 0 3.823-1.389c.98-.567 1.86-1.288 2.61-2.136 1.252-1.418 1.998-2.997 2.553-4.4h.221c1.372 0 2.215-.549 2.68-1.009.309-.293.55-.65.707-1.046l.098-.288Z"/></svg>
             Docker Hub
           </a>
         </div>
@@ -1467,6 +2594,31 @@ const structuredData = {
         <a href="https://www.gnu.org/licenses/agpl-3.0.html">AGPL-3.0</a>.
       </p>
     </footer>
+
+    <dialog class="search-dialog" id="search-dialog" aria-label="Search the docs">
+      <div class="search-panel">
+        <div class="search-field">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+          <input
+            id="search-input"
+            type="search"
+            placeholder="Search the docs…"
+            autocomplete="off"
+            spellcheck="false"
+            aria-controls="search-results"
+          />
+        </div>
+        <div class="search-body">
+          <p class="search-status" id="search-status" aria-live="polite">Type to search every page of the docs.</p>
+          <ul class="search-results" id="search-results"></ul>
+        </div>
+        <div class="search-foot">
+          <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
+          <span><kbd>↵</kbd> open</span>
+          <span><kbd>esc</kbd> close</span>
+        </div>
+      </div>
+    </dialog>
 
     <div
       class="lightbox"
@@ -1533,6 +2685,167 @@ const structuredData = {
       });
       document.addEventListener("keydown", (event) => {
         if (event.key === "Escape") closeLightbox();
+      });
+
+      // Tabs (WAI-ARIA tabs pattern): click or arrow keys select a tab and
+      // show its panel. Used by the screenshot showcase and the criteria card.
+      document.querySelectorAll("[data-tabs]").forEach((list) => {
+        const tabs = [...list.querySelectorAll('[role="tab"]')];
+        const select = (tab, focus) => {
+          for (const t of tabs) {
+            const on = t === tab;
+            t.setAttribute("aria-selected", on ? "true" : "false");
+            t.tabIndex = on ? 0 : -1;
+            const panel = document.getElementById(t.getAttribute("aria-controls"));
+            if (panel) panel.hidden = !on;
+          }
+          if (focus) tab.focus();
+          tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+        };
+        tabs.forEach((tab, i) => {
+          tab.addEventListener("click", () => select(tab, false));
+          tab.addEventListener("keydown", (event) => {
+            const next = {
+              ArrowRight: tabs[(i + 1) % tabs.length],
+              ArrowLeft: tabs[(i - 1 + tabs.length) % tabs.length],
+              Home: tabs[0],
+              End: tabs[tabs.length - 1],
+            }[event.key];
+            if (next) {
+              event.preventDefault();
+              select(next, true);
+            }
+          });
+        });
+      });
+
+      // Copy buttons: copy `data-copy` and flip to a check for a moment.
+      document.querySelectorAll("[data-copy]").forEach((button) => {
+        const label = button.querySelector(".install-copy-label");
+        button.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(button.dataset.copy);
+            button.classList.add("copied");
+            if (label) label.textContent = "Copied";
+            setTimeout(() => {
+              button.classList.remove("copied");
+              if (label) label.textContent = "Copy";
+            }, 1800);
+          } catch {
+            if (label) label.textContent = "Select & copy";
+          }
+        });
+      });
+
+      // Docs search: the Pagefind index Starlight builds for /docs, loaded on
+      // first open. `pnpm docs:dev` builds no index, so there the dialog says
+      // so and links to the docs instead.
+      const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+      document.querySelectorAll("[data-mod-key]").forEach((el) => {
+        el.textContent = isMac ? "⌘" : "Ctrl";
+      });
+
+      const searchDialog = document.getElementById("search-dialog");
+      const searchInput = document.getElementById("search-input");
+      const searchResults = document.getElementById("search-results");
+      const searchStatus = document.getElementById("search-status");
+      const searchOpen = document.getElementById("search-open");
+      let pagefind;
+      let activeIndex = -1;
+
+      async function loadPagefind() {
+        if (pagefind !== undefined) return pagefind;
+        try {
+          const url = "/pagefind/pagefind.js";
+          pagefind = await import(/* @vite-ignore */ url);
+          await pagefind.init?.();
+        } catch {
+          pagefind = null;
+        }
+        return pagefind;
+      }
+
+      function openSearch() {
+        if (searchDialog.open) return;
+        searchDialog.showModal();
+        searchInput.select();
+        loadPagefind();
+      }
+
+      function setActive(index) {
+        const items = [...searchResults.querySelectorAll("a")];
+        if (items.length === 0) return;
+        activeIndex = (index + items.length) % items.length;
+        items.forEach((a, i) => a.classList.toggle("active", i === activeIndex));
+        items[activeIndex].scrollIntoView({ block: "nearest" });
+      }
+
+      async function runSearch() {
+        const query = searchInput.value.trim();
+        const pf = await loadPagefind();
+        if (!pf) {
+          searchResults.replaceChildren();
+          searchStatus.innerHTML =
+            'Search runs on the built site. <a href="/docs/">Browse the docs</a>.';
+          return;
+        }
+        if (!query) {
+          searchResults.replaceChildren();
+          searchStatus.textContent = "Type to search every page of the docs.";
+          return;
+        }
+        const search = await pf.debouncedSearch(query, {}, 120);
+        if (search === null) return; // superseded by a newer keystroke
+        const data = await Promise.all(search.results.slice(0, 8).map((r) => r.data()));
+        searchResults.replaceChildren(
+          ...data.map((page) => {
+            const li = document.createElement("li");
+            const a = document.createElement("a");
+            a.href = page.url;
+            const title = document.createElement("span");
+            title.className = "search-title";
+            title.textContent = page.meta?.title ?? page.url;
+            const excerpt = document.createElement("span");
+            excerpt.className = "search-excerpt";
+            // Pagefind's excerpt is escaped page text with <mark> highlights.
+            excerpt.innerHTML = page.excerpt;
+            a.append(title, excerpt);
+            li.append(a);
+            return li;
+          }),
+        );
+        searchStatus.textContent =
+          search.results.length === 0
+            ? `No results for “${query}”.`
+            : `${search.results.length} result${search.results.length === 1 ? "" : "s"}`;
+        activeIndex = -1;
+        if (data.length > 0) setActive(0);
+      }
+
+      searchOpen.addEventListener("click", openSearch);
+      searchInput.addEventListener("input", runSearch);
+      searchInput.addEventListener("keydown", (event) => {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          setActive(activeIndex + (event.key === "ArrowDown" ? 1 : -1));
+        } else if (event.key === "Enter") {
+          const active = searchResults.querySelectorAll("a")[activeIndex];
+          if (active) window.location.href = active.href;
+        }
+      });
+      // A click on the backdrop (the dialog element itself) closes it.
+      searchDialog.addEventListener("click", (event) => {
+        if (event.target === searchDialog) searchDialog.close();
+      });
+      document.addEventListener("keydown", (event) => {
+        const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "");
+        if ((event.key === "k" || event.key === "K") && (event.metaKey || event.ctrlKey)) {
+          event.preventDefault();
+          openSearch();
+        } else if (event.key === "/" && !typing && !searchDialog.open) {
+          event.preventDefault();
+          openSearch();
+        }
       });
 
       // Scroll-reveal: stagger children of [data-reveal-stagger], then reveal
