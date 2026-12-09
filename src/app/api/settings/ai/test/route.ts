@@ -6,6 +6,7 @@ import { checkAuthRateLimit } from "@/lib/rate-limit/rate-limiter";
 import { getStoredAiSettings, resolveAiConfig } from "@/lib/ai/config";
 import { createProvider } from "@/lib/ai/provider";
 import { refuseStoredKeyToNewUrl } from "@/lib/integrations/stored-key-guard";
+import { withAuditRequest } from "@/lib/audit/context";
 
 /**
  * Test an AI connection. Uses the provided config; a masked/omitted API key or
@@ -14,7 +15,7 @@ import { refuseStoredKeyToNewUrl } from "@/lib/integrations/stored-key-guard";
  * Sending the saved key to a base URL other than the saved one needs a recent
  * sign-in, as for every integration's stored key (stored-key-guard.ts).
  */
-export async function POST(request: NextRequest) {
+export const POST = withAuditRequest(async function POST(request: NextRequest) {
   const rateLimited = checkAuthRateLimit(request, "ai-test");
   if (rateLimited) return rateLimited;
 
@@ -46,4 +47,4 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: sanitizeErrorDetail(result.error) });
   }
   return NextResponse.json({ ok: true, model: result.model });
-}
+});

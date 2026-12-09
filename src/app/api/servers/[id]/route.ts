@@ -16,6 +16,7 @@ import { hasRecentLogin } from "@/lib/auth/recent-login";
 import { reauthRequired } from "@/lib/auth/reauth";
 import { stripTrailingSlashes } from "@/lib/url-normalize";
 import { logSecurityChange } from "@/lib/auth/audit";
+import { logAuditChange } from "@/lib/audit/prisma-audit";
 
 export const PUT = withSession(async (
   session,
@@ -322,12 +323,21 @@ export const DELETE = withSession(async (
   await prisma.syncJob.deleteMany({ where: { mediaServerId: server.id } });
   await prisma.mediaServer.delete({ where: { id: server.id } });
 
-  // Remove the deleted server from all lifecycle rule sets' serverIds arrays
-  await prisma.$executeRawUnsafe(
-    `UPDATE "RuleSet" SET "serverIds" = array_remove("serverIds", $1) WHERE $1 = ANY("serverIds") AND "userId" = $2`,
+  // Remove the deleted server from all lifecycle rule sets' serverIds arrays.
+  // Raw SQL is invisible to the audit extension, so the change is logged here.
+  const detached = await prisma.$queryRawUnsafe<{ id: string; name: string; type: string }[]>(
+    `UPDATE "RuleSet" SET "serverIds" = array_remove("serverIds", $1) WHERE $1 = ANY("serverIds") AND "userId" = $2
+     RETURNING id, name, type::text AS type`,
     server.id,
     userId
   );
+  for (const ruleSet of detached) {
+    await logAuditChange(
+      "RuleSet",
+      `${JSON.stringify(ruleSet.name)} [${ruleSet.type}, ${ruleSet.id}] lost deleted media server ${JSON.stringify(server.name)} from serverIds`,
+      { id: ruleSet.id, changes: { serverIds: { removed: server.id } } },
+    );
+  }
 
   // Clean up stale matches and pending actions for items from the deleted server's libraries
   // (covers both orphaned rule sets and multi-server rule sets that still have other servers)

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { IronSession } from "iron-session";
 import { getSession, type SessionData } from "@/lib/auth/session";
+import { withAuditRequestScope } from "@/lib/audit/context";
 
 /** A session `withSession` has checked: signed in, as the user it names. */
 export type LoggedInSession = IronSession<SessionData> & { isLoggedIn: true; userId: string };
@@ -31,9 +32,15 @@ export function withSession<A extends unknown[]>(
   handler: (session: LoggedInSession, ...args: A) => Response | Promise<Response>,
 ): (...args: A) => Promise<Response> {
   return async (...args) => {
-    const session = await getSession();
-    if (!isLoggedInSession(session)) return unauthorized();
-    return handler(session, ...args);
+    // Every write the handler makes is attributed to this request and, once
+    // `getSession()` has checked the session, to the admin
+    // (`src/lib/audit/context.ts`).
+    const request = args.find((arg): arg is Request => arg instanceof Request);
+    return withAuditRequestScope(request, async () => {
+      const session = await getSession();
+      if (!isLoggedInSession(session)) return unauthorized();
+      return handler(session, ...args);
+    });
   };
 }
 

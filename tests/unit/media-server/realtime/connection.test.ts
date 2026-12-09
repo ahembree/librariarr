@@ -5,7 +5,8 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 import { ServerRealtimeConnection } from "@/lib/media-server/realtime/connection";
-import type { RealtimeSocket, SocketFactory } from "@/lib/media-server/realtime/socket";
+import { buildRealtimeUrl, redactRealtimeToken, type RealtimeSocket, type SocketFactory } from "@/lib/media-server/realtime/socket";
+import { logger } from "@/lib/logger";
 import type { RealtimeEvent, RealtimeServerConfig } from "@/lib/media-server/realtime/types";
 
 class FakeSocket implements RealtimeSocket {
@@ -114,6 +115,35 @@ describe("ServerRealtimeConnection", () => {
       // The initial refresh, so the current sessions are read at once.
       ["session-changed", "connected"],
     ]);
+  });
+
+  it("never logs the server's token when the socket cannot be opened or errors", () => {
+    const token = "TOKEN/with+chars";
+    for (const config of [
+      { ...plexConfig, url: "http://bad host:32400", accessToken: token },
+      { ...jfConfig, url: "http://bad host:8096", accessToken: token },
+    ]) {
+      const url = buildRealtimeUrl(config.type, config.url, token);
+      // What `ws` throws for a URL it cannot parse: the whole URL, token included.
+      const throwing: SocketFactory = () => {
+        throw new SyntaxError(`Invalid URL: ${url}`);
+      };
+      new ServerRealtimeConnection(config, callbacks(), throwing).start();
+      const erroring = makeFactory();
+      new ServerRealtimeConnection(config, callbacks(), erroring.factory).start();
+      erroring.sockets[0].fireError();
+    }
+    const logged = JSON.stringify(vi.mocked(logger.debug).mock.calls);
+    expect(logged).toContain("Invalid URL");
+    expect(logged).not.toContain(token);
+    expect(logged).not.toContain(encodeURIComponent(token));
+  });
+
+  it("redactRealtimeToken masks the token as itself, URL-encoded, or as a token parameter", () => {
+    expect(redactRealtimeToken("a TOKEN1 b", "TOKEN1")).toBe("a •••••••• b");
+    expect(redactRealtimeToken("x?api_key=a%2Fb&deviceId=l", "a/b")).toBe("x?api_key=••••••••&deviceId=l");
+    expect(redactRealtimeToken("x?X-Plex-Token=other", null)).toBe("x?X-Plex-Token=••••••••");
+    expect(redactRealtimeToken("plain", "t")).toBe("plain");
   });
 
   it("sends no subscription for Plex", () => {

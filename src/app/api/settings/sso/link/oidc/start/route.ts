@@ -14,6 +14,7 @@ import { hasRecentLogin } from "@/lib/auth/recent-login";
 import { oidcIssuerProblem } from "@/lib/sso/issuer-url";
 import { reauthRequired } from "@/lib/auth/reauth";
 import { beginOidcHandshake } from "@/lib/sso/handshake";
+import { withAuditRequest } from "@/lib/audit/context";
 
 /**
  * Initiates an OIDC flow for the authenticated admin to LINK their identity,
@@ -30,7 +31,7 @@ import { beginOidcHandshake } from "@/lib/sso/handshake";
  * Returns 302 to the IdP's authorization endpoint on success, with the
  * link-flow flag stashed in the encrypted session cookie.
  */
-export async function POST(request: NextRequest) {
+export const POST = withAuditRequest(async function POST(request: NextRequest) {
   if (!isSameOriginRequest(request)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -97,4 +98,4 @@ export async function POST(request: NextRequest) {
       { status: 500 }
     );
   }
-}
+});

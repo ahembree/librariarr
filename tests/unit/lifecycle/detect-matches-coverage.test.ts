@@ -226,10 +226,10 @@ describe("stale match explanations", () => {
     expect(staleCalls).toHaveLength(1);
     expect((staleCalls[0][0] as Array<{ id: string }>).map((i) => i.id)).toEqual(["dropped", "unexplained"]);
     const info = vi.mocked(logger.info).mock.calls.map((c) => c[1] as string);
-    expect(info).toContain(`Removed stale match "Dropped" from rule set "Test Rule Set" (no longer matching: NOT playCount equals 0)`);
-    expect(info).toContain(`Removed stale match "Some Show" from rule set "Test Rule Set" (was matching: resolution equals 4K, NOT playCount equals 0)`);
-    expect(info).toContain(`Removed stale match "Gone" from rule set "Test Rule Set" (item no longer exists)`);
-    expect(info).toContain(`Removed stale match "Legacy" from rule set "Test Rule Set"`);
+    expect(info).toContain(`Removed stale match "Dropped" from rule set "Test Rule Set" [MOVIE, sticky off, rs1] (no longer matching: NOT playCount equals 0)`);
+    expect(info).toContain(`Removed stale match "Some Show" from rule set "Test Rule Set" [MOVIE, sticky off, rs1] (was matching: resolution equals 4K, NOT playCount equals 0)`);
+    expect(info).toContain(`Removed stale match "Gone" from rule set "Test Rule Set" [MOVIE, sticky off, rs1] (item no longer exists)`);
+    expect(info).toContain(`Removed stale match "Legacy" from rule set "Test Rule Set" [MOVIE, sticky off, rs1]`);
     // The re-evaluation loads only completed plays for watchedByUser rules
     // (with their dates, which User Last Played reads).
     const staleLoad = mockPrisma.mediaItem.findMany.mock.calls.find((c) => (c[0] as { include?: object }).include);

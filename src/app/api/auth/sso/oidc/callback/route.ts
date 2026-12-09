@@ -26,6 +26,7 @@ import { auditMeta } from "@/lib/auth/audit";
 import { reserveAuthAttempt } from "@/lib/rate-limit/rate-limiter";
 import { getExternalBaseUrl } from "@/lib/url";
 import { reauthNonceFromState, ssoIdentityMatches } from "@/lib/auth/reauth";
+import { withAuditRequest } from "@/lib/audit/context";
 
 /** Constant-time comparison for the OIDC state value. Lengths differ → false. */
 function statesEqual(a: string, b: string): boolean {
@@ -68,7 +69,7 @@ function redirectAfterReauth(
   return NextResponse.redirect(url);
 }
 
-export async function GET(request: NextRequest) {
+export const GET = withAuditRequest(async function GET(request: NextRequest) {
   // Rate-limit the callback too, not just /login init. Each callback hits the
   // IdP for token exchange + userinfo (and discovery if not cached), so an
   // attacker pounding this endpoint with stale code/state values would burn
@@ -377,7 +378,7 @@ export async function GET(request: NextRequest) {
   apiLogger.info("Auth", `SSO (OIDC) login: "${user.username}"`, auditMeta(request));
 
   return NextResponse.redirect(new URL("/", getExternalBaseUrl(request)));
-}
+});
 
 /** Extract username + email from a userinfo payload via the shared
  *  identity-claim sanitizer: rejects non-strings, control chars, oversize

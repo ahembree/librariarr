@@ -7,6 +7,7 @@ import type { ProgressEmit } from "@/lib/progress/types";
 import { asProvider, getStoredAiSettings, resolveAiConfig } from "@/lib/ai/config";
 import { CHAT_MAX_LIFETIME_MS, runAnalyst } from "@/lib/ai/analyst";
 import type { AiStreamEvent } from "@/lib/ai/types";
+import { withAuditRequest } from "@/lib/audit/context";
 
 // Streaming + potentially slow (local models, multi-tool loops). Force dynamic
 // and cap the duration so a request can't pin a function forever.
@@ -15,7 +16,7 @@ export const dynamic = "force-dynamic";
 // tests/integration/ai/chat.test.ts keeps them in step).
 export const maxDuration = 4800;
 
-export async function POST(request: Request) {
+export const POST = withAuditRequest(async function POST(request: Request) {
   const rateLimited = checkRateLimit(request, aiRateLimiter, "ai-chat");
   if (rateLimited) return rateLimited;
 
@@ -61,4 +62,4 @@ export async function POST(request: Request) {
     // `request`: its signal, and gzip when the client accepts it.
     { request, maxLifetimeMs: CHAT_MAX_LIFETIME_MS },
   );
-}
+});
