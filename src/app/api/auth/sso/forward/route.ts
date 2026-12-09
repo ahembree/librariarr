@@ -12,6 +12,7 @@ import {
   isForwardAuthCredentialHeader,
   FORWARD_AUTH_PROXY_HEADER,
 } from "@/lib/sso/forward-secret";
+import { withAuditRequest } from "@/lib/audit/context";
 
 /**
  * Forward-auth login: trusts identity headers injected by an upstream reverse
@@ -22,7 +23,7 @@ import {
  *
  * GET so it can be linked from the login page as a normal anchor.
  */
-export async function GET(request: NextRequest) {
+export const GET = withAuditRequest(async function GET(request: NextRequest) {
   const baseUrl = getExternalBaseUrl(request);
 
   // Block cross-site CSRF where a malicious page force-triggers this route.
@@ -144,4 +145,4 @@ export async function GET(request: NextRequest) {
   apiLogger.info("Auth", `SSO (forward-auth) login: "${user.username}"`, auditMeta(request));
 
   return NextResponse.redirect(new URL("/", baseUrl));
-}
+});

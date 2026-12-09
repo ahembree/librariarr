@@ -107,7 +107,8 @@ Subsystem detail lives in project skills under `.claude/skills/`. **Load the mat
 - `src/lib/integrations/http.ts` — `createIntegrationHttp` (see "Integrations" below).
 - `src/lib/url-normalize.ts` — `stripTrailingSlashes(url)`, the one trailing-slash rule.
 - `src/lib/concurrency.ts` — `mapWithConcurrency` (pool, fails fast), `settleWithConcurrency` (never stops).
-- `src/lib/logger.ts` — `logger` (backend), `apiLogger` (API), `dbLogger` (database); console + `LogEntry` table; debug needs `LOG_DEBUG=true`. A message is written as one bounded line (`logLine`) — it may quote text the app did not write. Sign-in failures and security-relevant changes are logged through `src/lib/auth/audit.ts` (`logSignInFailure`, `logSecurityChange`; `auth-security` skill). `GET /api/system/logs?count=false` skips the total (the page's 5 s refresh counts every 6th tick, `COUNT_EVERY_TICKS`); `/api/system/logs/sources` uses a recursive-CTE loose index scan.
+- `src/lib/logger.ts` — `logger` (backend), `apiLogger` (API), `dbLogger` (database); console + `LogEntry` table; debug needs `LOG_DEBUG=true`. A message is written as one bounded line (`logLine`) — it may quote text the app did not write. Sign-in failures and security-relevant changes are logged through `src/lib/auth/audit.ts` (`logSignInFailure`, `logSecurityChange`; `auth-security` skill).
+- `src/lib/audit/` — the audit trail (see "Audit trail"). `GET /api/system/logs?count=false` skips the total (the page's 5 s refresh counts every 6th tick, `COUNT_EVERY_TICKS`); `/api/system/logs/sources` uses a recursive-CTE loose index scan.
 - `src/lib/theme/accent-colors.ts` — accent presets (OKLCH).
 - `src/lib/format.ts`, `src/lib/media/display-title.ts`, `src/lib/media/quality-chips.ts`, `src/lib/media/hover-data.ts`, `src/lib/media/stream-decision.ts` — the one place for dates, titles, quality chips, hover data and transcode decisions (see the `frontend` skill).
 
@@ -243,6 +244,16 @@ An episode row's `title` is the episode's name; the show is `parentTitle`. Name 
 - The lifecycle and query engines share one implementation of both evaluation phases — fix operator/NULL semantics once, in the shared functions. A shared evaluator returning `null` (unknown operator) must match nothing without applying `negate`.
 - Never sync a Plex collection per rule set — membership is the union of every contributing rule set.
 
+### Audit trail (detail in the `auth-security` skill, "Audit logging")
+
+Every change is auditable: `src/lib/db.ts` applies `withAuditTrail` (`src/lib/audit/prisma-audit.ts`), a Prisma query extension that writes one INFO line, source `Audit`, for every create/update/upsert/delete on a model `AUDIT_POLICIES` (`src/lib/audit/models.ts`) marks `always` — the row's name, type and id, the actor, the request and address, and each changed field's previous and new value (credentials masked by `isSecretField`; no line for a write that changes nothing).
+
+- **Every model is classified** (`Record<Prisma.ModelName, AuditPolicy>`, `tests/unit/audit/models.test.ts`): `always` for anything a person configures; `actor` (logged only when a request made the write) for rows the app also writes in volume (`LifecycleAction`, `MediaItem`, `WatchHistory`); `never`, with a reason, for derived or synced data whose subsystem logs it.
+- **The actor** comes from `currentAuditActor()` (`src/lib/audit/context.ts`, an `AsyncLocalStorage` pinned to `globalThis`): an API key principal, else the request scope `withSession` opens (marked `admin` once `getSession()` or `rotateSession()` vouches for it), else the job scope the worker opens around each task (`auditedTaskList`), else `system`. **A route handler not wrapped in `withSession` is wrapped in `withAuditRequest`**.
+- **Raw SQL and cascades are invisible to it**: a raw write to an `always` model logs through `logAuditChange` (as `DELETE /api/servers/[id]` does for rule sets' `serverIds`). A backup restore runs under `withAuditSuppressed` and logs one `logAuditEvent` line.
+- Lifecycle log lines name a rule set through `ruleSetRef` (`src/lib/lifecycle/rule-set-ref.ts`: name, type, sticky setting, id) — names are unique only per media type.
+- Integration tests mock `@/lib/db` with the plain test client, so routes run there without the extension; `tests/integration/audit/prisma-audit.test.ts` runs it against the database.
+
 ### Cross-bundle singletons
 
 In a production build the job worker and the realtime manager (started from `instrumentation.ts`) load their own copy of every module, and the route handlers another. **Any in-process state both sides read or write — a bus, registry, cache, lock — must be pinned to `globalThis` unconditionally** (`globalForX.x ??= new X()`), never with the dev-only HMR idiom (`if (process.env.NODE_ENV !== "production") global… = …`), which is one object in dev and tests and two in production.
@@ -272,7 +283,7 @@ In a production build the job worker and the realtime manager (started from `ins
 - Import as `import { prisma } from "@/lib/db"`. The client is generated to `src/generated/prisma` (types: `@/generated/prisma/client`).
 - `fileSize` is `BigInt`: serialize to string in API responses, convert back on the frontend.
 - Production runs `prisma migrate deploy` then `prisma db push` (the entrypoint always runs both). Schema changes need a migration file for production (`prisma-migration` skill); dev uses `db push`.
-- **A new Prisma model must be placed in `BACKUP_TABLE_ORDER` or `BACKUP_EXCLUDED_TABLES`** (`src/lib/backup/backup-service.ts`; `tests/unit/backup/table-order.test.ts`) — see the `backup-restore` skill.
+- **A new Prisma model must be placed in `BACKUP_TABLE_ORDER` or `BACKUP_EXCLUDED_TABLES`** (`src/lib/backup/backup-service.ts`; `tests/unit/backup/table-order.test.ts`) — see the `backup-restore` skill — **and classified in `AUDIT_POLICIES`** (`src/lib/audit/models.ts`; see "Audit trail").
 - **Mind Postgres' JIT on new raw aggregates**: any statement whose estimated cost passes `jit_above_cost` (100,000) pays ~600 ms of compilation. Correlated per-row subqueries cross it easily (`EXPLAIN ANALYZE` shows a `JIT:` section). Prefer a join or a batched `id = ANY($1)` lookup.
 - **A list as long as a library never goes into one `in` list** (32,767 bind parameters per statement. Prisma 7 splits one over-long `in` into several statements for a `findMany` without `orderBy`/`take`/`skip` — beside a relation filter or a short second list too — and for `updateMany`/`deleteMany`; it refuses with P2029 when that `findMany` has `orderBy`, `take` or `skip`, for `count`/`groupBy`/`aggregate`, and when two long lists share one query). Send ONE array parameter in raw SQL (`= ANY($1::text[])`) or slice through `inChunks`/`findInChunks` (`src/lib/conditions/in-chunks.ts`, `IN_CHUNK_SIZE` 10,000), inside one transaction when it must be all-or-nothing (`tests/integration/lifecycle/large-id-lists.test.ts`).
 - **Indexes earn their place with an `EXPLAIN ANALYZE`**, recorded in the migration (see `0030_query_indexes`). An index no plan picks still costs every write.

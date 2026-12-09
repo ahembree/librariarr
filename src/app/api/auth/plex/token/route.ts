@@ -9,10 +9,11 @@ import { isSsoOverrideActive } from "@/lib/sso/config";
 import { installedVersion } from "@/lib/version/whats-new";
 import { userHasServers } from "@/lib/api/has-servers";
 import { auditMeta, logSignInFailure } from "@/lib/auth/audit";
+import { withAuditRequest } from "@/lib/audit/context";
 
 const PLEX_TOKEN_BUCKET = "plex-token";
 
-export async function POST(request: NextRequest) {
+export const POST = withAuditRequest(async function POST(request: NextRequest) {
   try {
     // Charged only on a failed sign-in (see `reserveAuthAttempt`).
     const limited = peekAuthRateLimit(request, PLEX_TOKEN_BUCKET);
@@ -178,4 +179,4 @@ export async function POST(request: NextRequest) {
       { status: 500 }
     );
   }
-}
+});

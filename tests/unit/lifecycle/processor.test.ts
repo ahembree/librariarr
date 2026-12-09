@@ -1226,7 +1226,7 @@ describe("processLifecycleRules", () => {
     const { logger } = await import("@/lib/logger");
     expect(logger.warn).toHaveBeenCalledWith(
       "Lifecycle",
-      expect.stringMatching(/^Skipping rule set "Orphan hunter" — Rules use Arr criteria but no enabled Radarr instance exists/),
+      expect.stringMatching(/^Skipping rule set "Orphan hunter" \[MOVIE, sticky off, rs1\] — Rules use Arr criteria but no enabled Radarr instance exists/),
     );
     expect(logger.error).not.toHaveBeenCalled();
   });

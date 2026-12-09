@@ -13,6 +13,7 @@ import {
 import { hasRecentLogin } from "@/lib/auth/recent-login";
 import { reauthRequired } from "@/lib/auth/reauth";
 import { announceDisplaySettingsChanged } from "@/lib/settings/display-settings-events";
+import { withAuditRequest } from "@/lib/audit/context";
 
 /**
  * Restore the previously-saved SSO configuration from the snapshot taken on
@@ -33,7 +34,7 @@ import { announceDisplaySettingsChanged } from "@/lib/settings/display-settings-
  *   - The discovery cache is invalidated.
  *   - The snapshot itself is cleared (single-step undo, no history).
  */
-export async function POST(request: NextRequest) {
+export const POST = withAuditRequest(async function POST(request: NextRequest) {
   if (!isSameOriginRequest(request)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -169,4 +170,4 @@ export async function POST(request: NextRequest) {
   announceDisplaySettingsChanged(userId);
 
   return NextResponse.json({ ok: true });
-}
+});

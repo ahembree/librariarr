@@ -218,7 +218,7 @@ describe("detection and execution racing an edit", () => {
       // nor scheduled Movie A's.
       expect(await pendingItems(ruleSet.id)).toEqual([movieB.id]);
       expect(await matchedItems(ruleSet.id)).toEqual([movieB.id]);
-      expect(logger.info).toHaveBeenCalledWith("Lifecycle", expect.stringMatching(/^Left the actions of rule set "Delete movies" as they were/));
+      expect(logger.info).toHaveBeenCalledWith("Lifecycle", expect.stringMatching(/^Left the actions of rule set "Delete movies" \[MOVIE, sticky off, \w+\] as they were/));
 
       await executeLifecycleActions(user.id);
       expect(actedOn().map((a) => a.id)).toEqual([movieB.id]);

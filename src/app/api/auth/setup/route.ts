@@ -6,8 +6,9 @@ import { apiLogger } from "@/lib/logger";
 import { validateRequest, authSetupSchema } from "@/lib/validation";
 import { checkAuthRateLimit, SETUP_BUCKET } from "@/lib/rate-limit/rate-limiter";
 import { installedVersion } from "@/lib/version/whats-new";
+import { withAuditRequest } from "@/lib/audit/context";
 
-export async function POST(request: NextRequest) {
+export const POST = withAuditRequest(async function POST(request: NextRequest) {
   try {
     // Open to anyone until the first admin exists, and each call costs a
     // bcrypt hash: bounded like a login (see `SETUP_BUCKET`).
@@ -101,4 +102,4 @@ export async function POST(request: NextRequest) {
       { status: 500 }
     );
   }
-}
+});

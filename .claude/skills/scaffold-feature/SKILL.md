@@ -73,6 +73,7 @@ Standard test cases: 401 unauthorized, validation errors, CRUD operations, 404 f
 
 ### 6. Backup Service (every new model)
 - Place the new model in `BACKUP_TABLE_ORDER` (backed up and restored) or `BACKUP_EXCLUDED_TABLES` in `src/lib/backup/backup-service.ts` — `tests/unit/backup/table-order.test.ts` fails otherwise (see the `backup-restore` skill)
+- Classify the new model in `AUDIT_POLICIES` (`src/lib/audit/models.ts`): `always` for anything a person configures, `actor`/`never` with a reason — `pnpm build` fails otherwise (see the `auth-security` skill, "Audit logging")
 
 ### 7. Documentation
 - Update relevant doc in `docs/src/content/docs/docs/` or create new MDX file
