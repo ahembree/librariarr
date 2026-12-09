@@ -1684,6 +1684,56 @@ const structuredData = {
       }
 
 
+      /* A tab strip wider than its box fades at the edge it scrolls toward
+         (data-overflow is set by the tabs script). */
+      .tabs[data-overflow="end"] {
+        mask-image: linear-gradient(to right, #000 80%, transparent);
+      }
+
+      .tabs[data-overflow="start"] {
+        mask-image: linear-gradient(to left, #000 80%, transparent);
+      }
+
+      .tabs[data-overflow="both"] {
+        mask-image: linear-gradient(to right, transparent, #000 15%, #000 85%, transparent);
+      }
+
+      @media (max-width: 480px) {
+        .tab {
+          padding: 0.5rem 0.7rem;
+          font-size: 0.84rem;
+        }
+        .tab-count {
+          padding: 0.05rem 0.3rem;
+          font-size: 0.7rem;
+        }
+        .criteria-card {
+          padding: 1rem;
+        }
+      }
+
+      /* Touch screens: controls get a finger-sized target. */
+      @media (pointer: coarse) {
+        .nav-search,
+        .install-copy,
+        .criteria-more,
+        .hero-badge {
+          min-height: 40px;
+        }
+        .nav-search {
+          min-width: 40px;
+          justify-content: center;
+        }
+        .footer-links a,
+        .footer-brand {
+          display: inline-block;
+          padding: 0.6rem 0.25rem;
+        }
+        .footer-links {
+          gap: 0.75rem 1.25rem;
+        }
+      }
+
       /* Rule criteria card */
       .criteria-card {
         border-radius: var(--radius-xl);
@@ -1702,8 +1752,19 @@ const structuredData = {
       }
 
       .criteria-head .criteria-link {
+        display: inline;
         margin-top: 0;
         font-size: 0.875rem;
+      }
+
+      .nowrap {
+        white-space: nowrap;
+      }
+
+      .criteria-head .criteria-link .arrow {
+        display: inline;
+        margin-left: 0.3rem;
+        vertical-align: -0.1em;
       }
 
       /* Groups pack into balanced columns, so uneven group sizes leave no
@@ -2537,7 +2598,7 @@ const structuredData = {
             </button>
           ))}
         </div>
-        <a class="feature-link criteria-link" href="/docs/features/lifecycle-rules/">Every field and operator, explained <svg class="arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+        <a class="feature-link criteria-link" href="/docs/features/lifecycle-rules/">Every field and operator, <span class="nowrap">explained <svg class="arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></span></a>
         </div>
         {criteria.map((lib, i) => (
           <div
@@ -2707,7 +2768,7 @@ const structuredData = {
         </nav>
       </div>
       <p class="footer-copy">
-        Open-source software, licensed under
+        Open-source software, licensed under{" "}
         <a href="https://www.gnu.org/licenses/agpl-3.0.html">AGPL-3.0</a>.
       </p>
     </footer>
@@ -2840,6 +2901,17 @@ const structuredData = {
             list.scrollTo({ left: tab.offsetLeft - (list.clientWidth - tab.offsetWidth) / 2, behavior: "smooth" });
           }
         };
+        // Mark which edges have more tabs past them, for the edge fade.
+        const markOverflow = () => {
+          const more = list.scrollWidth - list.clientWidth > 1;
+          const atStart = list.scrollLeft <= 1;
+          const atEnd = list.scrollLeft >= list.scrollWidth - list.clientWidth - 1;
+          if (!more) list.removeAttribute("data-overflow");
+          else list.setAttribute("data-overflow", atStart ? "end" : atEnd ? "start" : "both");
+        };
+        markOverflow();
+        list.addEventListener("scroll", markOverflow, { passive: true });
+        window.addEventListener("resize", markOverflow);
         // Place the pill without animating, then let it animate from there.
         placeIndicator();
         requestAnimationFrame(() => list.setAttribute("data-indicator", ""));
