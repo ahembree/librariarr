@@ -638,15 +638,6 @@ export abstract class JellyfinCompatClient implements MediaServerClient {
     await this.client.post(sessionPath(sessionId, "Playing/Stop"));
   }
 
-  getImageUrl(path: string): string {
-    // path may be a full Jellyfin image path (e.g. "/Items/{id}/Images/Primary")
-    // or just an item ID.
-    if (path.startsWith("/")) {
-      return `${this.baseURL}${path}${path.includes("?") ? "&" : "?"}api_key=${this.token}`;
-    }
-    return `${this.baseURL}/Items/${path}/Images/Primary?api_key=${this.token}`;
-  }
-
   async fetchImage(
     path: string,
     options?: { width?: number },

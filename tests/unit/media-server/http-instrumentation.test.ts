@@ -124,7 +124,8 @@ describe("the clients share one base-URL spelling", () => {
     const url = await serve();
     const plex = new PlexClient(`${url}/`, "token");
 
-    expect(plex.getImageUrl("/library/metadata/1/thumb")).toBe(`${url}/library/metadata/1/thumb?X-Plex-Token=token`);
+    await plex.fetchImage("/library/metadata/1/thumb");
+    expect(seen.map((request) => request.path)).toEqual(["/library/metadata/1/thumb"]);
 
     markUnreachable(`${url}/`, new Error("down"));
     await expect(plex.getLibraries()).rejects.toMatchObject({ baseURL: url });

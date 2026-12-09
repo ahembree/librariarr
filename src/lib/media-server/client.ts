@@ -144,7 +144,6 @@ export interface MediaServerClient {
   notifySession?(sessionId: string, message: string): Promise<void>;
 
   // Image proxying
-  getImageUrl(path: string): string;
   /**
    * Fetch artwork. `width` is a hint that the caller only needs the image at
    * that width — implementations that can have the media server resize before

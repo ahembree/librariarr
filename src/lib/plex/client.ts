@@ -915,10 +915,6 @@ export class PlexClient implements MediaServerClient {
     });
   }
 
-  getImageUrl(path: string): string {
-    return `${this.baseURL}${path}?X-Plex-Token=${this.token}`;
-  }
-
   async fetchImage(
     path: string,
     options?: { width?: number },

@@ -841,13 +841,6 @@ describe("PlexClient", () => {
     });
   });
 
-  describe("getImageUrl", () => {
-    it("constructs URL with token", () => {
-      const url = client.getImageUrl("/library/metadata/123/thumb");
-      expect(url).toBe("http://plex:32400/library/metadata/123/thumb?X-Plex-Token=test-token");
-    });
-  });
-
   describe("fetchImage", () => {
     const imageResponse = (over: Record<string, unknown> = {}) => ({
       data: Buffer.from("image-data"),
