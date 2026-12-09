@@ -78,8 +78,9 @@ const TOKEN_PARAM = /((?:X-Plex-Token|api_key)=)[^&\s"']+/gi;
 
 /**
  * `text` with the server's token masked wherever it appears — as itself, URL
- * encoded, or as the value of a `X-Plex-Token` / `api_key` parameter (the
- * socket URL `buildRealtimeUrl` makes carries it there).
+ * encoded, or as the value of a `X-Plex-Token` / `api_key` parameter. The URL
+ * `buildRealtimeUrl` makes no longer carries the token; this is the backstop
+ * for an error that quotes it some other way.
  */
 export function redactRealtimeToken(text: string, token: string | null | undefined): string {
   let out = text.replace(TOKEN_PARAM, "$1••••••••");
