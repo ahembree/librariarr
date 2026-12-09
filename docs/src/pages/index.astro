@@ -1668,48 +1668,6 @@ const structuredData = {
         }
       }
 
-      /* "Works with" strip */
-      .works-with {
-        position: relative;
-        max-width: var(--max-width);
-        margin: 0 auto;
-        padding: 3.5rem 1.5rem 1rem;
-        text-align: center;
-      }
-
-      .works-with-logos {
-        list-style: none;
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: center;
-        gap: 0.5rem 2rem;
-        margin-top: 1.1rem;
-      }
-
-      .works-with-logos a {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.55rem;
-        padding: 0.4rem 0.2rem;
-        color: var(--text-muted);
-        font-family: var(--font-display);
-        font-size: 1rem;
-        font-weight: 600;
-        letter-spacing: -0.01em;
-        text-decoration: none;
-        opacity: 0.75;
-        transition: color 0.2s, opacity 0.2s;
-      }
-
-      .works-with-logos a:hover {
-        color: var(--brand);
-        opacity: 1;
-      }
-
-      .works-with-logos svg {
-        width: 1.3rem;
-        height: 1.3rem;
-      }
 
       /* Rule criteria card */
       .criteria-card {
@@ -2081,7 +2039,6 @@ const structuredData = {
         .tab,
         .hero-badge,
         .install-copy,
-        .works-with-logos a,
         .hub-node rect {
           transition: none;
         }
@@ -2237,23 +2194,72 @@ const structuredData = {
         </div>
       </div>
 
-      <div class="works-with reveal">
-        <span class="eyebrow">Works with</span>
-        <ul class="works-with-logos">
-          {INTEGRATIONS.map((item) => (
-            <li>
-              <a href={item.href} style={`--brand: ${item.brand}`}>
-                {item.mode === "fill" ? (
-                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" set:html={item.icon} />
+      <section class="section hub-section" style="padding-bottom: 0;">
+        <div class="section-heading reveal">
+          <span class="section-eyebrow">Built to integrate</span>
+          <h2>One hub for your whole media stack</h2>
+          <p>
+            Librariarr syncs from your media servers, then acts through the apps
+            you already run.
+          </p>
+        </div>
+
+        <div class="hub reveal">
+          <svg class="hub-diagram" viewBox="0 0 960 420" role="group" aria-label="Media servers feed Librariarr, which acts through Sonarr, Radarr, Lidarr, Seerr, and Tracearr">
+            <text class="hub-label" x={40 + NODE.w / 2} y={leftNodes[0].cy - 46} text-anchor="middle">Media servers</text>
+            <text class="hub-label" x={720 + NODE.w / 2} y="22" text-anchor="middle">Arr stack &amp; companions</text>
+
+            {leftNodes.map((n) => (
+              <g style={`--brand: ${n.brand}`}>
+                <path class="hub-wire" d={leftPath(n.cy)} />
+                <path class="hub-flow" d={leftPath(n.cy)} />
+              </g>
+            ))}
+            {rightNodes.map((n) => (
+              <g style={`--brand: ${n.brand}`}>
+                <path class="hub-wire" d={rightPath(n.cy)} />
+                <path class="hub-flow" d={rightPath(n.cy)} />
+              </g>
+            ))}
+
+            <g class="hub-core">
+              <rect x={HUB.x} y={HUB.y} width={HUB.w} height={HUB.h} rx="20" />
+              <g transform={`translate(${HUB.x + HUB.w / 2 - 22} ${HUB.y + 20})`}>
+                <LogoMark id="hub" size={44} />
+              </g>
+              <text x={HUB.x + HUB.w / 2} y={HUB.y + 94} text-anchor="middle">Librariarr</text>
+            </g>
+
+            {[...leftNodes, ...rightNodes].map((n) => (
+              <a class="hub-node" href={n.href} style={`--brand: ${n.brand}`}>
+                <rect x={n.x} y={n.cy - NODE.h / 2} width={NODE.w} height={NODE.h} rx="14" />
+                <circle cx={n.x + 30} cy={n.cy} r="16" class="hub-node-icon-bg" />
+                {n.mode === "fill" ? (
+                  <svg x={n.x + 20} y={n.cy - 10} width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" set:html={n.icon} />
                 ) : (
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={item.icon} />
+                  <svg x={n.x + 20} y={n.cy - 10} width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={n.icon} />
                 )}
+                <text x={n.x + 58} y={n.cy + 5}>{n.name}</text>
+              </a>
+            ))}
+          </svg>
+
+          <div class="integration-logos hub-fallback" data-reveal-stagger>
+            {INTEGRATIONS.map((item) => (
+              <a class="integration-chip" href={item.href} style={`--brand: ${item.brand}`}>
+                <span class="integration-icon">
+                  {item.mode === "fill" ? (
+                    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" set:html={item.icon} />
+                  ) : (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={item.icon} />
+                  )}
+                </span>
                 {item.name}
               </a>
-            </li>
-          ))}
-        </ul>
-      </div>
+            ))}
+          </div>
+        </div>
+      </section>
     </div>
 
     <section class="section">
@@ -2571,73 +2577,6 @@ const structuredData = {
       </div>
     
 </section>
-
-    <section class="section hub-section" style="padding-top: 0;">
-      <div class="section-heading reveal">
-        <span class="section-eyebrow">Built to integrate</span>
-        <h2>One hub for your whole media stack</h2>
-        <p>
-          Librariarr syncs from your media servers, then acts through the apps
-          you already run.
-        </p>
-      </div>
-
-      <div class="hub reveal">
-        <svg class="hub-diagram" viewBox="0 0 960 420" role="group" aria-label="Media servers feed Librariarr, which acts through Sonarr, Radarr, Lidarr, Seerr, and Tracearr">
-          <text class="hub-label" x={40 + NODE.w / 2} y={leftNodes[0].cy - 46} text-anchor="middle">Media servers</text>
-          <text class="hub-label" x={720 + NODE.w / 2} y="22" text-anchor="middle">Arr stack &amp; companions</text>
-
-          {leftNodes.map((n) => (
-            <g style={`--brand: ${n.brand}`}>
-              <path class="hub-wire" d={leftPath(n.cy)} />
-              <path class="hub-flow" d={leftPath(n.cy)} />
-            </g>
-          ))}
-          {rightNodes.map((n) => (
-            <g style={`--brand: ${n.brand}`}>
-              <path class="hub-wire" d={rightPath(n.cy)} />
-              <path class="hub-flow" d={rightPath(n.cy)} />
-            </g>
-          ))}
-
-          <g class="hub-core">
-            <rect x={HUB.x} y={HUB.y} width={HUB.w} height={HUB.h} rx="20" />
-            <g transform={`translate(${HUB.x + HUB.w / 2 - 22} ${HUB.y + 20})`}>
-              <LogoMark id="hub" size={44} />
-            </g>
-            <text x={HUB.x + HUB.w / 2} y={HUB.y + 94} text-anchor="middle">Librariarr</text>
-          </g>
-
-          {[...leftNodes, ...rightNodes].map((n) => (
-            <a class="hub-node" href={n.href} style={`--brand: ${n.brand}`}>
-              <rect x={n.x} y={n.cy - NODE.h / 2} width={NODE.w} height={NODE.h} rx="14" />
-              <circle cx={n.x + 30} cy={n.cy} r="16" class="hub-node-icon-bg" />
-              {n.mode === "fill" ? (
-                <svg x={n.x + 20} y={n.cy - 10} width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" set:html={n.icon} />
-              ) : (
-                <svg x={n.x + 20} y={n.cy - 10} width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={n.icon} />
-              )}
-              <text x={n.x + 58} y={n.cy + 5}>{n.name}</text>
-            </a>
-          ))}
-        </svg>
-
-        <div class="integration-logos hub-fallback" data-reveal-stagger>
-          {INTEGRATIONS.map((item) => (
-            <a class="integration-chip" href={item.href} style={`--brand: ${item.brand}`}>
-              <span class="integration-icon">
-                {item.mode === "fill" ? (
-                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" set:html={item.icon} />
-                ) : (
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={item.icon} />
-                )}
-              </span>
-              {item.name}
-            </a>
-          ))}
-        </div>
-      </div>
-    </section>
 
     <section class="cta">
       <div class="cta-box reveal">
