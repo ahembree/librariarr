@@ -91,8 +91,10 @@ describe("Backup endpoints", () => {
       setMockSession({ userId: user.id, isLoggedIn: true });
 
       const response = await callRoute(listBackups, { url: "/api/backup" });
-      const body = await expectJson<{ backups: unknown[] }>(response, 200);
+      const body = await expectJson<{ backups: unknown[]; credentialsEncryptedWithoutPassword: boolean }>(response, 200);
       expect(body.backups).toEqual([]);
+      // What protects the credentials of a backup written without a password: this install's key.
+      expect(body.credentialsEncryptedWithoutPassword).toBe(true);
     });
 
     it("returns list of backups", async () => {

@@ -44,6 +44,24 @@ export const UNENCRYPTED_FIELDS: Record<string, string> = {
   "TrashManagedResource.lastSyncHash": "hash of the last synced TRaSH resource, to skip unchanged ones; not a credential",
 };
 
+/**
+ * The encrypted columns that may be NULL (`tests/unit/secrets/fields.test.ts`
+ * pins this to the schema). A credential that has to be dropped — one the key
+ * in use cannot read — becomes NULL in these and an empty string in the rest.
+ */
+export const NULLABLE_ENCRYPTED_FIELDS: ReadonlySet<string> = new Set([
+  "User.plexToken",
+  "AppSettings.oidcClientSecret",
+  "AppSettings.aiApiKey",
+  "AppSettings.backupEncryptionPassword",
+  "AppSettings.discordWebhookUrl",
+]);
+
+/** What "no credential" is in a column: NULL where it may be, an empty string where it is required. */
+export function clearedSecretValue(model: string, field: string): null | "" {
+  return NULLABLE_ENCRYPTED_FIELDS.has(`${model}.${field}`) ? null : "";
+}
+
 export type EncryptedModel = keyof typeof ENCRYPTED_FIELDS;
 
 /** Every encrypted column and JSON key, by name. */

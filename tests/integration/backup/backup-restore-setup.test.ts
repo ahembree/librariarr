@@ -111,6 +111,7 @@ describe("POST /api/backup/restore-setup", () => {
       ) => {
         onProgress({ phase: "truncate", message: "Clearing existing data..." });
         onProgress({ phase: "restore", message: "Restoring user (1 rows)...", table: "user", tableIndex: 1, tableCount: 23, rowsInserted: 0, totalRows: 1 });
+        return { credentialsNotRestored: 0 };
       }
     );
 
@@ -142,7 +143,7 @@ describe("POST /api/backup/restore-setup", () => {
   });
 
   it("passes passphrase to restoreBackup", async () => {
-    mockRestoreBackup.mockResolvedValue(undefined);
+    mockRestoreBackup.mockResolvedValue({ credentialsNotRestored: 0 });
 
     const response = await callRoute(POST, {
       url: "/api/backup/restore-setup",
@@ -223,7 +224,9 @@ describe("POST /api/backup/restore-setup", () => {
 
   it("answers 409 to a second restore while one is in flight", async () => {
     let finish!: () => void;
-    mockRestoreBackup.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+    mockRestoreBackup.mockImplementationOnce(
+      () => new Promise((resolve) => (finish = () => resolve({ credentialsNotRestored: 0 }))),
+    );
 
     const first = await callRoute(POST, {
       url: "/api/backup/restore-setup",
@@ -246,7 +249,7 @@ describe("POST /api/backup/restore-setup", () => {
   });
 
   it("does not require authentication (setup endpoint)", async () => {
-    mockRestoreBackup.mockResolvedValue(undefined);
+    mockRestoreBackup.mockResolvedValue({ credentialsNotRestored: 0 });
 
     // No session set - should still work when no users exist
     const response = await callRoute(POST, {
@@ -285,7 +288,7 @@ describe("POST /api/backup/restore-setup", () => {
     // The lease was given back.
     await cleanDatabase();
     mockBackupFileExists.mockResolvedValue(true);
-    mockRestoreBackup.mockResolvedValue(undefined);
+    mockRestoreBackup.mockResolvedValue({ credentialsNotRestored: 0 });
     const after = await callRoute(POST, {
       url: "/api/backup/restore-setup",
       method: "POST",

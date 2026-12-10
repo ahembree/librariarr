@@ -3,13 +3,15 @@ import { withSession } from "@/lib/auth/with-session";
 import { createBackup, getBackupPassphrase, listBackups } from "@/lib/backup/backup-service";
 import { validateRequest, backupCreateSchema } from "@/lib/validation";
 import { sanitizeErrorDetail } from "@/lib/api/sanitize";
-import { apiLogger } from "@/lib/logger";
+import { encryptionKeyId } from "@/lib/secrets/stored-secrets";
 import { hasRecentLogin } from "@/lib/auth/recent-login";
 import { reauthRequired } from "@/lib/auth/reauth";
 
 export const GET = withSession(async () => {
   const backups = await listBackups();
-  return NextResponse.json({ backups });
+  // Whether a backup written without a password keeps its credentials
+  // encrypted (under this install's key), for the panel's wording.
+  return NextResponse.json({ backups, credentialsEncryptedWithoutPassword: encryptionKeyId() !== null });
 });
 
 export const POST = withSession(async (session, request: NextRequest) => {
@@ -28,14 +30,8 @@ export const POST = withSession(async (session, request: NextRequest) => {
   try {
     const passphrase = data.passphrase ?? (await getBackupPassphrase());
     const configOnly = !data.includeMediaData;
-    if (!passphrase) {
-      // A config backup carries the Plex token, every Arr API key and the
-      // OIDC client secret verbatim. Anyone who can download it holds them.
-      apiLogger.warn(
-        "Backup",
-        "Creating an UNENCRYPTED backup — it contains plaintext secrets. Set a backup encryption password under Settings → General."
-      );
-    }
+    // Without a passphrase the credentials in the file stay encrypted under
+    // this install's key; `createBackup` warns when it has neither.
     const filename = await createBackup(passphrase, configOnly);
     return NextResponse.json({ success: true, filename });
   } catch (error) {

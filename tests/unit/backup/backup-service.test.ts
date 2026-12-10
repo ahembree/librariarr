@@ -221,7 +221,8 @@ describe("createBackup", () => {
       ssoMode: "OIDC",
       oidcIssuer: "https://idp.example.com",
       oidcClientId: "client-xyz",
-      oidcClientSecret: "super-secret",
+      // No passphrase: the secret is in the file, encrypted under the install's key.
+      oidcClientSecret: expect.stringMatching(/^enc:v1:/),
       oidcScopes: "openid profile email",
       oidcUsernameClaim: "preferred_username",
       forwardAuthUserHeader: "Remote-User",

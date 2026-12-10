@@ -241,6 +241,10 @@ export interface BackupEntry {
   tables?: Record<string, number>;
   encrypted: boolean;
   configOnly?: boolean;
+  /** Its credentials are encrypted under an install's key (a backup written without a password). */
+  credentialsEncrypted?: boolean;
+  /** Whether this install holds that key; false means a restore leaves the credentials empty. */
+  credentialsRestorable?: boolean;
 }
 
 // ─── Constants ───

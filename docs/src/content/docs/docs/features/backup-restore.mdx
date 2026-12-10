@@ -50,17 +50,28 @@ Backups can be encrypted with a passphrase for security.
 - Minimum passphrase length: 8 characters
 - Uses strong encryption (AES-256-GCM) with brute-force-resistant key derivation
 
-Set the encryption password in **Settings → General → Backup & Restore**. While no password is set, the Create Backup panel shows a warning and every backup written (manual or scheduled) is logged as unencrypted in System Logs.
+Set the encryption password in **Settings → General → Backup & Restore**.
+
+### Without a password
+
+A backup written without a password is a readable file, but the credentials in it are not: your Plex token, media-server and integration API keys, the OIDC client secret, the AI key and the Discord webhook stay encrypted with this install's [encryption key](/docs/advanced/security-hardening/#stored-credentials), exactly as they are in the database. The backup list marks these backups **credentials encrypted**.
+
+- **Restoring where the same key is present** (the same install, or one started with the same `ENCRYPTION_KEY` or `/config/.encryption-key`) restores everything.
+- **Restoring anywhere else** restores everything *except* those credentials: servers, integrations, rule sets, settings and the account come back, and each token and API key is left empty to be entered again in Settings. The backup list shows **credentials need the original encryption key** and the restore dialog says so before you start; the log lists what was left out. If SSO is your only way to sign in, restore with the original key (or use a password-protected backup), since the OIDC client secret is one of them.
+
+Set a password for a backup that restores anywhere: the whole file is then encrypted with it and carries the credentials themselves.
+
+If credential encryption is off (no encryption key is available, or `DISABLE_SECRET_ENCRYPTION` is set) and no password is set either, the backup holds the credentials in plaintext; the Create Backup panel warns about it and each such backup is logged as unencrypted in System Logs.
 
 <Aside type="danger">
   If you lose the encryption passphrase, encrypted backups **cannot be recovered**. There is no passphrase reset or recovery mechanism. Store your passphrase securely.
 </Aside>
 
 <Aside type="caution">
-  Backups contain **plaintext secrets** — Plex tokens, Sonarr/Radarr/Lidarr/Seerr API keys, the OIDC client secret, and the saved backup encryption password itself. Encrypted backups are strongly recommended whenever the file may leave the host or be stored on shared media.
+  A password-protected backup contains the credentials themselves — Plex tokens, Sonarr/Radarr/Lidarr/Seerr API keys, the OIDC client secret, and the saved backup encryption password — so it is exactly as safe as its password. A backup without a password keeps them encrypted, but with a key that, unless you set `ENCRYPTION_KEY` yourself, sits in the same `/config` folder as the backups: copy the backups alone off the host, not the whole folder, or use a password.
 </Aside>
 
-This is so even though the same credentials are [encrypted in the database](/docs/advanced/security-hardening/#stored-credentials): a backup holds the credentials themselves rather than the form tied to this install's encryption key, which is what lets it restore onto a new install. A restore encrypts them again under the key of the install it is restored to. While a stored credential cannot be decrypted (a lost encryption key), no backup can be created.
+Either way a restore encrypts the credentials again under the key of the install it is restored to. While a stored credential cannot be decrypted (a lost encryption key), no backup can be created.
 
 ### What's included
 

@@ -394,6 +394,8 @@ export default function SettingsPage() {
   const [downloadingBackups, setDownloadingBackups] = useState<string[]>([]);
   const [restoreProgress, setRestoreProgress] = useState<string | null>(null);
   const [hasBackupPassword, setHasBackupPassword] = useState(false);
+  // Without a password, a backup keeps its credentials encrypted under this install's key.
+  const [backupCredentialsKeyEncrypted, setBackupCredentialsKeyEncrypted] = useState(false);
   const [savingBackupPassword, setSavingBackupPassword] = useState(false);
   const [logRetentionInput, setLogRetentionInput] = useState("7");
   const [savingLogRetention, setSavingLogRetention] = useState(false);
@@ -806,6 +808,7 @@ export default function SettingsPage() {
       if (listRes.ok) {
         const data = await listRes.json();
         setBackups(data.backups ?? []);
+        setBackupCredentialsKeyEncrypted(data.credentialsEncryptedWithoutPassword === true);
       }
       if (encRes.ok) {
         const data = await encRes.json();
@@ -1918,6 +1921,7 @@ export default function SettingsPage() {
       let buffer = "";
       let lastError: string | null = null;
       let completed = false;
+      let notRestored = 0;
 
       while (true) {
         const { done, value } = await reader.read();
@@ -1933,6 +1937,7 @@ export default function SettingsPage() {
               setRestoreProgress(event.message);
             } else if (event.type === "complete") {
               completed = true;
+              if (typeof event.credentialsNotRestored === "number") notRestored = event.credentialsNotRestored;
             } else if (event.type === "error") {
               lastError = event.message;
             }
@@ -1941,7 +1946,8 @@ export default function SettingsPage() {
       }
 
       if (completed) {
-        window.location.href = "/login";
+        // The login page says so when the backup's credentials could not be restored.
+        window.location.href = notRestored > 0 ? `/login?credentials_not_restored=${notRestored}` : "/login";
       } else {
         toast.error("Restore failed", { description: lastError || undefined });
       }
@@ -2361,6 +2367,7 @@ export default function SettingsPage() {
               downloadingBackups={downloadingBackups}
               restoreProgress={restoreProgress}
               hasBackupPassword={hasBackupPassword}
+              backupCredentialsKeyEncrypted={backupCredentialsKeyEncrypted}
               savingBackupPassword={savingBackupPassword}
               onBackupScheduleChange={handleBackupScheduleChange}
               onBackupRetentionCountChange={setBackupRetentionCount}

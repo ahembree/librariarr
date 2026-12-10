@@ -108,6 +108,8 @@ interface GeneralTabProps {
   downloadingBackups: readonly string[];
   restoreProgress: string | null;
   hasBackupPassword: boolean;
+  /** Without a password, a backup keeps its credentials encrypted under this install's key. */
+  backupCredentialsKeyEncrypted: boolean;
   savingBackupPassword: boolean;
   onBackupScheduleChange: (value: string) => void;
   onBackupRetentionCountChange: (value: number) => void;
@@ -168,6 +170,7 @@ export function GeneralTab({
   downloadingBackups,
   restoreProgress,
   hasBackupPassword,
+  backupCredentialsKeyEncrypted,
   savingBackupPassword,
   onBackupScheduleChange,
   onBackupRetentionCountChange,
@@ -593,7 +596,11 @@ export function GeneralTab({
               </div>
             ) : !hasBackupPassword && !showPasswordForm ? (
               <div className="space-y-2">
-                <p className="text-sm text-muted-foreground">No encryption password set — backups are unencrypted.</p>
+                <p className="text-sm text-muted-foreground">
+                  {backupCredentialsKeyEncrypted
+                    ? "No encryption password set — backups are readable, with the credentials in them encrypted by this install's key."
+                    : "No encryption password set — backups are unencrypted."}
+                </p>
                 <Button variant="outline" size="sm" onClick={() => setShowPasswordForm(true)}>Set Password</Button>
               </div>
             ) : (
@@ -651,7 +658,9 @@ export function GeneralTab({
             </p>
             {!hasBackupPassword && (
               <p className="mt-2 text-xs text-amber">
-                No encryption password is set, so this backup will be written unencrypted. Backups contain your Plex token, integration API keys and SSO client secret in plaintext — set an encryption password above before creating or downloading one.
+                {backupCredentialsKeyEncrypted
+                  ? "No encryption password is set. Your Plex token, integration API keys and SSO client secret are kept encrypted in this backup with this install's encryption key, so they restore only where that key is present — on another install everything else restores and they must be entered again. Set an encryption password above for a backup that restores anywhere."
+                  : "No encryption password is set, so this backup will be written unencrypted. Backups contain your Plex token, integration API keys and SSO client secret in plaintext — set an encryption password above before creating or downloading one."}
               </p>
             )}
           </div>
@@ -677,6 +686,10 @@ export function GeneralTab({
                             ? ` — ${Object.values(b.tables).reduce((a, c) => a + c, 0).toLocaleString()} rows`
                             : " — rows unknown"}
                           {b.encrypted && " — encrypted"}
+                          {b.credentialsEncrypted &&
+                            (b.credentialsRestorable === false
+                              ? " — credentials need the original encryption key"
+                              : " — credentials encrypted")}
                           {b.configOnly !== undefined ? (b.configOnly !== false ? " — config only" : " — full") : ""}
                         </p>
                       </div>
@@ -761,6 +774,13 @@ export function GeneralTab({
           onRestoreBackup(confirmRestore.filename, confirmRestore.encrypted ? restorePassphraseInput : undefined);
         }}
       >
+          {confirmRestore?.credentialsEncrypted && confirmRestore.credentialsRestorable === false && (
+            <p className="text-xs text-amber">
+              The credentials in this backup were encrypted with a different encryption key. Everything else will be
+              restored; tokens, API keys and the SSO client secret will be empty and must be entered again in
+              Settings. If SSO is your only way to sign in, restore with the original key instead.
+            </p>
+          )}
           {confirmRestore?.encrypted && (
             <div className="space-y-1.5">
               <Label htmlFor="restore-passphrase">Passphrase</Label>

@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { getEncryptionKey, secretEncryptionDisabled } from "@/lib/secrets/key";
 import { StoredSecretError, isEncryptedSecret, openSecret, sealSecret } from "@/lib/secrets/secret-box";
 
@@ -43,6 +44,46 @@ export function decryptStoredSecret<T extends string | null | undefined>(field: 
     if (error instanceof StoredSecretError) status.unreadable = true;
     throw error;
   }
+}
+
+/**
+ * The credential an encrypted value holds, or `undefined` when the key in use
+ * cannot open it — for a value that came from somewhere else (a backup made
+ * on another install), where that is an answer rather than a fault, so it
+ * does not raise the unreadable status.
+ */
+export function openForeignSecret(field: string, stored: string): string | undefined {
+  if (!isEncryptedSecret(stored)) return stored;
+  const key = getEncryptionKey();
+  if (key.status !== "ready") return undefined;
+  try {
+    return openSecret(key.key, field, stored);
+  } catch (error) {
+    if (error instanceof StoredSecretError) return undefined;
+    throw error;
+  }
+}
+
+/**
+ * A short public name for the key this install can decrypt with, or null
+ * when it has none. An HMAC of a constant: it identifies the key and gives
+ * nothing of it away. A backup whose credentials are kept encrypted records
+ * it, so a listing can say whether this install can restore them.
+ */
+export function readableKeyId(): string | null {
+  let key;
+  try {
+    key = getEncryptionKey();
+  } catch {
+    return null;
+  }
+  if (key.status !== "ready") return null;
+  return createHmac("sha256", key.key).update("librariarr encryption key id").digest("hex").slice(0, 16);
+}
+
+/** The id of the key credentials are being encrypted with, or null while they are not (encryption off, or no key). */
+export function encryptionKeyId(): string | null {
+  return secretEncryptionDisabled() ? null : readableKeyId();
 }
 
 export type SecretEncryptionMode = "active" | "disabled" | "unavailable";

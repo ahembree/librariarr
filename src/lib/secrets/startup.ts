@@ -2,7 +2,7 @@ import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { isTruthyFlag } from "@/lib/env-flag";
 import { logAuditChange, logAuditEvent } from "@/lib/audit/prisma-audit";
-import { ENCRYPTED_FIELDS, ENCRYPTED_JSON_KEYS, type EncryptedModel } from "@/lib/secrets/fields";
+import { ENCRYPTED_FIELDS, ENCRYPTED_JSON_KEYS, clearedSecretValue, type EncryptedModel } from "@/lib/secrets/fields";
 import { ENCRYPTION_KEY_FILE, secretEncryptionDisabled } from "@/lib/secrets/key";
 import {
   StoredSecretError,
@@ -64,15 +64,6 @@ function decide(field: string, stored: string, disabled: boolean): Outcome {
   }
 }
 
-async function nullableColumns(table: string): Promise<Set<string>> {
-  const rows = await prisma.$queryRawUnsafe<{ column_name: string }[]>(
-    `SELECT column_name FROM information_schema.columns
-     WHERE table_schema = current_schema() AND table_name = $1 AND is_nullable = 'YES'`,
-    table,
-  );
-  return new Set(rows.map((row) => row.column_name));
-}
-
 function count(summary: StoredSecretsSummary, kind: "encrypt" | "decrypt") {
   if (kind === "encrypt") summary.encrypted++;
   else summary.decrypted++;
@@ -84,7 +75,6 @@ async function passOverColumns(summary: StoredSecretsSummary, disabled: boolean,
     const rows = await prisma.$queryRawUnsafe<Array<Record<string, string | null>>>(
       `SELECT "id", ${columns} FROM "${table}"`,
     );
-    let nullable: Set<string> | undefined;
     for (const row of rows) {
       for (const field of fields) {
         const stored = row[field];
@@ -94,9 +84,8 @@ async function passOverColumns(summary: StoredSecretsSummary, disabled: boolean,
         if (outcome.kind === "unreadable") {
           summary.unreadable++;
           if (!reset) continue;
-          nullable ??= await nullableColumns(table);
           const changed = await prisma.$executeRawUnsafe(
-            `UPDATE "${table}" SET "${field}" = ${nullable.has(field) ? "NULL" : "''"} WHERE "id" = $1 AND "${field}" = $2`,
+            `UPDATE "${table}" SET "${field}" = ${clearedSecretValue(table, field) === null ? "NULL" : "''"} WHERE "id" = $1 AND "${field}" = $2`,
             row.id,
             stored,
           );
