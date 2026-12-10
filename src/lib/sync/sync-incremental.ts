@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { decryptRawRow } from "@/lib/secrets/stored-secrets";
 import { logger } from "@/lib/logger";
 import { createMediaServerClient } from "@/lib/media-server/factory";
 import type { MediaMetadataItem } from "@/lib/media-server/types";
@@ -160,7 +161,7 @@ export async function syncMediaServerItems(
     `SELECT "id","name","url","accessToken","type","tlsSkipVerify","enabled","userId" FROM "MediaServer" WHERE "id"=$1`,
     serverId,
   );
-  const server = serverRows[0];
+  const server = serverRows[0] && decryptRawRow(serverRows[0], ["accessToken"]);
   if (!server) return skipped("server not found");
   if (!server.enabled) return skipped("server disabled");
 

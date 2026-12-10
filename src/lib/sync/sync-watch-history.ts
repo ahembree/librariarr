@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { decryptRawRow } from "@/lib/secrets/stored-secrets";
 import { createMediaServerClient } from "@/lib/media-server/factory";
 import { logger } from "@/lib/logger";
 import { reconcileWatchStateFromHistory } from "@/lib/sync/watch-reconcile";
@@ -141,7 +142,7 @@ export async function syncWatchHistory(
   if (serverRows.length === 0) {
     throw new Error(`MediaServer not found: ${serverId}`);
   }
-  const server = serverRows[0];
+  const server = decryptRawRow(serverRows[0], ["accessToken"]);
 
   if (!server.enabled) {
     logger.info(

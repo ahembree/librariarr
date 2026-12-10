@@ -76,6 +76,8 @@ export function AuthenticatedShell({
   // mounted to close.
   const [whatsNewDue] = useState(() => shell === null || shell.getSnapshot().whatsNewDue);
   const [unreachableServers, setUnreachableServers] = useState<UnreachableServer[]>([]);
+  // As the layout read it: it changes only with a restart (or the first failed read).
+  const [credentialsUnreadable] = useState(() => shell?.getSnapshot().credentialsUnreadable ?? false);
   useScrollToTop();
 
   const checkMaintenance = useCallback(() => {
@@ -180,6 +182,15 @@ export function AuthenticatedShell({
           </header>
         ) : (
           <Topbar />
+        )}
+        {credentialsUnreadable && (
+          <Link
+            href="/settings#system"
+            className="flex shrink-0 items-center justify-center gap-2 bg-destructive/15 border-b border-destructive/30 px-4 py-1.5 text-sm text-destructive hover:bg-destructive/20 transition-colors"
+          >
+            <AlertTriangle className="h-3.5 w-3.5" />
+            <span>Stored credentials cannot be decrypted &mdash; check the encryption key</span>
+          </Link>
         )}
         {unreachableServers.length > 0 && (
           <Link

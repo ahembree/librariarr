@@ -60,6 +60,8 @@ Set the encryption password in **Settings → General → Backup & Restore**. Wh
   Backups contain **plaintext secrets** — Plex tokens, Sonarr/Radarr/Lidarr/Seerr API keys, the OIDC client secret, and the saved backup encryption password itself. Encrypted backups are strongly recommended whenever the file may leave the host or be stored on shared media.
 </Aside>
 
+This is so even though the same credentials are [encrypted in the database](/docs/advanced/security-hardening/#stored-credentials): a backup holds the credentials themselves rather than the form tied to this install's encryption key, which is what lets it restore onto a new install. A restore encrypts them again under the key of the install it is restored to. While a stored credential cannot be decrypted (a lost encryption key), no backup can be created.
+
 ### What's included
 
 Configuration backups capture every column of the configuration tables, including:

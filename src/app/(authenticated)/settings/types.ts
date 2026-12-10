@@ -194,6 +194,8 @@ export interface SystemInfo {
   latestMigration: string;
   databaseSize: string;
   stats: { mediaItems: number; enabledLibraries: number; totalLibraries: number; servers: number };
+  /** Encryption at rest of stored credentials (`src/lib/secrets/`). */
+  secretEncryption?: { mode: "active" | "disabled" | "unavailable"; unreadable: boolean };
 }
 
 /**

@@ -1,5 +1,6 @@
 import { logAuditChange } from "@/lib/audit/prisma-audit";
 import { prisma } from "@/lib/db";
+import { decryptRawRow } from "@/lib/secrets/stored-secrets";
 import { createMediaServerClient } from "@/lib/media-server/factory";
 import { isMediaItemNotFound, type MediaServerClient } from "@/lib/media-server/client";
 import { PlexClient } from "@/lib/plex/client";
@@ -963,7 +964,7 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
       serverId,
     );
     if (serverRows.length === 0) throw new Error(`MediaServer not found: ${serverId}`);
-    let server = serverRows[0];
+    let server = decryptRawRow(serverRows[0], ["accessToken"]);
     syncUserId = server.userId;
 
     // If the server was disabled, cancel the sync job gracefully

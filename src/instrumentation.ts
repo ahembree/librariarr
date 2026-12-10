@@ -1,6 +1,19 @@
 export async function register() {
   // Only run background workers on the server side (not during build or in edge runtime)
   if (process.env.NEXT_RUNTIME === "nodejs") {
+    // Encrypt the credentials an earlier release stored as plaintext, and find
+    // any the key in use cannot read — before the worker and the realtime
+    // connections start reading them. Caught for the same reason as below.
+    const { prepareStoredSecrets } = await import("@/lib/secrets/startup");
+    await prepareStoredSecrets().catch(async (error) => {
+      const [{ logger }, { describeAuditError }] = await Promise.all([
+        import("@/lib/logger"),
+        import("@/lib/audit/prisma-audit"),
+      ]);
+      // The error's first line only: a database error can quote the statement's values.
+      logger.error("Secrets", `Failed to check the stored credentials (${describeAuditError(error)})`);
+    });
+
     // Clean up sync jobs orphaned by a previous restart before starting the
     // worker — awaited, because the worker's first job can be the interrupted
     // sync itself, and its "already running" guard reads the very RUNNING row

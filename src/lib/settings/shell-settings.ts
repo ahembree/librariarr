@@ -2,6 +2,7 @@ import { cache } from "react";
 import { getSession } from "@/lib/auth/session";
 import { authMethodLabel } from "@/lib/auth/auth-method";
 import { prisma } from "@/lib/db";
+import { secretEncryptionStatus } from "@/lib/secrets/stored-secrets";
 import { ACCENT_NAMES } from "@/lib/theme/accent-colors";
 import { installedVersion, whatsNewDue } from "@/lib/version/whats-new";
 import { loadLibraryTypes } from "@/lib/media/library-types";
@@ -66,5 +67,6 @@ export const loadShellSettings = cache(async (userId: string): Promise<ShellSett
     whatsNewDue: whatsNewDue(settings?.lastSeenVersion ?? null, installedVersion()),
     libraryTypes,
     maintenanceActive: settings?.maintenanceMode ?? false,
+    credentialsUnreadable: secretEncryptionStatus().unreadable,
   };
 });

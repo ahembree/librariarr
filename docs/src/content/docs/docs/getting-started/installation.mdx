@@ -94,6 +94,10 @@ Librariarr runs as a Docker container. The recommended setup uses Docker Compose
      `SESSION_SECRET` is auto-generated and saved to `/config/.session-secret` if not set. To provide your own, set it in `.env` (must be at least 32 characters — generate with `openssl rand -base64 32`). Changing the secret after deployment will invalidate all active sessions.
    </Aside>
 
+   <Aside type="caution">
+     Librariarr also generates `/config/.encryption-key` on first start and encrypts the credentials it stores with it. Keep the `./config` folder with the database: see [Persistent Data](#persistent-data).
+   </Aside>
+
 3. **Start the stack**
 
    ```bash
@@ -113,6 +117,9 @@ Librariarr runs as a Docker container. The recommended setup uses Docker Compose
 | `DATABASE_URL` | Yes | — | PostgreSQL connection URL (provided in the docker-compose.yml above) |
 | `DB_PASSWORD` | Yes (Docker Compose) | — | Read by Docker Compose, not by the app: the compose files above substitute it into `DATABASE_URL`, and for the bundled database it also sets the Postgres password. Letters and digits only. The bundled Postgres applies it only when its volume is first created. Not needed if you write the password into `DATABASE_URL` yourself. |
 | `SESSION_SECRET` | No | Auto-generated | Random string (32+ characters) used to secure your login sessions. Auto-generated and saved to `/config/.session-secret` if not set. A value shorter than 32 characters is refused and the app will not start. |
+| `ENCRYPTION_KEY` | No | Auto-generated | Random string (32+ characters) used to encrypt the credentials Librariarr stores in its database (Plex tokens, media-server and integration API keys, the OIDC client secret, the AI key, the Discord webhook and the backup password). Auto-generated and saved to `/config/.encryption-key` if not set. **Keep it**: without the key those credentials cannot be read and have to be entered again. A value shorter than 32 characters is refused. See [Stored credentials](/docs/advanced/security-hardening/#stored-credentials). |
+| `DISABLE_SECRET_ENCRYPTION` | No | _unset_ | Set to `true` (or `1` / `yes`) to store credentials unencrypted. On the next start, everything already encrypted is decrypted back — do this once before downgrading to a release older than credential encryption. |
+| `RESET_UNREADABLE_SECRETS` | No | _unset_ | Recovery only, for a lost encryption key: set to `true` for one start to clear every stored credential that cannot be decrypted, then enter them again in Settings and remove the variable. |
 | `PUID` | No | `1000` | User ID for file permissions |
 | `PGID` | No | `1000` | Group ID for file permissions |
 | `UMASK` | No | `022` | File permission mask. Override only if your environment requires different permissions. |
@@ -162,10 +169,15 @@ All persistent data is stored under `/config` inside the container:
 - **`/config/cache/images/`** — Cached artwork (override with `IMAGE_CACHE_DIR`)
 - **`/config/logs/`** — Archived logs (override with `LOG_ARCHIVE_DIR`)
 - **`/config/.session-secret`** — The auto-generated session secret, when `SESSION_SECRET` is not set
+- **`/config/.encryption-key`** — The auto-generated key that encrypts stored credentials, when `ENCRYPTION_KEY` is not set
 - **Database** — All configuration, rules, and media metadata is stored in PostgreSQL
 
 <Aside>
   The `./config` bind mount ensures your backups and cache survive container recreation.
+</Aside>
+
+<Aside type="caution">
+  `/config` must be persistent. The credentials in the database are encrypted with the key in `/config/.encryption-key`; if the database survives and that file does not, they can no longer be read and each one has to be entered again ([recovery](/docs/advanced/security-hardening/#if-the-key-is-lost)). If you would rather not depend on the file, set `ENCRYPTION_KEY` in your environment instead.
 </Aside>
 
 ## Using an Existing PostgreSQL Database
@@ -355,6 +367,8 @@ docker compose up -d
 ```
 
 Database updates run automatically on startup — no manual steps needed.
+
+The first start of a release with [credential encryption](/docs/advanced/security-hardening/#stored-credentials) encrypts the credentials already in the database. To go back to a release from before it, start the newer one once with `DISABLE_SECRET_ENCRYPTION=true` first — an older release would read the encrypted values as the credentials themselves and every connection would fail.
 
 ## Install as an App (PWA)
 
