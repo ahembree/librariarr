@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.37.0](https://github.com/ahembree/librariarr/compare/v0.36.0...v0.37.0) (2026-12-10)
+
+
+### Features
+
+* add comprehensive audit trail for database writes ([#609](https://github.com/ahembree/librariarr/issues/609)) ([a52d254](https://github.com/ahembree/librariarr/commit/a52d2546c1d74fe58af23ec03ef2dfec36eace5e))
+* **backup:** add restore safety with transaction retries and validation ([#607](https://github.com/ahembree/librariarr/issues/607)) ([3243678](https://github.com/ahembree/librariarr/commit/32436784a958b635d66ac124f8aa3a0527ce7b67))
+* **docs:** redesign the landing page hero ([#608](https://github.com/ahembree/librariarr/issues/608)) ([555a3f4](https://github.com/ahembree/librariarr/commit/555a3f4857f1292d4ab01633cb3e7cd6b295e6b8))
+* **lifecycle:** search rule matches, pending actions and exceptions ([#612](https://github.com/ahembree/librariarr/issues/612)) ([dba514f](https://github.com/ahembree/librariarr/commit/dba514f17580c1cbfafb6bf7c3c683ed0d09136b))
+
+
+### Bug Fixes
+
+* **lifecycle:** stop the rule set sheet raising the keyboard on open ([#611](https://github.com/ahembree/librariarr/issues/611)) ([6cd600e](https://github.com/ahembree/librariarr/commit/6cd600edec8ee9de38c49094f93a994b3b4b488c))
+* **preroll:** handle server-side path changes and seasonal date handling ([#605](https://github.com/ahembree/librariarr/issues/605)) ([b93de09](https://github.com/ahembree/librariarr/commit/b93de099dbcd9c7668d2db832f3da8be905856bd))
+* **seerr:** report standard and 4K media status separately on the item card ([#606](https://github.com/ahembree/librariarr/issues/606)) ([752c851](https://github.com/ahembree/librariarr/commit/752c8512c217e3cd9a626c43aaed9e3aef9c92c1))
+* **version:** link release note pull requests in the what's new dialog ([#603](https://github.com/ahembree/librariarr/issues/603)) ([b22686e](https://github.com/ahembree/librariarr/commit/b22686e178f21fea2c6989dcd6dcb268ac2d298c))
+
 ## [0.36.0](https://github.com/ahembree/librariarr/compare/v0.35.0...v0.36.0) (2026-12-05)
 
 
