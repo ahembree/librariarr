@@ -596,7 +596,7 @@ export function RuleSetSwitcherBar(props: RuleSetNavigatorProps) {
             e.preventDefault();
             sheetRef.current?.focus();
           }}
-          className="pb-safe mx-auto flex max-h-[85dvh] w-full flex-col gap-3 rounded-t-2xl px-4 pt-4 outline-none sm:max-w-xl sm:border-x"
+          className="pb-safe mx-auto flex h-[85dvh] w-full flex-col gap-3 rounded-t-2xl px-4 pt-4 outline-none sm:max-w-xl sm:border-x"
         >
           <SheetHeader className="p-0 pr-8">
             <SheetTitle className="flex items-center gap-2">
