@@ -511,6 +511,9 @@ const PendingActionCard = memo(function PendingActionCard({
   getHex,
 }: PendingActionCardProps) {
   const mi = action.mediaItem;
+  // An action whose item has since been deleted keeps its card, as it keeps
+  // its table row: no artwork and no detail panel to open.
+  const hasMediaItem = mi.id !== null;
   return (
     <div className="relative">
       {excepted && (
@@ -524,13 +527,13 @@ const PendingActionCard = memo(function PendingActionCard({
         </Tooltip>
       )}
       <MediaCard
-        imageUrl={`/api/media/${mi.id}/image${!isMovie ? "?type=parent" : ""}`}
+        imageUrl={hasMediaItem ? `/api/media/${mi.id}/image${!isMovie ? "?type=parent" : ""}` : null}
         title={actionItemTitle(mi)}
         fallbackIcon={isMovie ? "movie" : isMusic ? "music" : "series"}
         aspectRatio={isMusic ? "square" : "poster"}
         priority={priority}
         prefetchMediaId={mi.id ?? undefined}
-        onClick={() => onItemClick(action)}
+        onClick={hasMediaItem ? () => onItemClick(action) : undefined}
         hoverContent={actionHoverContent(mi, false)}
         metadata={
           <MetadataLine>
@@ -581,13 +584,8 @@ function PendingActionCardGrid({
   const isMusic = ruleSetType === "MUSIC";
   const isMovie = ruleSetType === "MOVIE";
 
-  const filteredItems = useMemo(
-    () => items.filter((a) => a.mediaItem.id !== null),
-    [items],
-  );
-
   const grid = useVirtualPosterGrid({
-    count: filteredItems.length,
+    count: items.length,
     columns,
     aspect: isMusic ? SQUARE_ASPECT : POSTER_ASPECT,
     contentHeight: LIBRARY_CARD_CONTENT_HEIGHT,
@@ -602,8 +600,8 @@ function PendingActionCardGrid({
     getScrollElement: () => grid.scrollElement,
     ready: grid.scrollElement !== null,
     indexAtOffset: grid.indexAtOffset,
-    keyAt: (index) => filteredItems[index]?.id,
-    indexOfKey: (key) => filteredItems.findIndex((a) => a.id === key),
+    keyAt: (index) => items[index]?.id,
+    indexOfKey: (key) => items.findIndex((a) => a.id === key),
     scrollBoxToIndex: (index) => grid.scrollToIndex(index),
   });
 
@@ -615,7 +613,7 @@ function PendingActionCardGrid({
         isMusic={isMusic}
         isMovie={isMovie}
         priority={priority}
-        excepted={exceptedItemIds.has(action.mediaItem.id!)}
+        excepted={action.mediaItem.id !== null && exceptedItemIds.has(action.mediaItem.id)}
         heldReason={heldReason && isActionHeld(hold, action) ? heldReason : null}
         onItemClick={onItemClick}
         getHex={getHex}
@@ -627,7 +625,7 @@ function PendingActionCardGrid({
   return (
     <VirtualCardGrid
       grid={grid}
-      items={filteredItems}
+      items={items}
       getKey={actionKey}
       renderItem={renderCard}
       className="md:max-h-[60dvh] overflow-y-auto"
