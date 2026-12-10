@@ -117,7 +117,8 @@ describe("createBackup", () => {
     const buffer = backupCall[1] as Buffer;
     const decompressed = gunzipSync(buffer).toString("utf-8");
     const parsed = JSON.parse(decompressed);
-    expect(parsed.metadata.version).toBe(1);
+    // No passphrase: the credentials in it are encrypted under the install's key, which is format 2.
+    expect(parsed.metadata.version).toBe(2);
     expect(parsed.metadata.configOnly).toBe(true);
     expect(parsed.data.user).toEqual([{ id: "u1", username: "admin" }]);
   });

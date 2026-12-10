@@ -142,6 +142,18 @@ describe("POST /api/backup/restore-setup", () => {
     ]);
   });
 
+  it("says how many credentials were left out, only when some were", async () => {
+    // A backup whose credentials another install's key encrypted.
+    mockRestoreBackup.mockResolvedValue({ credentialsNotRestored: 2 });
+
+    const response = await callRoute(POST, {
+      url: "/api/backup/restore-setup",
+      method: "POST",
+      body: { filename: "librariarr-backup-2024-01-01T03-00-00.json.gz" },
+    });
+    expect(await readNdjsonStream(response)).toEqual([{ type: "complete", credentialsNotRestored: 2 }]);
+  });
+
   it("passes passphrase to restoreBackup", async () => {
     mockRestoreBackup.mockResolvedValue({ credentialsNotRestored: 0 });
 

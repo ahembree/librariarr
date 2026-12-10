@@ -264,7 +264,7 @@ export async function createBackup(passphrase?: string | null, configOnly = true
   }
 
   const metadata: BackupMetadata = {
-    version: 1,
+    version: credentialsEncrypted ? BACKUP_FORMAT_KEY_ENCRYPTED_CREDENTIALS : BACKUP_FORMAT_VERSION,
     appVersion: process.env.NEXT_PUBLIC_APP_VERSION ?? "unknown",
     createdAt: new Date().toISOString(),
     tables,
@@ -322,8 +322,20 @@ export interface RestoreProgress {
   totalRows?: number;
 }
 
-/** The `metadata.version` every backup is written with (`createBackup`). */
+/**
+ * The `metadata.version` a backup is written with (`createBackup`): 1 when
+ * its credentials are in it as they are (a passphrase-protected backup, or
+ * one written with no encryption key), 2 when they are encrypted under the
+ * install's key. A separate number so that a release from before 2 refuses
+ * such a file outright instead of restoring `enc:v1:…` strings as the
+ * tokens and API keys themselves.
+ */
 const BACKUP_FORMAT_VERSION = 1;
+const BACKUP_FORMAT_KEY_ENCRYPTED_CREDENTIALS = 2;
+const SUPPORTED_BACKUP_FORMATS: ReadonlySet<unknown> = new Set([
+  BACKUP_FORMAT_VERSION,
+  BACKUP_FORMAT_KEY_ENCRYPTED_CREDENTIALS,
+]);
 
 /** Attempts of the restore transaction when it is rolled back by a deadlock or serialization failure. */
 const MAX_RESTORE_ATTEMPTS = 3;
@@ -425,7 +437,7 @@ async function readBackupForRestore(filename: string, passphrase: string | undef
   const metadata = parsed.metadata as unknown as BackupMetadata;
   const data = parsed.data as Record<string, unknown>;
 
-  if (metadata.version !== BACKUP_FORMAT_VERSION) {
+  if (!SUPPORTED_BACKUP_FORMATS.has(metadata.version)) {
     logger.warn("Backup", `Restore of ${filename} refused: backup format version ${String(metadata.version)}`);
     throw new RestoreError("This backup's format is not supported by this version of Librariarr.");
   }
@@ -769,6 +781,16 @@ export async function restoreBackup(
         `${droppedCredentials.length} stored credential(s) in ${filename} were encrypted with another install's key ` +
           `and were not restored: ${summarizeDroppedCredentials(droppedCredentials)}. Enter them again in Settings.`,
       );
+      // Said on its own: it changes how the instance is signed into.
+      const ssoOn = (backup.data.appSettings ?? []).some((row) => (row as { ssoEnabled?: unknown }).ssoEnabled === true);
+      if (ssoOn && droppedCredentials.includes("AppSettings.oidcClientSecret")) {
+        logger.warn(
+          "Backup",
+          "The restored settings have SSO turned on, but its OIDC client secret was one of the credentials not restored: " +
+            "SSO cannot be offered until the secret is entered again under Settings → Authentication, and the login page " +
+            "offers password or Plex sign-in meanwhile where those are enabled.",
+        );
+      }
     }
 
     if (ratingsRequeued > 0) {

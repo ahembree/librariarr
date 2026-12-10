@@ -598,7 +598,7 @@ export function GeneralTab({
               <div className="space-y-2">
                 <p className="text-sm text-muted-foreground">
                   {backupCredentialsKeyEncrypted
-                    ? "No encryption password set — backups are readable, with the credentials in them encrypted by this install's key."
+                    ? "No encryption password set — backups are readable files; only the credentials in them are encrypted, with this install's key."
                     : "No encryption password set — backups are unencrypted."}
                 </p>
                 <Button variant="outline" size="sm" onClick={() => setShowPasswordForm(true)}>Set Password</Button>
@@ -656,10 +656,11 @@ export function GeneralTab({
             <p className="mt-2 text-xs text-muted-foreground">
               By default, backups only include settings and configuration. Media data, streams, and logs are retrieved during a full sync.
             </p>
-            {!hasBackupPassword && (
+            {/* Not while loading: which of the two applies is not known yet. */}
+            {!hasBackupPassword && !backupLoading && (
               <p className="mt-2 text-xs text-amber">
                 {backupCredentialsKeyEncrypted
-                  ? "No encryption password is set. Your Plex token, integration API keys and SSO client secret are kept encrypted in this backup with this install's encryption key, so they restore only where that key is present — on another install everything else restores and they must be entered again. Set an encryption password above for a backup that restores anywhere."
+                  ? "No encryption password is set. Your Plex token, integration API keys and SSO client secret are kept encrypted in this backup with this install's encryption key, so they restore only where that key is present — on another install everything else restores and they must be entered again. The rest of the file is readable, including your account's password hash and your server addresses: set an encryption password above before the file leaves this host, or for a backup that restores anywhere."
                   : "No encryption password is set, so this backup will be written unencrypted. Backups contain your Plex token, integration API keys and SSO client secret in plaintext — set an encryption password above before creating or downloading one."}
               </p>
             )}

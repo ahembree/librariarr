@@ -91,7 +91,12 @@ describe("a backup written without a passphrase", () => {
     const contents = await fileContents(filename);
     for (const credential of CREDENTIALS) expect(contents, credential).not.toContain(credential);
     const parsed = JSON.parse(contents);
-    expect(parsed.metadata).toMatchObject({ credentialsEncrypted: true, credentialKeyId: expect.stringMatching(/^[0-9a-f]{16}$/) });
+    // Format 2: a release from before it refuses the file rather than restoring ciphertext as the credentials.
+    expect(parsed.metadata).toMatchObject({
+      version: 2,
+      credentialsEncrypted: true,
+      credentialKeyId: expect.stringMatching(/^[0-9a-f]{16}$/),
+    });
     expect(isEncryptedSecret(parsed.data.user[0].plexToken)).toBe(true);
     expect(isEncryptedSecret(parsed.data.mediaServer[0].accessToken)).toBe(true);
     expect(isEncryptedSecret(parsed.data.sonarrInstance[0].apiKey)).toBe(true);
@@ -159,6 +164,21 @@ describe("a backup written without a passphrase", () => {
     expect(warned).toContain("MediaServer.accessToken");
     expect(warned).toContain("AppSettings.previousSsoConfig.oidcClientSecret");
     expect(warned).not.toContain("enc:v1:");
+    // SSO was off in this backup: nothing to say about sign-in.
+    expect(warned).not.toContain("SSO cannot be offered");
+  });
+
+  it("says so when the credentials left out include the secret SSO needs", async () => {
+    await seed();
+    await db.appSettings.updateMany({ data: { ssoEnabled: true } });
+    const filename = await createBackup();
+    await moveToAnotherInstall();
+
+    await restoreBackup(filename);
+
+    expect((await db.appSettings.findFirstOrThrow()).ssoEnabled).toBe(true);
+    const warned = logWarn.mock.calls.map(([, message]) => String(message)).join("\n");
+    expect(warned).toContain("SSO cannot be offered until the secret is entered again");
   });
 
   it("holds them in the clear, with a warning, only when there is no key either", async () => {
@@ -168,6 +188,8 @@ describe("a backup written without a passphrase", () => {
     const filename = await createBackup();
     const contents = await fileContents(filename);
     for (const credential of CREDENTIALS) expect(contents, credential).toContain(credential);
+    // Format 1, as every release reads it: the credentials are in it as they are.
+    expect(JSON.parse(contents).metadata).toMatchObject({ version: 1 });
     expect(JSON.parse(contents).metadata.credentialsEncrypted).toBeUndefined();
     expect(logWarn).toHaveBeenCalledWith("Backup", expect.stringContaining("UNENCRYPTED and contains plaintext credentials"));
     const [listed] = await listBackups();
