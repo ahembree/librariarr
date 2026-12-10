@@ -6,14 +6,40 @@ import {
   searchGroups,
 } from "@/lib/lifecycle/item-search";
 
+const word = (text: string) => ({ text, exact: false });
+const exact = (text: string) => ({ text, exact: true });
+
 describe("parseItemSearch", () => {
   it("splits on whitespace, lower-cases and drops accents", () => {
-    expect(parseItemSearch("  The   Amélie ")).toEqual(["the", "amelie"]);
+    expect(parseItemSearch("  The   Amélie ")).toEqual([word("the"), word("amelie")]);
   });
 
   it("is empty for a blank query", () => {
     expect(parseItemSearch("   ")).toEqual([]);
     expect(parseItemSearch("")).toEqual([]);
+  });
+
+  it("reads a quoted phrase as one exact term, spaces collapsed", () => {
+    expect(parseItemSearch('"The  Office "')).toEqual([exact("the office")]);
+  });
+
+  it("mixes quoted phrases and words", () => {
+    expect(parseItemSearch('pilot "the office" 2005')).toEqual([
+      word("pilot"),
+      exact("the office"),
+      word("2005"),
+    ]);
+  });
+
+  it("takes an unclosed quote to the end of the query", () => {
+    expect(parseItemSearch('"E')).toEqual([exact("e")]);
+    expect(parseItemSearch('alien "the o')).toEqual([word("alien"), exact("the o")]);
+  });
+
+  it("ignores empty quotes", () => {
+    expect(parseItemSearch('""')).toEqual([]);
+    expect(parseItemSearch('"')).toEqual([]);
+    expect(parseItemSearch('" " heat')).toEqual([word("heat")]);
   });
 });
 
@@ -22,7 +48,7 @@ describe("matchesItemSearch", () => {
     expect(matchesItemSearch([], [null])).toBe(true);
   });
 
-  it("needs every term, each in any field", () => {
+  it("needs every word, each in any field", () => {
     const fields = ["Pilot", "The Office", 2005];
     expect(matchesItemSearch(parseItemSearch("office pilot"), fields)).toBe(true);
     expect(matchesItemSearch(parseItemSearch("office 2005"), fields)).toBe(true);
@@ -30,11 +56,32 @@ describe("matchesItemSearch", () => {
   });
 
   it("is case- and accent-insensitive and skips empty fields", () => {
-    expect(matchesItemSearch(["amelie"], [null, undefined, "", "AMÉLIE"])).toBe(true);
+    expect(matchesItemSearch([word("amelie")], [null, undefined, "", "AMÉLIE"])).toBe(true);
   });
 
-  it("does not match across two fields' boundary", () => {
-    expect(matchesItemSearch(["ab"], ["a", "b"])).toBe(false);
+  it("does not match a word across two fields", () => {
+    expect(matchesItemSearch([word("ab")], ["a", "b"])).toBe(false);
+  });
+
+  it("matches a quoted phrase only against a whole field", () => {
+    const er = ["ER", null, 1994];
+    const heroes = ["Heroes", null, 2006];
+    expect(matchesItemSearch(parseItemSearch("er"), heroes)).toBe(true);
+    expect(matchesItemSearch(parseItemSearch('"er"'), heroes)).toBe(false);
+    expect(matchesItemSearch(parseItemSearch('"er"'), er)).toBe(true);
+    expect(matchesItemSearch(parseItemSearch('"1994"'), er)).toBe(true);
+  });
+
+  it("compares a quoted phrase case-, accent- and space-insensitively", () => {
+    expect(matchesItemSearch(parseItemSearch('"the office"'), ["Pilot", " The  Office "])).toBe(true);
+    expect(matchesItemSearch(parseItemSearch('"amelie"'), ["Amélie"])).toBe(true);
+  });
+
+  it("needs both exact phrases and words", () => {
+    const fields = ["Pilot", "The Office", 2005];
+    expect(matchesItemSearch(parseItemSearch('"the office" pil'), fields)).toBe(true);
+    expect(matchesItemSearch(parseItemSearch('"the office" finale'), fields)).toBe(false);
+    expect(matchesItemSearch(parseItemSearch('"office" pilot'), fields)).toBe(false);
   });
 });
 
@@ -47,7 +94,8 @@ describe("filterBySearch", () => {
   });
 
   it("keeps the items that answer", () => {
-    expect(filterBySearch(items, ["alien"], fields).map((i) => i.t)).toEqual(["Alien", "Aliens"]);
+    expect(filterBySearch(items, [word("alien")], fields).map((i) => i.t)).toEqual(["Alien", "Aliens"]);
+    expect(filterBySearch(items, parseItemSearch('"alien"'), fields).map((i) => i.t)).toEqual(["Alien"]);
   });
 });
 
@@ -67,7 +115,7 @@ describe("searchGroups", () => {
   });
 
   it("narrows each group and drops groups with no hit", () => {
-    const out = searchGroups(groups, ["heat"], itemsOf, fields);
+    const out = searchGroups(groups, [word("heat")], itemsOf, fields);
     expect(out).toEqual([{ group: groups[0], items: ["Heat"] }]);
   });
 });

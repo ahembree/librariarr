@@ -1,7 +1,8 @@
 /**
  * The search box on the Matches, Pending and Exceptions pages: a query is
- * split on whitespace into terms, and an item answers it when every term
- * appears (case- and accent-insensitive) in at least one of its fields.
+ * split on whitespace into words, each of which must appear in one of an
+ * item's fields, and quoted phrases, each of which must be one of its fields
+ * exactly. Case- and accent-insensitive.
  * Client-safe: no server imports.
  */
 
@@ -10,28 +11,53 @@ function fold(text: string): string {
   return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
-/** The query's terms; empty when the query is blank (no search). */
-export function parseItemSearch(query: string): string[] {
-  return fold(query).split(/\s+/).filter((term) => term.length > 0);
+/**
+ * One term of a query: a word an item's fields must contain, or a quoted
+ * phrase one of its fields must be exactly (any case, accents aside).
+ */
+export interface SearchTerm {
+  text: string;
+  exact: boolean;
+}
+
+/**
+ * The query's terms; empty when the query is blank (no search). Text in
+ * double quotes is one exact term: `"ER"` finds the show ER, not Heroes,
+ * which `ER` alone finds by containing it. The closing quote may be left
+ * off, so the list follows the query while it is typed (`"E`, `"ER`).
+ */
+export function parseItemSearch(query: string): SearchTerm[] {
+  const terms: SearchTerm[] = [];
+  for (const m of fold(query).matchAll(/"([^"]*)(?:"|$)|([^\s"]+)/g)) {
+    if (m[2] !== undefined) {
+      terms.push({ text: m[2], exact: false });
+      continue;
+    }
+    const phrase = m[1].trim().replace(/\s+/g, " ");
+    if (phrase) terms.push({ text: phrase, exact: true });
+  }
+  return terms;
 }
 
 export type SearchField = string | number | null | undefined;
 
-/** Whether an item's fields hold every term. No terms matches everything. */
-export function matchesItemSearch(terms: readonly string[], fields: readonly SearchField[]): boolean {
+/** Whether an item's fields answer every term. No terms matches everything. */
+export function matchesItemSearch(terms: readonly SearchTerm[], fields: readonly SearchField[]): boolean {
   if (terms.length === 0) return true;
-  const haystack = fold(
-    fields
-      .filter((f): f is string | number => f !== null && f !== undefined && f !== "")
-      .join("\n"),
+  const values = fields
+    .filter((f): f is string | number => f !== null && f !== undefined && f !== "")
+    .map((f) => fold(String(f)).trim().replace(/\s+/g, " "));
+  return terms.every((term) =>
+    term.exact
+      ? values.some((value) => value === term.text)
+      : values.some((value) => value.includes(term.text)),
   );
-  return terms.every((term) => haystack.includes(term));
 }
 
 /** The items that answer the terms (the same array when there are none). */
 export function filterBySearch<T>(
   items: readonly T[],
-  terms: readonly string[],
+  terms: readonly SearchTerm[],
   fieldsOf: (item: T) => readonly SearchField[],
 ): T[] {
   if (terms.length === 0) return items as T[];
@@ -45,7 +71,7 @@ export function filterBySearch<T>(
  */
 export function searchGroups<G, T>(
   groups: readonly G[],
-  terms: readonly string[],
+  terms: readonly SearchTerm[],
   itemsOf: (group: G) => readonly T[],
   fieldsOf: (item: T) => readonly SearchField[],
 ): Array<{ group: G; items: T[] }> {
