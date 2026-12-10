@@ -28,7 +28,13 @@ export function ListSearchInput({
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Escape" && value) {
+            // Clears the box only. The open detail panel closes on Escape
+            // through a listener on `document`, the node React itself listens
+            // on (the App Router hydrates the document), so stopping the
+            // event's propagation is not enough: no other listener there runs.
             e.preventDefault();
+            e.stopPropagation();
+            e.nativeEvent.stopImmediatePropagation();
             onChange("");
           }
         }}

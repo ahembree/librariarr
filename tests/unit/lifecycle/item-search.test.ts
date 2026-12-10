@@ -36,6 +36,12 @@ describe("parseItemSearch", () => {
     expect(parseItemSearch('alien "the o')).toEqual([word("alien"), exact("the o")]);
   });
 
+  it("reads curly and angle quotes as straight ones", () => {
+    expect(parseItemSearch("\u201cER\u201d")).toEqual([exact("er")]);
+    expect(parseItemSearch("\u201eThe Office\u201c pilot")).toEqual([exact("the office"), word("pilot")]);
+    expect(parseItemSearch("\u00abAmélie\u00bb")).toEqual([exact("amelie")]);
+  });
+
   it("ignores empty quotes", () => {
     expect(parseItemSearch('""')).toEqual([]);
     expect(parseItemSearch('"')).toEqual([]);

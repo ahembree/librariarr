@@ -979,7 +979,7 @@ export default function LifecycleExceptionsPage() {
               <EmptyState
                 icon={Search}
                 title="No exceptions found"
-                description={`Nothing matched "${searchQuery.trim()}".`}
+                description={`Nothing matched "${deferredSearch.trim()}".`}
               />
             ) : (
             <DataTable<GroupedExceptionRow>

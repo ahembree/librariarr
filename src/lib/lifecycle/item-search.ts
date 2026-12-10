@@ -8,7 +8,7 @@
 
 /** Lower-cased, accents stripped, so "Amelie" finds "Amélie". */
 function fold(text: string): string {
-  return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
 /**
@@ -28,7 +28,10 @@ export interface SearchTerm {
  */
 export function parseItemSearch(query: string): SearchTerm[] {
   const terms: SearchTerm[] = [];
-  for (const m of fold(query).matchAll(/"([^"]*)(?:"|$)|([^\s"]+)/g)) {
+  // Phone keyboards type curly quotes (iOS "smart punctuation" is on by
+  // default): read them as the straight quote they stand for.
+  const straightened = query.replace(/[\u201c\u201d\u201e\u201f\u2033\u00ab\u00bb]/g, '"');
+  for (const m of fold(straightened).matchAll(/"([^"]*)(?:"|$)|([^\s"]+)/g)) {
     if (m[2] !== undefined) {
       terms.push({ text: m[2], exact: false });
       continue;
