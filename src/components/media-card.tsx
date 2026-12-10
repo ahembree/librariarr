@@ -70,7 +70,8 @@ const GRID_IMAGE_WIDTH = {
 export const PRIORITY_ROWS = 2;
 
 interface MediaCardProps {
-  imageUrl: string;
+  /** Null for an item with no artwork to fetch (one deleted since): the fallback icon shows. */
+  imageUrl: string | null;
   title: string;
   href?: string;
   aspectRatio?: "poster" | "square" | "landscape";
@@ -120,13 +121,18 @@ export const MediaCard = memo(function MediaCard({
 
   const intent = intentHandlers(prefetchMediaId ? () => prefetchMediaRecord(prefetchMediaId) : undefined);
 
+  // A card with nowhere to go (a deleted item's) is not a control.
+  const interactive = !!href || !!onClick;
   const card = (
     <Card
       className={cn(
-        "group cursor-pointer overflow-hidden py-0 gap-0 rounded-xl transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-[5px] hover:shadow-[0_18px_40px_-12px_oklch(0_0_0/0.65)] hover:ring-1 hover:ring-white/10",
-        !href && "focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none",
+        "overflow-hidden py-0 gap-0 rounded-xl",
+        // The lift, and every `group-hover` inside (title colour, artwork
+        // zoom), only on a card that does something when clicked.
+        interactive && "group cursor-pointer transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-[5px] hover:shadow-[0_18px_40px_-12px_oklch(0_0_0/0.65)] hover:ring-1 hover:ring-white/10",
+        !href && interactive && "focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none",
       )}
-      {...(!href && {
+      {...(!href && interactive && {
         ...intent,
         onClick,
         onKeyDown: (e: React.KeyboardEvent) => {
@@ -149,7 +155,7 @@ export const MediaCard = memo(function MediaCard({
           aspectRatio === "landscape" && "aspect-video",
         )}
       >
-        {imgError ? (
+        {imgError || !imageUrl ? (
           <div className="flex h-full items-center justify-center">
             <FallbackComponent className="h-8 w-8 text-muted-foreground" />
           </div>

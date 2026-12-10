@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo, useDeferredValue } from "react";
 import { toast } from "sonner";
 import { useMediaDetailPanel } from "@/hooks/use-media-detail-panel";
 import { toDetailPanelMediaType } from "@/lib/media/detail-panel-item";
@@ -40,6 +40,8 @@ import {
 } from "lucide-react";
 import { normalizeResolutionLabel } from "@/lib/resolution";
 import { formatEpisodeTitle } from "@/lib/media/display-title";
+import { ListSearchInput } from "@/components/list-search-input";
+import { filterBySearch, parseItemSearch, type SearchField } from "@/lib/lifecycle/item-search";
 
 interface ExceptionItem {
   id: string;
@@ -312,6 +314,15 @@ function groupExceptions(
 }
 
 const exceptionRowKey = (row: GroupedExceptionRow) => row.id;
+/** What the search box reads of a row: its titles, year and reason. */
+const exceptionSearchFields = (row: GroupedExceptionRow): SearchField[] => [
+  row.displayTitle,
+  row.mediaItem.title,
+  row.mediaItem.parentTitle,
+  row.mediaItem.albumTitle,
+  row.year,
+  row.reason,
+];
 
 function getSearchResultLabel(item: SearchResult): string {
   if (item.scope === "artist") return item.title;
@@ -606,6 +617,13 @@ export default function LifecycleExceptionsPage() {
   const groupedRows = useMemo(
     () => groupExceptions(exceptions, activeTab),
     [exceptions, activeTab]
+  );
+  const [searchQuery, setSearchQuery] = useState("");
+  const deferredSearch = useDeferredValue(searchQuery);
+  const searchTerms = useMemo(() => parseItemSearch(deferredSearch), [deferredSearch]);
+  const shownRows = useMemo(
+    () => filterBySearch(groupedRows, searchTerms, exceptionSearchFields),
+    [groupedRows, searchTerms],
   );
 
   const { open: openPanel } = detailPanel;
@@ -940,23 +958,40 @@ export default function LifecycleExceptionsPage() {
           />
         ) : (
           <div className="space-y-2">
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <ShieldOff className="h-4 w-4" />
-              <span>
-                {groupedRows.length} excluded {groupedRows.length === 1
-                  ? (activeTab === "MOVIE" ? "movie" : activeTab === "SERIES" ? "series" : "item")
-                  : (activeTab === "MOVIE" ? "movies" : activeTab === "SERIES" ? "series" : "items")}
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <ShieldOff className="h-4 w-4" />
+                <span>
+                  {searchTerms.length > 0 ? `${shownRows.length} of ` : ""}
+                  {groupedRows.length} excluded {groupedRows.length === 1
+                    ? (activeTab === "MOVIE" ? "movie" : activeTab === "SERIES" ? "series" : "item")
+                    : (activeTab === "MOVIE" ? "movies" : activeTab === "SERIES" ? "series" : "items")}
+                </span>
+              </div>
+              <ListSearchInput
+                value={searchQuery}
+                onChange={setSearchQuery}
+                placeholder="Search exceptions…"
+                label="Search exceptions"
+              />
             </div>
+            {searchTerms.length > 0 && shownRows.length === 0 ? (
+              <EmptyState
+                icon={Search}
+                title="No exceptions found"
+                description={`Nothing matched "${deferredSearch.trim()}".`}
+              />
+            ) : (
             <DataTable<GroupedExceptionRow>
               columns={exceptionColumns}
-              data={groupedRows}
+              data={shownRows}
               keyExtractor={exceptionRowKey}
               defaultSortId="title"
               resizeStorageKey="dt-widths-exceptions"
               onRowClick={openDetailPanel}
               renderHoverContent={renderHoverContent}
             />
+            )}
           </div>
         )}
 
