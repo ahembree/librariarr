@@ -1211,12 +1211,16 @@ export default function PendingActionsPage() {
               </Button>
             ))}
           </div>
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          {/* On a phone the search box shares its row with the view toggle,
+              so the toolbar keeps the height it had without it and the first
+              rule set's Execute All stays on screen (e2e/mobile-layout.spec.ts). */}
+          <div className="flex w-full items-center gap-2 sm:w-auto">
             <ListSearchInput
               value={search.query}
               onChange={search.setQuery}
-              placeholder="Search actions…"
+              placeholder="Search…"
               label="Search actions"
+              className="min-w-0 flex-1 sm:w-72 sm:flex-none"
             />
             {viewMode === "cards" && <CardSizeControl size={cardSize} onChange={setCardSize} />}
             <div className="flex rounded-md border">
