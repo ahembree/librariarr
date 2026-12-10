@@ -91,7 +91,8 @@ function pause(ms: number) {
  * links, created directly.
  */
 function createKeyFile(file: string, contents: string): boolean {
-  const temporary = `${file}.${process.pid}.tmp`;
+  // A random name: a file left by a run that died here must not block the next one.
+  const temporary = `${file}.${randomBytes(6).toString("hex")}.tmp`;
   writeFileSync(temporary, contents, { encoding: "utf-8", mode: 0o600, flag: "wx" });
   try {
     linkSync(temporary, file);
