@@ -120,11 +120,14 @@ describe("instrumentMediaServerClient", () => {
 });
 
 describe("the clients share one base-URL spelling", () => {
-  it("a Plex server saved with a trailing slash builds URLs without a double slash, under the breaker's key", async () => {
+  it("a Plex server saved with trailing slashes builds URLs without a double slash, under the breaker's key", async () => {
     const url = await serve();
-    const plex = new PlexClient(`${url}/`, "token");
+    // Three slashes: axios itself collapses up to two at the end of baseURL,
+    // so only the client's own normalization keeps the third out of the path.
+    const plex = new PlexClient(`${url}///`, "token");
 
-    expect(plex.getImageUrl("/library/metadata/1/thumb")).toBe(`${url}/library/metadata/1/thumb?X-Plex-Token=token`);
+    await plex.fetchImage("/library/metadata/1/thumb");
+    expect(seen.map((request) => request.path)).toEqual(["/library/metadata/1/thumb"]);
 
     markUnreachable(`${url}/`, new Error("down"));
     await expect(plex.getLibraries()).rejects.toMatchObject({ baseURL: url });

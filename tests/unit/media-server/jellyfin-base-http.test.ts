@@ -614,20 +614,6 @@ describe("listUsernames", () => {
   });
 });
 
-describe("getImageUrl", () => {
-  it("appends the api key to a path, with ? or &", () => {
-    const c = new JellyfinClient("http://jf:8096/", "k");
-    expect(c.getImageUrl("/Items/1/Images/Primary")).toBe("http://jf:8096/Items/1/Images/Primary?api_key=k");
-    expect(c.getImageUrl("/Items/1/Images/Primary?tag=x")).toBe("http://jf:8096/Items/1/Images/Primary?tag=x&api_key=k");
-  });
-
-  it("expands a bare item id to its primary image", () => {
-    expect(new JellyfinClient("http://jf:8096", "k").getImageUrl("abc")).toBe(
-      "http://jf:8096/Items/abc/Images/Primary?api_key=k",
-    );
-  });
-});
-
 describe("fetchImage", () => {
   it("defaults the content type when the server sends none usable", async () => {
     server = http.createServer((_req, res) => {

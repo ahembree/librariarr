@@ -57,6 +57,8 @@ const COLLECTION_ITEM_BATCH_SIZE = 50;
 // under the server's own cap is never cut short, so a short page still means
 // the end when no `totalSize` comes back.
 const WATCHLIST_PAGE_SIZE = 100;
+/** plex.tv's metadata service, the only host the watchlist request may send the token to. */
+const PLEX_METADATA_ORIGIN = "https://metadata.provider.plex.tv";
 // Runaway backstop only (100,000 items), never reachable by a real watchlist.
 const WATCHLIST_MAX_PAGES = 1000;
 
@@ -915,10 +917,6 @@ export class PlexClient implements MediaServerClient {
     });
   }
 
-  getImageUrl(path: string): string {
-    return `${this.baseURL}${path}?X-Plex-Token=${this.token}`;
-  }
-
   async fetchImage(
     path: string,
     options?: { width?: number },
@@ -1068,8 +1066,11 @@ export class PlexClient implements MediaServerClient {
           return watchlistUnknown(`still had items after ${WATCHLIST_MAX_PAGES} pages`);
         }
         const response = await axios.get(
-          "https://metadata.provider.plex.tv/library/sections/watchlist/all",
+          `${PLEX_METADATA_ORIGIN}/library/sections/watchlist/all`,
           {
+            // A redirect off plex.tv continues without the token
+            // (`src/lib/http-credentials.ts`).
+            ...confineCredentials(PLEX_METADATA_ORIGIN),
             headers: {
               "X-Plex-Token": this.token,
               Accept: "application/json",

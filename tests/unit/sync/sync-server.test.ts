@@ -31,7 +31,6 @@ const { mockPrisma, mockClient, mockEmit, cancelWatch } = vi.hoisted(() => ({
     getDetailedWatchHistory: vi.fn(),
     getSessions: vi.fn(),
     terminateSession: vi.fn(),
-    getImageUrl: vi.fn(),
     fetchImage: vi.fn(),
     getWatchlistGuids: vi.fn(),
   },

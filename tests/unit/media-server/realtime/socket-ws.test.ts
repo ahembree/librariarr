@@ -32,7 +32,7 @@ async function startServer(): Promise<{
 describe("wsSocketFactory", () => {
   it("opens with the auth headers, receives text and binary frames as strings, and sends", async () => {
     const { port, connected } = await startServer();
-    const url = buildRealtimeUrl("EMBY", `http://127.0.0.1:${port}`, "tok");
+    const url = buildRealtimeUrl("EMBY", `http://127.0.0.1:${port}`);
     const sock = wsSocketFactory(url, { rejectUnauthorized: true, headers: buildRealtimeHeaders("EMBY", "tok") });
 
     const messages: string[] = [];
@@ -46,7 +46,7 @@ describe("wsSocketFactory", () => {
 
     const { socket: serverSide, req } = await connected;
     await opened;
-    expect(req.url).toBe("/embywebsocket?api_key=tok&deviceId=librariarr");
+    expect(req.url).toBe("/embywebsocket?deviceId=librariarr");
     expect(req.headers["x-emby-token"]).toBe("tok");
 
     const received = new Promise<string>((resolve) => serverSide.once("message", (d) => resolve(d.toString())));
