@@ -16,22 +16,24 @@ describe("toWsBase", () => {
 });
 
 describe("buildRealtimeUrl", () => {
-  it("builds the Plex notifications URL with a URL-encoded token", () => {
-    expect(buildRealtimeUrl("PLEX", "http://plex:32400", "tok en")).toBe(
-      "ws://plex:32400/:/websockets/notifications?X-Plex-Token=tok%20en",
-    );
+  it("builds the Plex notifications URL", () => {
+    expect(buildRealtimeUrl("PLEX", "http://plex:32400")).toBe("ws://plex:32400/:/websockets/notifications");
   });
 
   it("builds the Jellyfin socket URL", () => {
-    expect(buildRealtimeUrl("JELLYFIN", "https://jf/", "abc")).toBe(
-      "wss://jf/socket?api_key=abc&deviceId=librariarr",
-    );
+    expect(buildRealtimeUrl("JELLYFIN", "https://jf/")).toBe("wss://jf/socket?deviceId=librariarr");
+  });
+
+  // A URL is written to reverse-proxy access logs and quoted in `ws` errors
+  // (`Invalid URL: <url>`), so the token goes in the handshake header only.
+  it.each(["PLEX", "JELLYFIN", "EMBY"] as const)("never puts the token in the %s URL", (type) => {
+    const url = buildRealtimeUrl(type, "http://media:8096");
+    expect(url).not.toMatch(/token|api_key/i);
+    expect(Object.values(buildRealtimeHeaders(type, "SECRET")).join(" ")).toContain("SECRET");
   });
 
   it("builds the Emby websocket URL", () => {
-    expect(buildRealtimeUrl("EMBY", "http://emby:8096", "k")).toBe(
-      "ws://emby:8096/embywebsocket?api_key=k&deviceId=librariarr",
-    );
+    expect(buildRealtimeUrl("EMBY", "http://emby:8096")).toBe("ws://emby:8096/embywebsocket?deviceId=librariarr");
   });
 });
 

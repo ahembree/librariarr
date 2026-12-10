@@ -4,7 +4,7 @@ import type { MediaServerType } from "@/generated/prisma/client";
 
 describe("realtime URL/header builders for an unknown server type", () => {
   it("refuses to build a URL", () => {
-    expect(() => buildRealtimeUrl("KODI" as MediaServerType, "http://h", "t")).toThrow(
+    expect(() => buildRealtimeUrl("KODI" as MediaServerType, "http://h")).toThrow(
       "Unsupported media server type for realtime: KODI",
     );
   });

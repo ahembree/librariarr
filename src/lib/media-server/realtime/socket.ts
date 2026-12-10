@@ -32,25 +32,26 @@ export function toWsBase(url: string): string {
 }
 
 /**
- * Build the per-server realtime WebSocket URL. The access token is passed as a
- * query parameter (the form every server accepts for its notification socket)
- * and also, belt-and-suspenders, as a header by the caller.
+ * Build the per-server realtime WebSocket URL. It never carries the access
+ * token: the handshake authenticates with the header from
+ * `buildRealtimeHeaders`, because a URL ends up in reverse-proxy access logs
+ * and in error messages (`ws` throws `Invalid URL: <url>`).
  */
-export function buildRealtimeUrl(type: MediaServerType, url: string, token: string): string {
+export function buildRealtimeUrl(type: MediaServerType, url: string): string {
   const wsBase = toWsBase(url);
   switch (type) {
     case "PLEX":
-      return `${wsBase}/:/websockets/notifications?X-Plex-Token=${encodeURIComponent(token)}`;
+      return `${wsBase}/:/websockets/notifications`;
     case "JELLYFIN":
-      return `${wsBase}/socket?api_key=${encodeURIComponent(token)}&deviceId=librariarr`;
+      return `${wsBase}/socket?deviceId=librariarr`;
     case "EMBY":
-      return `${wsBase}/embywebsocket?api_key=${encodeURIComponent(token)}&deviceId=librariarr`;
+      return `${wsBase}/embywebsocket?deviceId=librariarr`;
     default:
       throw new Error(`Unsupported media server type for realtime: ${type}`);
   }
 }
 
-/** Auth headers sent on the handshake alongside the query-param token. */
+/** Auth headers sent on the handshake: the only place the token travels. */
 export function buildRealtimeHeaders(type: MediaServerType, token: string): Record<string, string> {
   switch (type) {
     case "PLEX":
@@ -77,8 +78,9 @@ const TOKEN_PARAM = /((?:X-Plex-Token|api_key)=)[^&\s"']+/gi;
 
 /**
  * `text` with the server's token masked wherever it appears — as itself, URL
- * encoded, or as the value of a `X-Plex-Token` / `api_key` parameter (the
- * socket URL `buildRealtimeUrl` makes carries it there).
+ * encoded, or as the value of a `X-Plex-Token` / `api_key` parameter. The URL
+ * `buildRealtimeUrl` makes no longer carries the token; this is the backstop
+ * for an error that quotes it some other way.
  */
 export function redactRealtimeToken(text: string, token: string | null | undefined): string {
   let out = text.replace(TOKEN_PARAM, "$1••••••••");

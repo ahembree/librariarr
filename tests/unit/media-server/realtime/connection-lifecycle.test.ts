@@ -98,7 +98,7 @@ describe("ServerRealtimeConnection — lifecycle edges", () => {
   it("passes the TLS setting and auth headers to the socket factory", () => {
     new ServerRealtimeConnection(config({ type: "EMBY", tlsSkipVerify: true }), callbacks(), factory).start();
     const [url, options] = factoryCalls[0];
-    expect(url).toBe("ws://media:32400/embywebsocket?api_key=tok&deviceId=librariarr");
+    expect(url).toBe("ws://media:32400/embywebsocket?deviceId=librariarr");
     expect(options).toEqual({ rejectUnauthorized: false, headers: { "X-Emby-Token": "tok" } });
   });
 

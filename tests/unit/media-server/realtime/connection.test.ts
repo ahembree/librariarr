@@ -123,10 +123,14 @@ describe("ServerRealtimeConnection", () => {
       { ...plexConfig, url: "http://bad host:32400", accessToken: token },
       { ...jfConfig, url: "http://bad host:8096", accessToken: token },
     ]) {
-      const url = buildRealtimeUrl(config.type, config.url, token);
-      // What `ws` throws for a URL it cannot parse: the whole URL, token included.
+      const url = buildRealtimeUrl(config.type, config.url);
+      // The socket URL itself never carries the token.
+      expect(url).not.toContain(token);
+      expect(url).not.toContain(encodeURIComponent(token));
+      // What `ws` throws for a URL it cannot parse quotes the whole URL; an
+      // error that names the token any other way is masked all the same.
       const throwing: SocketFactory = () => {
-        throw new SyntaxError(`Invalid URL: ${url}`);
+        throw new SyntaxError(`Invalid URL: ${url} (${token}, ${encodeURIComponent(token)})`);
       };
       new ServerRealtimeConnection(config, callbacks(), throwing).start();
       const erroring = makeFactory();
