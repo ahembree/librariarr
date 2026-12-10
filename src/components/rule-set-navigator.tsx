@@ -590,11 +590,13 @@ export function RuleSetSwitcherBar(props: RuleSetNavigatorProps) {
         <SheetContent
           ref={sheetRef}
           side="bottom"
-          // The sheet focuses itself, not the filter field: focusing the field
-          // raises a phone's keyboard over the list it filters.
+          // On a touch screen the sheet focuses itself, not the filter field:
+          // focusing the field raises the on-screen keyboard over the list it
+          // filters. With a pointer, typing goes straight into the filter.
           onOpenAutoFocus={(e) => {
+            if (!window.matchMedia("(pointer: coarse)").matches) return;
             e.preventDefault();
-            sheetRef.current?.focus();
+            sheetRef.current?.focus({ preventScroll: true });
           }}
           className="pb-safe mx-auto flex h-[85dvh] w-full flex-col gap-3 rounded-t-2xl px-4 pt-4 outline-none sm:max-w-xl sm:border-x"
         >
