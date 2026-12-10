@@ -165,7 +165,7 @@ describe("a backup written without a passphrase", () => {
     expect(warned).toContain("AppSettings.previousSsoConfig.oidcClientSecret");
     expect(warned).not.toContain("enc:v1:");
     // SSO was off in this backup: nothing to say about sign-in.
-    expect(warned).not.toContain("SSO cannot be offered");
+    expect(warned).not.toContain("SSO is still the sign-in method");
   });
 
   it("says so when the credentials left out include the secret SSO needs", async () => {
@@ -178,7 +178,8 @@ describe("a backup written without a passphrase", () => {
 
     expect((await db.appSettings.findFirstOrThrow()).ssoEnabled).toBe(true);
     const warned = logWarn.mock.calls.map(([, message]) => String(message)).join("\n");
-    expect(warned).toContain("SSO cannot be offered until the secret is entered again");
+    expect(warned).toContain("SSO is still the sign-in method");
+    expect(warned).toContain("SSO_DISABLE_OVERRIDE");
   });
 
   it("holds them in the clear, with a warning, only when there is no key either", async () => {

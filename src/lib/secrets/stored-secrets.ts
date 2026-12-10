@@ -31,8 +31,9 @@ export function encryptStoredSecret(field: string, plaintext: string): string {
  * encryption, or while it is off) is returned as it is. An encrypted value
  * the key in use cannot open throws `StoredSecretError` — never the
  * ciphertext, which would be sent to a server as if it were the credential,
- * and never "not set", which would quietly turn off whatever the credential
- * protects (backup encryption, SSO).
+ * and never "not set", which would quietly change what the credential is for:
+ * no backup password writes backups without one, and no OIDC client secret
+ * answers the identity provider as a public client.
  */
 export function decryptStoredSecret<T extends string | null | undefined>(field: string, stored: T): T {
   if (!isEncryptedSecret(stored)) return stored;

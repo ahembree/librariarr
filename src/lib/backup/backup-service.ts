@@ -292,7 +292,8 @@ export async function createBackup(passphrase?: string | null, configOnly = true
     configOnly,
     ...(credentialsEncrypted ? { credentialsEncrypted, credentialKeyId } : {}),
   };
-  await fs.writeFile(metaPath, JSON.stringify(sidecar));
+  // Owner-only like the backup: it names the tables and the key the credentials were encrypted with.
+  await fs.writeFile(metaPath, JSON.stringify(sidecar), { mode: 0o600 });
 
   const label = [
     encrypted ? "(encrypted)" : credentialsEncrypted ? "(credentials encrypted with this install's key)" : "",
@@ -781,14 +782,17 @@ export async function restoreBackup(
         `${droppedCredentials.length} stored credential(s) in ${filename} were encrypted with another install's key ` +
           `and were not restored: ${summarizeDroppedCredentials(droppedCredentials)}. Enter them again in Settings.`,
       );
-      // Said on its own: it changes how the instance is signed into.
+      // Said on its own: SSO stays on (a missing secret does not make it
+      // unusable — `ssoUnusableReason`), so the login page keeps offering only
+      // SSO, and a provider that requires the secret refuses the sign-in.
       const ssoOn = (backup.data.appSettings ?? []).some((row) => (row as { ssoEnabled?: unknown }).ssoEnabled === true);
       if (ssoOn && droppedCredentials.includes("AppSettings.oidcClientSecret")) {
         logger.warn(
           "Backup",
-          "The restored settings have SSO turned on, but its OIDC client secret was one of the credentials not restored: " +
-            "SSO cannot be offered until the secret is entered again under Settings → Authentication, and the login page " +
-            "offers password or Plex sign-in meanwhile where those are enabled.",
+          "The restored settings have SSO turned on, but its OIDC client secret was one of the credentials not restored. " +
+            "SSO is still the sign-in method, and an identity provider that requires the secret will refuse the sign-in " +
+            "until it is entered again under Settings → Authentication. If SSO is the only way in, start with " +
+            "SSO_DISABLE_OVERRIDE=true to sign in another way, or restore with the original encryption key.",
         );
       }
     }
@@ -953,7 +957,7 @@ export async function listBackups(): Promise<BackupInfo[]> {
 
         // Write sidecar so future listings are fast
         const sidecar: BackupSidecar = { createdAt, tables, encrypted, configOnly, ...credentials };
-        await fs.writeFile(metaPath, JSON.stringify(sidecar)).catch(() => {});
+        await fs.writeFile(metaPath, JSON.stringify(sidecar), { mode: 0o600 }).catch(() => {});
 
         return { filename: file, createdAt, size: stat.size, tables, encrypted, configOnly, ...credentialInfo(credentials) };
       } catch {
