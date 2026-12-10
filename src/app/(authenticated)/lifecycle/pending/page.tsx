@@ -18,6 +18,7 @@ import {
   LayoutGrid,
   Loader2,
   RotateCcw,
+  Search,
   ShieldOff,
   TableProperties,
   Trash2,
@@ -62,6 +63,9 @@ import { useVirtualPosterGrid, POSTER_ASPECT, SQUARE_ASPECT } from "@/hooks/use-
 import { useListPositionMemory, type ListPositionMemory } from "@/hooks/use-list-position-memory";
 import { LIBRARY_CARD_CONTENT_HEIGHT } from "@/hooks/use-library-grid";
 import { useRuleSetTypeFilter } from "@/hooks/use-rule-set-type-filter";
+import { useGroupSearch } from "@/hooks/use-group-search";
+import { ListSearchInput } from "@/components/list-search-input";
+import { searchGroups, type SearchField } from "@/lib/lifecycle/item-search";
 import { useLifecycleExceptions } from "@/hooks/use-lifecycle-exceptions";
 import { useRealtimeRefetch } from "@/hooks/use-realtime-refetch";
 import { useSetState } from "@/hooks/use-set-state";
@@ -634,6 +638,14 @@ function PendingActionCardGrid({
 /* ---------- Main page ---------- */
 
 const ruleSetOfGroup = (g: RuleSetGroup) => g.ruleSet;
+const itemsOfGroup = (g: RuleSetGroup) => g.items;
+/** What the search box reads of an action: its item's titles and year, and its error. */
+const actionSearchFields = (action: ActionItem): SearchField[] => [
+  action.mediaItem.title,
+  action.mediaItem.parentTitle,
+  action.mediaItem.year,
+  action.error,
+];
 
 // Detection is what CREATES pending actions — and releases a rule set's held
 // ones (`actionsHeldSince`), which the listing then reports unheld — and an
@@ -745,6 +757,11 @@ export default function PendingActionsPage() {
   const [listPositions] = useState<ListPositionMemory>(() => new Map());
   const { size: cardSize, setSize: setCardSize } = useCardSize();
   const [expandedRules, { toggle: toggleExpand }] = useSetState<string>();
+  const search = useGroupSearch(expandedRules, toggleExpand);
+  const shownGroups = useMemo(
+    () => searchGroups(filteredGroups, search.terms, itemsOfGroup, actionSearchFields),
+    [filteredGroups, search.terms],
+  );
   const [executingRules, executingRuleActions] = useSetState<string>();
   const [executingItems, executingItemActions] = useSetState<string>();
   // Each rule set's last Execute All: what ran, every failure and every member
@@ -1182,7 +1199,7 @@ export default function PendingActionsPage() {
 
         <TabNav tabs={LIFECYCLE_MEDIA_TYPE_TABS} activeTab={mediaTypeTab} onTabChange={setMediaTypeTab} className="mb-6" />
 
-        {/* Status filter + view toggle */}
+        {/* Status filter, search + view toggle */}
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div className="flex flex-wrap gap-2">
             {STATUS_FILTERS.map((status) => (
@@ -1196,7 +1213,13 @@ export default function PendingActionsPage() {
               </Button>
             ))}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <ListSearchInput
+              value={search.query}
+              onChange={search.setQuery}
+              placeholder="Search actions…"
+              label="Search actions"
+            />
             {viewMode === "cards" && <CardSizeControl size={cardSize} onChange={setCardSize} />}
             <div className="flex rounded-md border">
               <Button variant={viewMode === "table" ? "secondary" : "ghost"} size="icon" className="h-8 w-8 rounded-r-none" onClick={() => setViewMode("table")} aria-label="Table view" title="Table view"><TableProperties className="h-4 w-4" /></Button>
@@ -1243,10 +1266,16 @@ export default function PendingActionsPage() {
                     : "No actions matching this filter."
             }
           />
+        ) : search.searching && shownGroups.length === 0 ? (
+          <EmptyState
+            icon={Search}
+            title="No actions found"
+            description={`Nothing matched "${search.query.trim()}".`}
+          />
         ) : (
           <div className="space-y-4">
-            {filteredGroups.map((group) => {
-              const isExpanded = expandedRules.has(group.ruleSet.id);
+            {shownGroups.map(({ group, items }) => {
+              const isExpanded = search.isExpanded(group.ruleSet.id);
               const isExecuting = executingRules.has(group.ruleSet.id);
               const result = executeResults[group.ruleSet.id];
 
@@ -1288,9 +1317,13 @@ export default function PendingActionsPage() {
                         .map(([key, run]) => ({ key, ...run }))}
                     />
                   }
-                  countLabel={`${group.count} item${group.count !== 1 ? "s" : ""}`}
+                  countLabel={
+                    search.searching
+                      ? `${items.length} of ${group.count} item${group.count !== 1 ? "s" : ""}`
+                      : `${group.count} item${group.count !== 1 ? "s" : ""}`
+                  }
                   expanded={isExpanded}
-                  onToggle={() => toggleExpand(group.ruleSet.id)}
+                  onToggle={() => search.toggle(group.ruleSet.id)}
                   meta={
                     heldReason || group.ruleSet.wholeSeasons ? (
                       <>
@@ -1316,10 +1349,10 @@ export default function PendingActionsPage() {
                     ) : undefined
                   }
                 >
-                  {group.items.length > 0 ? (
+                  {items.length > 0 ? (
                     viewMode === "table" ? (
                       <VirtualizedActionTable
-                        items={group.items}
+                        items={items}
                         ruleSetId={group.ruleSet.id}
                         hold={group.ruleSet}
                         isPending={isPending}
@@ -1338,7 +1371,7 @@ export default function PendingActionsPage() {
                       />
                     ) : (
                       <PendingActionCardGrid
-                        items={group.items}
+                        items={items}
                         ruleSetType={group.ruleSet.type}
                         hold={group.ruleSet}
                         onItemClick={openDetailPanel}
