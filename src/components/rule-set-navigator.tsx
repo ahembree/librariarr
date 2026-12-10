@@ -536,6 +536,7 @@ export function RuleSetRail(props: RuleSetNavigatorProps) {
 export function RuleSetSwitcherBar(props: RuleSetNavigatorProps) {
   const { ruleSets, activeId, onSelect } = props;
   const [open, setOpen] = useState(false);
+  const sheetRef = useRef<HTMLDivElement>(null);
   const index = activeId ? ruleSets.findIndex((rs) => rs.id === activeId) : -1;
   const active = index >= 0 ? ruleSets[index] : null;
   const prev = index > 0 ? ruleSets[index - 1] : null;
@@ -587,8 +588,17 @@ export function RuleSetSwitcherBar(props: RuleSetNavigatorProps) {
 
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent
+          ref={sheetRef}
           side="bottom"
-          className="pb-safe mx-auto flex max-h-[85dvh] w-full flex-col gap-3 rounded-t-2xl px-4 pt-4 sm:max-w-xl sm:border-x"
+          // On a touch screen the sheet focuses itself, not the filter field:
+          // focusing the field raises the on-screen keyboard over the list it
+          // filters. With a pointer, typing goes straight into the filter.
+          onOpenAutoFocus={(e) => {
+            if (!window.matchMedia("(pointer: coarse)").matches) return;
+            e.preventDefault();
+            sheetRef.current?.focus({ preventScroll: true });
+          }}
+          className="pb-safe mx-auto flex h-[85dvh] w-full flex-col gap-3 rounded-t-2xl px-4 pt-4 outline-none sm:max-w-xl sm:border-x"
         >
           <SheetHeader className="p-0 pr-8">
             <SheetTitle className="flex items-center gap-2">
