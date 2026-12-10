@@ -142,15 +142,17 @@ export async function syncWatchHistory(
   if (serverRows.length === 0) {
     throw new Error(`MediaServer not found: ${serverId}`);
   }
-  const server = decryptRawRow(serverRows[0], ["accessToken"]);
+  const storedServer = serverRows[0];
 
-  if (!server.enabled) {
+  if (!storedServer.enabled) {
     logger.info(
       "WatchHistory",
-      `Skipping watch history sync for disabled server "${server.name}"`
+      `Skipping watch history sync for disabled server "${storedServer.name}"`
     );
     return { count: 0 };
   }
+  // Raw SQL returns the token as stored; decrypted once the server is known to be in use.
+  const server = decryptRawRow(storedServer, ["accessToken"]);
 
   // Watch history has two possible provenances per server, and they are
   // mutually exclusive: mapping this server to a Tracearr `server_id` replaces

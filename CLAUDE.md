@@ -258,11 +258,12 @@ Every change is auditable: `src/lib/db.ts` applies `withAuditTrail` (`src/lib/au
 
 ### Stored credentials (detail in the `auth-security` skill, "Stored credential encryption")
 
-Every credential the app must present again is encrypted in the database (AES-256-GCM, `enc:v1:…`, key from `ENCRYPTION_KEY` or `/config/.encryption-key`): `withStoredSecrets` (`src/lib/secrets/prisma-secrets.ts`, applied in `src/lib/db.ts` inside the audit trail) encrypts the columns of `ENCRYPTED_FIELDS` and the JSON keys of `ENCRYPTED_JSON_KEYS` (`src/lib/secrets/fields.ts`) on every Prisma write and decrypts them on every Prisma read, at any depth. Callers read and write plaintext.
+Every credential the app must present again is encrypted in the database (AES-256-GCM, `enc:v1:…`, key from `ENCRYPTION_KEY` or `/config/.encryption-key`; with no key that can be kept — none set and `/config` unwritable or, in a container, not a mounted volume — they stay plaintext): `withStoredSecrets` (`src/lib/secrets/prisma-secrets.ts`, applied in `src/lib/db.ts` inside the audit trail) encrypts the columns of `ENCRYPTED_FIELDS` and the JSON keys of `ENCRYPTED_JSON_KEYS` (`src/lib/secrets/fields.ts`) on every Prisma write and decrypts them on every Prisma read, at any depth. Callers read and write plaintext.
 
 - **A new credential column is classified**: in `ENCRYPTED_FIELDS`, or in `UNENCRYPTED_FIELDS` with the reason (a one-way hash) — `tests/unit/secrets/fields.test.ts` fails on a credential-named `String` column in neither.
 - **Raw SQL bypasses it**: a raw read of an encrypted column passes its rows through `decryptRawRow` (the three sync server reads do; `tests/unit/secrets/raw-sql-readers.test.ts`), and nothing writes one raw except the startup pass (`src/lib/secrets/startup.ts`). Never filter, sort or group by an encrypted column — the ciphertext differs on every write.
 - **A value that cannot be decrypted throws** `StoredSecretError` — never the ciphertext, never "not set" (a null backup password or OIDC secret would silently turn protection off). The startup pass never overwrites one; only `RESET_UNREADABLE_SECRETS=true` clears them.
+- **A flow reads only the credentials it uses**: a whole-row read or returned row decrypts every credential in it, so the sign-in routes leave `plexToken` out (`omit`/`select`) and a lost key cannot lock the admin out.
 - Integration tests mock `@/lib/db` with the plain client, so routes run there without it; `tests/integration/secrets/` runs it against the database.
 
 ### Cross-bundle singletons

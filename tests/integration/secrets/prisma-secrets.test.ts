@@ -294,6 +294,54 @@ describe("a credential the key in use cannot read", () => {
     await expect(db.mediaServer.findMany({ select: { name: true } })).resolves.toEqual([{ name: "Plex" }]);
   });
 
+  it("records a write that went through even though its returned row could not be read", async () => {
+    const { user } = await seed();
+    await db.appSettings.create({ data: { userId: user.id, aiApiKey: "ai-key", discordWebhookUrl: "https://discord.example/old" } });
+    await auditLines();
+    lines.length = 0;
+    vi.stubEnv("ENCRYPTION_KEY", "a-different-encryption-key-of-32-chars!");
+    resetEncryptionKeyForTests();
+
+    // No `select`: the returned row holds the AI key, which this key cannot read.
+    const failure = await db.appSettings
+      .update({ where: { userId: user.id }, data: { maintenanceMessage: "back soon" } })
+      .then(
+        () => null,
+        (error: unknown) => error,
+      );
+    expect(failure).toBeInstanceOf(StoredSecretError);
+    expect((failure as StoredSecretError).afterWrite).toBe(true);
+    // A failed read is not a write.
+    const read = await db.appSettings.findFirst().then(() => null, (error: unknown) => error);
+    expect((read as StoredSecretError).afterWrite).toBe(false);
+
+    expect((await raw.appSettings.findFirstOrThrow()).maintenanceMessage).toBe("back soon");
+    const logged = await auditLines();
+    expect(logged).toHaveLength(1);
+    expect(logged[0].message).toContain("AppSettings");
+    // Neither the previous row nor the returned one could be read; the change is still named.
+    expect(logged[0].message).toContain("previous values unavailable");
+    expect(logged[0].message).toMatch(/maintenanceMessage: .*"back soon"/);
+    expect(JSON.stringify(logged)).not.toContain("enc:v1:");
+  });
+
+  it("drops that record when the transaction it ran in rolls back", async () => {
+    const { user } = await seed();
+    await db.appSettings.create({ data: { userId: user.id, aiApiKey: "ai-key" } });
+    await auditLines();
+    lines.length = 0;
+    vi.stubEnv("ENCRYPTION_KEY", "a-different-encryption-key-of-32-chars!");
+    resetEncryptionKeyForTests();
+
+    await expect(
+      db.$transaction(async (tx) => {
+        await tx.appSettings.update({ where: { userId: user.id }, data: { maintenanceMessage: "never saved" } });
+      }),
+    ).rejects.toThrow(StoredSecretError);
+    expect((await raw.appSettings.findFirstOrThrow()).maintenanceMessage).toBe("");
+    expect(await auditLines()).toEqual([]);
+  });
+
   it("can still be replaced, and the write is not failed by the unreadable previous value", async () => {
     const { server } = await seedUnderAnotherKey();
     const updated = await db.mediaServer.update({

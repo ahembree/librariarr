@@ -112,6 +112,9 @@ export default defineConfig({
         env: {
           DATABASE_URL: E2E_DATABASE_URL,
           SESSION_SECRET: E2E_SESSION_SECRET,
+          // Fixed too: the suite runs with stored credentials encrypted, and
+          // never writes a key under /config.
+          ENCRYPTION_KEY: "e2e-encryption-key-at-least-32-chars-long!",
           NODE_ENV: "production",
           NEXT_TELEMETRY_DISABLED: "1",
         },

@@ -55,6 +55,12 @@ describe("encryptStoredSecret / decryptStoredSecret", () => {
     expect(secretEncryptionStatus().mode).toBe("disabled");
   });
 
+  it("refuses a value that looks encrypted while it would be stored as given", () => {
+    vi.stubEnv("DISABLE_SECRET_ENCRYPTION", "true");
+    expect(() => encryptStoredSecret("apiKey", "enc:v1:typed-by-hand")).toThrow(/cannot start with "enc:v1:"/);
+    expect(encryptStoredSecret("apiKey", "ordinary-key")).toBe("ordinary-key");
+  });
+
   it("throws, and flags the status, for a value another key encrypted", () => {
     const stored = encryptStoredSecret("apiKey", "key");
     vi.stubEnv("ENCRYPTION_KEY", OTHER_KEY);

@@ -409,6 +409,16 @@ function report(error: unknown) {
 }
 
 /**
+ * An error raised by the inner layer once the statement had run: the returned
+ * row holds a stored credential that cannot be decrypted
+ * (`StoredSecretError.afterWrite`). The change happened — or, inside a
+ * transaction, happens if it commits — so it is logged from the arguments.
+ */
+function failedAfterWriting(error: unknown): boolean {
+  return error instanceof Error && (error as { afterWrite?: unknown }).afterWrite === true;
+}
+
+/**
  * `base` with the audit trail applied. Query extensions change no types, so
  * the result is typed as the plain client (every `Prisma.TransactionClient`
  * parameter keeps accepting it); interactive transactions opened on it run
@@ -442,8 +452,13 @@ export function withAuditTrail(
           if (policy.mode === "actor") {
             const actor = currentAuditActor();
             if (!actor.request) return query(args);
-            const result = await query(args);
-            emitLater(transaction, () => emitActor(sink, model, operation, writeArgs, result, actor));
+            const record = (result: unknown) =>
+              emitLater(transaction, () => emitActor(sink, model, operation, writeArgs, result, actor));
+            const result = await query(args).catch((error: unknown) => {
+              if (failedAfterWriting(error)) record(null);
+              throw error;
+            });
+            record(result);
             return result;
           }
 
@@ -458,10 +473,15 @@ export function withAuditTrail(
             beforeFailed = true;
             report(error);
           }
-          const result = await query(args);
-          emitLater(transaction, () =>
-            emitAlways(base, sink, policy, { model, operation, args: writeArgs, result, before, beforeFailed }, actor),
-          );
+          const record = (result: unknown) =>
+            emitLater(transaction, () =>
+              emitAlways(base, sink, policy, { model, operation, args: writeArgs, result, before, beforeFailed }, actor),
+            );
+          const result = await query(args).catch((error: unknown) => {
+            if (failedAfterWriting(error)) record(null);
+            throw error;
+          });
+          record(result);
           return result;
         },
       },

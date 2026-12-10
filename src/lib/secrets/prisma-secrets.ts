@@ -1,6 +1,11 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { ENCRYPTED_FIELDS, ENCRYPTED_JSON_KEYS } from "@/lib/secrets/fields";
-import { decryptStoredSecret, encryptStoredSecret, isEncryptedSecret } from "@/lib/secrets/stored-secrets";
+import {
+  StoredSecretError,
+  decryptStoredSecret,
+  encryptStoredSecret,
+  isEncryptedSecret,
+} from "@/lib/secrets/stored-secrets";
 
 /**
  * Encryption at rest for stored credentials, as a Prisma query extension:
@@ -210,6 +215,9 @@ const DATA_KEYS: Record<string, readonly string[]> = {
   upsert: ["create", "update"],
 };
 
+/** The writes that answer with rows, which are decrypted after the statement has run. */
+const ROW_WRITES = new Set([...Object.keys(DATA_KEYS), "delete"]);
+
 /** A write's arguments with every credential in them encrypted; the arguments themselves when there is none. */
 export function encryptWriteArgs(index: SecretIndex, model: string, operation: string, args: unknown): unknown {
   const keys = DATA_KEYS[operation];
@@ -295,7 +303,13 @@ export function withStoredSecrets(client: PrismaClient): PrismaClient {
           const { model, operation, args, query } = params;
           const result = await query(encryptWriteArgs(index, model, operation, args) as typeof args);
           const dataPath = (params as { __internalParams?: { dataPath?: unknown } }).__internalParams?.dataPath;
-          return decryptResult(index, model, args, result, dataPath);
+          try {
+            return decryptResult(index, model, args, result, dataPath);
+          } catch (error) {
+            // The statement has run: say so, for the audit trail around this layer.
+            if (error instanceof StoredSecretError && ROW_WRITES.has(operation)) error.afterWrite = true;
+            throw error;
+          }
         },
       },
     },

@@ -216,8 +216,10 @@ describe("prepareStoredSecrets", () => {
     expect(audit).toContainEqual(expect.stringMatching(/^MediaServer \[.+\] accessToken cleared/));
     expect(audit).toContainEqual(expect.stringMatching(/^AppSettings \[.+\] previousSsoConfig\.oidcClientSecret cleared/));
 
-    // With nothing left to clear, the next start changes nothing.
+    // With nothing left to clear, the next start changes nothing — and says the variable is still set.
+    vi.clearAllMocks();
     expect(await prepareStoredSecrets()).toEqual({ encrypted: 0, decrypted: 0, unreadable: 0, cleared: 0 });
+    expect(logWarn).toHaveBeenCalledWith("Secrets", expect.stringContaining("RESET_UNREADABLE_SECRETS is set and there was nothing to clear"));
   });
 
   it("does not overwrite a credential saved while it was working", async () => {

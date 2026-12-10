@@ -15,9 +15,14 @@ const status = (globalForStatus.__librariarrSecretStatus ??= { unreadable: false
  * "not set" and stays one.
  */
 export function encryptStoredSecret(field: string, plaintext: string): string {
-  if (plaintext === "" || secretEncryptionDisabled()) return plaintext;
-  const key = getEncryptionKey();
-  return key.status === "ready" ? sealSecret(key.key, field, plaintext) : plaintext;
+  if (plaintext === "") return plaintext;
+  const key = secretEncryptionDisabled() ? null : getEncryptionKey();
+  if (key?.status === "ready") return sealSecret(key.key, field, plaintext);
+  // Stored as given, such a value would be read back as an encrypted one and refused.
+  if (isEncryptedSecret(plaintext)) {
+    throw new Error(`A ${field} cannot start with "enc:v1:" while credential encryption is off`);
+  }
+  return plaintext;
 }
 
 /**

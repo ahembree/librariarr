@@ -25,6 +25,12 @@ export type SecretFailure = "no-key" | "wrong-key" | "malformed";
 export class StoredSecretError extends Error {
   readonly field: string;
   readonly reason: SecretFailure;
+  /**
+   * Set when the value was met in the row a write returned: the write itself
+   * went through (and stays, outside a transaction). The audit trail reads it
+   * to record a change whose result never reached it.
+   */
+  afterWrite = false;
 
   constructor(field: string, reason: SecretFailure, detail: string) {
     super(`The stored ${field} could not be decrypted: ${detail}`);

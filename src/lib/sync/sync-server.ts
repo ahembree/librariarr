@@ -964,22 +964,24 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
       serverId,
     );
     if (serverRows.length === 0) throw new Error(`MediaServer not found: ${serverId}`);
-    let server = decryptRawRow(serverRows[0], ["accessToken"]);
-    syncUserId = server.userId;
+    const storedServer = serverRows[0];
+    syncUserId = storedServer.userId;
 
     // If the server was disabled, cancel the sync job gracefully
-    if (!server.enabled) {
+    if (!storedServer.enabled) {
       await prisma.$queryRawUnsafe(
         `UPDATE "SyncJob" SET "status"=$1,"completedAt"=$2,"currentLibrary"=NULL WHERE "id"=$3`,
         "CANCELLED", new Date(), syncJob.id,
       );
-      logger.info("Sync", `Skipping sync for disabled server "${server.name}"`);
+      logger.info("Sync", `Skipping sync for disabled server "${storedServer.name}"`);
       // Nothing was announced yet, but the row reached a terminal state and a
       // status refetch is cheap. `sync:failed` rather than `sync:completed`:
       // nothing was touched, so no listing should re-pull.
-      announce("sync:failed", server.userId);
+      announce("sync:failed", storedServer.userId);
       return;
     }
+    // Raw SQL returns the token as stored; decrypted once the server is known to be in use.
+    let server = decryptRawRow(storedServer, ["accessToken"]);
 
     announce("sync:started", server.userId);
 

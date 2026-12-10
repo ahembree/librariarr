@@ -200,6 +200,13 @@ export async function prepareStoredSecrets(): Promise<StoredSecretsSummary> {
         "Enter them again in Settings, then remove RESET_UNREADABLE_SECRETS.",
     );
   }
+  if (reset && summary.unreadable === 0) {
+    await logger.warn(
+      "Secrets",
+      "RESET_UNREADABLE_SECRETS is set and there was nothing to clear. Remove it: while it is set, " +
+        "a start with the wrong encryption key clears every stored credential instead of reporting them.",
+    );
+  }
   if (left > 0) {
     await logger.error(
       "Secrets",

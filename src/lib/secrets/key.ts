@@ -1,6 +1,6 @@
 import { hkdfSync, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { existsSync, linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { isTruthyFlag } from "@/lib/env-flag";
 
 /**
@@ -15,9 +15,12 @@ import { isTruthyFlag } from "@/lib/env-flag";
  *
  * Unlike the session secret there is no in-memory fallback. A key that cannot
  * be saved would encrypt credentials nothing can read after a restart, so
- * without a key the app keeps storing them as plaintext and says so. A key
- * file that exists but cannot be used is never replaced either: the values
- * already encrypted with it would be lost with it.
+ * without a key the app keeps storing them as plaintext and says so. For the
+ * same reason no key is generated in a container whose key directory is not
+ * a mounted volume: it would be gone, with every credential it encrypted, the
+ * next time the container is recreated. A key file that exists but cannot be
+ * used is never replaced either: the values already encrypted with it would
+ * be lost with it.
  */
 export const ENCRYPTION_KEY_FILE = "/config/.encryption-key";
 
@@ -33,6 +36,82 @@ export interface KeySources {
   file?: string;
   /** Whether a missing key file may be created. */
   generate?: boolean;
+  /** Whether a file saved in this directory outlives the container (`isPersistentDirectory`). */
+  persistent?: (dir: string) => boolean;
+}
+
+/** What `isPersistentDirectory` asks the system; replaced in tests. */
+export interface ContainerProbes {
+  inContainer: () => boolean;
+  /** The contents of `/proc/self/mountinfo`, or null when it cannot be read. */
+  mountInfo: () => string | null;
+}
+
+const SYSTEM_PROBES: ContainerProbes = {
+  // Docker and Podman each leave one of these at the container's root.
+  inContainer: () => existsSync("/.dockerenv") || existsSync("/run/.containerenv"),
+  mountInfo: () => {
+    try {
+      return readFileSync("/proc/self/mountinfo", "utf-8");
+    } catch {
+      return null;
+    }
+  },
+};
+
+/**
+ * Whether a file saved in `dir` survives the container being recreated:
+ * anywhere outside a container, and inside one only under a mount other than
+ * the root filesystem (a bind mount or a volume). When the mounts cannot be
+ * read the answer is yes — the same as before this check existed.
+ */
+export function isPersistentDirectory(dir: string, probes: ContainerProbes = SYSTEM_PROBES): boolean {
+  if (!probes.inContainer()) return true;
+  const info = probes.mountInfo();
+  if (info === null) return true;
+  const target = resolve(dir);
+  return info.split("\n").some((line) => {
+    // The fifth field is the mount point, with spaces and the like as octal escapes.
+    const field = line.split(" ")[4];
+    if (!field) return false;
+    const mountPoint = field.replace(/\\([0-7]{3})/g, (_, octal: string) => String.fromCharCode(parseInt(octal, 8)));
+    return mountPoint !== "/" && (target === mountPoint || target.startsWith(mountPoint + "/"));
+  });
+}
+
+/** Blocks for `ms`: resolving the key is synchronous (it is first needed inside a query). */
+function pause(ms: number) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/**
+ * Creates the key file with `contents` unless it already exists; false when
+ * another process created it first. Written beside it and linked into place,
+ * so the file is never seen half-written; where the filesystem has no hard
+ * links, created directly.
+ */
+function createKeyFile(file: string, contents: string): boolean {
+  const temporary = `${file}.${process.pid}.tmp`;
+  writeFileSync(temporary, contents, { encoding: "utf-8", mode: 0o600, flag: "wx" });
+  try {
+    linkSync(temporary, file);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
+    try {
+      writeFileSync(file, contents, { encoding: "utf-8", mode: 0o600, flag: "wx" });
+      return true;
+    } catch (fallback) {
+      if ((fallback as NodeJS.ErrnoException).code === "EEXIST") return false;
+      throw fallback;
+    }
+  } finally {
+    try {
+      unlinkSync(temporary);
+    } catch {
+      // Nothing to remove.
+    }
+  }
 }
 
 /** The AES-256 key for a configured secret: the same value in the variable and in the file is the same key. */
@@ -59,34 +138,49 @@ export function resolveEncryptionKey({
   env = process.env.ENCRYPTION_KEY,
   file = ENCRYPTION_KEY_FILE,
   generate = true,
+  persistent = isPersistentDirectory,
 }: KeySources = {}): EncryptionKeyState {
-  if (env) {
-    if (env.length < MIN_SECRET_LENGTH) {
+  // Trimmed like the file's contents, so the two give the same key.
+  const configured = env?.trim();
+  if (configured) {
+    if (configured.length < MIN_SECRET_LENGTH) {
       throw new Error(
         "ENCRYPTION_KEY is set but must be at least 32 characters long. Generate one with: openssl rand -hex 32",
       );
     }
-    return { status: "ready", key: deriveKey(env), source: "env" };
+    return { status: "ready", key: deriveKey(configured), source: "env" };
   }
 
   const existing = readKeyFile(file);
   if (existing) return existing;
   if (!generate) return { status: "unavailable", reason: `no ENCRYPTION_KEY is set and ${file} does not exist` };
+  if (!persistent(dirname(file))) {
+    return {
+      status: "unavailable",
+      reason:
+        `no ENCRYPTION_KEY is set and ${dirname(file)} is not a mounted volume, ` +
+        "so a key saved there would be lost when the container is recreated",
+    };
+  }
 
   const generated = randomBytes(32).toString("hex");
+  let created: boolean;
   try {
     mkdirSync(dirname(file), { recursive: true });
-    // `wx`: never over an existing file. Another process that created it first wins.
-    writeFileSync(file, generated + "\n", { encoding: "utf-8", mode: 0o600, flag: "wx" });
+    created = createKeyFile(file, generated + "\n");
   } catch {
-    return (
-      readKeyFile(file) ?? {
-        status: "unavailable",
-        reason: `no ENCRYPTION_KEY is set and a key could not be saved to ${file}`,
-      }
-    );
+    return { status: "unavailable", reason: `no ENCRYPTION_KEY is set and a key could not be saved to ${file}` };
   }
-  return { status: "ready", key: deriveKey(generated), source: "generated" };
+  if (created) return { status: "ready", key: deriveKey(generated), source: "generated" };
+
+  // Another process created it first. Where it could not be linked into place
+  // it may still be writing, so give it a moment before calling the file unusable.
+  let theirs = readKeyFile(file);
+  for (let attempt = 0; attempt < 5 && theirs?.status !== "ready"; attempt++) {
+    pause(100);
+    theirs = readKeyFile(file);
+  }
+  return theirs ?? { status: "unavailable", reason: `${file} was created by another process and then removed` };
 }
 
 // Pinned: the worker and the routes load their own copy of this module in a
@@ -105,7 +199,7 @@ function announce(state: EncryptionKeyState) {
       if (state.status === "unavailable") {
         return logger.warn(
           "Secrets",
-          `Stored credentials are not encrypted: ${state.reason}. Set ENCRYPTION_KEY or make /config writable.`,
+          `Stored credentials are not encrypted: ${state.reason}. Set ENCRYPTION_KEY, or mount /config as a writable volume.`,
         );
       }
       if (state.source === "generated") {

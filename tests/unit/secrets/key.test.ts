@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -9,6 +9,7 @@ vi.mock("@/lib/logger", () => ({
 
 import {
   getEncryptionKey,
+  isPersistentDirectory,
   resetEncryptionKeyForTests,
   resolveEncryptionKey,
   secretEncryptionDisabled,
@@ -63,6 +64,36 @@ describe("resolveEncryptionKey", () => {
     expect(fromEnv.key.equals(generated.key)).toBe(true);
   });
 
+  it("reads ENCRYPTION_KEY trimmed, as it reads the file", () => {
+    const generated = ready(resolveEncryptionKey({ env: "", file }));
+    const padded = ` ${readFileSync(file, "utf-8").trim()}\n`;
+    expect(ready(resolveEncryptionKey({ env: padded, file })).key.equals(generated.key)).toBe(true);
+    // Only whitespace is not a key: the file is used.
+    expect(ready(resolveEncryptionKey({ env: "   ", file })).source).toBe("file");
+  });
+
+  it("leaves nothing but the key file behind", () => {
+    resolveEncryptionKey({ env: "", file });
+    expect(readdirSync(path.dirname(file))).toEqual([".encryption-key"]);
+  });
+
+  it("uses the key another process created first, never its own", () => {
+    const first = ready(resolveEncryptionKey({ env: "", file }));
+    // A second resolution that believes the file is missing loses the race to create it.
+    const second = ready(resolveEncryptionKey({ env: "", file }));
+    expect(second.key.equals(first.key)).toBe(true);
+    expect(readdirSync(path.dirname(file))).toEqual([".encryption-key"]);
+  });
+
+  it("generates no key where it would not outlive the container", () => {
+    const state = resolveEncryptionKey({ env: "", file, persistent: () => false });
+    expect(state).toEqual({ status: "unavailable", reason: expect.stringContaining("not a mounted volume") });
+    expect(existsSync(file)).toBe(false);
+    // A key already there is still used: someone put it there.
+    resolveEncryptionKey({ env: "", file });
+    expect(ready(resolveEncryptionKey({ env: "", file, persistent: () => false })).source).toBe("file");
+  });
+
   it("derives different keys from different secrets", () => {
     const a = ready(resolveEncryptionKey({ env: "a".repeat(32), file }));
     const b = ready(resolveEncryptionKey({ env: "b".repeat(32), file }));
@@ -90,6 +121,37 @@ describe("resolveEncryptionKey", () => {
     chmodSync(blocker, 0o400);
     const state = resolveEncryptionKey({ env: "", file: path.join(blocker, ".encryption-key") });
     expect(state).toEqual({ status: "unavailable", reason: expect.stringContaining("could not be saved") });
+  });
+});
+
+describe("isPersistentDirectory", () => {
+  const MOUNTS = [
+    "1 0 0:50 / / rw,relatime - overlay overlay rw",
+    "2 1 0:51 / /proc rw - proc proc rw",
+    "3 1 8:1 /srv/appdata/librariarr /config rw,relatime - ext4 /dev/sda1 rw",
+    "4 1 8:1 /srv/with\\040space /mnt/with\\040space rw - ext4 /dev/sda1 rw",
+  ].join("\n");
+  const inContainer = (mountInfo: string | null) => ({ inContainer: () => true, mountInfo: () => mountInfo });
+
+  it("is true outside a container, whatever is mounted", () => {
+    expect(isPersistentDirectory("/config", { inContainer: () => false, mountInfo: () => "" })).toBe(true);
+  });
+
+  it("is true in a container for a directory on a mounted volume, or below one", () => {
+    expect(isPersistentDirectory("/config", inContainer(MOUNTS))).toBe(true);
+    expect(isPersistentDirectory("/config/keys", inContainer(MOUNTS))).toBe(true);
+    expect(isPersistentDirectory("/mnt/with space/keys", inContainer(MOUNTS))).toBe(true);
+  });
+
+  it("is false in a container for a directory in the container's own filesystem", () => {
+    const withoutConfig = MOUNTS.split("\n").filter((line) => !line.includes(" /config ")).join("\n");
+    expect(isPersistentDirectory("/config", inContainer(withoutConfig))).toBe(false);
+    expect(isPersistentDirectory("/configuration", inContainer(MOUNTS))).toBe(false);
+    expect(isPersistentDirectory("/", inContainer(MOUNTS))).toBe(false);
+  });
+
+  it("assumes yes when the mounts cannot be read", () => {
+    expect(isPersistentDirectory("/config", inContainer(null))).toBe(true);
   });
 });
 
