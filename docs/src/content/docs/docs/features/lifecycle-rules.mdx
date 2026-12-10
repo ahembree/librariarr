@@ -568,6 +568,10 @@ Each action links a rule set to an *arr instance:
 
 On the **Pending Actions** page, **Execute All** runs a rule set's pending actions now, and a row's **Execute** runs that one. While they run, a progress bar on the rule set's card shows the item in flight and its step — for a file delete, how many of its files are gone. The message when it finishes is green only when nothing failed and no episode or track was left alone; otherwise click it (or **View Details**) for **Action Results**, listing every failed item and every episode or track an action left alone, each with its reason.
 
+### Searching matches, actions and exceptions
+
+The **Matches**, **Pending Actions** and **Exceptions** pages each have a search box. It filters the list as you type, in both the table and the card view: every word must appear in an item's title, its show, artist or album, or its year (on Pending also an action's error text, on Exceptions also the reason). Put text in double quotes to match it exactly: `"ER"` finds the show *ER* but not *Heroes*, which `ER` alone finds by containing it. A quoted phrase has to be the whole title, show, artist, album or year (any case), and can be mixed with plain words (`"The Office" pilot`); the closing quote may be left off while typing. Rule sets with a hit expand on their own and show how many of their items match (*3 of 12 matches*); rule sets with none are hidden until the search is cleared. Clicking a rule set's header still collapses or opens it, and clearing the search (the **×** or Esc) brings back the rule sets you had open before. **Execute All** still runs every pending action of the rule set, not only those the search shows.
+
 ### Recycle Bin Safety Check
 
 When you configure a destructive action (Delete, Delete Files, Unmonitor & Delete Files, Monitor & Delete Files) for an *arr instance, Librariarr queries that instance for its **Recycle Bin Path** (Settings → Media Management in Sonarr/Radarr/Lidarr).

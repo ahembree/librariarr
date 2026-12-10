@@ -18,6 +18,7 @@ import {
   LayoutGrid,
   Loader2,
   RotateCcw,
+  Search,
   ShieldOff,
   TableProperties,
   Trash2,
@@ -62,6 +63,9 @@ import { useVirtualPosterGrid, POSTER_ASPECT, SQUARE_ASPECT } from "@/hooks/use-
 import { useListPositionMemory, type ListPositionMemory } from "@/hooks/use-list-position-memory";
 import { LIBRARY_CARD_CONTENT_HEIGHT } from "@/hooks/use-library-grid";
 import { useRuleSetTypeFilter } from "@/hooks/use-rule-set-type-filter";
+import { useGroupSearch } from "@/hooks/use-group-search";
+import { ListSearchInput } from "@/components/list-search-input";
+import { searchGroups, type SearchField } from "@/lib/lifecycle/item-search";
 import { useLifecycleExceptions } from "@/hooks/use-lifecycle-exceptions";
 import { useRealtimeRefetch } from "@/hooks/use-realtime-refetch";
 import { useSetState } from "@/hooks/use-set-state";
@@ -507,6 +511,9 @@ const PendingActionCard = memo(function PendingActionCard({
   getHex,
 }: PendingActionCardProps) {
   const mi = action.mediaItem;
+  // An action whose item has since been deleted keeps its card, as it keeps
+  // its table row: no artwork and no detail panel to open.
+  const hasMediaItem = mi.id !== null;
   return (
     <div className="relative">
       {excepted && (
@@ -520,13 +527,13 @@ const PendingActionCard = memo(function PendingActionCard({
         </Tooltip>
       )}
       <MediaCard
-        imageUrl={`/api/media/${mi.id}/image${!isMovie ? "?type=parent" : ""}`}
+        imageUrl={hasMediaItem ? `/api/media/${mi.id}/image${!isMovie ? "?type=parent" : ""}` : null}
         title={actionItemTitle(mi)}
         fallbackIcon={isMovie ? "movie" : isMusic ? "music" : "series"}
         aspectRatio={isMusic ? "square" : "poster"}
         priority={priority}
         prefetchMediaId={mi.id ?? undefined}
-        onClick={() => onItemClick(action)}
+        onClick={hasMediaItem ? () => onItemClick(action) : undefined}
         hoverContent={actionHoverContent(mi, false)}
         metadata={
           <MetadataLine>
@@ -577,13 +584,8 @@ function PendingActionCardGrid({
   const isMusic = ruleSetType === "MUSIC";
   const isMovie = ruleSetType === "MOVIE";
 
-  const filteredItems = useMemo(
-    () => items.filter((a) => a.mediaItem.id !== null),
-    [items],
-  );
-
   const grid = useVirtualPosterGrid({
-    count: filteredItems.length,
+    count: items.length,
     columns,
     aspect: isMusic ? SQUARE_ASPECT : POSTER_ASPECT,
     contentHeight: LIBRARY_CARD_CONTENT_HEIGHT,
@@ -598,8 +600,8 @@ function PendingActionCardGrid({
     getScrollElement: () => grid.scrollElement,
     ready: grid.scrollElement !== null,
     indexAtOffset: grid.indexAtOffset,
-    keyAt: (index) => filteredItems[index]?.id,
-    indexOfKey: (key) => filteredItems.findIndex((a) => a.id === key),
+    keyAt: (index) => items[index]?.id,
+    indexOfKey: (key) => items.findIndex((a) => a.id === key),
     scrollBoxToIndex: (index) => grid.scrollToIndex(index),
   });
 
@@ -611,7 +613,7 @@ function PendingActionCardGrid({
         isMusic={isMusic}
         isMovie={isMovie}
         priority={priority}
-        excepted={exceptedItemIds.has(action.mediaItem.id!)}
+        excepted={action.mediaItem.id !== null && exceptedItemIds.has(action.mediaItem.id)}
         heldReason={heldReason && isActionHeld(hold, action) ? heldReason : null}
         onItemClick={onItemClick}
         getHex={getHex}
@@ -623,7 +625,7 @@ function PendingActionCardGrid({
   return (
     <VirtualCardGrid
       grid={grid}
-      items={filteredItems}
+      items={items}
       getKey={actionKey}
       renderItem={renderCard}
       className="md:max-h-[60dvh] overflow-y-auto"
@@ -634,6 +636,14 @@ function PendingActionCardGrid({
 /* ---------- Main page ---------- */
 
 const ruleSetOfGroup = (g: RuleSetGroup) => g.ruleSet;
+const itemsOfGroup = (g: RuleSetGroup) => g.items;
+/** What the search box reads of an action: its item's titles and year, and its error. */
+const actionSearchFields = (action: ActionItem): SearchField[] => [
+  action.mediaItem.title,
+  action.mediaItem.parentTitle,
+  action.mediaItem.year,
+  action.error,
+];
 
 // Detection is what CREATES pending actions — and releases a rule set's held
 // ones (`actionsHeldSince`), which the listing then reports unheld — and an
@@ -745,6 +755,11 @@ export default function PendingActionsPage() {
   const [listPositions] = useState<ListPositionMemory>(() => new Map());
   const { size: cardSize, setSize: setCardSize } = useCardSize();
   const [expandedRules, { toggle: toggleExpand }] = useSetState<string>();
+  const search = useGroupSearch(expandedRules, toggleExpand);
+  const shownGroups = useMemo(
+    () => searchGroups(filteredGroups, search.terms, itemsOfGroup, actionSearchFields),
+    [filteredGroups, search.terms],
+  );
   const [executingRules, executingRuleActions] = useSetState<string>();
   const [executingItems, executingItemActions] = useSetState<string>();
   // Each rule set's last Execute All: what ran, every failure and every member
@@ -1182,7 +1197,7 @@ export default function PendingActionsPage() {
 
         <TabNav tabs={LIFECYCLE_MEDIA_TYPE_TABS} activeTab={mediaTypeTab} onTabChange={setMediaTypeTab} className="mb-6" />
 
-        {/* Status filter + view toggle */}
+        {/* Status filter, search + view toggle */}
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div className="flex flex-wrap gap-2">
             {STATUS_FILTERS.map((status) => (
@@ -1196,7 +1211,17 @@ export default function PendingActionsPage() {
               </Button>
             ))}
           </div>
-          <div className="flex items-center gap-2">
+          {/* On a phone the search box shares its row with the view toggle,
+              so the toolbar keeps the height it had without it and the first
+              rule set's Execute All stays on screen (e2e/mobile-layout.spec.ts). */}
+          <div className="flex w-full items-center gap-2 sm:w-auto">
+            <ListSearchInput
+              value={search.query}
+              onChange={search.setQuery}
+              placeholder="Search…"
+              label="Search actions"
+              className="min-w-0 flex-1 sm:w-72 sm:flex-none"
+            />
             {viewMode === "cards" && <CardSizeControl size={cardSize} onChange={setCardSize} />}
             <div className="flex rounded-md border">
               <Button variant={viewMode === "table" ? "secondary" : "ghost"} size="icon" className="h-8 w-8 rounded-r-none" onClick={() => setViewMode("table")} aria-label="Table view" title="Table view"><TableProperties className="h-4 w-4" /></Button>
@@ -1243,10 +1268,16 @@ export default function PendingActionsPage() {
                     : "No actions matching this filter."
             }
           />
+        ) : search.searching && shownGroups.length === 0 ? (
+          <EmptyState
+            icon={Search}
+            title="No actions found"
+            description={`Nothing matched "${search.query.trim()}".`}
+          />
         ) : (
           <div className="space-y-4">
-            {filteredGroups.map((group) => {
-              const isExpanded = expandedRules.has(group.ruleSet.id);
+            {shownGroups.map(({ group, items }) => {
+              const isExpanded = search.isExpanded(group.ruleSet.id);
               const isExecuting = executingRules.has(group.ruleSet.id);
               const result = executeResults[group.ruleSet.id];
 
@@ -1288,9 +1319,13 @@ export default function PendingActionsPage() {
                         .map(([key, run]) => ({ key, ...run }))}
                     />
                   }
-                  countLabel={`${group.count} item${group.count !== 1 ? "s" : ""}`}
+                  countLabel={
+                    search.searching
+                      ? `${items.length} of ${group.count} item${group.count !== 1 ? "s" : ""}`
+                      : `${group.count} item${group.count !== 1 ? "s" : ""}`
+                  }
                   expanded={isExpanded}
-                  onToggle={() => toggleExpand(group.ruleSet.id)}
+                  onToggle={() => search.toggle(group.ruleSet.id)}
                   meta={
                     heldReason || group.ruleSet.wholeSeasons ? (
                       <>
@@ -1316,10 +1351,10 @@ export default function PendingActionsPage() {
                     ) : undefined
                   }
                 >
-                  {group.items.length > 0 ? (
+                  {items.length > 0 ? (
                     viewMode === "table" ? (
                       <VirtualizedActionTable
-                        items={group.items}
+                        items={items}
                         ruleSetId={group.ruleSet.id}
                         hold={group.ruleSet}
                         isPending={isPending}
@@ -1338,7 +1373,7 @@ export default function PendingActionsPage() {
                       />
                     ) : (
                       <PendingActionCardGrid
-                        items={group.items}
+                        items={items}
                         ruleSetType={group.ruleSet.type}
                         hold={group.ruleSet}
                         onItemClick={openDetailPanel}

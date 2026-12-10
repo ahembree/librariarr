@@ -37,6 +37,7 @@ import {
   LayoutGrid,
   Loader2,
   RefreshCw,
+  Search,
   ShieldOff,
   TableProperties,
 } from "lucide-react";
@@ -63,6 +64,9 @@ import { useRuleSetTypeFilter } from "@/hooks/use-rule-set-type-filter";
 import { useLifecycleExceptions } from "@/hooks/use-lifecycle-exceptions";
 import { useRealtimeRefetch } from "@/hooks/use-realtime-refetch";
 import { useSetState } from "@/hooks/use-set-state";
+import { useGroupSearch } from "@/hooks/use-group-search";
+import { ListSearchInput } from "@/components/list-search-input";
+import { searchGroups, type SearchField } from "@/lib/lifecycle/item-search";
 
 interface MatchedCriterion {
   ruleId: string;
@@ -591,6 +595,13 @@ function MatchItemsView({
 }
 
 const ruleSetOfMatch = (m: RuleSetMatch) => m.ruleSet;
+const itemsOfMatch = (m: RuleSetMatch) => m.items;
+/** What the search box reads of a match: its titles and year. */
+const matchSearchFields = (item: MatchedMediaItem): SearchField[] => [
+  item.title,
+  item.parentTitle,
+  item.year,
+];
 
 /** Detection's announcement of the run this page asked for (`/api/lifecycle/rules/run`). */
 const isOwnRun = (ruleSetId: string | null) => (data: Record<string, unknown>) =>
@@ -617,6 +628,11 @@ export default function RuleMatchesPage() {
   );
   const [loading, setLoading] = useState(true);
   const [expandedRules, { toggle: toggleExpand }] = useSetState<string>();
+  const search = useGroupSearch(expandedRules, toggleExpand);
+  const shownMatches = useMemo(
+    () => searchGroups(filteredRuleMatches, search.terms, itemsOfMatch, matchSearchFields),
+    [filteredRuleMatches, search.terms],
+  );
   const [viewMode, handleViewModeChange] = useLocalStorage<"cards" | "table">("matches-view-mode", "table");
   // Each rule set's place in its list, carried across a table/cards switch.
   const [listPositions] = useState<ListPositionMemory>(() => new Map());
@@ -881,7 +897,17 @@ export default function RuleMatchesPage() {
         subjectLabel="Some matched rule sets"
       />
 
-      <TabNav tabs={LIFECYCLE_MEDIA_TYPE_TABS} activeTab={mediaTypeTab} onTabChange={setMediaTypeTab} className="mb-6 mt-6" />
+      <TabNav tabs={LIFECYCLE_MEDIA_TYPE_TABS} activeTab={mediaTypeTab} onTabChange={setMediaTypeTab} className="mb-4 mt-6" />
+
+      {filteredRuleMatches.length > 0 && (
+        <ListSearchInput
+          value={search.query}
+          onChange={search.setQuery}
+          placeholder="Search matches…"
+          label="Search matches"
+          className="mb-4"
+        />
+      )}
 
       {filteredRuleMatches.length === 0 && (
         <EmptyState
@@ -896,18 +922,30 @@ export default function RuleMatchesPage() {
         />
       )}
 
+      {search.searching && filteredRuleMatches.length > 0 && shownMatches.length === 0 && (
+        <EmptyState
+          icon={Search}
+          title="No matches found"
+          description={`Nothing matched "${search.query.trim()}".`}
+        />
+      )}
+
       <div className="space-y-4">
-        {filteredRuleMatches.map((match) => {
-          const isExpanded = expandedRules.has(match.ruleSet.id);
+        {shownMatches.map(({ group: match, items }) => {
+          const isExpanded = search.isExpanded(match.ruleSet.id);
           const running = runningRules.has(match.ruleSet.id);
 
           return (
             <RuleSetGroupCard
               key={match.ruleSet.id}
               ruleSet={match.ruleSet}
-              countLabel={`${match.count} match${match.count !== 1 ? "es" : ""}`}
+              countLabel={
+                search.searching
+                  ? `${items.length} of ${match.count} match${match.count !== 1 ? "es" : ""}`
+                  : `${match.count} match${match.count !== 1 ? "es" : ""}`
+              }
               expanded={isExpanded}
-              onToggle={() => toggleExpand(match.ruleSet.id)}
+              onToggle={() => search.toggle(match.ruleSet.id)}
               showAction={match.ruleSet.actionEnabled}
               meta={match.ruleSet.collectionName && (
                 <span className="text-xs text-sky">
@@ -934,10 +972,10 @@ export default function RuleMatchesPage() {
                 </Tooltip>
               }
             >
-              {match.items.length > 0 ? (
+              {items.length > 0 ? (
                 <MatchItemsView
                   viewMode={viewMode}
-                  items={match.items}
+                  items={items}
                   ruleSet={match.ruleSet}
                   onItemClick={openDetailPanel}
                   onExclude={excludeItem}
