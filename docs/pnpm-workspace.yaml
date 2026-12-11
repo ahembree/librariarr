@@ -17,6 +17,12 @@ allowBuilds:
 # satori resolves fflate 0.7.3 (GHSA-px8p-9vwx-vf98) and astro
 # http-cache-semantics 4.2.0 (GHSA-ch52-4w7c-c8xp). Both floors sit inside the
 # ranges those packages declare.
+# astro > svgo 4.1.0 > (css-select 6.0.0 >) css-what 7.0.0 (GHSA-4x64-245j-54h4,
+# GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff): no svgo or css-select release
+# accepts css-what 8, the first patched major. 8.x keeps the same exports
+# (parse, stringify, isTraversal, the types) and only drops its CommonJS build,
+# which Node 24's require(esm) loads; the docs build proves svgo still runs.
 overrides:
   fflate: ^0.7.5
   http-cache-semantics: ^4.3.0
+  css-what: ^8.1.0
