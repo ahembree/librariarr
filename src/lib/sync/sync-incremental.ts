@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { decryptRawRow } from "@/lib/secrets/stored-secrets";
 import { logger } from "@/lib/logger";
 import { createMediaServerClient } from "@/lib/media-server/factory";
 import type { MediaMetadataItem } from "@/lib/media-server/types";
@@ -160,9 +161,11 @@ export async function syncMediaServerItems(
     `SELECT "id","name","url","accessToken","type","tlsSkipVerify","enabled","userId" FROM "MediaServer" WHERE "id"=$1`,
     serverId,
   );
-  const server = serverRows[0];
-  if (!server) return skipped("server not found");
-  if (!server.enabled) return skipped("server disabled");
+  const storedServer = serverRows[0];
+  if (!storedServer) return skipped("server not found");
+  if (!storedServer.enabled) return skipped("server disabled");
+  // Raw SQL returns the token as stored; decrypted once the server is known to be in use.
+  const server = decryptRawRow(storedServer, ["accessToken"]);
 
   // A full sync already running/queued covers these changes — don't double up.
   // A RUNNING row whose run has died covers nothing; close it first.

@@ -50,6 +50,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
     // Check if another user already has this Plex ID
     const existingPlexUser = await prisma.user.findUnique({
       where: { plexId: plexIdStr },
+      select: { id: true },
     });
 
     if (existingPlexUser && existingPlexUser.id !== session.userId) {

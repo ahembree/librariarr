@@ -46,6 +46,9 @@ describe("backup file permissions", () => {
       const filename = await createBackup(passphrase, true);
       const { mode } = await fs.stat(path.join(backupDir, filename));
       expect(mode & 0o777).toBe(0o600);
+      // Its sidecar too: it names the tables and the key the credentials were encrypted with.
+      const sidecar = await fs.stat(path.join(backupDir, `${filename}.meta.json`));
+      expect(sidecar.mode & 0o777).toBe(0o600);
     } finally {
       process.umask(previous);
     }

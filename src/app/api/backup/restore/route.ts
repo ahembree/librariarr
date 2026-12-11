@@ -40,7 +40,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
   return new Response(
     new ReadableStream({
       async start(controller) {
-        const send = (event: RestoreProgress & { type: "progress" } | { type: "complete" } | { type: "error"; message: string }) => {
+        const send = (event: RestoreProgress & { type: "progress" } | { type: "complete"; credentialsNotRestored?: number } | { type: "error"; message: string }) => {
           try {
             controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
           } catch {
@@ -58,7 +58,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
         };
 
         try {
-          await restoreBackup(data.filename, data.passphrase, (progress) => {
+          const result = await restoreBackup(data.filename, data.passphrase, (progress) => {
             send({ type: "progress", ...progress });
           });
 
@@ -82,7 +82,12 @@ export const POST = withSession(async (session, request: NextRequest) => {
           cookie.userId = undefined;
           await cookie.save();
 
-          send({ type: "complete" });
+          // Named only when some were left out: credentials the backup held
+          // encrypted under another install's key (see `backup-credentials.ts`).
+          send({
+            type: "complete",
+            ...(result.credentialsNotRestored > 0 ? { credentialsNotRestored: result.credentialsNotRestored } : {}),
+          });
         } catch (err) {
           // Only an app-written message: `restoreBackup` logged the detail.
           if (restoreCommitted(err)) await dropReplacedCaches();

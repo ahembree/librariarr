@@ -15,6 +15,7 @@ const initial: ShellSettings = {
   whatsNewDue: true,
   libraryTypes: { types: ["MOVIE"], allTypes: ["MOVIE"] },
   maintenanceActive: false,
+  credentialsUnreadable: false,
 };
 
 const layoutWith = (id: string) => ({ main: [{ id, size: 12 }], movies: [], series: [], music: [] }) as unknown as DashboardLayout;

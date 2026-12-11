@@ -58,6 +58,9 @@ export const POST = withAuditRequest(async function POST(request: NextRequest) {
     // Check if a user with this Plex ID already exists
     const existingUser = await prisma.user.findUnique({
       where: { plexId: plexIdStr },
+      // Not the stored Plex token: it is replaced below, and one that cannot be
+      // decrypted (a lost encryption key) must not stop the sign-in that renews it.
+      omit: { plexToken: true },
     });
 
     if (existingUser) {

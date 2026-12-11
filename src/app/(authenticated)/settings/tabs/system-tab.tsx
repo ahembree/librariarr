@@ -38,6 +38,12 @@ interface SystemTabProps {
   loadingChangelog: boolean;
 }
 
+const SECRET_ENCRYPTION_LABELS: Record<NonNullable<SystemInfo["secretEncryption"]>["mode"], string> = {
+  active: "On",
+  disabled: "Off (DISABLE_SECRET_ENCRYPTION)",
+  unavailable: "Off (no encryption key available)",
+};
+
 function ReleaseNoteRow({ note }: { note: ReleaseNote }) {
   const [open, setOpen] = useState(note.isLatest && !note.isCurrent);
 
@@ -153,6 +159,16 @@ export function SystemTab({
             <div>
               <p className="text-sm text-muted-foreground">Media Servers</p>
               <p className="font-medium">{systemInfo?.stats.servers ?? "..."}</p>
+            </div>
+            <div>
+              <p className="text-sm text-muted-foreground">Credential Encryption</p>
+              <p className="font-medium">{systemInfo?.secretEncryption ? SECRET_ENCRYPTION_LABELS[systemInfo.secretEncryption.mode] : "..."}</p>
+              {systemInfo?.secretEncryption?.unreadable && (
+                <p className="text-sm text-red">
+                  Some stored credentials cannot be decrypted with the current key. Restore the original
+                  ENCRYPTION_KEY or /config/.encryption-key and restart.
+                </p>
+              )}
             </div>
           </div>
       </SettingsSection>

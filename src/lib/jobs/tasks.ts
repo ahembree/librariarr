@@ -124,14 +124,9 @@ export async function runScheduledBackup(): Promise<void> {
   const settings = await prisma.appSettings.findFirst({
     select: { backupRetentionCount: true },
   });
-  const passphrase = await getBackupPassphrase();
-  if (!passphrase) {
-    logger.warn(
-      "Jobs",
-      "Scheduled backup is UNENCRYPTED — it contains plaintext secrets. Set a backup encryption password under Settings → General."
-    );
-  }
-  await createBackup(passphrase);
+  // Without a passphrase the credentials in the file stay encrypted under this
+  // install's key; `createBackup` warns when it has neither.
+  await createBackup(await getBackupPassphrase());
   await pruneBackups(settings?.backupRetentionCount ?? 7);
   logger.info("Jobs", "Scheduled backup completed");
 }
