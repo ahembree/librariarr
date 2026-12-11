@@ -1682,7 +1682,7 @@ function ResourceRow({
   return (
     <div
       className={cn(
-        "flex items-center gap-3 px-3 py-2 transition-colors hover:bg-white/[0.02]",
+        "flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2 transition-colors hover:bg-white/[0.02]",
         selected && "bg-primary/5",
       )}
     >
@@ -1701,7 +1701,9 @@ function ResourceRow({
         <TooltipContent>{meta.label}</TooltipContent>
       </Tooltip>
 
-      <div className="min-w-0 flex-1">
+      {/* A minimum width before the actions wrap below, so a narrow screen
+          never squeezes the name down to nothing. */}
+      <div className="min-w-[8rem] flex-1">
         <div className="truncate text-sm font-medium">{item.name}</div>
         {item.description && (
           <p className="truncate text-xs text-muted-foreground">{item.description}</p>
@@ -1711,7 +1713,7 @@ function ResourceRow({
       {/* Actions never shrink, so a long description can't push them off-row.
           Preview stays visible (core to the consent flow); the primary action is
           one button; secondary options collapse into an overflow menu. */}
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="ml-auto flex shrink-0 items-center gap-1">
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -1865,7 +1867,7 @@ function StaleTab({
                     <ColorChip className="bg-muted/40 text-muted-foreground">
                       {RESOURCE_TYPE_LABEL[item.resourceType]}
                     </ColorChip>
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-[8rem] flex-1">
                       <div className="truncate text-sm font-medium">{item.name}</div>
                       <p className="truncate font-mono text-xs text-muted-foreground">{item.trashId}</p>
                     </div>
@@ -1898,7 +1900,7 @@ function StaleTab({
                     key={entry.managedResourceId}
                     className="flex flex-wrap items-center gap-3 px-3 py-2"
                   >
-                    <div className="min-w-0 flex-1 space-y-1">
+                    <div className="min-w-[8rem] flex-1 space-y-1">
                       <div className="truncate text-sm font-medium">{entry.profileName}</div>
                       <div className="flex flex-wrap gap-1">
                         {entry.formats.map((f) => (
@@ -1961,7 +1963,7 @@ function SingletonCard({
           <ColorChip className={meta.className}>{meta.label}</ColorChip>
         </div>
       </CardHeader>
-      <CardContent className="flex items-center gap-2">
+      <CardContent className="flex flex-wrap items-center gap-2">
         <Button variant="ghost" size="sm" onClick={onPreview} disabled={busy}>
           <Eye className="mr-1 h-3.5 w-3.5" /> Preview Diff
         </Button>
@@ -2071,7 +2073,7 @@ function NamingCard({
             </div>
           ))
         )}
-        <div className="flex items-center gap-2 pt-1">
+        <div className="flex flex-wrap items-center gap-2 pt-1">
           <Button variant="ghost" size="sm" onClick={() => onPreview(sel)} disabled={busy || !hasSelection}>
             <Eye className="mr-1 h-3.5 w-3.5" /> Preview Diff
           </Button>
@@ -2157,7 +2159,7 @@ function ScoreInput({
         setText(String(val));
         onChange(val);
       }}
-      className="h-8 w-24 text-right tabular-nums"
+      className="h-8 w-20 text-right tabular-nums sm:w-24"
       title="Score"
     />
   );
