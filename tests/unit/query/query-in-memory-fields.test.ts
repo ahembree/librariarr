@@ -200,7 +200,8 @@ describe("dates", () => {
   });
 
   it("missing and invalid dates", () => {
-    expect(ev({ id: "2", addedAt: "garbage" }, rule("addedAt", "isNull"))).toBe(true);
+    // An unparseable date is not "empty" to isNull (only null and ""), but no comparison can match it.
+    expect(ev({ id: "2", addedAt: "garbage" }, rule("addedAt", "isNull"))).toBe(false);
     expect(ev({ id: "2" }, rule("addedAt", "after", "2000-01-01"))).toBe(false);
     expect(ev({ id: "2" }, rule("addedAt", "notEquals", "2000-01-01"))).toBe(true);
   });

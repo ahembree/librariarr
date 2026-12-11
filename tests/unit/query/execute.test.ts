@@ -19,8 +19,10 @@ import {
 } from "@/lib/query/types";
 import type { QueryGroup } from "@/lib/query/types";
 
-import { evaluateQueryArrRule } from "@/lib/query/arr-filter";
-import { evaluateQuerySeerrRule } from "@/lib/query/seerr-filter";
+import {
+  evaluateArrRule as evaluateQueryArrRule,
+  evaluateSeerrRule as evaluateQuerySeerrRule,
+} from "@/lib/rules/lifecycle-engine";
 import type { ArrMetadata, SeerrMetadata } from "@/lib/rules/lifecycle-engine";
 
 // Helpers
