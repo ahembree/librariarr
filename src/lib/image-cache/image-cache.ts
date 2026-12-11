@@ -114,10 +114,10 @@ function updateStats(fn: (s: { fileCount: number; totalSize: number }) => void):
 }
 
 /**
- * How many filesystem operations a cache-wide pass keeps in flight. The walks
- * below used to fan out over every leaf directory and every file at once — up
- * to 65,536 leaves — which flooded the libuv threadpool the artwork routes'
- * own reads queue on, and opened a handle per entry in one burst.
+ * How many filesystem operations a cache-wide pass keeps in flight. Fanning
+ * out over every leaf directory and every file at once — up to 65,536 leaves
+ * — would flood the libuv threadpool the artwork routes' own reads queue on,
+ * and open a handle per entry in one burst.
  */
 const FILE_OP_CONCURRENCY = 8;
 
@@ -191,7 +191,7 @@ async function scanCacheStats(): Promise<{ fileCount: number; totalSize: number 
  * The scope is not decoration: an artwork path only means something to the
  * server that issued it. Plex rating keys (and Emby item ids) are per-server
  * row ids, so two Plex servers both hold a `/library/metadata/1234/thumb` for
- * unrelated items, and keyed by the path alone whichever was fetched first was
+ * unrelated items, and keyed by the path alone whichever is fetched first is
  * served for the other for the whole TTL. A library belongs to exactly one
  * server and an item's artwork (its own, its season's, its show's or artist's)
  * lives in the item's own library, so the library id separates servers without
@@ -375,8 +375,8 @@ export async function invalidateCachedUrls(
   });
 
   // One stats write for the whole call: each update is a read-modify-write of
-  // `_stats.json`, and a purge of a few hundred items used to queue one per
-  // deleted file.
+  // `_stats.json`, and a purge of a few hundred items would otherwise queue
+  // one per deleted file.
   if (removedCount > 0) {
     updateStats((s) => {
       s.fileCount -= removedCount;
@@ -426,9 +426,9 @@ export async function getImageCacheStats(): Promise<{ fileCount: number; totalSi
 
 /**
  * Delete cached images whose mtime is older than CACHE_MAX_AGE_MS and reconcile
- * the stats file from disk truth. TTL was previously enforced only lazily on
- * read, so `.webp` files for media that is no longer requested accumulated
- * forever (unbounded disk growth) and the stats counters only ever grew. Meant
+ * the stats file from disk truth. A read enforces the TTL only lazily, so
+ * without this `.webp` files for media that is no longer requested accumulate
+ * forever (unbounded disk growth) and the stats counters only ever grow. Meant
  * to run periodically (daily cron). Returns the number of files removed.
  */
 export async function pruneImageCache(): Promise<{ removed: number }> {

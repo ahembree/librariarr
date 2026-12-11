@@ -2,33 +2,6 @@ import type { RealtimeEvent } from "./types";
 import { isRecord, asArray } from "./normalize-util";
 
 /**
- * Normalize a Plex `/:/websockets/notifications` message into canonical events.
- *
- * Plex frames arrive as `{ NotificationContainer: { type, ...arrays } }` (some
- * proxies/older builds send the container at the top level, so both are
- * accepted). Relevant `type`s:
- *  - `playing`  → PlaySessionStateNotification[]  → session-changed (+ watch-changed on "stopped")
- *  - `timeline` → TimelineEntry[]                 → library-changed (add/update/delete/scan)
- *
- * `timeline` is the ONLY source of `library-changed` for Plex, because it is the
- * only channel that says *which* items changed. `activity` notifications are
- * deliberately ignored: an ended `library.*` activity carries no item detail, so
- * the only action it could ever justify is a full server sync — and Plex emits
- * them constantly. Measured against a live server: `library.refresh.items`
- * (Plex's periodic metadata refresh) ends with `Context: null` and produces zero
- * timeline entries, i.e. nothing changed, yet each one used to cost a full
- * full server sync; a single movie add emitted thousands of `activity` frames alongside 34
- * `timeline` frames. Adds, updates AND deletions all surface on `timeline`
- * (verified: an added movie as `state=1 metadataState=created`, a deleted movie
- * and a deleted episode as `state=9 metadataState=deleted`), so nothing is lost
- * by ignoring `activity` — and the periodic full sync remains the reconciliation
- * backstop for anything the push channel never reports.
- *
- * Everything else (`status`, `progress`, `activity`, `transcodeSession.*`,
- * `reachability`, preference changes, …) is intentionally ignored — connection
- * liveness is tracked by the connection layer, not derived from messages.
- */
-/**
  * Plex metadata `type` codes that are containers, never library media: a
  * collection (18) and a playlist (15) / playlist folder (16). Their timeline
  * entries are dropped here, before anything is fetched: librariarr never
@@ -41,6 +14,31 @@ import { isRecord, asArray } from "./normalize-util";
  */
 const PLEX_CONTAINER_TYPES: ReadonlySet<number> = new Set([15, 16, 18]);
 
+/**
+ * Normalize a Plex `/:/websockets/notifications` message into canonical events.
+ *
+ * Plex frames arrive as `{ NotificationContainer: { type, ...arrays } }` (some
+ * proxies/older builds send the container at the top level, so both are
+ * accepted). Relevant `type`s:
+ *  - `playing`  → PlaySessionStateNotification[]  → session-changed (+ watch-changed on "stopped")
+ *  - `timeline` → TimelineEntry[]                 → library-changed (add/update/delete/scan)
+ *
+ * `timeline` is the ONLY source of `library-changed` for Plex, because it is the
+ * only channel that says *which* items changed. `activity` notifications are
+ * deliberately ignored: an ended `library.*` activity carries no item detail, so
+ * the only action it could ever justify is a full server sync — and Plex emits
+ * them constantly (`library.refresh.items`, Plex's periodic metadata refresh,
+ * ends with `Context: null` and produces zero timeline entries: nothing
+ * changed). Adds, updates AND deletions all surface on `timeline` (an added
+ * movie as `state=1 metadataState=created`, a deleted movie and a deleted
+ * episode as `state=9 metadataState=deleted`), so nothing is lost by ignoring
+ * `activity` — and the periodic full sync remains the reconciliation backstop
+ * for anything the push channel never reports.
+ *
+ * Everything else (`status`, `progress`, `activity`, `transcodeSession.*`,
+ * `reachability`, preference changes, …) is intentionally ignored — connection
+ * liveness is tracked by the connection layer, not derived from messages.
+ */
 export function normalizePlexMessage(raw: unknown, ctx: { serverId: string }): RealtimeEvent[] {
   const container = extractContainer(raw);
   if (!container || typeof container.type !== "string") return [];
@@ -82,18 +80,17 @@ export function normalizePlexMessage(raw: unknown, ctx: { serverId: string }): R
       //    is never a library item, so its id would only ever be fetched and
       //    skipped — and Plex emits one on every collection edit, including
       //    librariarr's own collection sync after each detection run.
-      //  - **Dedupe by itemID.** One added movie emitted seven frames for the
-      //    same ratingKey (state 0→1→1→1→4→5) as Plex walked it through
-      //    create/analyze/load. They are one change, not seven.
+      //  - **Dedupe by itemID.** One added movie emits several frames for the
+      //    same ratingKey (state 0→1→1→1→4→5) as Plex walks it through
+      //    create/analyze/load. They are one change.
       //  - **Drop `sectionID < 0`.** `-1` means the object belongs to no library
       //    section, so it can never map to one of our `Library` rows. Adding one
-      //    movie emitted 27 such entries — its extras and trailers (`type=12`) —
-      //    which the sync would fetch one-by-one only to discard, and which used
-      //    to escalate the whole batch to a full server sync because a single
-      //    unmappable id aborted it. Verified safe in both directions: real
-      //    library items keep a valid `sectionID` even on deletion (a deleted
-      //    movie arrives `sectionID=1 type=1 state=9`, a deleted episode
-      //    `sectionID=2 type=4 state=9`), while `-1` appeared only on extras.
+      //    movie emits such an entry for each of its extras and trailers
+      //    (`type=12`), which the sync would fetch one-by-one only to discard.
+      //    Safe in both directions: real library items keep a valid `sectionID`
+      //    even on deletion (a deleted movie arrives `sectionID=1 type=1
+      //    state=9`, a deleted episode `sectionID=2 type=4 state=9`), while
+      //    `-1` appears only on extras.
       //
       // Plex doesn't cleanly label add vs delete, so everything that survives
       // goes to `changedIds`; the incremental sync resolves each one

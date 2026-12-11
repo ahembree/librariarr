@@ -9,11 +9,11 @@
  * `timeline` entry for the collection itself plus one for EVERY member it
  * tagged — a Plex collection is a tag stored on each member item, so adding
  * 150 movies to a collection is, on the wire, 150 movies whose metadata
- * changed. The realtime manager could not tell that echo from someone editing
- * 150 movies by hand, so a manual detection run against a rule set with a
- * 150-item collection fetched all 150 items again, and past the 100-item
- * incremental limit it enqueued a whole-server sync — an off-schedule full
- * sync whose only cause was the app's own bookkeeping.
+ * changed. Without this registry the realtime manager cannot tell that echo
+ * from someone editing 150 movies by hand: a manual detection run against a
+ * rule set with a 150-item collection would fetch all 150 items again, and
+ * past the 100-item incremental limit enqueue a whole-server sync — an
+ * off-schedule full sync whose only cause is the app's own bookkeeping.
  *
  * Nothing librariarr stores changes when an item joins or leaves a collection,
  * so the echo is safe to ignore. A mark is scoped to ONE server and ONE
@@ -78,8 +78,8 @@ class SelfWriteRegistry {
 // Pinned to globalThis unconditionally, like `eventBus`: a route handler (a
 // manual detection run) writes marks and the realtime manager, started from
 // instrumentation, reads them, and a production build gives each its own copy
-// of this module — pinned only in development, a route's marks were invisible
-// to the manager.
+// of this module — pinned only in development, a route's marks would be
+// invisible to the manager.
 const globalForSelfWrites = globalThis as unknown as {
   realtimeSelfWrites: SelfWriteRegistry | undefined;
 };
