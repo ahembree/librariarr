@@ -221,8 +221,8 @@ importers:
         specifier: ^8.6.0
         version: 8.6.0(react@19.3.1)
       graphile-worker:
-        specifier: ^0.18.0
-        version: 0.18.0(supports-color@7.2.0)(typescript@6.0.3)
+        specifier: ^0.18.1
+        version: 0.18.1(supports-color@7.2.0)(typescript@6.0.3)
       iron-session:
         specifier: ^9.1.1
         version: 9.1.1
@@ -3877,8 +3877,8 @@ packages:
     resolution: {integrity: sha512-uMdF9Rt8/NwT1wVXNleYgM5ro2hHDodHiKA3efJhgdU8iP+r/hksnghOHreMva0sF5tV73f4TpiELPUR0g7O9w==}
     engines: {node: '>=16'}
 
-  graphile-worker@0.18.0:
-    resolution: {integrity: sha512-WDpuFp7v6TUoTeA5k9YFHfopaomZkyIy90PvRWMuM5BV0igRnNScw82HI6IehAiaI7wWpS56IWloLZ8ugZ2ceA==}
+  graphile-worker@0.18.1:
+    resolution: {integrity: sha512-q/CIvF8lZzTMJLE9nPxilfKgtevRPsC5DwKwyaQhhwlRSNQmJGmq3rYAuzLtgZAo3y4jaoAc6ssJakr2r6XCLA==}
     engines: {node: '>=22.18.0'}
     hasBin: true
 
@@ -7688,7 +7688,7 @@ snapshots:
 
   '@types/interpret@1.1.4':
     dependencies:
-      '@types/node': 26.6.6
+      '@types/node': 24.19.4
 
   '@types/json-schema@7.0.15': {}
 
@@ -9241,7 +9241,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  graphile-worker@0.18.0(supports-color@7.2.0)(typescript@6.0.3):
+  graphile-worker@0.18.1(supports-color@7.2.0)(typescript@6.0.3):
     dependencies:
       '@graphile/logger': 0.3.0
       '@types/debug': 4.1.13
