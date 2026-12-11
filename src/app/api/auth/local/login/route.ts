@@ -62,6 +62,9 @@ export const POST = withAuditRequest(async function POST(request: NextRequest) {
 
     const user = await prisma.user.findUnique({
       where: { localUsername: username.trim().toLowerCase() },
+      // Not the Plex token: a password sign-in never uses it, and one that
+      // cannot be decrypted (a lost encryption key) must not stop the sign-in.
+      omit: { plexToken: true },
     });
 
     if (!user || !user.passwordHash) {

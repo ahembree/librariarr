@@ -9,7 +9,15 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 // `NODE_ENV` is stubbed to "production" because under "test" the old,
 // development-only pin passed too.
 
-const GLOBAL_KEYS = ["eventBus", "realtimeBus", "realtimeSelfWrites", "mediaServerFailures", "liveSyncRuns"] as const;
+const GLOBAL_KEYS = [
+  "eventBus",
+  "realtimeBus",
+  "realtimeSelfWrites",
+  "mediaServerFailures",
+  "liveSyncRuns",
+  "__librariarrEncryptionKey",
+  "__librariarrSecretStatus",
+] as const;
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -56,6 +64,25 @@ describe("singletons shared between instrumentation and routes", () => {
     expect(route.isSyncRunLive("job-1")).toBe(true);
     worker.endSyncRun("job-1");
     expect(route.isSyncRunLive("job-1")).toBe(false);
+  });
+
+  it("encryption key: resolved once, so the worker and the routes encrypt with the same one", async () => {
+    vi.stubEnv("ENCRYPTION_KEY", "process-singleton-test-key-of-32-chars!");
+    const [worker, route] = await loadTwice(() => import("@/lib/secrets/key"));
+    const first = worker.getEncryptionKey();
+    // A copy loaded later, even under another environment, uses the key already resolved.
+    vi.stubEnv("ENCRYPTION_KEY", "another-process-singleton-test-key-32!");
+    expect(route.getEncryptionKey()).toBe(first);
+    route.resetEncryptionKeyForTests();
+  });
+
+  it("stored-secret status: an unreadable credential the worker met shows in the routes' banner", async () => {
+    const [worker, route] = await loadTwice(() => import("@/lib/secrets/stored-secrets"));
+    expect(route.secretEncryptionStatus().unreadable).toBe(false);
+    worker.markSecretsUnreadable(true);
+    expect(route.secretEncryptionStatus().unreadable).toBe(true);
+    route.markSecretsUnreadable(false);
+    (await import("@/lib/secrets/key")).resetEncryptionKeyForTests();
   });
 
   it("server health: a server the worker found down is down for the routes too", async () => {

@@ -97,6 +97,9 @@ export const GET = withAuditRequest(async function GET(request: NextRequest) {
       ssoSubject: subject,
       OR: [{ ssoIssuer: expectedIssuer }, { ssoIssuer: null }],
     },
+    // Not the Plex token: an SSO sign-in never uses it, and one that cannot be
+    // decrypted (a lost encryption key) must not stop the sign-in.
+    omit: { plexToken: true },
   });
   if (!user || !user.ssoEnabled) {
     apiLogger.warn(
@@ -112,6 +115,7 @@ export const GET = withAuditRequest(async function GET(request: NextRequest) {
     await prisma.user.update({
       where: { id: user.id },
       data: { ssoIssuer: expectedIssuer },
+      select: { id: true },
     });
   }
 
@@ -131,7 +135,7 @@ export const GET = withAuditRequest(async function GET(request: NextRequest) {
   if (email && email !== user.email) updateData.email = email;
   if (name && name !== user.username) updateData.username = name;
   if (Object.keys(updateData).length > 0) {
-    await prisma.user.update({ where: { id: user.id }, data: updateData });
+    await prisma.user.update({ where: { id: user.id }, data: updateData, select: { id: true } });
   }
 
   attempt.succeeded();

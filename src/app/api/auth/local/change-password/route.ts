@@ -33,6 +33,8 @@ export const POST = withSession(async (session, request: NextRequest) => {
 
     const user = await prisma.user.findUnique({
       where: { id: session.userId },
+      // Not the Plex token: unused here, and an undecryptable one must not stop a password change.
+      omit: { plexToken: true },
     });
 
     if (!user) {
@@ -89,6 +91,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
       const trimmed = newUsername.trim();
       const existing = await prisma.user.findUnique({
         where: { localUsername: trimmed.toLowerCase() },
+        select: { id: true },
       });
       if (existing && existing.id !== session.userId) {
         return NextResponse.json(
@@ -119,6 +122,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
     const updated = await prisma.user.update({
       where: { id: user.id },
       data: { ...updateData, sessionVersion: { increment: 1 } },
+      select: { sessionVersion: true },
     });
 
     // Keep the current session valid with the new version

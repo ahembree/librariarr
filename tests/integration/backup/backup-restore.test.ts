@@ -142,6 +142,7 @@ describe("POST /api/backup/restore", () => {
           rowsInserted: 0,
           totalRows: 1,
         });
+        return { credentialsNotRestored: 0 };
       }
     );
 
@@ -177,11 +178,25 @@ describe("POST /api/backup/restore", () => {
     expect(getMockSession()).toMatchObject({ isLoggedIn: false, userId: undefined });
   });
 
+  it("says how many credentials were left out, only when some were", async () => {
+    const user = await createTestUser();
+    setMockSession({ userId: user.id, isLoggedIn: true, authenticatedAt: Date.now() });
+    // A backup whose credentials another install's key encrypted.
+    mockRestoreBackup.mockResolvedValue({ credentialsNotRestored: 3 });
+
+    const response = await callRoute(POST, {
+      url: "/api/backup/restore",
+      method: "POST",
+      body: { filename: "librariarr-backup-2024-01-01T03-00-00.json.gz" },
+    });
+    expect(await readNdjsonStream(response)).toEqual([{ type: "complete", credentialsNotRestored: 3 }]);
+  });
+
   it("passes passphrase to restoreBackup when provided", async () => {
     const user = await createTestUser();
     setMockSession({ userId: user.id, isLoggedIn: true, authenticatedAt: Date.now() });
 
-    mockRestoreBackup.mockResolvedValue(undefined);
+    mockRestoreBackup.mockResolvedValue({ credentialsNotRestored: 0 });
 
     const response = await callRoute(POST, {
       url: "/api/backup/restore",
@@ -203,7 +218,7 @@ describe("POST /api/backup/restore", () => {
     const user = await createTestUser();
     setMockSession({ userId: user.id, isLoggedIn: true, authenticatedAt: Date.now() });
 
-    mockRestoreBackup.mockResolvedValue(undefined);
+    mockRestoreBackup.mockResolvedValue({ credentialsNotRestored: 0 });
 
     const response = await callRoute(POST, {
       url: "/api/backup/restore",
@@ -316,7 +331,9 @@ describe("POST /api/backup/restore", () => {
   it("answers 409 to a second restore while one is in flight, and accepts one after it ends", async () => {
     const user = await createTestUser();
     let finish!: () => void;
-    mockRestoreBackup.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+    mockRestoreBackup.mockImplementationOnce(
+      () => new Promise((resolve) => (finish = () => resolve({ credentialsNotRestored: 0 }))),
+    );
 
     setMockSession({ userId: user.id, isLoggedIn: true, authenticatedAt: Date.now() });
     const first = await callRoute(POST, {
@@ -347,7 +364,7 @@ describe("POST /api/backup/restore", () => {
     expect(await leaseFree()).toBe(true);
 
     // The lock went with the first restore's stream.
-    mockRestoreBackup.mockResolvedValue(undefined);
+    mockRestoreBackup.mockResolvedValue({ credentialsNotRestored: 0 });
     setMockSession({ userId: user.id, isLoggedIn: true, authenticatedAt: Date.now() });
     const third = await callRoute(POST, {
       url: "/api/backup/restore",
@@ -387,7 +404,7 @@ describe("POST /api/backup/restore", () => {
     }
 
     // Refused without taking the in-process lock for good.
-    mockRestoreBackup.mockResolvedValue(undefined);
+    mockRestoreBackup.mockResolvedValue({ credentialsNotRestored: 0 });
     const after = await callRoute(POST, {
       url: "/api/backup/restore",
       method: "POST",

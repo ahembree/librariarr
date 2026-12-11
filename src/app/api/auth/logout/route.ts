@@ -21,6 +21,7 @@ async function revokeAllSessions(userId: string | undefined) {
     await prisma.user.update({
       where: { id: userId },
       data: { sessionVersion: { increment: 1 } },
+      select: { id: true },
     });
   } catch {
     // The cookie is still destroyed below; revocation elsewhere is best-effort.

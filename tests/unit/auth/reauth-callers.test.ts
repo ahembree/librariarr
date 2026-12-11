@@ -266,7 +266,8 @@ describe("callers of recent-login-guarded routes", () => {
     // A scanner that silently matched nothing would pass every check below.
     const paths = routes.map((r) => r.path);
     expect(paths).toEqual(expect.arrayContaining(["/api/settings/ai", "/api/servers/[id]", "/api/backup/restore"]));
-    expect(routes.find((r) => r.path === "/api/backup")?.guarded).toEqual(new Set(["POST"]));
+    // Creating a backup is not guarded (it is the one the schedule makes); reading one is.
+    expect(routes.find((r) => r.path === "/api/backup")).toBeUndefined();
     expect(routes.find((r) => r.path === "/api/backup/[filename]")?.guarded).toEqual(new Set(["GET"]));
     // The integration routes are built by a shared builder; their guard is
     // found in the builder's handler bodies.
