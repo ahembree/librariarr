@@ -23,10 +23,11 @@ import type {
  *
  *  1. `rating_key` → `MediaItem.ratingKey`, scoped to this media server. That
  *     column IS the server's own primary identity for the item and is exactly
- *     what the sync stored for it, so an exact single hit needs no
- *     corroboration. Zero hits fall through to (2); more than one hit is a skip
- *     (the schema does not enforce uniqueness on `(library, ratingKey)`, so two
- *     rows can collide and there is no way to pick).
+ *     what the sync stored for it. A single hit is still corroborated: its
+ *     type, then `contradictsIdentity`. Zero hits fall through to (2); more
+ *     than one hit is a skip (a rating key is unique per library, not per
+ *     server, so rows of two libraries can collide and there is no way to
+ *     pick).
  *
  *  2. Provider-id fallback — `tmdb_id` → `imdb_id`, for movies and tracks
  *     only. This is what rescues a record whose `rating_key` is null (the

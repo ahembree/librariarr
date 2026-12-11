@@ -374,9 +374,8 @@ interface ImportCounters {
 /**
  * The `since` for the next pull, from the two watermark aggregates.
  *
- * Exported for direct unit coverage of the formula — it is the piece where an
- * off-by-one silently costs plays (too late a `since` skips them) or costs a
- * full re-pull every run (too early).
+ * An off-by-one here silently costs plays (too late a `since` skips them) or
+ * costs a full re-pull every run (too early).
  */
 function resolveSince(
   maxWatchedAt: Date | null,

@@ -309,8 +309,9 @@ export async function syncMediaServerItems(
   }
 
   // Group upsert items by their DB library. Mapping evidence, in order:
-  //   1. the item's own stored row (unambiguous ones only)
-  //   2. the server-reported library section key
+  //   1. the server-reported library section key
+  //   2. the item's own stored row (unambiguous ones only), then, for an item
+  //      never stored, the library the server says holds it
   //
   // A mapping failure is classified PER ITEM and never escalates the batch
   // (the file header says why).
