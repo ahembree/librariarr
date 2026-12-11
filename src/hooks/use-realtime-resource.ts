@@ -10,7 +10,7 @@ import { fetchJsonShared } from "@/lib/shared-fetch";
  * first of them loaded (or the server layout seeded), short enough that a page
  * opened later, with pushes down, reads again as it did before the store.
  */
-export const TRUST_WITHOUT_STREAM_MS = 10_000;
+const TRUST_WITHOUT_STREAM_MS = 10_000;
 
 /**
  * One route's answer held for the whole tab, read by every component that

@@ -5,9 +5,7 @@ vi.mock("@/lib/logger", () => ({ logger: log }));
 
 import { getSystemTimezone, presetToCron, isScheduleDue, isValidSchedule } from "@/lib/jobs/schedule";
 
-// ---------------------------------------------------------------------------
 // getSystemTimezone
-// ---------------------------------------------------------------------------
 
 const origTZ = process.env.TZ;
 function restoreTZ() {
@@ -32,9 +30,7 @@ describe("getSystemTimezone", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // presetToCron
-// ---------------------------------------------------------------------------
 
 describe("presetToCron", () => {
   it("returns null for MANUAL preset", () => {
@@ -74,9 +70,7 @@ describe("presetToCron", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // isScheduleDue
-// ---------------------------------------------------------------------------
 
 describe("isScheduleDue", () => {
   beforeEach(() => {
@@ -133,9 +127,7 @@ describe("isScheduleDue", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // isScheduleDue across daylight saving changes
-// ---------------------------------------------------------------------------
 
 /**
  * Run the per-minute dispatcher over [from, to), returning when the schedule
@@ -213,9 +205,7 @@ describe("isScheduleDue across daylight saving changes (America/New_York)", () =
   });
 });
 
-// ---------------------------------------------------------------------------
 // isValidSchedule
-// ---------------------------------------------------------------------------
 
 describe("isValidSchedule", () => {
   it("accepts MANUAL and every preset", () => {

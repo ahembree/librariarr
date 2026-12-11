@@ -74,9 +74,7 @@ afterAll(async () => {
   await disconnectTestDb();
 });
 
-// ---------------------------------------------------------------------------
 // Radarr [id]/test-connection
-// ---------------------------------------------------------------------------
 describe("POST /api/integrations/radarr/[id]/test-connection", () => {
   it("returns 401 without auth", async () => {
     const res = await callRouteWithParams(
@@ -165,9 +163,7 @@ describe("POST /api/integrations/radarr/[id]/test-connection", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Sonarr [id]/test-connection
-// ---------------------------------------------------------------------------
 describe("POST /api/integrations/sonarr/[id]/test-connection", () => {
   it("returns 401 without auth", async () => {
     const res = await callRouteWithParams(
@@ -224,9 +220,7 @@ describe("POST /api/integrations/sonarr/[id]/test-connection", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Lidarr [id]/test-connection
-// ---------------------------------------------------------------------------
 describe("POST /api/integrations/lidarr/[id]/test-connection", () => {
   it("returns 401 without auth", async () => {
     const res = await callRouteWithParams(
@@ -283,9 +277,7 @@ describe("POST /api/integrations/lidarr/[id]/test-connection", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Seerr [id]/test-connection
-// ---------------------------------------------------------------------------
 describe("POST /api/integrations/seerr/[id]/test-connection", () => {
   it("returns 401 without auth", async () => {
     const res = await callRouteWithParams(

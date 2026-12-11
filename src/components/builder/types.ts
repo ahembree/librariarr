@@ -29,7 +29,7 @@ export interface BaseGroup<R extends BaseRule = BaseRule> {
 }
 
 /** Field definition (both RuleFieldDef and QueryFieldDef match this shape) */
-export interface FieldDef {
+interface FieldDef {
   value: string;
   label: string;
   type: "number" | "text" | "date" | "boolean";
@@ -41,7 +41,7 @@ export interface FieldDef {
 }
 
 /** Operator definition */
-export interface OperatorDef {
+interface OperatorDef {
   value: string;
   label: string;
   /** Optional label shown when the selected field is a date type */
@@ -50,7 +50,7 @@ export interface OperatorDef {
 }
 
 /** Section definition */
-export interface SectionDef {
+interface SectionDef {
   key: string;
   label: string;
 }

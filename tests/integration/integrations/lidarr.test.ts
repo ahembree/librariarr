@@ -59,7 +59,7 @@ describe("Lidarr integration endpoints", () => {
     await disconnectTestDb();
   });
 
-  // ----- GET /api/integrations/lidarr -----
+  // GET /api/integrations/lidarr
 
   describe("GET /api/integrations/lidarr", () => {
     it("returns 401 without auth", async () => {
@@ -89,7 +89,7 @@ describe("Lidarr integration endpoints", () => {
     });
   });
 
-  // ----- POST /api/integrations/lidarr -----
+  // POST /api/integrations/lidarr
 
   describe("POST /api/integrations/lidarr", () => {
     it("returns 401 without auth", async () => {
@@ -204,7 +204,7 @@ describe("Lidarr integration endpoints", () => {
     });
   });
 
-  // ----- PUT /api/integrations/lidarr/[id] -----
+  // PUT /api/integrations/lidarr/[id]
 
   describe("PUT /api/integrations/lidarr/[id]", () => {
     it("returns 401 without auth", async () => {
@@ -282,7 +282,7 @@ describe("Lidarr integration endpoints", () => {
     });
   });
 
-  // ----- DELETE /api/integrations/lidarr/[id] -----
+  // DELETE /api/integrations/lidarr/[id]
 
   describe("DELETE /api/integrations/lidarr/[id]", () => {
     it("returns 401 without auth", async () => {
@@ -331,7 +331,7 @@ describe("Lidarr integration endpoints", () => {
     });
   });
 
-  // ----- POST /api/integrations/lidarr/test -----
+  // POST /api/integrations/lidarr/test
 
   describe("POST /api/integrations/lidarr/test", () => {
     it("returns 401 without auth", async () => {
@@ -417,7 +417,7 @@ describe("Lidarr integration endpoints", () => {
     });
   });
 
-  // ----- GET /api/integrations/lidarr/[id]/metadata -----
+  // GET /api/integrations/lidarr/[id]/metadata
 
   describe("GET /api/integrations/lidarr/[id]/metadata", () => {
     it("returns 401 without auth", async () => {

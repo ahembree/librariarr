@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 
-// ---- Controllable session state ----
+// Controllable session state
 
 export interface MockSessionData {
   userId?: string;
@@ -37,7 +37,7 @@ export function getMockSession(): MockSessionData {
   return { ...currentSession };
 }
 
-// ---- Mock next/headers ----
+// Mock next/headers
 
 vi.mock("next/headers", () => ({
   cookies: vi.fn().mockImplementation(async () => {
@@ -57,7 +57,7 @@ vi.mock("next/headers", () => ({
   headers: vi.fn().mockImplementation(async () => new Map()),
 }));
 
-// ---- Mock session module ----
+// Mock session module
 
 // Return a Proxy so the route's mutations (e.g. `session.oidcState = "x"`,
 // `session.userId = "u1"`) write through to the module-level `currentSession`.

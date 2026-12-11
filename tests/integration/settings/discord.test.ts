@@ -31,9 +31,7 @@ afterAll(async () => {
   await disconnectTestDb();
 });
 
-// ---------------------------------------------------------------------------
 // GET /api/settings/discord
-// ---------------------------------------------------------------------------
 describe("GET /api/settings/discord", () => {
   it("returns 401 when not authenticated", async () => {
     const res = await callRoute(GET);
@@ -106,9 +104,7 @@ describe("GET /api/settings/discord", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // PUT /api/settings/discord
-// ---------------------------------------------------------------------------
 describe("PUT /api/settings/discord", () => {
   it("returns 401 when not authenticated", async () => {
     const res = await callRoute(PUT, {

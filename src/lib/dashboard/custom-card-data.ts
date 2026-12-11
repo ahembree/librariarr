@@ -8,7 +8,7 @@ export type CustomCardRequest = CustomStatsCardRequest;
 
 export type BreakdownRow = { value: string | null; type: string; _count: number };
 export type CrossTabRow = { dim1: string | null; dim2: string | null; type: string; _count: number };
-export type TimelinePoint = { date: string; total: number; breakdown?: Record<string, number> };
+type TimelinePoint = { date: string; total: number; breakdown?: Record<string, number> };
 export type TimelineData = { points: TimelinePoint[]; series: string[] };
 
 /** A card's data, by the route that answered it. */

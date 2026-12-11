@@ -63,7 +63,7 @@ beforeAll(async () => {
     data: { mediaServerId: server.id, key: "3", title: "Music", type: "MUSIC" },
   });
 
-  // ─── Movies: 4 items with distinct watch-history patterns ─────────────
+  // Movies: 4 items with distinct watch-history patterns
   const movies = await Promise.all([
     prisma.mediaItem.create({
       data: { libraryId: movieLib.id, ratingKey: "m-alice", title: "Watched by Alice", type: "MOVIE" },
@@ -95,7 +95,7 @@ beforeAll(async () => {
     ],
   });
 
-  // ─── Series: 2 series, each with 2 episodes ────────────────────────────
+  // Series: 2 series, each with 2 episodes
   await prisma.mediaItem.createMany({
     data: [
       {
@@ -133,7 +133,7 @@ beforeAll(async () => {
     ],
   });
 
-  // ─── Music: 2 artists, each with 2 tracks ─────────────────────────────
+  // Music: 2 artists, each with 2 tracks
   await prisma.mediaItem.createMany({
     data: [
       { libraryId: musicLib.id, ratingKey: "artist1-t1", title: "T1", type: "MUSIC", parentTitle: "Artist 1" },
@@ -168,9 +168,7 @@ async function movieTitles(rules: LifecycleRuleGroup[]) {
   return items.map((i) => i.title).sort();
 }
 
-// ---------------------------------------------------------------------------
 // Phase 1 (Prisma WHERE) — movies via evaluateLifecycleRules
-// ---------------------------------------------------------------------------
 
 describe("evaluateLifecycleRules — watchedByUser on movies (Phase 1)", () => {
   it("equals returns only movies watched by that user (case-insensitive)", async () => {
@@ -210,9 +208,7 @@ describe("evaluateLifecycleRules — watchedByUser on movies (Phase 1)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Phase 2 — series scope aggregates episode history into watchedByUsers
-// ---------------------------------------------------------------------------
 
 describe("evaluateSeriesScope — watchedByUser aggregates across episodes", () => {
   it("equals 'alice' matches Show A (one episode watched by alice), not Show B", async () => {
@@ -241,9 +237,7 @@ describe("evaluateSeriesScope — watchedByUser aggregates across episodes", () 
   });
 });
 
-// ---------------------------------------------------------------------------
 // Phase 2 — music scope aggregates track history into watchedByUsers
-// ---------------------------------------------------------------------------
 
 describe("evaluateMusicScope — watchedByUser aggregates across tracks", () => {
   it("equals 'alice' matches Artist 1 (one track played by alice), not Artist 2", async () => {
@@ -257,9 +251,7 @@ describe("evaluateMusicScope — watchedByUser aggregates across tracks", () => 
   });
 });
 
-// ---------------------------------------------------------------------------
 // Partial Tracearr plays must not count as "watched by"
-// ---------------------------------------------------------------------------
 
 describe("watchedByUser ignores partial Tracearr plays", () => {
   // Its own Tracearr-mapped server, so this block neither sees nor changes the

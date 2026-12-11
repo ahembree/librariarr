@@ -24,7 +24,7 @@ import { isHostLevelFailure } from "@/lib/lifecycle/unreachable-instances";
 import { logger } from "@/lib/logger";
 
 /** Files per delete request. */
-export const FILE_DELETE_CHUNK = 25;
+const FILE_DELETE_CHUNK = 25;
 /** The longest an unanswered chunk is waited for, however steadily its files go. */
 export const DELETE_CONFIRM_TIMEOUT_MS = 60 * 60_000;
 /**

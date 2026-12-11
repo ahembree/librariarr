@@ -183,7 +183,7 @@ const ALL_TIME = "all";
  * stats, plays that aged out would otherwise stay listed. With the route's
  * 5-minute cache, a list on screen is at most about ten minutes behind.
  */
-export const WINDOW_REFRESH_MS = 5 * 60_000;
+const WINDOW_REFRESH_MS = 5 * 60_000;
 
 /**
  * The lists over a time-range preset, from `GET /api/media/stats/top-played`.

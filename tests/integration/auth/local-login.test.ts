@@ -361,7 +361,7 @@ describe("POST /api/auth/local/login", () => {
     expect(mockReserve).not.toHaveBeenCalled();
   });
 
-  // ── Auth-bypass-prevention gate ─────────────────────────────────────
+  // Auth-bypass-prevention gate
   //
   // The login page hides the local form when the admin disables local auth
   // OR when SSO is active. Without these server-side checks, a direct POST

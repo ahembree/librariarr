@@ -62,7 +62,7 @@ describe("Sonarr integration endpoints", () => {
     await disconnectTestDb();
   });
 
-  // ----- GET /api/integrations/sonarr -----
+  // GET /api/integrations/sonarr
 
   describe("GET /api/integrations/sonarr", () => {
     it("returns 401 without auth", async () => {
@@ -92,7 +92,7 @@ describe("Sonarr integration endpoints", () => {
     });
   });
 
-  // ----- POST /api/integrations/sonarr -----
+  // POST /api/integrations/sonarr
 
   describe("POST /api/integrations/sonarr", () => {
     it("returns 401 without auth", async () => {
@@ -207,7 +207,7 @@ describe("Sonarr integration endpoints", () => {
     });
   });
 
-  // ----- PUT /api/integrations/sonarr/[id] -----
+  // PUT /api/integrations/sonarr/[id]
 
   describe("PUT /api/integrations/sonarr/[id]", () => {
     it("returns 401 without auth", async () => {
@@ -308,7 +308,7 @@ describe("Sonarr integration endpoints", () => {
     });
   });
 
-  // ----- DELETE /api/integrations/sonarr/[id] -----
+  // DELETE /api/integrations/sonarr/[id]
 
   describe("DELETE /api/integrations/sonarr/[id]", () => {
     it("returns 401 without auth", async () => {
@@ -357,7 +357,7 @@ describe("Sonarr integration endpoints", () => {
     });
   });
 
-  // ----- POST /api/integrations/sonarr/test -----
+  // POST /api/integrations/sonarr/test
 
   describe("POST /api/integrations/sonarr/test", () => {
     it("returns 401 without auth", async () => {
@@ -443,7 +443,7 @@ describe("Sonarr integration endpoints", () => {
     });
   });
 
-  // ----- GET /api/integrations/sonarr/[id]/metadata -----
+  // GET /api/integrations/sonarr/[id]/metadata
 
   describe("GET /api/integrations/sonarr/[id]/metadata", () => {
     it("returns 401 without auth", async () => {

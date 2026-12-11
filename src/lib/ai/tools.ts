@@ -203,7 +203,7 @@ const getCrossTab: AiTool = {
     for (const r of raw) {
       const dim1 = r.dim1 ?? "Unknown";
       const dim2 = r.dim2 ?? "Unknown";
-      const key = `${dim1} ${dim2}`;
+      const key = `${dim1}\0${dim2}`;
       const cur = totals.get(key);
       if (cur) cur.count += r._count;
       else totals.set(key, { dim1, dim2, count: r._count });

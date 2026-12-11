@@ -35,11 +35,11 @@ export interface CardDisplay {
   click?: "search";
 }
 
-export const TOP_N_CHOICES = [5, 10, 15, 20] as const;
-export const DEFAULT_TOP_N = 5;
+const TOP_N_CHOICES = [5, 10, 15, 20] as const;
+const DEFAULT_TOP_N = 5;
 /** Bounds on a card's hidden values, so a layout stays well inside the saved size cap. */
 export const MAX_HIDDEN_VALUES = 30;
-export const MAX_HIDDEN_VALUE_LENGTH = 100;
+const MAX_HIDDEN_VALUE_LENGTH = 100;
 
 const TYPE_PICKS = new Set<string>(["ALL", "MOVIE", "SERIES", "MUSIC"]);
 const DISPLAY_KEYS = new Set(["view", "topN", "type", "hidden", "range", "click"]);

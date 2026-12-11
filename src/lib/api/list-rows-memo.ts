@@ -18,7 +18,7 @@ import { sortedQueryString } from "@/lib/sorted-query";
  */
 
 /** As long as a finished listing response is kept. */
-export const LIST_ROWS_MEMO_TTL_MS = 60_000;
+const LIST_ROWS_MEMO_TTL_MS = 60_000;
 
 /**
  * How many listings' rows are kept at once: enough for every library page

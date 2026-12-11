@@ -34,9 +34,7 @@ afterAll(async () => {
   await disconnectTestDb();
 });
 
-// ---------------------------------------------------------------------------
 // GET /api/settings/backup-schedule
-// ---------------------------------------------------------------------------
 describe("GET /api/settings/backup-schedule", () => {
   it("returns 401 without auth", async () => {
     const res = await callRoute(GET);
@@ -71,9 +69,7 @@ describe("GET /api/settings/backup-schedule", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // PUT /api/settings/backup-schedule
-// ---------------------------------------------------------------------------
 describe("PUT /api/settings/backup-schedule", () => {
   it("returns 401 without auth", async () => {
     const res = await callRoute(PUT, {

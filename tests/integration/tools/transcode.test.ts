@@ -41,7 +41,7 @@ describe("Tools transcode manager endpoints", () => {
     await disconnectTestDb();
   });
 
-  // ----- GET /api/tools/transcode-manager -----
+  // GET /api/tools/transcode-manager
 
   describe("GET /api/tools/transcode-manager", () => {
     it("returns 401 without auth", async () => {
@@ -116,7 +116,7 @@ describe("Tools transcode manager endpoints", () => {
     });
   });
 
-  // ----- PUT /api/tools/transcode-manager -----
+  // PUT /api/tools/transcode-manager
 
   describe("PUT /api/tools/transcode-manager", () => {
     it("returns 401 without auth", async () => {

@@ -54,7 +54,7 @@ export interface SavedRuleSet {
   createdAt: string;
 }
 
-export interface ArrInstance {
+interface ArrInstance {
   id: string;
   name: string;
   url: string;
@@ -113,7 +113,7 @@ export function playHistoryFaultOf(s: ServerRow): PlayHistoryFault {
   return null;
 }
 
-export function toRuleEditorServer(s: ServerRow): RuleEditorServer {
+function toRuleEditorServer(s: ServerRow): RuleEditorServer {
   return {
     id: s.id,
     name: s.name,

@@ -66,7 +66,7 @@ describe("the hold's wording", () => {
   });
 });
 
-// ─── The rule every execution path checks ───────────────────────────────
+// The rule every execution path checks
 
 const PER_EPISODE = [{
   id: "g1",

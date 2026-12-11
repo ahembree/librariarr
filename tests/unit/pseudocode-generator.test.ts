@@ -9,7 +9,7 @@ import type {
   BuilderConfig,
 } from "@/components/builder/types";
 
-// ─── Test helpers ────────────────────────────────────────────────────────────
+// Test helpers
 
 let idSeq = 0;
 function id(): string {
@@ -103,14 +103,14 @@ function ruleTexts(lines: PseudocodeLine[]): string[] {
   return lines.filter((l) => l.type === "rule").map((l) => l.text);
 }
 
-// ─── Tests ───────────────────────────────────────────────────────────────────
+// Tests
 
 describe("generatePseudocode", () => {
   beforeEach(() => {
     idSeq = 0;
   });
 
-  // ── Basic structure ──────────────────────────────────────────────────────
+  // Basic structure
 
   describe("basic structure", () => {
     it("returns empty array for empty groups", () => {
@@ -141,7 +141,7 @@ describe("generatePseudocode", () => {
     });
   });
 
-  // ── Rule connectors (the core AND/OR logic) ──────────────────────────────
+  // Rule connectors (the core AND/OR logic)
 
   describe("rule connectors within a group", () => {
     it("uses the CURRENT rule's condition as the connector (not previous)", () => {
@@ -218,7 +218,7 @@ describe("generatePseudocode", () => {
     });
   });
 
-  // ── Sub-group connectors ─────────────────────────────────────────────────
+  // Sub-group connectors
 
   describe("sub-group connectors", () => {
     it("sub-group after rules uses the sub-group's condition", () => {
@@ -329,7 +329,7 @@ describe("generatePseudocode", () => {
     });
   });
 
-  // ── Top-level group connectors ───────────────────────────────────────────
+  // Top-level group connectors
 
   describe("top-level group connectors", () => {
     it("uses the second group's condition for the connector", () => {
@@ -376,7 +376,7 @@ describe("generatePseudocode", () => {
     });
   });
 
-  // ── Deeply nested groups ─────────────────────────────────────────────────
+  // Deeply nested groups
 
   describe("deeply nested groups", () => {
     it("three levels deep: connectors use correct conditions", () => {
@@ -438,7 +438,7 @@ describe("generatePseudocode", () => {
     });
   });
 
-  // ── Disabled and negated ─────────────────────────────────────────────────
+  // Disabled and negated
 
   describe("disabled and negated", () => {
     it("disabled rule is marked disabled", () => {
@@ -509,7 +509,7 @@ describe("generatePseudocode", () => {
     });
   });
 
-  // ── Operators and value formatting ───────────────────────────────────────
+  // Operators and value formatting
 
   describe("operator display and value formatting", () => {
     it("number field shows unquoted value", () => {
@@ -625,7 +625,7 @@ describe("generatePseudocode", () => {
     });
   });
 
-  // ── Complex scenarios matching engine evaluation ─────────────────────────
+  // Complex scenarios matching engine evaluation
 
   describe("complex scenarios matching engine evaluation order", () => {
     it("engine order: rules first, then sub-groups (validates ordering)", () => {
@@ -780,7 +780,7 @@ describe("generatePseudocode", () => {
     });
   });
 
-  // ── Indentation / depth ──────────────────────────────────────────────────
+  // Indentation / depth
 
   describe("indentation", () => {
     it("top-level group at depth 0, rules at depth 1", () => {
@@ -815,7 +815,7 @@ describe("generatePseudocode", () => {
     });
   });
 
-  // ── Unique IDs ───────────────────────────────────────────────────────────
+  // Unique IDs
 
   describe("unique IDs", () => {
     it("all lines have unique IDs", () => {
@@ -832,7 +832,7 @@ describe("generatePseudocode", () => {
     });
   });
 
-  // ── Rule IDs ─────────────────────────────────────────────────────────────
+  // Rule IDs
 
   describe("ruleId mapping", () => {
     it("rule lines include the original rule's id", () => {

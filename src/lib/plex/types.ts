@@ -45,7 +45,7 @@ export interface PlexResource {
   connections: PlexConnection[];
 }
 
-export interface PlexConnection {
+interface PlexConnection {
   protocol: string;
   address: string;
   port: number;

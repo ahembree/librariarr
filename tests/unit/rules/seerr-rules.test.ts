@@ -4,9 +4,7 @@ import type { SeerrMetadata, SeerrDataMap } from "@/lib/rules/lifecycle-engine";
 import { isSeerrField, isExternalField, SEERR_FIELDS } from "@/lib/rules/types";
 import type { LifecycleRule, LifecycleRuleGroup } from "@/lib/rules/types";
 
-// ---------------------------------------------------------------------------
 // Type helpers
-// ---------------------------------------------------------------------------
 
 describe("SEERR_FIELDS", () => {
   it("contains exactly 6 seerr fields", () => {
@@ -67,9 +65,7 @@ describe("isExternalField", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // hasSeerrRules
-// ---------------------------------------------------------------------------
 
 describe("hasSeerrRules", () => {
   it("returns false for empty rules array", () => {
@@ -182,9 +178,7 @@ describe("hasSeerrRules", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // evaluateSeerrRule — tested indirectly via getMatchedCriteriaForItems
-// ---------------------------------------------------------------------------
 //
 // Exercised through getMatchedCriteriaForItems, which calls
 // evaluateRuleAgainstItem, which delegates to evaluateSeerrRule for any seerr
@@ -192,7 +186,6 @@ describe("hasSeerrRules", () => {
 //
 // Each item needs an `externalIds` array with a TMDB entry so the engine can
 // look up seerr metadata. The seerrData map is keyed `TMDB:<id>` for movies.
-// ---------------------------------------------------------------------------
 
 function makeItem(id: string, tmdbId: string, overrides?: Record<string, unknown>) {
   return {
@@ -217,7 +210,7 @@ function makeSeerrData(tmdbId: string, meta: Partial<SeerrMetadata>): SeerrDataM
 }
 
 describe("evaluateSeerrRule (via getMatchedCriteriaForItems)", () => {
-  // -- seerrRequested -------------------------------------------------------
+  // seerrRequested
 
   describe("seerrRequested", () => {
     it("matches when requested equals true", () => {
@@ -267,7 +260,7 @@ describe("evaluateSeerrRule (via getMatchedCriteriaForItems)", () => {
     });
   });
 
-  // -- seerrRequestCount ----------------------------------------------------
+  // seerrRequestCount
 
   describe("seerrRequestCount", () => {
     it("matches equals operator", () => {
@@ -336,7 +329,7 @@ describe("evaluateSeerrRule (via getMatchedCriteriaForItems)", () => {
     });
   });
 
-  // -- seerrRequestDate -----------------------------------------------------
+  // seerrRequestDate
 
   describe("seerrRequestDate", () => {
     it("matches before operator", () => {
@@ -408,7 +401,7 @@ describe("evaluateSeerrRule (via getMatchedCriteriaForItems)", () => {
     });
   });
 
-  // -- seerrApprovalDate ----------------------------------------------------
+  // seerrApprovalDate
 
   describe("seerrApprovalDate", () => {
     it("matches before operator", () => {
@@ -434,7 +427,7 @@ describe("evaluateSeerrRule (via getMatchedCriteriaForItems)", () => {
     });
   });
 
-  // -- seerrDeclineDate -----------------------------------------------------
+  // seerrDeclineDate
 
   describe("seerrDeclineDate", () => {
     it("matches after operator", () => {
@@ -460,7 +453,7 @@ describe("evaluateSeerrRule (via getMatchedCriteriaForItems)", () => {
     });
   });
 
-  // -- seerrRequestedBy -----------------------------------------------------
+  // seerrRequestedBy
 
   describe("seerrRequestedBy", () => {
     it("matches equals when user is in the requestedBy list", () => {
@@ -576,7 +569,7 @@ describe("evaluateSeerrRule (via getMatchedCriteriaForItems)", () => {
     });
   });
 
-  // -- negate flag -----------------------------------------------------------
+  // negate flag
 
   describe("negate flag", () => {
     it("inverts seerrRequested equals result when negate is true", () => {
@@ -658,7 +651,7 @@ describe("evaluateSeerrRule (via getMatchedCriteriaForItems)", () => {
     });
   });
 
-  // -- SERIES type uses TVDB for seerr lookup --------------------------------
+  // SERIES type uses TVDB for seerr lookup
 
   describe("SERIES type uses TVDB ID for seerr lookup", () => {
     it("looks up seerr data by TVDB ID for series", () => {
@@ -724,7 +717,6 @@ describe("evaluateSeerrRule (via getMatchedCriteriaForItems)", () => {
   });
 });
 
-// ===========================================================================
 // Valueless operators (isNull / isNotNull) on always-present Seerr fields
 //
 // `requested`, `requestCount` and `requestedBy` are non-nullable in
@@ -732,7 +724,6 @@ describe("evaluateSeerrRule (via getMatchedCriteriaForItems)", () => {
 // has no Seerr data at all), so they never reach a null guard. They used to
 // fall through their operator switch's `default: return false`, which made
 // BOTH "Is Empty" and "Is Not Empty" match nothing.
-// ===========================================================================
 
 describe("Seerr isNull / isNotNull on always-present fields", () => {
   const count = (

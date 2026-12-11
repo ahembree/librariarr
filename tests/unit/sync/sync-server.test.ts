@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
-// --- Mocks ---
+// Mocks
 
 const { mockPrisma, mockClient, mockEmit, cancelWatch } = vi.hoisted(() => ({
   mockEmit: vi.fn(),
@@ -1176,7 +1176,7 @@ describe("syncMediaServer library and watchlist reconciliation", () => {
     vi.mocked(createMediaServerClient).mockImplementation(() => mockClient as never);
   });
 
-  // ── Libraries the server no longer lists ─────────────────────────────
+  // Libraries the server no longer lists
 
   it("removes a library the server no longer reports, with its items", async () => {
     // Nothing else ever removed it: the stale-item purge only visits libraries
@@ -1228,7 +1228,7 @@ describe("syncMediaServer library and watchlist reconciliation", () => {
     expect(findDbCalls('DELETE FROM "Library"')).toHaveLength(0);
   });
 
-  // ── Plex watchlist ────────────────────────────────────────────────────
+  // Plex watchlist
 
   it("reconciles the watchlist flag across the whole library from the fetched watchlist", async () => {
     // Adding a movie to the plex.tv watchlist changes nothing on the item, so

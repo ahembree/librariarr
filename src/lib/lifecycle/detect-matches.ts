@@ -1031,7 +1031,7 @@ export async function detectAndSaveMatches(
 }
 
 /** Why a run reports a rule set it evaluated but whose matches it discarded. */
-export const DISCARDED_REASON =
+const DISCARDED_REASON =
   "The rule set was edited while this run evaluated it, so its results were discarded — run detection again to evaluate it as it is now.";
 
 /** A rule set a detection run could not evaluate because something threw, or whose result it discarded. */

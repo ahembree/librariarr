@@ -10,7 +10,7 @@
 
 import type { CardMediaType } from "@/lib/dashboard/card-display";
 
-export const TOP_PLAYED_TYPES: readonly CardMediaType[] = ["MOVIE", "SERIES", "MUSIC"];
+const TOP_PLAYED_TYPES: readonly CardMediaType[] = ["MOVIE", "SERIES", "MUSIC"];
 
 export const TOP_PLAYED_LIST_LABELS: Record<CardMediaType, string> = {
   MOVIE: "Movies",

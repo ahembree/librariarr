@@ -12,7 +12,7 @@
 export const ARTIST_KEY_SQL = `LOWER(TRIM(mi."parentTitle"))`;
 
 /** What the album listings show for a track with no album / no artist, and the group it falls in. */
-export const UNKNOWN_ALBUM = "Unknown Album";
+const UNKNOWN_ALBUM = "Unknown Album";
 export const UNKNOWN_ARTIST = "Unknown Artist";
 
 /**

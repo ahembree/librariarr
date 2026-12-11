@@ -386,7 +386,7 @@ function actionLabel(type: GroupScopeType, actionType: string): string {
  * Whether the action type acts on the whole series or artist on its own,
  * whatever else the action is configured with (`WHOLE_RECORD_ACTION_TYPES`).
  */
-export function isWholeRecordActionType(type: GroupScopeType, actionType: string | null | undefined): boolean {
+function isWholeRecordActionType(type: GroupScopeType, actionType: string | null | undefined): boolean {
   return !!actionType && WHOLE_RECORD_ACTION_TYPES[type].has(actionType);
 }
 
@@ -485,7 +485,7 @@ export function wholeRecordActionBlockedBy(
 // ─── Words ───────────────────────────────────────────────────────────────
 
 /** The label of a stream query group in the lists below (the builder's button). */
-export const STREAM_QUERY_LABEL = "Stream Query";
+const STREAM_QUERY_LABEL = "Stream Query";
 
 /** The blocked criteria as the rule editor names them. */
 export function groupScopeBlockedLabels(blocked: GroupScopeBlockedCriteria): string[] {

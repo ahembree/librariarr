@@ -43,7 +43,7 @@ describe("normalizeTitle", () => {
 });
 
 describe("validateArrItem", () => {
-  // --- Exact matches ---
+  // Exact matches
 
   it("passes on exact title match", () => {
     expect(() =>
@@ -80,7 +80,7 @@ describe("validateArrItem", () => {
     ).not.toThrow();
   });
 
-  // --- Legitimate substring matches ---
+  // Legitimate substring matches
 
   it("allows partial match when titles are similar length", () => {
     // "Agents of SHIELD" (16) vs "Marvel's Agents of S.H.I.E.L.D." (24 after norm)
@@ -96,7 +96,7 @@ describe("validateArrItem", () => {
     ).not.toThrow();
   });
 
-  // --- Dangerous substring matches that should now be BLOCKED ---
+  // Dangerous substring matches that should now be BLOCKED
 
   it("blocks short title 'It' matching 'It Follows'", () => {
     // Normalized: "it" (2) vs "it follows" (10) — ratio 0.20 < 0.5
@@ -133,7 +133,7 @@ describe("validateArrItem", () => {
     ).toThrow(/title mismatch/);
   });
 
-  // --- Genuine mismatches ---
+  // Genuine mismatches
 
   it("throws on completely different titles", () => {
     expect(() =>
@@ -147,7 +147,7 @@ describe("validateArrItem", () => {
     ).toThrow(/title mismatch/);
   });
 
-  // --- Edge cases ---
+  // Edge cases
 
   it("handles empty titles by throwing", () => {
     expect(() =>

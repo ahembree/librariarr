@@ -57,7 +57,7 @@ describe("Integration enable/disable toggle", () => {
     await disconnectTestDb();
   });
 
-  // ----- Sonarr -----
+  // Sonarr
 
   describe("Sonarr enable/disable", () => {
     it("disables a Sonarr instance", async () => {
@@ -133,7 +133,7 @@ describe("Integration enable/disable toggle", () => {
     });
   });
 
-  // ----- Seerr -----
+  // Seerr
 
   describe("Seerr enable/disable", () => {
     it("disables a Seerr instance", async () => {

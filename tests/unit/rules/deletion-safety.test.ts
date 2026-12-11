@@ -46,7 +46,7 @@ function makeGroup(rules: LifecycleRule[], overrides?: Partial<LifecycleRuleGrou
   return { id: "g1", condition: "AND", rules, groups: [], ...overrides };
 }
 
-// ─── Defense 1: hasAnyActiveRules ────────────────────────────────────────
+// Defense 1: hasAnyActiveRules
 
 describe("hasAnyActiveRules — first defense against match-all", () => {
   it("returns false for empty rule list", () => {
@@ -86,7 +86,7 @@ describe("hasAnyActiveRules — first defense against match-all", () => {
   });
 });
 
-// ─── Defense 2 invariants: empty-WHERE fields are explicitly flagged ─────
+// Defense 2 invariants: empty-WHERE fields are explicitly flagged
 
 /**
  * If a field returns `{}` from `ruleToWhereClause`, the engine MUST detect it
@@ -170,7 +170,7 @@ describe("Empty-WHERE field categorization (invariants)", () => {
   });
 });
 
-// ─── Defense 3: the empty-WHERE safety net in evaluateLifecycleRules ─────
+// Defense 3: the empty-WHERE safety net in evaluateLifecycleRules
 
 describe("Safety net: every rule has an empty WHERE and nothing re-evaluates in memory", () => {
   it("returns [] without querying the library", async () => {
@@ -355,7 +355,7 @@ describe("Unconfigured contains/notContains must not match the library", () => {
   });
 });
 
-// ─── Defense 5: unknown / mismatched operator and malformed value ──────────
+// Defense 5: unknown / mismatched operator and malformed value
 
 describe("Unknown operator, type mismatch, or malformed value must not match the library", () => {
   const items = [

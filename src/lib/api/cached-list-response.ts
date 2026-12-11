@@ -14,7 +14,7 @@ const gzipAsync = promisify(gzip);
 const STORE_GZIP_LEVEL = 3;
 
 /** As long as `appCache`'s own default: every change to the media set drops it anyway. */
-export const LIST_RESPONSE_CACHE_TTL_MS = 60_000;
+const LIST_RESPONSE_CACHE_TTL_MS = 60_000;
 
 /**
  * How many listing responses are kept at once. The library pages read a

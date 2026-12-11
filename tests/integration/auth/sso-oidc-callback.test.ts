@@ -141,7 +141,7 @@ describe("GET /api/auth/sso/oidc/callback", () => {
     await disconnectTestDb();
   });
 
-  // ── Pre-exchange guards ─────────────────────────────────────────────
+  // Pre-exchange guards
 
   it("redirects to /login with sso_not_configured when SSO is not set up", async () => {
     const res = await callRoute(GET, { method: "GET" });
@@ -276,7 +276,7 @@ describe("GET /api/auth/sso/oidc/callback", () => {
     expect(mockSucceeded).not.toHaveBeenCalled();
   });
 
-  // ── Login flow happy paths ──────────────────────────────────────────
+  // Login flow happy paths
 
   it("logs in when subject matches a linked, ssoEnabled user", async () => {
     const user = await createTestUser({ plexToken: "preserved-plex-token" });
@@ -479,7 +479,7 @@ describe("GET /api/auth/sso/oidc/callback", () => {
     expect(refreshed?.username).toBe("Display Name");
   });
 
-  // ── Link flow ────────────────────────────────────────────────────────
+  // Link flow
 
   it("captures the sub and pins the issuer on link flow", async () => {
     const user = await createTestUser();
@@ -590,7 +590,7 @@ describe("GET /api/auth/sso/oidc/callback", () => {
     expect(loc.searchParams.get("ssoLinkError")).toBe("session_lost");
   });
 
-  // ── Identity-claim sanitization ─────────────────────────────────────
+  // Identity-claim sanitization
   //
   // The IdP is an external trust boundary. Even when manual linking is
   // already established, a compromised or misconfigured IdP can return
@@ -716,7 +716,7 @@ describe("GET /api/auth/sso/oidc/callback", () => {
     const unchanged = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
     expect(unchanged.sessionVersion).toBe(user.sessionVersion);
   });
-  // ── A handshake is good for ten minutes ────────────────────────────────
+  // A handshake is good for ten minutes
   //
   // Linking needs a recent sign-in to START. Without an age, an abandoned
   // start stayed in the 30-day cookie and could be FINISHED weeks later by
@@ -794,7 +794,7 @@ describe("GET /api/auth/sso/oidc/callback", () => {
     });
   });
 
-  // ── Re-authentication flow (signed-in admin confirming identity) ──────
+  // Re-authentication flow (signed-in admin confirming identity)
 
   describe("reauth flow", () => {
     async function seedLinked() {

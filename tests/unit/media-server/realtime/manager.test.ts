@@ -323,7 +323,7 @@ describe("RealtimeManager", () => {
     expect(sockets.every((s) => s.closed)).toBe(true);
     expect(mgr.getStatuses()).toHaveLength(0);
   });
-  // ── realtimeBus -> app eventBus bridge ────────────────────────────
+  // realtimeBus -> app eventBus bridge
   // realtimeBus is server-side only; these are the only events that reach the
   // browser, and they are what let the sidebar and shell stop polling.
 
@@ -412,7 +412,7 @@ describe("RealtimeManager", () => {
     expect(bridged).toEqual([true, false]);
   });
 
-  // ── Self-write suppression ──────────────────────────────────────────
+  // Self-write suppression
   // Plex reports librariarr's own collection writes back as timeline entries
   // for the collection and every member it tagged. Those must never become a
   // sync: a manual detection run that synced a 150-item collection used to

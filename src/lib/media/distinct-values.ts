@@ -136,7 +136,7 @@ interface StreamCountRow {
 const STREAM_COLUMNS = `"streamType", language, codec, profile, "languageCode", "scanType",
   "videoRangeType", "audioChannelLayout", "colorPrimaries", "colorRange", "chromaSubsampling"`;
 
-export async function computeDistinctValues(userId: string, kind: DistinctValuesKind): Promise<Record<string, unknown>> {
+async function computeDistinctValues(userId: string, kind: DistinctValuesKind): Promise<Record<string, unknown>> {
   // Single-pass aggregation: all distinct values + min/max ranges in one query
   // (the Query builder ignores the ranges; computing them in the same scan
   // costs it nothing). Genres require a separate query due to CROSS JOIN

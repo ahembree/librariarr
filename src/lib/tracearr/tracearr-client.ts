@@ -79,7 +79,7 @@ const OLDEST_PLAY_SEARCH_PRECISION_MS = 60 * 60 * 1000;
 /** Users are few relative to plays; this is a runaway guard, not a real bound. */
 const USER_PAGE_CAP = 50;
 
-export type TracearrServerType = "plex" | "jellyfin" | "emby";
+type TracearrServerType = "plex" | "jellyfin" | "emby";
 export type TracearrMediaType =
   | "movie"
   | "episode"
@@ -88,8 +88,8 @@ export type TracearrMediaType =
   | "photo"
   | "trailer"
   | "unknown";
-export type TracearrPlaybackState = "playing" | "paused" | "stopped";
-export type TracearrStreamDecision = "directplay" | "copy" | "transcode";
+type TracearrPlaybackState = "playing" | "paused" | "stopped";
+type TracearrStreamDecision = "directplay" | "copy" | "transcode";
 
 /** `HealthResponse.servers[]` — the media servers this instance monitors. */
 interface TracearrServerStatus {
@@ -107,7 +107,7 @@ interface TracearrHealthResponse {
   servers: TracearrServerStatus[];
 }
 
-export interface TracearrHistoryUser {
+interface TracearrHistoryUser {
   /** Tracearr identity id (stable across a user's per-server accounts). */
   id: string;
   server_user_id: string;
@@ -116,7 +116,7 @@ export interface TracearrHistoryUser {
   avatar_url: string | null;
 }
 
-export interface TracearrTranscodeInfo {
+interface TracearrTranscodeInfo {
   containerDecision?: TracearrStreamDecision;
   sourceContainer?: string;
   streamContainer?: string;
@@ -128,14 +128,14 @@ export interface TracearrTranscodeInfo {
   reasons?: string[];
 }
 
-export interface TracearrSubtitleInfo {
+interface TracearrSubtitleInfo {
   decision?: string;
   codec?: string;
   language?: string;
   forced?: boolean;
 }
 
-export interface TracearrSourceVideoDetails {
+interface TracearrSourceVideoDetails {
   bitrate?: number;
   framerate?: string;
   dynamicRange?: string;
@@ -146,14 +146,14 @@ export interface TracearrSourceVideoDetails {
   colorDepth?: number;
 }
 
-export interface TracearrSourceAudioDetails {
+interface TracearrSourceAudioDetails {
   bitrate?: number;
   channelLayout?: string;
   language?: string;
   sampleRate?: number;
 }
 
-export interface TracearrStreamVideoDetails {
+interface TracearrStreamVideoDetails {
   bitrate?: number;
   width?: number;
   height?: number;
@@ -161,7 +161,7 @@ export interface TracearrStreamVideoDetails {
   dynamicRange?: string;
 }
 
-export interface TracearrStreamAudioDetails {
+interface TracearrStreamAudioDetails {
   bitrate?: number;
   channels?: number;
   language?: string;
@@ -287,7 +287,7 @@ interface GetHistoryPageOptions {
 }
 
 /** One per-server account behind a Tracearr identity. */
-export interface TracearrUserAccount {
+interface TracearrUserAccount {
   server_id: string;
   server_type: TracearrServerType;
   server_user_id: string;

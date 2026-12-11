@@ -3,9 +3,7 @@ import { getMatchedCriteriaForItems, evaluateAllRulesInMemory } from "@/lib/rule
 import type { ArrMetadata, SeerrMetadata, ArrDataMap } from "@/lib/rules/lifecycle-engine";
 import type { LifecycleRule, LifecycleRuleGroup } from "@/lib/rules/types";
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 function makeRule(overrides: Partial<LifecycleRule> & Pick<LifecycleRule, "field" | "operator" | "value">): LifecycleRule {
   return { id: "r1", condition: "AND", ...overrides };
@@ -38,9 +36,7 @@ function makeArrMeta(overrides?: Partial<ArrMetadata>): ArrMetadata {
   };
 }
 
-// ---------------------------------------------------------------------------
 // Single group AND/OR semantics
-// ---------------------------------------------------------------------------
 
 describe("Single group with AND rules", () => {
   const items = [
@@ -89,9 +85,7 @@ describe("Single group with OR rules", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Multiple groups connected by AND/OR
-// ---------------------------------------------------------------------------
 
 describe("Two groups connected by AND", () => {
   const items = [
@@ -149,9 +143,7 @@ describe("Two groups connected by OR", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Nested groups (sub-groups)
-// ---------------------------------------------------------------------------
 
 describe("Nested groups", () => {
   it("nested sub-group result combines with parent via condition", () => {
@@ -215,9 +207,7 @@ describe("Nested groups", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Disabled rules
-// ---------------------------------------------------------------------------
 
 describe("Disabled rules", () => {
   it("disabled rule is skipped — not included in matched criteria", () => {
@@ -241,9 +231,7 @@ describe("Disabled rules", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Disabled groups
-// ---------------------------------------------------------------------------
 
 describe("Disabled groups", () => {
   it("disabled group's rules do not appear in matched criteria", () => {
@@ -276,9 +264,7 @@ describe("Disabled groups", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Negate flag on rules
-// ---------------------------------------------------------------------------
 
 describe("Negate on rules", () => {
   it("negate inverts a passing rule to fail", () => {
@@ -317,9 +303,7 @@ describe("Negate on rules", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Mixed field types in groups
-// ---------------------------------------------------------------------------
 
 describe("Mixed field types in groups", () => {
   it("group with text + numeric + date rules all AND", () => {
@@ -368,9 +352,7 @@ describe("Mixed field types in groups", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Edge cases
-// ---------------------------------------------------------------------------
 
 describe("Edge cases", () => {
   it("empty rules array: no criteria for any item", () => {
@@ -425,9 +407,7 @@ describe("Edge cases", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Legacy flat rules
-// ---------------------------------------------------------------------------
 
 describe("Legacy flat rules (non-grouped)", () => {
   it("flat AND rules: all visible criteria shown per item", () => {
@@ -464,9 +444,7 @@ describe("Legacy flat rules (non-grouped)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Mixed standard + external rules in groups (AND/OR correctness)
-// ---------------------------------------------------------------------------
 
 function makeSeerrMeta(overrides?: Partial<SeerrMetadata>): SeerrMetadata {
   return {

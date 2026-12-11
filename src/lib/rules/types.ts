@@ -16,21 +16,15 @@ import {
   isStreamField as _isStreamField,
   isExternalField as _isExternalField,
   isCrossSystemField as _isCrossSystemField,
-  isSeriesAggregateField as _isSeriesAggregateField,
-  isArrayField as _isArrayField,
   type Condition,
   type ConditionGroup,
   type ConditionLogic,
 } from "@/lib/conditions";
 
-export type { StreamQueryField } from "@/lib/conditions";
 export {
   STREAM_QUERY_FIELDS,
-  STREAM_TYPE_INT_MAP,
   isStreamQueryField,
   isStreamQueryGroup,
-  isStreamQueryComputedField,
-  streamQueryFieldToColumn,
 } from "@/lib/conditions";
 
 // ─── Type aliases ───────────────────────────────────────────────────────
@@ -57,5 +51,3 @@ export const isSeerrField = _isSeerrField;
 export const isStreamField = _isStreamField;
 export const isExternalField = _isExternalField;
 export const isCrossSystemField = _isCrossSystemField;
-export const isSeriesAggregateField = _isSeriesAggregateField;
-export const isArrayField = _isArrayField;

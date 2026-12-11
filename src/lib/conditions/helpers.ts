@@ -419,7 +419,7 @@ export function hasUserLastPlayedRules(groups: ConditionGroup[]): boolean {
  * denormalized from it by `watch-reconcile.ts`, and the four series aggregates
  * computed from those two.
  */
-export const PLAY_ACTIVITY_FIELDS = new Set(
+const PLAY_ACTIVITY_FIELDS = new Set(
   CONDITION_FIELDS.filter((f) => f.readsPlayActivity).map((f) => f.value),
 );
 

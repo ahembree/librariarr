@@ -3,9 +3,7 @@ import { evaluateAllQueryRulesInMemory } from "@/lib/query/query-engine";
 import type { QueryRule, QueryGroup } from "@/lib/query/types";
 import type { ArrMetadata, SeerrMetadata } from "@/lib/rules/lifecycle-engine";
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 function makeRule(overrides: Partial<QueryRule> & Pick<QueryRule, "field" | "operator" | "value">): QueryRule {
   return { id: "r1", condition: "AND", ...overrides };
@@ -33,9 +31,7 @@ function makeSeerrMeta(overrides?: Partial<SeerrMetadata>): SeerrMetadata {
   };
 }
 
-// ---------------------------------------------------------------------------
 // Mixed standard + external rules: AND/OR correctness
-// ---------------------------------------------------------------------------
 
 describe("evaluateAllQueryRulesInMemory — mixed groups", () => {
   it("AND group with arr sub-group AND standard sub-group: both pass", () => {
@@ -171,9 +167,7 @@ describe("evaluateAllQueryRulesInMemory — mixed groups", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Standard field evaluation
-// ---------------------------------------------------------------------------
 
 describe("evaluateAllQueryRulesInMemory — standard fields", () => {
   it("text field equals (case-insensitive)", () => {
@@ -317,7 +311,6 @@ describe("evaluateAllQueryRulesInMemory — standard fields", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Series-aggregate fields against non-aggregated items
 //
 // In paths where the query engine doesn't aggregate episodes into series
@@ -325,7 +318,6 @@ describe("evaluateAllQueryRulesInMemory — standard fields", () => {
 // fields fall through to the text-default branch in evaluateQueryRuleInMemory.
 // They MUST evaluate to false rather than silently passing — otherwise the
 // query would treat them as no-ops and return false-positive results.
-// ---------------------------------------------------------------------------
 
 describe("Series-aggregate fields against non-series items (safety)", () => {
   it("watchedEpisodePercentage on a movie evaluates to false", () => {
@@ -375,10 +367,8 @@ describe("Series-aggregate fields against non-series items (safety)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Audit regressions — Phase 2 fail-open fixes (genre/labels array evaluator,
 // videoProfile select gap surrogate, hasExternalId, isWatchlisted)
-// ---------------------------------------------------------------------------
 
 describe("evaluateAllQueryRulesInMemory — audit fail-open regressions", () => {
   const grp = (rule: Partial<QueryRule> & Pick<QueryRule, "field" | "operator" | "value">): QueryGroup[] => [
@@ -452,14 +442,12 @@ describe("evaluateAllQueryRulesInMemory — series-aggregate comparisons (F3)", 
   });
 });
 
-// ---------------------------------------------------------------------------
 // Valueless operators on always-present Arr/Seerr fields
 //
 // The query builder and the lifecycle engine share one Phase-2 evaluator, so
 // these assert the query side of the same fix: "Tag Is Empty" / "Is Not Empty"
 // used to return nothing at all because the operators fell through the arrTag
 // operator switch's `default: return false`.
-// ---------------------------------------------------------------------------
 
 describe("evaluateAllQueryRulesInMemory — isNull / isNotNull on Arr and Seerr fields", () => {
   const grp = (rule: QueryRule): QueryGroup[] => [
@@ -506,12 +494,10 @@ describe("evaluateAllQueryRulesInMemory — isNull / isNotNull on Arr and Seerr 
   });
 });
 
-// ---------------------------------------------------------------------------
 // Cross-system fields are enriched before Phase 2, so `hasPendingAction` is
 // always present. Its valueless operators previously fell into
 // `default: return false` and matched nothing in either polarity, while the
 // builder still offered them — the same class as the Arr/Seerr gap above.
-// ---------------------------------------------------------------------------
 
 describe("evaluateAllQueryRulesInMemory — hasPendingAction isNull / isNotNull", () => {
   const grp = (rule: QueryRule): QueryGroup[] => [

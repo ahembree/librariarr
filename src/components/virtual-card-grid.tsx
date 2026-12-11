@@ -11,7 +11,7 @@ export interface GridCardContext {
   priority: boolean;
 }
 
-export type RenderGridCard<T> = (item: T, context: GridCardContext) => ReactNode;
+type RenderGridCard<T> = (item: T, context: GridCardContext) => ReactNode;
 
 interface GridCellProps<T> {
   item: T;

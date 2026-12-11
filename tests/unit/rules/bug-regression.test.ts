@@ -3,9 +3,7 @@ import { getMatchedCriteriaForItems } from "@/lib/rules/lifecycle-engine";
 import type { ArrMetadata, ArrDataMap, SeerrMetadata, SeerrDataMap } from "@/lib/rules/lifecycle-engine";
 import type { LifecycleRule, LifecycleRuleGroup } from "@/lib/rules/types";
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 function makeRule(overrides: Partial<LifecycleRule> & Pick<LifecycleRule, "field" | "operator" | "value">): LifecycleRule {
   return { id: "r1", condition: "AND", ...overrides };
@@ -47,11 +45,9 @@ function makeSeerrMeta(overrides?: Partial<SeerrMetadata>): SeerrMetadata {
   };
 }
 
-// ---------------------------------------------------------------------------
 // Bug 1: genre notEquals should work in-memory
 // (genre is evaluated only in memory — its Phase-1 handler returns {} — so
 // this is the whole of its behaviour)
-// ---------------------------------------------------------------------------
 
 describe("Bug 1: genre notEquals in-memory evaluation", () => {
   const items = [
@@ -76,9 +72,7 @@ describe("Bug 1: genre notEquals in-memory evaluation", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Bug 2: date notEquals should work in-memory
-// ---------------------------------------------------------------------------
 
 describe("Bug 2: date notEquals in-memory evaluation", () => {
   const items = [
@@ -165,9 +159,7 @@ describe("Bug 2: date notEquals in-memory evaluation", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Bug 3: Arr date notEquals should NOT default to true
-// ---------------------------------------------------------------------------
 
 describe("Bug 3: Arr date notEquals evaluation", () => {
   const extId = "123";
@@ -218,9 +210,7 @@ describe("Bug 3: Arr date notEquals evaluation", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Bug 4: Seerr date notEquals should NOT default to true
-// ---------------------------------------------------------------------------
 
 describe("Bug 4: Seerr date notEquals evaluation", () => {
   const extId = "789";
@@ -255,9 +245,7 @@ describe("Bug 4: Seerr date notEquals evaluation", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Bug 5: genre case sensitivity (in-memory should be case-insensitive)
-// ---------------------------------------------------------------------------
 
 describe("Bug 5: genre case sensitivity in-memory", () => {
   const items = [{ id: "1", genres: ["Action", "Sci-Fi"] }];

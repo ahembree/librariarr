@@ -69,9 +69,7 @@ afterAll(async () => {
   await disconnectTestDb();
 });
 
-// ---------------------------------------------------------------------------
 // /api/settings/sync-schedule
-// ---------------------------------------------------------------------------
 describe("GET /api/settings/sync-schedule", () => {
   it("returns 401 when not authenticated", async () => {
     const res = await callRoute(getSyncSchedule);
@@ -242,9 +240,7 @@ describe("PUT /api/settings/sync-schedule", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // /api/settings/schedule-info (GET only)
-// ---------------------------------------------------------------------------
 describe("GET /api/settings/schedule-info", () => {
   it("returns 401 when not authenticated", async () => {
     const res = await callRoute(getScheduleInfo);

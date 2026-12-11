@@ -2,9 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import path from "path";
 import { gzipSync, gunzipSync } from "zlib";
 
-// ---------------------------------------------------------------------------
 // Mocks — must use vi.hoisted() since they're referenced in vi.mock() factories
-// ---------------------------------------------------------------------------
 
 const { mockPrismaModels, TABLE_NAMES, mockFs } = vi.hoisted(() => {
   const TABLE_NAMES = [
@@ -90,9 +88,7 @@ import {
   pruneBackups,
 } from "@/lib/backup/backup-service";
 
-// ---------------------------------------------------------------------------
 // Tests
-// ---------------------------------------------------------------------------
 
 describe("createBackup", () => {
   beforeEach(() => {

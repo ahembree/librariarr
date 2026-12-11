@@ -8,7 +8,7 @@ import { useIsMobile } from "@/hooks/use-is-mobile";
  * scrolls its body, instead of painting over the cards around it, and the
  * box is a size container, so a card can lay out by its own width.
  */
-export const DASHBOARD_CELL_CLASS = "dashboard-cell";
+const DASHBOARD_CELL_CLASS = "dashboard-cell";
 
 /**
  * The classes of the node a card's content renders into (`CardHosts` in

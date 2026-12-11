@@ -99,7 +99,7 @@ describe("Lifecycle Tag Actions", () => {
     await disconnectTestDb();
   });
 
-  // ---- Creating rule sets with tag fields ----
+  // Creating rule sets with tag fields
 
   describe("Rule set CRUD with tag fields", () => {
     it("creates a rule set with addArrTags", async () => {
@@ -269,7 +269,7 @@ describe("Lifecycle Tag Actions", () => {
     });
   });
 
-  // ---- Tag operations with tag-only rule sets ----
+  // Tag operations with tag-only rule sets
 
   describe("Tag-only rule sets (DO_NOTHING + tags)", () => {
     it("allows execution of rule set with only tag operations", async () => {
@@ -375,7 +375,7 @@ describe("Lifecycle Tag Actions", () => {
     });
   });
 
-  // ---- Execute route passes tag fields ----
+  // Execute route passes tag fields
 
   describe("Execute route tag field propagation", () => {
     it("passes addArrTags and removeArrTags to executeAction", async () => {
@@ -514,7 +514,7 @@ describe("Lifecycle Tag Actions", () => {
     });
   });
 
-  // ---- Delete with tag cleanup ----
+  // Delete with tag cleanup
 
   describe("Delete rule set with tag cleanup", () => {
     it("calls cleanupArrTags when cleanupTags=true and rule has addArrTags", async () => {

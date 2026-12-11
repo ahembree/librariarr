@@ -29,7 +29,7 @@ interface Entry {
   storedAt: number;
 }
 
-export interface CachedList<T> {
+interface CachedList<T> {
   value: T;
   /** Young enough to show without asking the server again. */
   fresh: boolean;

@@ -35,7 +35,7 @@ describe("System logs endpoints", () => {
     await disconnectTestDb();
   });
 
-  // ----- GET /api/system/logs -----
+  // GET /api/system/logs
 
   describe("GET /api/system/logs", () => {
     it("returns 401 without auth", async () => {
@@ -297,7 +297,7 @@ describe("System logs endpoints", () => {
     });
   });
 
-  // ----- GET /api/system/logs/sources -----
+  // GET /api/system/logs/sources
 
   describe("GET /api/system/logs/sources", () => {
     it("returns 401 without auth", async () => {

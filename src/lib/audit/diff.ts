@@ -60,7 +60,7 @@ export function isRelationWrite(value: unknown): value is Row {
 }
 
 /** Canonical JSON of a value for comparing and printing: dates as ISO, bigints as strings. */
-export function canonical(value: unknown): string {
+function canonical(value: unknown): string {
   if (value === undefined) return "undefined";
   return JSON.stringify(value, (_key, v) => {
     if (typeof v === "bigint") return v.toString();

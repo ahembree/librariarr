@@ -6,7 +6,7 @@ import { useFilterPersistence } from "@/hooks/use-filter-persistence";
 import { sameFilters } from "@/lib/filters/same-filters";
 
 export type LibraryViewMode = "cards" | "table";
-export type SortOrder = "asc" | "desc";
+type SortOrder = "asc" | "desc";
 
 export interface LibraryListStateOptions {
   defaultSortOrder?: SortOrder;

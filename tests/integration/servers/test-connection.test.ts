@@ -44,9 +44,7 @@ afterAll(async () => {
   await disconnectTestDb();
 });
 
-// ---------------------------------------------------------------------------
 // POST /api/servers/test
-// ---------------------------------------------------------------------------
 describe("POST /api/servers/test", () => {
   it("returns 401 without auth", async () => {
     const res = await callRoute(serverTest, {
@@ -138,9 +136,7 @@ describe("POST /api/servers/test", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // POST /api/servers/[id]/test-connection
-// ---------------------------------------------------------------------------
 describe("POST /api/servers/[id]/test-connection", () => {
   it("returns 401 without auth", async () => {
     const res = await callRouteWithParams(

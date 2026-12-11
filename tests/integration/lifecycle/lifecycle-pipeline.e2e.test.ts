@@ -86,7 +86,7 @@ describe("lifecycle pipeline (e2e)", () => {
       actionDelayDays: 0,
     });
 
-    // --- Detection + scheduling ---
+    // Detection + scheduling
     await processLifecycleRules(user.id);
 
     const matches = await prisma.ruleMatch.findMany({ where: { ruleSetId: ruleSet.id } });
@@ -99,7 +99,7 @@ describe("lifecycle pipeline (e2e)", () => {
     expect(pending[0].actionType).toBe("DO_NOTHING");
     expect(pending[0].mediaItemId).toBe(matched.id);
 
-    // --- Execution (actionDelayDays 0 → scheduledFor is already due) ---
+    // Execution (actionDelayDays 0 → scheduledFor is already due)
     await executeLifecycleActions(user.id);
 
     const executed = await prisma.lifecycleAction.findUnique({ where: { id: pending[0].id } });

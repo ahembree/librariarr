@@ -74,9 +74,7 @@ afterAll(async () => {
   await disconnectTestDb();
 });
 
-// ---------------------------------------------------------------------------
 // GET /api/tools/preroll  (main overview)
-// ---------------------------------------------------------------------------
 describe("GET /api/tools/preroll", () => {
   it("returns 401 without auth", async () => {
     const res = await callRoute(getPreroll);
@@ -112,9 +110,7 @@ describe("GET /api/tools/preroll", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // GET /api/tools/preroll/current  (live current preroll path from Plex)
-// ---------------------------------------------------------------------------
 describe("GET /api/tools/preroll/current", () => {
   it("returns 401 without auth", async () => {
     const res = await callRoute(getPrerollCurrent);
@@ -191,9 +187,7 @@ describe("GET /api/tools/preroll/current", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // POST /api/tools/preroll  (set preroll path)
-// ---------------------------------------------------------------------------
 describe("POST /api/tools/preroll", () => {
   it("returns 401 without auth", async () => {
     const res = await callRoute(postPreroll, {
@@ -274,9 +268,7 @@ describe("POST /api/tools/preroll", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Preroll Presets CRUD
-// ---------------------------------------------------------------------------
 describe("POST /api/tools/preroll/presets", () => {
   it("returns 401 without auth", async () => {
     const res = await callRoute(postPreset, {
@@ -484,9 +476,7 @@ describe("DELETE /api/tools/preroll/presets/[id]", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Preroll Schedules CRUD
-// ---------------------------------------------------------------------------
 describe("POST /api/tools/preroll/schedules", () => {
   it("returns 401 without auth", async () => {
     const res = await callRoute(postSchedule, {

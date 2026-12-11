@@ -33,9 +33,7 @@ afterAll(async () => {
   await disconnectTestDb();
 });
 
-// ---------------------------------------------------------------------------
 // GET /api/settings/dedup
-// ---------------------------------------------------------------------------
 describe("GET /api/settings/dedup", () => {
   it("returns 401 when not authenticated", async () => {
     const res = await callRoute(GET);
@@ -63,9 +61,7 @@ describe("GET /api/settings/dedup", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // PUT /api/settings/dedup
-// ---------------------------------------------------------------------------
 describe("PUT /api/settings/dedup", () => {
   it("returns 401 when not authenticated", async () => {
     const res = await callRoute(PUT, {

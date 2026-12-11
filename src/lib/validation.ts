@@ -143,7 +143,7 @@ export const authLoginSchema = z.object({
  * value of every field is about 530 characters; the validator expands each
  * range it reads, so an unbounded one costs memory far beyond its own size.
  */
-export const MAX_SCHEDULE_LENGTH = 1000;
+const MAX_SCHEDULE_LENGTH = 1000;
 
 export const syncScheduleSchema = z.object({
   syncSchedule: z.string().min(1, "Schedule is required").max(MAX_SCHEDULE_LENGTH),

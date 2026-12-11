@@ -40,7 +40,7 @@ class FakeSocket implements RealtimeSocket {
     this.errCb = cb;
   }
 
-  // --- test drivers ---
+  // test drivers
   fireOpen() {
     this.openCb?.();
   }

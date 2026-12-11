@@ -26,7 +26,7 @@ export interface UseIntegrationInstancesOptions<I extends IntegrationInstance> {
 }
 
 /** The add form above the list. */
-export interface IntegrationAddForm {
+interface IntegrationAddForm {
   open: boolean;
   form: InstanceForm;
   saving: boolean;
@@ -41,7 +41,7 @@ export interface IntegrationAddForm {
 }
 
 /** The inline edit form of one saved instance. */
-export interface IntegrationEditForm<I extends IntegrationInstance> {
+interface IntegrationEditForm<I extends IntegrationInstance> {
   /** The instance being edited, or null. */
   id: string | null;
   form: InstanceForm;

@@ -89,12 +89,12 @@ export function seasonalDateString(value: Date | string): string {
 }
 
 /** A seasonal date's month and day as one comparable number (Dec 25 → 1225). */
-export function seasonalMonthDay(value: Date | string): number {
+function seasonalMonthDay(value: Date | string): number {
   const [, m, d] = seasonalDateString(value).split("-").map(Number);
   return m * 100 + d;
 }
 
-export function isLeapYear(year: number): boolean {
+function isLeapYear(year: number): boolean {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 

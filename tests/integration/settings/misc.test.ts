@@ -55,7 +55,7 @@ describe("Settings misc endpoints", () => {
     await disconnectTestDb();
   });
 
-  // ----- POST /api/settings/discord/test -----
+  // POST /api/settings/discord/test
   describe("POST /api/settings/discord/test", () => {
     it("returns 401 without auth", async () => {
       const response = await callRoute(discordTest, {
@@ -165,7 +165,7 @@ describe("Settings misc endpoints", () => {
 
   // The image-cache routes are covered in image-cache.test.ts.
 
-  // ----- GET /api/settings/title-preference -----
+  // GET /api/settings/title-preference
   describe("GET /api/settings/title-preference", () => {
     it("returns 401 without auth", async () => {
       const response = await callRoute(getTitlePreference, {
@@ -192,7 +192,7 @@ describe("Settings misc endpoints", () => {
     });
   });
 
-  // ----- PUT /api/settings/title-preference -----
+  // PUT /api/settings/title-preference
   describe("PUT /api/settings/title-preference", () => {
     it("returns 401 without auth", async () => {
       const response = await callRoute(putTitlePreference, {

@@ -1155,7 +1155,7 @@ describe("executeAction", () => {
     });
   });
 
-  // --- onStep sub-step reporting (drives the query-page action progress bar) ---
+  // onStep sub-step reporting (drives the query-page action progress bar)
 
   it("reports 'Updating tags' then the main-action label (with → search) to onStep", async () => {
     mockPrisma.radarrInstance.findFirst.mockResolvedValue({

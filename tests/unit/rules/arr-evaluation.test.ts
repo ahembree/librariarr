@@ -3,9 +3,7 @@ import { getMatchedCriteriaForItems } from "@/lib/rules/lifecycle-engine";
 import type { ArrMetadata, ArrDataMap } from "@/lib/rules/lifecycle-engine";
 import type { LifecycleRule, LifecycleRuleGroup } from "@/lib/rules/types";
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 function makeRule(overrides: Partial<LifecycleRule> & Pick<LifecycleRule, "field" | "operator" | "value">): LifecycleRule {
   return { id: "r1", condition: "AND", ...overrides };
@@ -54,9 +52,7 @@ const seriesItems = [{ id: "s1", externalIds: [{ source: "TVDB", externalId: tvd
 const mbId = "a74b1b7f-71a5-4011-9441-d0b5e4122711";
 const musicItems = [{ id: "mu1", externalIds: [{ source: "MUSICBRAINZ", externalId: mbId }] }];
 
-// ===========================================================================
 // 1. arrTag — text array field
-// ===========================================================================
 
 describe("arrTag (text array)", () => {
   const meta = makeArrMeta({ tags: ["Upgrade", "Keep", "4K-Movies"] });
@@ -143,9 +139,7 @@ describe("arrTag (text array)", () => {
   });
 });
 
-// ===========================================================================
 // 2. arrQualityProfile — text field
-// ===========================================================================
 
 describe("arrQualityProfile (text)", () => {
   const meta = makeArrMeta({ qualityProfile: "Ultra-HD" });
@@ -262,9 +256,7 @@ describe("arrQualityProfile (text)", () => {
   });
 });
 
-// ===========================================================================
 // 3. arrMonitored — boolean field
-// ===========================================================================
 
 describe("arrMonitored (boolean)", () => {
   it("equals true matches monitored item", () => {
@@ -296,9 +288,7 @@ describe("arrMonitored (boolean)", () => {
   });
 });
 
-// ===========================================================================
 // 4. arrRating, arrTmdbRating, arrRtCriticRating — numeric nullable
-// ===========================================================================
 
 describe("arrRating (numeric, nullable)", () => {
   const meta = makeArrMeta({ rating: 7.5 });
@@ -379,9 +369,7 @@ describe("arrRtCriticRating (numeric, nullable)", () => {
   });
 });
 
-// ===========================================================================
 // 5. arrSizeOnDisk — numeric, bytes→MB conversion
-// ===========================================================================
 
 describe("arrSizeOnDisk (numeric, bytes→MB)", () => {
   // 500 MB = 500 * 1024 * 1024 bytes
@@ -424,10 +412,8 @@ describe("arrSizeOnDisk (numeric, bytes→MB)", () => {
   });
 });
 
-// ===========================================================================
 // 6. arrRuntime, arrSeasonCount, arrEpisodeCount,
 //    arrMonitoredSeasonCount, arrMonitoredEpisodeCount — numeric nullable
-// ===========================================================================
 
 describe("arrRuntime (numeric, nullable)", () => {
   const arrData: ArrDataMap = { [tmdbId]: makeArrMeta({ runtime: 120 }) };
@@ -529,10 +515,8 @@ describe("arrMonitoredEpisodeCount (numeric, nullable)", () => {
   });
 });
 
-// ===========================================================================
 // 7. Date fields — arrDateAdded, arrReleaseDate, arrInCinemasDate,
 //    arrDownloadDate, arrFirstAired
-// ===========================================================================
 
 describe("arrDateAdded (date, nullable)", () => {
   const arrData: ArrDataMap = { [tmdbId]: makeArrMeta({ dateAdded: "2024-06-15T10:00:00Z" }) };
@@ -689,9 +673,7 @@ describe("arrFirstAired (date, nullable)", () => {
   });
 });
 
-// ===========================================================================
 // 8. Boolean nullable fields — arrQualityCutoffMet, arrEnded, arrHasUnaired
-// ===========================================================================
 
 describe("arrQualityCutoffMet (boolean, nullable)", () => {
   it("equals true matches when cutoff is met", () => {
@@ -792,10 +774,8 @@ describe("arrHasUnaired (boolean, nullable)", () => {
   });
 });
 
-// ===========================================================================
 // 9. Text nullable fields — arrPath, arrOriginalLanguage, arrQualityName,
 //    arrStatus, arrSeriesType
-// ===========================================================================
 
 describe("arrPath (text, nullable)", () => {
   const arrData: ArrDataMap = { [tmdbId]: makeArrMeta({ path: "/movies/Action/The Matrix (1999)" }) };
@@ -937,9 +917,7 @@ describe("arrSeriesType (text, nullable)", () => {
   });
 });
 
-// ===========================================================================
 // 10. External ID source by type — SERIES uses TVDB, MUSIC uses MUSICBRAINZ
-// ===========================================================================
 
 describe("External ID source by type", () => {
   it("SERIES uses TVDB for arr lookup", () => {
@@ -982,9 +960,7 @@ describe("External ID source by type", () => {
   });
 });
 
-// ===========================================================================
 // 11. No arr metadata → all arr rules return false
-// ===========================================================================
 
 describe("No arr metadata", () => {
   it("returns false for any arr rule when arrData is undefined", () => {
@@ -1018,9 +994,7 @@ describe("No arr metadata", () => {
   });
 });
 
-// ===========================================================================
 // 12. Negate flag
-// ===========================================================================
 
 describe("Negate flag on arr fields", () => {
   const arrData: ArrDataMap = { [tmdbId]: makeArrMeta({ monitored: true, rating: 8, path: "/movies/Test" }) };
@@ -1084,9 +1058,7 @@ describe("Negate flag on arr fields", () => {
   });
 });
 
-// ===========================================================================
 // foundInArr — boolean presence check
-// ===========================================================================
 
 describe("foundInArr (boolean presence check)", () => {
   const meta = makeArrMeta({ arrId: 42 });
@@ -1157,7 +1129,6 @@ describe("foundInArr (boolean presence check)", () => {
   });
 });
 
-// ===========================================================================
 // Fail-closed NULL convention (item IS in Arr, but a field value is null)
 //
 // When an item exists in Arr but a specific field is null (e.g. a fileless
@@ -1165,7 +1136,6 @@ describe("foundInArr (boolean presence check)", () => {
 // regardless of negate. This keeps `arrX notEquals Y` and `NOT(arrX equals Y)`
 // agreeing on null (both no-match) and never deletes an item on the strength of
 // absent Arr data. Only isNull/isNotNull intentionally act on null.
-// ===========================================================================
 
 describe("Arr null field is fail-closed across operators and negate", () => {
   // Movie present in Arr, but no downloaded file → text/number/bool/date all null.
@@ -1208,7 +1178,6 @@ describe("Arr null field is fail-closed across operators and negate", () => {
   });
 });
 
-// ===========================================================================
 // Valueless operators (isNull / isNotNull) on ALWAYS-PRESENT Arr fields
 //
 // `tags`, `qualityProfile` and `monitored` are non-nullable in ArrMetadata, so
@@ -1216,7 +1185,6 @@ describe("Arr null field is fail-closed across operators and negate", () => {
 // their operator switch's `default: return false`, which made BOTH "Is Empty"
 // and "Is Not Empty" match nothing — a rule the builder happily offers but
 // that could never return a result. Each now has explicit semantics.
-// ===========================================================================
 
 describe("arrTag isNull / isNotNull (list emptiness)", () => {
   const untagged: ArrDataMap = { [tmdbId]: makeArrMeta({ tags: [] }) };

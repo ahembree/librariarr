@@ -364,7 +364,7 @@ describe("getMatchedCriteriaForItems", () => {
 });
 
 describe("hasAnyActiveRules", () => {
-  // ---- Flat rules (LifecycleRule[]) ----
+  // Flat rules (LifecycleRule[])
 
   it("returns false for empty rules array", () => {
     expect(hasAnyActiveRules([])).toBe(false);
@@ -400,7 +400,7 @@ describe("hasAnyActiveRules", () => {
     expect(hasAnyActiveRules(rules)).toBe(true);
   });
 
-  // ---- LifecycleRule groups (LifecycleRuleGroup[]) ----
+  // LifecycleRule groups (LifecycleRuleGroup[])
 
   it("returns false when all groups are disabled", () => {
     const groups: LifecycleRuleGroup[] = [
@@ -517,7 +517,7 @@ describe("hasAnyActiveRules", () => {
   });
 });
 
-// ─── Safety guard tests: evaluateAllRulesInMemory defaults to false ───
+// Safety guard tests: evaluateAllRulesInMemory defaults to false
 
 describe("evaluateAllRulesInMemory — safety defaults", () => {
   const dummyItem = { id: "1", title: "Test Movie", playCount: 5, streams: [] };

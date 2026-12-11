@@ -191,7 +191,7 @@ describe("Tracearr criteria cannot select the whole library", () => {
     await disconnectTestDb();
   });
 
-  // ── Class 1: watchedByUser — gated, because data alone cannot save it ────
+  // Class 1: watchedByUser — gated, because data alone cannot save it
   //
   // These four states are every way a server's `WatchHistory` can be empty or
   // unrepresentative. In each, the negative form of `watchedByUser` would match
@@ -357,7 +357,7 @@ describe("Tracearr criteria cannot select the whole library", () => {
     });
   });
 
-  // ── Class 2: playCount / lastPlayedAt — safe by data, not by a gate ──────
+  // Class 2: playCount / lastPlayedAt — safe by data, not by a gate
   //
   // These are deliberately NOT gated: "not played in N months" is the flagship
   // lifecycle rule and pausing it for the hours every Tracearr import takes
@@ -477,7 +477,7 @@ describe("Tracearr criteria cannot select the whole library", () => {
     });
   });
 
-  // ── The completeness check itself, independent of any rule shape ─────────
+  // The completeness check itself, independent of any rule shape
   describe("checkWatchHistoryCompleteness", () => {
     it("ignores a DISABLED server that is mid-import", async () => {
       // A disabled server's items are not synced and its history is not read,
@@ -537,7 +537,7 @@ describe("Tracearr criteria cannot select the whole library", () => {
     });
   });
 
-  // ── Bulk destruction other than a source switch ─────────────────────────
+  // Bulk destruction other than a source switch
   //
   // `WatchHistory.mediaItem` is a required FK with `onDelete: Cascade`, so
   // deleting media takes its plays with it. Four paths do that in bulk, and

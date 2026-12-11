@@ -87,7 +87,7 @@ describe("Tools sessions endpoints", () => {
     await disconnectTestDb();
   });
 
-  // ----- GET /api/tools/sessions -----
+  // GET /api/tools/sessions
 
   describe("GET /api/tools/sessions", () => {
     it("returns 401 without auth", async () => {
@@ -304,7 +304,7 @@ describe("Tools sessions endpoints", () => {
     });
   });
 
-  // ----- POST /api/tools/sessions/terminate -----
+  // POST /api/tools/sessions/terminate
 
   describe("POST /api/tools/sessions/terminate", () => {
     it("returns 401 without auth", async () => {

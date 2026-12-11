@@ -60,7 +60,7 @@ import { logSecurityChange } from "@/lib/auth/audit";
  * builder.
  */
 
-export type IntegrationType = "radarr" | "sonarr" | "lidarr" | "seerr" | "tracearr";
+type IntegrationType = "radarr" | "sonarr" | "lidarr" | "seerr" | "tracearr";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -453,11 +453,11 @@ export function instanceRecycleBinRoutes(config: IntegrationConfig<RecycleBinCli
  * walked the app's whole library (every movie, series or artist) to list a
  * few tags and profiles.
  */
-export const INSTANCE_METADATA_TTL_MS = 60_000;
+const INSTANCE_METADATA_TTL_MS = 60_000;
 const METADATA_CACHE_PREFIX = "integration-metadata:";
 const metadataKey = (type: IntegrationType, id: string) => `${METADATA_CACHE_PREFIX}${type}:${id}`;
 
-export function invalidateInstanceMetadata(type: IntegrationType, id: string): void {
+function invalidateInstanceMetadata(type: IntegrationType, id: string): void {
   appCache.invalidate(metadataKey(type, id));
 }
 

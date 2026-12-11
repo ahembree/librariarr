@@ -17,7 +17,7 @@ export interface SessionWithServer extends MediaSession {
   startedAt: number;
 }
 
-export interface UnreachableServer {
+interface UnreachableServer {
   id: string;
   name: string;
   type: MediaServerType;
@@ -34,7 +34,7 @@ export interface SessionsSnapshot {
  * tick, while several open pages (and `GET /api/tools/sessions`) share a poll
  * instead of each asking every server.
  */
-export const SESSIONS_SHARE_WINDOW_MS = 4000;
+const SESSIONS_SHARE_WINDOW_MS = 4000;
 
 interface Poll {
   /** `performance.now()` when the poll began — monotonic, sub-millisecond. */

@@ -2,7 +2,7 @@ import type { DashboardLayout } from "@/lib/dashboard/card-registry";
 import type { ChipColorMap } from "@/lib/theme/chip-colors";
 import type { LibraryTypes } from "@/lib/media/library-types";
 
-export interface ShellUser {
+interface ShellUser {
   username: string;
   authMethod: string;
 }

@@ -78,7 +78,7 @@ describe("Backup endpoints", () => {
     await disconnectTestDb();
   });
 
-  // ----- GET /api/backup (list) -----
+  // GET /api/backup (list)
   describe("GET /api/backup", () => {
     it("returns 401 without auth", async () => {
       const response = await callRoute(listBackups, { url: "/api/backup" });
@@ -128,7 +128,7 @@ describe("Backup endpoints", () => {
     });
   });
 
-  // ----- POST /api/backup (create) -----
+  // POST /api/backup (create)
   describe("POST /api/backup", () => {
     it("returns 401 without auth", async () => {
       const response = await callRoute(createBackup, {
@@ -217,7 +217,7 @@ describe("Backup endpoints", () => {
     });
   });
 
-  // ----- GET /api/backup/[filename] (download) -----
+  // GET /api/backup/[filename] (download)
   describe("GET /api/backup/[filename]", () => {
     it("returns 401 without auth", async () => {
       const response = await callRouteWithParams(
@@ -304,7 +304,7 @@ describe("Backup endpoints", () => {
     });
   });
 
-  // ----- DELETE /api/backup/[filename] -----
+  // DELETE /api/backup/[filename]
   describe("DELETE /api/backup/[filename]", () => {
     it("returns 401 without auth", async () => {
       const response = await callRouteWithParams(
@@ -348,7 +348,7 @@ describe("Backup endpoints", () => {
     });
   });
 
-  // ----- POST /api/backup/restore -----
+  // POST /api/backup/restore
   describe("POST /api/backup/restore", () => {
     it("returns 401 without auth", async () => {
       const response = await callRoute(restoreBackup, {

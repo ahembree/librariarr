@@ -69,7 +69,7 @@ describe("Radarr integration endpoints", () => {
     await disconnectTestDb();
   });
 
-  // ----- GET /api/integrations/radarr -----
+  // GET /api/integrations/radarr
 
   describe("GET /api/integrations/radarr", () => {
     it("returns 401 without auth", async () => {
@@ -99,7 +99,7 @@ describe("Radarr integration endpoints", () => {
     });
   });
 
-  // ----- POST /api/integrations/radarr -----
+  // POST /api/integrations/radarr
 
   describe("POST /api/integrations/radarr", () => {
     it("returns 401 without auth", async () => {
@@ -214,7 +214,7 @@ describe("Radarr integration endpoints", () => {
     });
   });
 
-  // ----- PUT /api/integrations/radarr/[id] -----
+  // PUT /api/integrations/radarr/[id]
 
   describe("PUT /api/integrations/radarr/[id]", () => {
     it("returns 401 without auth", async () => {
@@ -292,7 +292,7 @@ describe("Radarr integration endpoints", () => {
     });
   });
 
-  // ----- DELETE /api/integrations/radarr/[id] -----
+  // DELETE /api/integrations/radarr/[id]
 
   describe("DELETE /api/integrations/radarr/[id]", () => {
     it("returns 401 without auth", async () => {
@@ -408,7 +408,7 @@ describe("Radarr integration endpoints", () => {
     });
   });
 
-  // ----- GET /api/integrations/radarr/[id]/recycle-bin -----
+  // GET /api/integrations/radarr/[id]/recycle-bin
 
   describe("GET /api/integrations/radarr/[id]/recycle-bin", () => {
     it("links to the external URL when one is set", async () => {
@@ -451,7 +451,7 @@ describe("Radarr integration endpoints", () => {
     });
   });
 
-  // ----- POST /api/integrations/radarr/test -----
+  // POST /api/integrations/radarr/test
 
   describe("POST /api/integrations/radarr/test", () => {
     it("returns 401 without auth", async () => {
@@ -537,7 +537,7 @@ describe("Radarr integration endpoints", () => {
     });
   });
 
-  // ----- GET /api/integrations/radarr/[id]/metadata -----
+  // GET /api/integrations/radarr/[id]/metadata
 
   describe("GET /api/integrations/radarr/[id]/metadata", () => {
     it("returns 401 without auth", async () => {

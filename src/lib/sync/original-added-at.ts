@@ -68,8 +68,6 @@ export interface AddedAtSettings {
   restoreServer: boolean;
 }
 
-export const ADDED_AT_DISABLED: AddedAtSettings = { preserve: false, restoreServer: false };
-
 /** A stored item whose server reports a later date added than the preserved one. */
 export interface AddedAtCorrection {
   ratingKey: string;

@@ -91,7 +91,7 @@ export async function recomputeCanonical(
  * the canonical copy, then the lowest id. Plex rows keep their own. Only rows
  * whose values change are written; `dedupKeys` scopes it like the flags.
  */
-export async function mirrorProviderRatings(
+async function mirrorProviderRatings(
   client: Prisma.TransactionClient,
   userId: string,
   dedupKeys: string[] | null,
@@ -314,7 +314,7 @@ export async function backfillSeriesKeys(userId?: string): Promise<number> {
  */
 const LEGACY_TRACK_GROUPS_PER_BATCH = 500;
 
-export interface LegacyTrackRekeyResult {
+interface LegacyTrackRekeyResult {
   /** Rows given their new key (every batch that committed). */
   rekeyed: number;
   /**
@@ -352,7 +352,7 @@ export interface LegacyTrackRekeyResult {
  * **Resumable.** The rows themselves are the cursor: each batch selects keys
  * still in the old shape, so the next run picks up exactly what is left.
  */
-export async function rekeyLegacyTrackKeys(): Promise<LegacyTrackRekeyResult> {
+async function rekeyLegacyTrackKeys(): Promise<LegacyTrackRekeyResult> {
   let rekeyed = 0;
   try {
     for (;;) {

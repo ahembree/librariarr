@@ -56,7 +56,7 @@ export interface TrashCfGroup {
   customFormats: string[];
 }
 
-export interface TrashQualityProfileItem {
+interface TrashQualityProfileItem {
   name: string;
   allowed: boolean;
   /** Present when this entry groups several base qualities under one name. */
@@ -85,7 +85,7 @@ export interface TrashQualityProfile {
   formatItems?: Record<string, string>;
 }
 
-export interface TrashQualitySizeItem {
+interface TrashQualitySizeItem {
   quality: string;
   min: number;
   preferred?: number;
@@ -118,7 +118,7 @@ export interface ArrField {
   value: unknown;
 }
 
-export interface ArrCustomFormatSpec {
+interface ArrCustomFormatSpec {
   name: string;
   implementation: string;
   negate: boolean;
@@ -238,7 +238,7 @@ export interface NamingSelection {
 }
 
 /** One custom-format score attached to a quality profile. */
-export interface ProfileCfFormat {
+interface ProfileCfFormat {
   /** Guide custom-format trash_id. */
   trashId: string;
   /** Custom-format name (must match the Arr custom format to score it). */
@@ -336,7 +336,7 @@ export interface StaleProfileFormats {
 
 // ─── Sync plan / report (dry-run + apply) ───
 
-export type PlanAction = "CREATE" | "UPDATE" | "NOOP" | "SKIP" | "ERROR";
+type PlanAction = "CREATE" | "UPDATE" | "NOOP" | "SKIP" | "ERROR";
 
 export interface DiffEntry {
   path: string;

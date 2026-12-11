@@ -1,5 +1,5 @@
 /** Figures the dashboard's lifecycle pipeline zone renders. */
-export interface PipelineData {
+interface PipelineData {
   ruleTotal: number;
   ruleEnabled: number;
   matchCount: number;

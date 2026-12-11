@@ -15,7 +15,7 @@
  * (`music:<artist>:<title>`); `runBackfillIfNeeded` re-keys a row still
  * carrying that shape, which this prefix tells apart from the current one.
  */
-export const TRACK_DEDUP_KEY_PREFIX = "track:";
+const TRACK_DEDUP_KEY_PREFIX = "track:";
 export const LEGACY_TRACK_DEDUP_KEY_PREFIX = "music:";
 
 export function normalizeTitle(title: string): string {

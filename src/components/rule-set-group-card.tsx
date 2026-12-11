@@ -18,7 +18,7 @@ export const LIFECYCLE_MEDIA_TYPE_TABS: TabNavItem<LifecycleMediaTypeTab>[] = [
 ];
 
 /** What the card's header shows of a rule set. */
-export interface RuleSetGroupSummary {
+interface RuleSetGroupSummary {
   id: string;
   name: string;
   type: string;

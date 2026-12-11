@@ -22,7 +22,7 @@
 
 import { LIST_PAGE_SIZE } from "@/lib/media/paged-list";
 
-export interface PrefetchedJson<T = unknown> {
+interface PrefetchedJson<T = unknown> {
   ok: boolean;
   status: number;
   body: T | null;
@@ -126,7 +126,7 @@ export function createPrefetchStore(
  * Thirty seconds: long enough for a hover to become a click and for a page's
  * components to mount, short enough that nothing shown is older than a glance.
  */
-export const DETAIL_PREFETCH_TTL_MS = 30_000;
+const DETAIL_PREFETCH_TTL_MS = 30_000;
 
 export const detailPrefetch = createPrefetchStore(DETAIL_PREFETCH_TTL_MS, 100);
 

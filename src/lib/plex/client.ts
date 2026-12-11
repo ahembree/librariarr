@@ -80,7 +80,7 @@ function buildCollectionUri(machineId: string, ratingKeys: string[]): string {
 }
 
 /** Plex's metadata type of the items each library type stores. */
-export const PLEX_ITEM_TYPE_BY_LIBRARY = { MOVIE: 1, SERIES: 4, MUSIC: 10 } as const;
+const PLEX_ITEM_TYPE_BY_LIBRARY = { MOVIE: 1, SERIES: 4, MUSIC: 10 } as const;
 
 export class PlexClient implements MediaServerClient {
   readonly bulkListingIncomplete = true;

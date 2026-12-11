@@ -53,7 +53,7 @@ export interface CollectionOrderPreviewItem {
   previousPosition: number | null;
 }
 
-export interface CollectionOrderPreviewRemoved {
+interface CollectionOrderPreviewRemoved {
   ratingKey: string;
   title: string;
   previousPosition: number;
@@ -66,7 +66,7 @@ export interface CollectionOrderPreviewRemoved {
  * - `skipped`: the sync cannot write this server (no stored machine id).
  * - `error`: the membership could not be worked out (Plex unreachable for a series-scope show lookup).
  */
-export type CollectionOrderPreviewStatus = "ok" | "currentUnknown" | "untouched" | "skipped" | "error";
+type CollectionOrderPreviewStatus = "ok" | "currentUnknown" | "untouched" | "skipped" | "error";
 
 export interface CollectionOrderPreviewLibrary {
   libraryId: string;

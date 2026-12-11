@@ -101,7 +101,7 @@ describe("Lifecycle Actions", () => {
     await disconnectTestDb();
   });
 
-  // ---- Helper: create a lifecycle action in DB ----
+  // Helper: create a lifecycle action in DB
   async function createTestAction(
     userId: string,
     mediaItemId: string,
@@ -131,7 +131,7 @@ describe("Lifecycle Actions", () => {
     });
   }
 
-  // ---- GET /api/lifecycle/actions ----
+  // GET /api/lifecycle/actions
 
   describe("GET /api/lifecycle/actions", () => {
     it("returns 401 without auth", async () => {
@@ -676,7 +676,7 @@ describe("Lifecycle Actions", () => {
     });
   });
 
-  // ---- DELETE /api/lifecycle/actions/[id] (remove failed action) ----
+  // DELETE /api/lifecycle/actions/[id] (remove failed action)
 
   describe("DELETE /api/lifecycle/actions/[id]", () => {
     it("returns 401 without auth", async () => {
@@ -764,7 +764,7 @@ describe("Lifecycle Actions", () => {
     });
   });
 
-  // ---- POST /api/lifecycle/actions/execute ----
+  // POST /api/lifecycle/actions/execute
 
   describe("POST /api/lifecycle/actions/execute", () => {
     it("returns 401 without auth", async () => {
@@ -1574,7 +1574,7 @@ describe("Lifecycle Actions", () => {
     });
   });
 
-  // ---- POST /api/lifecycle/actions/execute — single-flight ----
+  // POST /api/lifecycle/actions/execute — single-flight
 
   describe("POST /api/lifecycle/actions/execute — single-flight per rule set", () => {
     // A live security review of the public API found that this route ran the

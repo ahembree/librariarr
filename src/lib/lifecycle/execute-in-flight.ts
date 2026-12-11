@@ -169,7 +169,7 @@ export function tryBeginQueryExecution(userId: string): QueryExecutionClaim {
 }
 
 /** How long a query action waits for running rule-set executions. */
-export const QUERY_EXECUTION_WAIT_MS = 60_000;
+const QUERY_EXECUTION_WAIT_MS = 60_000;
 const QUERY_EXECUTION_POLL_MS = 250;
 
 /**
