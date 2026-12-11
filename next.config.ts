@@ -16,7 +16,13 @@ const nextConfig: NextConfig = {
   output: "standalone",
   // No `X-Powered-By: Next.js` — it only tells a scanner what to try.
   poweredByHeader: false,
+  // `next dev` otherwise writes an AGENTS.md into the project root. The dev
+  // container's /app is not writable by the app user, so that write stops the
+  // server from starting, and this repository keeps its own CLAUDE.md.
+  agentRules: false,
   experimental: {
+    // The same write, for Next.js upgrade notes.
+    agentUpgrade: false,
     // Every shadcn primitive imports from the `radix-ui` umbrella package, a
     // barrel re-exporting all ~60 Radix packages; Next's built-in list of
     // barrels it rewrites to direct imports does not include it.

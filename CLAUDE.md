@@ -378,6 +378,7 @@ In a production build the job worker and the realtime manager (started from `ins
 ### Next.js Config
 
 - `output: "standalone"` (Docker). Path alias `@/*` → `./src/*`. `experimental.optimizePackageImports: ["radix-ui"]` (compare two builds before relying on it or removing it).
+- `agentRules: false` and `experimental.agentUpgrade: false`: `next dev` otherwise writes an `AGENTS.md` into the project root, which the dev container's app user cannot do, so the server would not start.
 - The React Compiler stays off (`reactCompiler` unset): the UI formats relative times ("5m ago", "next in 3h") against the clock at render and relies on re-renders to refresh them, which the compiler's memoisation freezes (`StatusStrip`, `LifecyclePipeline`); those need an explicit ticking `now` first.
 - Security headers live in `next.config.ts` `headers()`; the page CSP (with a per-request nonce) is sent by `src/proxy.ts`, and so is `Strict-Transport-Security` when the operator sets `HSTS_MAX_AGE` — opt-in, https requests only (see the `auth-security` skill).
 - **Dependency floors**: `pnpm-workspace.yaml` `overrides` force `sharp` ≥ 0.35.4 and `js-yaml` ≥ 4.3.2. After changing overrides, delete `node_modules/.pnpm-workspace-state-v1.json` (pnpm caches workspace settings).
