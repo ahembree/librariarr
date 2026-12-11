@@ -2,13 +2,22 @@
  * The number and date comparisons every Phase 2 evaluator shares: the item's
  * own columns, Arr and Seerr metadata, stream counts and cross-system values.
  *
- * Both return `null` for an operator they do not know. The caller must then
+ * Both return `null` when they cannot compare: an operator they do not know,
+ * or a rule value that is not a number (or not a date). The caller must then
  * match nothing WITHOUT applying `negate` — a `false` passed through `negate`
- * becomes a match on every item.
+ * becomes a match on every item. Blank counts as not a number: `Number("")`
+ * is 0, and a blank rule must never match the items whose value is zero.
  *
  * Neither handles `isNull` / `isNotNull` or a missing item value: what "empty"
  * means differs per field, so each caller decides that before comparing.
  */
+
+/** A rule value as a number, or `null` when it is blank or not finite. */
+function numberOf(value: string | number | undefined): number | null {
+  if (value === undefined || String(value).trim() === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
 
 /**
  * Compare a number with a rule value. `between` reads the value as "min,max",
@@ -22,10 +31,15 @@ export function compareNumber(
   scale = 1,
 ): boolean | null {
   if (operator === "between") {
-    const [min, max] = String(ruleValue).split(",");
-    return itemValue >= Number(min) * scale && itemValue <= Number(max) * scale;
+    const parts = String(ruleValue).split(",");
+    const min = numberOf(parts[0]);
+    const max = numberOf(parts[1]);
+    if (parts.length !== 2 || min === null || max === null) return null;
+    return itemValue >= min * scale && itemValue <= max * scale;
   }
-  const value = Number(ruleValue) * scale;
+  const number = numberOf(ruleValue);
+  if (number === null) return null;
+  const value = number * scale;
   switch (operator) {
     case "equals": return itemValue === value;
     case "notEquals": return itemValue !== value;
@@ -35,6 +49,13 @@ export function compareNumber(
     case "lessThanOrEqual": return itemValue <= value;
     default: return null;
   }
+}
+
+/** A rule value as a date, or `null` when it is blank or does not parse. */
+function dateOf(value: string | number | undefined): Date | null {
+  if (value === undefined || String(value).trim() === "") return null;
+  const date = new Date(String(value));
+  return isNaN(date.getTime()) ? null : date;
 }
 
 /** The UTC calendar day of a date, as `YYYY-MM-DD`. */
@@ -54,20 +75,31 @@ export function compareDate(
   ruleValue: string | number,
 ): boolean | null {
   switch (operator) {
-    case "before": return itemDate < new Date(String(ruleValue));
-    case "after": return itemDate > new Date(String(ruleValue));
     case "inLastDays":
     case "notInLastDays": {
+      const days = numberOf(ruleValue);
+      if (days === null) return null;
       const cutoff = new Date();
-      cutoff.setDate(cutoff.getDate() - Number(ruleValue));
+      cutoff.setDate(cutoff.getDate() - days);
       return operator === "inLastDays" ? itemDate >= cutoff : itemDate < cutoff;
     }
-    case "equals": return dayOf(itemDate) === dayOf(new Date(String(ruleValue)));
-    case "notEquals": return dayOf(itemDate) !== dayOf(new Date(String(ruleValue)));
     case "between": {
-      const [from, to] = String(ruleValue).split(",");
+      const parts = String(ruleValue).split(",");
+      const from = dateOf(parts[0]);
+      const to = dateOf(parts[1]);
+      if (parts.length !== 2 || from === null || to === null) return null;
       const day = dayOf(itemDate);
-      return day >= dayOf(new Date(from)) && day <= dayOf(new Date(to));
+      return day >= dayOf(from) && day <= dayOf(to);
+    }
+    case "before":
+    case "after":
+    case "equals":
+    case "notEquals": {
+      const date = dateOf(ruleValue);
+      if (date === null) return null;
+      if (operator === "before") return itemDate < date;
+      if (operator === "after") return itemDate > date;
+      return (dayOf(itemDate) === dayOf(date)) === (operator === "equals");
     }
     default: return null;
   }

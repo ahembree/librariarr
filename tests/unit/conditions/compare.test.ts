@@ -38,11 +38,23 @@ describe("compareNumber", () => {
     expect(compareNumber(5_400_001, "between", "60,90", 60_000)).toBe(false);
   });
 
-  it("never matches a value that is not a number", () => {
-    expect(compareNumber(5, "equals", "abc")).toBe(false);
-    expect(compareNumber(5, "lessThan", "abc")).toBe(false);
-    expect(compareNumber(5, "between", "abc,10")).toBe(false);
-  });
+  it.each(["abc", "", "   ", "\t\n", "NaN", "Infinity"])(
+    "returns null for the rule value %j, which is not a number",
+    (value) => {
+      // Blank matters most: Number("") is 0, so a blank rule compared as a
+      // number would match every item whose value is zero.
+      expect(compareNumber(0, "equals", value)).toBeNull();
+      expect(compareNumber(-1, "lessThan", value)).toBeNull();
+      expect(compareNumber(0, "notEquals", value)).toBeNull();
+    },
+  );
+
+  it.each(["5", "5,", ",5", ",", "abc,10", "5,abc", "1,2,3"])(
+    "returns null for the between value %j, which is not a range",
+    (value) => {
+      expect(compareNumber(5, "between", value)).toBeNull();
+    },
+  );
 
   it.each(["contains", "isNull", "before", "", "thisOperatorDoesNotExist"])(
     "returns null for %j, which is not a number comparison",
@@ -92,6 +104,20 @@ describe("compareDate", () => {
     expect(compareDate(date, "notInLastDays", "7")).toBe(false);
     expect(compareDate(date, "inLastDays", "2")).toBe(false);
     expect(compareDate(date, "notInLastDays", "2")).toBe(true);
+  });
+
+  it.each([
+    ["before", "abc"],
+    ["after", ""],
+    ["equals", "   "],
+    ["notEquals", "not a date"],
+    ["inLastDays", "abc"],
+    ["notInLastDays", ""],
+    ["between", "2024-06-01"],
+    ["between", "2024-06-01,"],
+    ["between", "abc,2024-06-30"],
+  ])("returns null for %s %j, a rule value it cannot read", (operator, value) => {
+    expect(compareDate(date, operator, value)).toBeNull();
   });
 
   it.each(["greaterThan", "contains", "isNull", "", "thisOperatorDoesNotExist"])(

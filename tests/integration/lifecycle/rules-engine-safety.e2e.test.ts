@@ -39,6 +39,8 @@ type LibType = "MOVIE" | "SERIES" | "MUSIC";
 const TYPES: LibType[] = ["MOVIE", "SERIES", "MUSIC"];
 
 const SEED_COUNT = 50;
+/** Shows seeded in the Series library. */
+const SERIES_SHOWS = 3;
 /** The user whose plays the seed records (User Last Played needs one). */
 const WATCHER = "alice";
 let serverId: string;
@@ -237,7 +239,7 @@ beforeAll(async () => {
 
   // Three shows of two seasons of two episodes. Arr and Seerr answer per show;
   // the columns alternate per episode, so every show has episodes of both kinds.
-  for (let show = 0; show < 3; show++) {
+  for (let show = 0; show < SERIES_SHOWS; show++) {
     const showProfile = profileOf(show);
     const externalId = showProfile === "bare" ? undefined : String(2000 + show);
     if (externalId) registerExternal("SERIES", externalId, showProfile);
@@ -589,37 +591,52 @@ describe("Rule engine — every field and operator rejects an unusable rule", ()
         });
 
         it(`${field.value}: no unusable rule matches`, async () => {
-          const matchedAnyway: string[] = [];
-          const expectNone = async (operator: string, value: string) => {
-            for (const negate of [false, true]) {
-              const matched = await count(type, group([rule(operator, value, negate)]));
-              if (matched > 0) {
-                matchedAnyway.push(`${operator} ${JSON.stringify(value)}${negate ? " + negate" : ""} matched ${matched}`);
-              }
-            }
+          const cases: Array<{ operator: string; value: string; negate: boolean }> = [];
+          const add = (operator: string, value: string) => {
+            for (const negate of [false, true]) cases.push({ operator, value, negate });
           };
-
           for (const operator of operators) {
             if (operator === "isNull" || operator === "isNotNull") continue;
-            for (const value of hazardValues(field.type, operator)) await expectNone(operator, value);
+            for (const value of hazardValues(field.type, operator)) add(operator, value);
           }
-          await expectNone("thisOperatorDoesNotExist", "anyValue");
+          add("thisOperatorDoesNotExist", "anyValue");
 
+          // Evaluated side by side: the cases are independent reads.
+          const counts = await Promise.all(
+            cases.map((c) => count(type, group([rule(c.operator, c.value, c.negate)]))),
+          );
+          const matchedAnyway = cases
+            .map((c, n) => ({ ...c, matched: counts[n] }))
+            .filter((c) => c.matched > 0)
+            .map((c) => `${c.operator} ${JSON.stringify(c.value)}${c.negate ? " + negate" : ""} matched ${c.matched}`);
           expect(matchedAnyway).toEqual([]);
         });
 
-        it(`${field.value}: isNull and isNotNull evaluate`, async () => {
-          // A column that always holds a value has one right answer; for the
-          // rest any count is legitimate and only a throw is a failure.
-          const alwaysPresent = isNonNullableField(field.value) && field.type !== "text";
-          for (const operator of ["isNull", "isNotNull"]) {
-            for (const negate of [false, true]) {
-              const matched = await count(type, group([rule(operator, "", negate)]));
-              if (alwaysPresent) {
-                const everything = (operator === "isNotNull") !== negate;
-                expect(matched, `${operator}${negate ? " + negate" : ""}`).toBe(everything ? baselines[type] : 0);
-              }
-            }
+        it(`${field.value}: isNull and isNotNull never overlap, nor a rule and its negation`, async () => {
+          // What the rule is counted over: shows on the series path, else items.
+          const universe = type === "SERIES" && field.isSeriesAggregate ? SERIES_SHOWS : baselines[type];
+          const [empty, present, notEmpty, notPresent] = await Promise.all([
+            count(type, group([rule("isNull", "")])),
+            count(type, group([rule("isNotNull", "")])),
+            count(type, group([rule("isNull", "", true)])),
+            count(type, group([rule("isNotNull", "", true)])),
+          ]);
+
+          // No item is both empty and not empty, and none matches a rule and
+          // its negation. (An item may match neither: with no Arr record an
+          // Arr field's rule is dead in both directions.)
+          expect(empty + present).toBeLessThanOrEqual(universe);
+          expect(empty + notEmpty).toBeLessThanOrEqual(universe);
+          expect(present + notPresent).toBeLessThanOrEqual(universe);
+
+          // A column that always holds a value has one right answer.
+          if (isNonNullableField(field.value) && field.type !== "text") {
+            expect({ empty, present, notEmpty, notPresent }).toEqual({
+              empty: 0,
+              present: universe,
+              notEmpty: universe,
+              notPresent: 0,
+            });
           }
         });
       }

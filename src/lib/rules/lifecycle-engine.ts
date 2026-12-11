@@ -828,7 +828,10 @@ function evaluateRuleAgainstItem(
     const isLangField = STREAM_LANGUAGE_FIELDS.has(field);
     const streamValues = streams
       .filter((s) => s.streamType === streamType)
-      .map((s) => (s[streamField] ?? "").toLowerCase())
+      // A stream with no value for the field has nothing to compare: Phase 1's
+      // SQL never matches a NULL codec, whatever the operator.
+      .filter((s) => s[streamField] != null)
+      .map((s) => (s[streamField] as string).toLowerCase())
       // For language fields, exclude unknown/empty values so they don't produce false matches
       .filter((sv) => !isLangField || (sv !== "" && sv !== "unknown"));
 
@@ -1020,10 +1023,13 @@ function evaluateRuleAgainstItem(
     ? userLastPlayedOf(item, ruleUserOf(rule))
     : isEpisodeLevelField(field) ? episodeLevelValue(item, field) : item[field];
 
-  // isNull / isNotNull for every remaining field: NULL and "" are empty. The
-  // branches below therefore only see comparison operators.
+  // isNull / isNotNull for every remaining field: NULL and "" are empty, and so
+  // is a date that does not parse, which the comparisons below also read as
+  // missing. The branches below therefore only see comparison operators.
   if (operator === "isNull" || operator === "isNotNull") {
-    const isEmpty = itemValue === null || itemValue === undefined || itemValue === "";
+    const isEmpty = ITEM_DATE_FIELDS.has(field)
+      ? validDateOf(itemValue) === null
+      : itemValue === null || itemValue === undefined || itemValue === "";
     const result = operator === "isNull" ? isEmpty : !isEmpty;
     return negate ? !result : result;
   }
