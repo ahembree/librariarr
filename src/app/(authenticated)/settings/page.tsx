@@ -1071,8 +1071,8 @@ export default function SettingsPage() {
   // `failed` re-read the list and a reconnect's resync covers a gap. Armed by
   // a pending request as well as by a job row: between pressing Sync and the
   // first refetch that sees the new row, `hasActiveSync` is still false, so
-  // with the stream down nothing refetched at all and the button spun to its
-  // 5-minute timeout.
+  // with the stream down nothing would refetch at all and the button would
+  // spin to its 5-minute timeout.
   const pollServers = hasActiveSync || activeSyncingServer !== null;
   useFallbackPoll(() => { void fetchServers(); }, 15000, pollServers);
 

@@ -510,8 +510,8 @@ function MediaTableInner<T extends MediaListItem>({ items, onItemClick, sortBy, 
   // table asks the virtualizer for no rows: that is the call that reads (and
   // keeps) its starting offset, which it writes to the element on attaching,
   // and read before the element is known it is 0 — a table mounting mid-page
-  // would throw the page to the top. The first render draws the spacer instead, as
-  // tall as the list, so nothing collapses meanwhile.
+  // would throw the page to the top. The first render draws the spacer
+  // instead, as tall as the list, so nothing collapses meanwhile.
   const [scrollReady, setScrollReady] = useState(false);
 
   useLayoutEffect(() => {

@@ -36,9 +36,8 @@ export interface LifecycleExceptions {
 
 /**
  * The lifecycle exceptions a page marks its items with and files from them —
- * Matches, Pending and the rule preview each kept the same set and the same
- * POST. `announce` toasts each saved exclusion, naming the `label` it was
- * given.
+ * the one set and the one POST Matches, Pending and the rule preview share.
+ * `announce` toasts each saved exclusion, naming the `label` it was given.
  */
 export function useLifecycleExceptions(options: { announce?: boolean } = {}): LifecycleExceptions {
   const { announce = false } = options;

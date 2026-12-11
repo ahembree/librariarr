@@ -34,7 +34,7 @@ function safeBigInt(value: string | null): bigint | null {
  * The ranges the filtered columns hold. A value outside its column's range is
  * not something Prisma or Postgres will compare against — `yearConditions=
  * gt:3000000000`, `fileSizeMin=99999999999999999999` or `addedAtMin=
- * -200000-01-01` each failed the whole listing with a 500 — so every number
+ * -200000-01-01` would each fail the whole listing with a 500 — so every number
  * and date is brought into range first, in a way that keeps its meaning: a
  * bound past the end of the range matches everything or nothing, exactly as
  * it would have if the database could have compared it.

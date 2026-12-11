@@ -52,7 +52,7 @@ interface MediaFiltersProps {
   /**
    * Offer the show-level filters (Episode Count, Watched Episodes, Watched %,
    * Last Episode Aired). Only the series listing computes those figures; on
-   * the episode and season tabs they showed an active chip over an unfiltered
+   * the episode and season tabs they would show an active chip over an unfiltered
    * list, so a page opts in rather than getting them for any SERIES type.
    */
   seriesAggregateFilters?: boolean;
@@ -1958,7 +1958,7 @@ export function MediaFilters({ onFilterChange, externalFilters, mediaType, prefi
                     className="pb-safe px-safe flex flex-col p-0 rounded-t-xl"
                     // dvh: the drag works in window.innerHeight, and 90vh is
                     // taller than a phone's screen while its toolbars show,
-                    // which put the drag handle off the top.
+                    // which puts the drag handle off the top.
                     style={{ height: `${sheetHeight}dvh` }}
                     showCloseButton={false}
                     onOpenAutoFocus={(e) => e.preventDefault()}

@@ -213,8 +213,8 @@ function clearIdleCloseTimer() {
  */
 function fireResync() {
   // The cache drops run on every reopen, throttled or not: they cost no
-  // request, and skipped they left lists loaded before the drop reading as
-  // fresh once the stream was live again, past any event missed meanwhile.
+  // request, and skipped they would leave lists loaded before the drop reading
+  // as fresh once the stream is live again, past any event missed meanwhile.
   runPreHandlers(new Set([...preHandlers.values()].flatMap((set) => [...set])));
   const now = Date.now();
   if (now - lastResyncAt < MIN_RESYNC_INTERVAL_MS) return;

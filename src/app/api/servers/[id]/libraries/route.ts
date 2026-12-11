@@ -11,7 +11,7 @@ import { apiLogger } from "@/lib/logger";
 /**
  * The answer when the media server cannot list its libraries (offline, a
  * rejected token, a 5xx). The client throws the raw AxiosError; left to escape
- * the handler it became a bare 500 and a dump of the request — headers and
+ * the handler it becomes a bare 500 and a dump of the request — headers and
  * all — in the container log.
  */
 function librariesUnavailable(serverName: string, error: unknown) {

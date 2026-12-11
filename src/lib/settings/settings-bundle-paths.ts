@@ -1,10 +1,10 @@
 /**
  * The GET routes the Settings page reads when it opens, answered together by
  * `GET /api/settings/bundle` (which runs each route's own handler, so the
- * answers are the ones the route gives). Opening Settings cost one request
- * per route — two dozen, each queued behind the browser's six connections per
- * host and each re-checking the session. Later reads (after a save, on an
- * event) still go to the route itself.
+ * answers are the ones the route gives). Unbundled, opening Settings costs one
+ * request per route — two dozen, each queued behind the browser's six
+ * connections per host and each re-checking the session. Later reads (after a
+ * save, on an event) still go to the route itself.
  *
  * Only routes whose GET takes no input and only reads (or creates the
  * settings row it reads) belong here.

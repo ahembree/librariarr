@@ -42,8 +42,8 @@ export interface CronScheduleSetting {
 /**
  * One schedule setting on Settings → Scheduling (library sync, lifecycle
  * detection, lifecycle execution): a preset picker with a custom cron
- * expression, saved to its route. The page held the same six pieces of state
- * and three handlers for each of the three.
+ * expression, saved to its route. One hook, so the three share their state
+ * and handlers.
  */
 export function useCronScheduleSetting({
   endpoint,

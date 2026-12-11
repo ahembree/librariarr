@@ -26,7 +26,7 @@ const BACK_LABELS = {
 export default function EpisodeDetailPage() {
   const { id } = useParams<{ id: string }>();
   // The watch-history card below reads the *stored* WatchHistory table, so —
-  // unlike the live per-user card it replaced — it only changes when a sync
+  // unlike a live per-user card — it only changes when a sync
   // lands: the record is re-read on `sync:completed`, as the show and season
   // pages do. The Arr/Seerr cards need only the id, so their requests start
   // beside the record's, once per id.

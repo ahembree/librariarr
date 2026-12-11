@@ -43,10 +43,10 @@ import {
  * every match detection recorded them on: a series match in either scope and
  * an artist-scope music match. The scheduled path schedules its actions with
  * exactly these (`scheduleActionsForRuleSet`); reading them only for series
- * with series scope off sent a series-scope member-scoped file delete out with
- * no episodes (it deleted nothing and recorded COMPLETED) and an artist-scope
- * one with only the representative track, and the member exception checks
- * below never saw those members.
+ * with series scope off would send a series-scope member-scoped file delete
+ * out with no episodes (it deletes nothing and records COMPLETED) and an
+ * artist-scope one with only the representative track, and the member
+ * exception checks below would never see those members.
  */
 function storedMemberIds(
   matches: Array<{ mediaItemId: string; itemData: unknown }>,

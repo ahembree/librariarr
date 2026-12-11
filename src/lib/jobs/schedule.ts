@@ -126,7 +126,7 @@ function isCronSyntax(value: string): boolean {
  * empty expression (every minute), a step from a bare number ("5/15"), a `?`
  * outside the day fields and a day its month never has ("0 0 31 2 1"). The
  * two together accept exactly what node-cron's `validate` and cron-parser
- * together did when node-cron was that gate.
+ * accept together, the gate stored schedules were saved under.
  */
 export function isValidSchedule(value: string): boolean {
   if (value === "MANUAL" || PRESET_SCHEDULES.has(value)) return true;

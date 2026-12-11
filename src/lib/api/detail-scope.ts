@@ -33,7 +33,7 @@ export interface DetailScope {
 
 /**
  * The series a show page names: its identity key, or — for a legacy row with
- * none — its title, as the page built `seriesKey=` / `parentTitle=` itself.
+ * none — its title: the `seriesKey=` / `parentTitle=` a page would send.
  */
 export function seriesOfScope(scope: DetailScope): { seriesKey: string } | { parentTitle: string } {
   return scope.seriesKey ? { seriesKey: scope.seriesKey } : { parentTitle: scope.parentTitle || scope.title };

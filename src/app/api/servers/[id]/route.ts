@@ -251,7 +251,7 @@ export const PUT = withSession(async (
   // The image proxy also remembers, for a minute, each thumb it failed to
   // fetch from this server — keyed by the URL stored until now. A new token or
   // certificate setting at the same URL is usually the fix for exactly those
-  // failures, and kept they answered 502 for up to a minute after it.
+  // failures, and kept they would answer 502 for up to a minute after it.
   if (connectionChanged) invalidateImageFailures(server.url);
 
   // Where the stored token is sent, the token itself and whether its

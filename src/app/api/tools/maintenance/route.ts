@@ -28,8 +28,8 @@ export const PUT = withSession(async (session, request: NextRequest) => {
   // Capture the prior state so the Discord notification fires only on an
   // actual enabled↔disabled transition. This route is also called for every
   // message/delay/exclusion edit (the UI saves on each keystroke of the custom
-  // message while maintenance is on), and notifying on every PUT spammed the
-  // webhook with identical "maintenance enabled" embeds.
+  // message while maintenance is on), and notifying on every PUT would spam
+  // the webhook with identical "maintenance enabled" embeds.
   const prior = await prisma.appSettings.findUnique({
     where: { userId: session.userId },
     select: { maintenanceMode: true },

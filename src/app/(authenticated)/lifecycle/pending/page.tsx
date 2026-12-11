@@ -847,7 +847,7 @@ export default function PendingActionsPage() {
 
   // Only the latest request may write. The Pending listing is the slow one
   // (it estimates rows for matches without an action), so switching to
-  // Completed while it loaded let it land second and fill the Completed tab
+  // Completed while it loads would let it land second and fill the Completed tab
   // with pending rows — without their Execute buttons, which follow the tab.
   const actionsReqToken = useRef(0);
   // The status tab whose listing is on screen. Re-reading it (after an

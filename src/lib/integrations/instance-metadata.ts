@@ -22,7 +22,7 @@ const sorted = (values: Iterable<string>) => [...new Set(values)].sort((a, b) =>
  * The values Original Language is matched against: real languages only.
  * /language also lists Unknown (id 0) and the quality-profile pseudo-languages
  * Any (-1, Radarr) and Original (-2); no title's original language is Any or
- * Original, so a rule picking one matched nothing.
+ * Original, so a rule picking one matches nothing.
  */
 const realLanguages = (languages: { id: number; name: string }[]) =>
   languages.filter((l) => l.name && l.id > 0).map((l) => l.name).sort((a, b) => a.localeCompare(b));

@@ -331,7 +331,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
   const arrMeta =
     arrData && arrExtId ? arrData[arrExtId.externalId] : undefined;
   // Use the shared namespaced lookup — fetchSeerrMetadata keys entries as
-  // "TMDB:<id>" / "TVDB:<id>", so a bare externalId lookup always missed,
+  // "TMDB:<id>" / "TVDB:<id>", so a bare externalId lookup always misses,
   // making the `matches` result disagree with matchedCriteria for Seerr rules.
   const seerrMeta = lookupSeerrMeta(externalIds, seerrData, type);
 

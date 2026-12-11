@@ -210,8 +210,7 @@ export function DashboardPage() {
   // is, and kept current by `server:changed` and `sync:completed`. The layout's
   // own copy is never re-read, so a later visit trusts the store only while
   // the stream is delivering those events and has not marked it stale;
-  // otherwise it is re-read before the zones that depend on it mount, as this
-  // page re-read the types on every later visit.
+  // otherwise it is re-read before the zones that depend on it mount.
   const libraryTypes = useLibraryTypes();
   const availableTypes = libraryTypes?.types ?? NO_TYPES;
   const [typesSettled, setTypesSettled] = useState(() =>

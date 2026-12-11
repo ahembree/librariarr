@@ -58,10 +58,9 @@ export const TASK_PRUNE_IMAGE_CACHE = "prune-image-cache";
 /**
  * Serial queue for the heavy domain jobs (sync, lifecycle, backup).
  *
- * Jobs sharing a queue name run strictly one-at-a-time, mirroring the original
- * node-cron scheduler which awaited each task sequentially within a single tick.
- * The lightweight dispatcher and housekeeping tasks intentionally omit a queue
- * so a long-running sync never blocks scheduling decisions.
+ * Jobs sharing a queue name run strictly one-at-a-time. The lightweight
+ * dispatcher and housekeeping tasks intentionally omit a queue so a
+ * long-running sync never blocks scheduling decisions.
  */
 export const MAIN_QUEUE = "librariarr:main";
 

@@ -279,7 +279,7 @@ export function MediaDetailSidePanel({
   // show, scoped the same way they scope it: an episode by series identity (so
   // the same episode's plays on a second server are merged in), anything else
   // by its own id. Filling the slot also skips `MediaDetailContent`'s live
-  // per-user aggregate fetch, which answered a different question anyway.
+  // per-user aggregate fetch, which answers a different question anyway.
   // Aggregate rows render no detail columns at all, so they get nothing.
   const historySection = isAggregate ? undefined
     : mediaType === "SERIES" && item.parentTitle && item.seasonNumber != null && item.episodeNumber != null ? (

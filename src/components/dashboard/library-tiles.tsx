@@ -295,8 +295,8 @@ export const LibraryTiles = memo(function LibraryTiles({
     series: types.includes("SERIES"),
     music: types.includes("MUSIC"),
   };
-  // One request for every tile: they asked one timeline each, four of the
-  // requests the dashboard makes on load.
+  // One request for every tile, not a timeline each: that would be four of
+  // the requests the dashboard makes on load.
   const url = sparklinesUrl(types, serverId);
 
   // On the dashboard's page load the server render read the sparklines (the
