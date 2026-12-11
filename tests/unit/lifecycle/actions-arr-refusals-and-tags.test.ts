@@ -1,6 +1,5 @@
 /**
- * Additional coverage for src/lib/lifecycle/actions.ts — the deletion-safety
- * branches the main actions.test.ts does not reach: Arr resolution refusals
+ * Deletion safety in src/lib/lifecycle/actions.ts: Arr resolution refusals
  * (missing/disabled instance, missing id, wrong title/year), tag operations on
  * every Arr family, member-scoped deletes that must refuse rather than widen,
  * and the outcome reporting that `deletedBytes` is computed from.

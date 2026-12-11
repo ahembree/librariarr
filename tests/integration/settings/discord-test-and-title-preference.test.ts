@@ -42,7 +42,7 @@ import {
   PUT as putTitlePreference,
 } from "@/app/api/settings/title-preference/route";
 
-describe("Settings misc endpoints", () => {
+describe("Discord webhook test and title preference routes", () => {
   beforeEach(async () => {
     await cleanDatabase();
     clearMockSession();

@@ -1,12 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { formatDurationLarge } from "@/lib/format";
 
-/**
- * `formatUntil` and `formatRelativeDate` are already fully covered in
- * tests/unit/format.test.ts. The only function in src/lib/format.ts with no
- * coverage is `formatDurationLarge`, so this file targets every
- * one of its branches.
- */
+// Each unit pair `formatDurationLarge` can answer with: minutes, hours, days, months, years.
 describe("formatDurationLarge", () => {
   it("returns '-' for null", () => {
     expect(formatDurationLarge(null)).toBe("-");

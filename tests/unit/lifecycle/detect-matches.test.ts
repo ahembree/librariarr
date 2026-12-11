@@ -157,6 +157,8 @@ vi.mock("@/lib/lifecycle/collections", () => ({
 }));
 
 import { detectAndSaveMatches, runDetection, syncCollectionsAfterDetection } from "@/lib/lifecycle/detect-matches";
+import { COMPLETED_PLAY_FILTER } from "@/lib/media/watch-completion";
+import { logger } from "@/lib/logger";
 
 function makeRuleSetConfig(overrides: Partial<Parameters<typeof detectAndSaveMatches>[0]> = {}) {
   return {
@@ -1444,5 +1446,158 @@ describe("syncCollectionsAfterDetection", () => {
     await expect(
       syncCollectionsAfterDetection("u1", "rs1", [{ ruleSet: { collectionId: "col1" } }]),
     ).resolves.toBeUndefined();
+  });
+});
+
+// The stale-match explanations (which rule stopped matching), server
+// de-duplication when copies collapse, and the rule sets runDetection skips or disarms.
+describe("stale-match explanations, collapsed copies and skipped rule sets", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetMatchedCriteriaForItems.mockReturnValue(new Map());
+    mockGetActualValuesForAllRules.mockReturnValue(new Map());
+    mockPrisma.lifecycleException.findMany.mockResolvedValue([]);
+    mockPrisma.mediaItem.findMany.mockResolvedValue([]);
+    mockPrisma.ruleMatch.findMany.mockResolvedValue([]);
+    mockPrisma.ruleMatch.updateMany.mockResolvedValue({ count: 1 });
+    mockPrisma.ruleMatch.deleteMany.mockResolvedValue({ count: 1 });
+    mockPrisma.ruleMatch.createMany.mockResolvedValue({ count: 1 });
+    mockPrisma.lifecycleAction.findMany.mockResolvedValue([]);
+    mockPrisma.lifecycleAction.updateMany.mockResolvedValue({ count: 1 });
+    mockHasEnabledArrInstances.mockResolvedValue(true);
+    mockHasEnabledSeerrInstances.mockResolvedValue(true);
+    mockHasArrRules.mockReturnValue(false);
+    mockHasSeerrRules.mockReturnValue(false);
+    mockHasSeriesAggregateRules.mockReturnValue(false);
+    mockHasWatchedByUserRules.mockReturnValue(false);
+    mockHasPlayActivityRules.mockReturnValue(false);
+  });
+
+  describe("stale match explanations", () => {
+    const criteria = [
+      { ruleId: "r1", field: "resolution", operator: "equals", value: "4K" },
+      { ruleId: "r2", field: "playCount", operator: "equals", value: 0, negate: true },
+    ];
+
+    it("names the rules that stopped matching, the ones that still do, and items that are gone", async () => {
+      mockHasAnyActiveRules.mockReturnValue(true);
+      // A watchedByUser rule reads play activity too (its servers' history is
+      // established: the default mediaServer.findMany finds none unevidenced).
+      mockHasWatchedByUserRules.mockReturnValue(true);
+      mockHasPlayActivityRules.mockReturnValue(true);
+      mockEvaluateRules.mockResolvedValue([]);
+      mockPrisma.ruleMatch.findMany.mockResolvedValue([
+        { mediaItemId: "dropped", itemData: { id: "dropped", title: "Dropped", matchedCriteria: criteria } },
+        { mediaItemId: "unexplained", itemData: { id: "unexplained", title: "Pilot", parentTitle: "Some Show", matchedCriteria: criteria } },
+        { mediaItemId: "gone", itemData: { id: "gone", title: "Gone", matchedCriteria: criteria } },
+        { mediaItemId: "legacy", itemData: { id: "legacy", title: "Legacy" } },
+      ]);
+      mockPrisma.mediaItem.findMany.mockImplementation(async (args: { where?: { id?: { in?: string[] } } }) => {
+        const ids = args.where?.id?.in ?? [];
+        return ids.filter((id) => id === "dropped" || id === "unexplained").map((id) => ({ id, title: id }));
+      });
+      mockGetMatchedCriteriaForItems.mockImplementation((items: Array<{ id: string }>) => {
+        const current = new Map<string, typeof criteria>();
+        for (const { id } of items) {
+          if (id === "dropped") current.set("dropped", [criteria[0]]);
+          if (id === "unexplained") current.set("unexplained", criteria);
+        }
+        return current;
+      });
+
+      const result = await detectAndSaveMatches(makeRuleSetConfig(), ["s1"]);
+
+      expect(result.items).toHaveLength(0);
+      // One evaluation for every stale match that recorded criteria and still
+      // exists (the run's own matches are enriched by another call).
+      const staleCalls = mockGetMatchedCriteriaForItems.mock.calls.filter((c) =>
+        (c[0] as Array<{ id: string }>).some((i) => i.id === "dropped" || i.id === "unexplained"),
+      );
+      expect(staleCalls).toHaveLength(1);
+      expect((staleCalls[0][0] as Array<{ id: string }>).map((i) => i.id)).toEqual(["dropped", "unexplained"]);
+      const info = vi.mocked(logger.info).mock.calls.map((c) => c[1] as string);
+      expect(info).toContain(`Removed stale match "Dropped" from rule set "Test Rule Set" [MOVIE, sticky off, rs1] (no longer matching: NOT playCount equals 0)`);
+      expect(info).toContain(`Removed stale match "Some Show" from rule set "Test Rule Set" [MOVIE, sticky off, rs1] (was matching: resolution equals 4K, NOT playCount equals 0)`);
+      expect(info).toContain(`Removed stale match "Gone" from rule set "Test Rule Set" [MOVIE, sticky off, rs1] (item no longer exists)`);
+      expect(info).toContain(`Removed stale match "Legacy" from rule set "Test Rule Set" [MOVIE, sticky off, rs1]`);
+      // The re-evaluation loads only completed plays for watchedByUser rules
+      // (with their dates, which User Last Played reads).
+      const staleLoad = mockPrisma.mediaItem.findMany.mock.calls.find((c) => (c[0] as { include?: object }).include);
+      expect((staleLoad![0] as { include: { watchHistory?: unknown } }).include.watchHistory).toEqual({
+        where: COMPLETED_PLAY_FILTER,
+        select: { serverUsername: true, watchedAt: true },
+      });
+      expect((staleLoad![0] as { where: unknown }).where).toEqual({
+        id: { in: ["dropped", "unexplained", "gone", "legacy"] },
+        library: { mediaServerId: { in: ["s1"] } },
+      });
+    });
+  });
+
+  describe("cross-server collapse", () => {
+    it("lists a server once when two collapsed copies live in two libraries of the same server", async () => {
+      mockHasAnyActiveRules.mockReturnValue(true);
+      mockEvaluateRules.mockResolvedValue([
+        {
+          id: "a", title: "Movie", parentTitle: null, titleSort: "movie", libraryId: "lib-4k",
+          library: { mediaServer: { id: "s1", name: "Plex", type: "PLEX" } },
+          externalIds: [{ source: "TMDB", externalId: "111" }],
+        },
+        {
+          id: "b", title: "Movie", parentTitle: null, titleSort: "movie", libraryId: "lib-hd",
+          library: { mediaServer: { id: "s1", name: "Plex", type: "PLEX" } },
+          externalIds: [{ source: "TMDB", externalId: "111" }],
+        },
+      ]);
+
+      const result = await detectAndSaveMatches(
+        makeRuleSetConfig({ serverIds: ["s1", "s2"] }),
+        ["s1", "s2"],
+        { "111": { arrId: 42 } } as never,
+      );
+
+      expect(result.items).toHaveLength(1);
+      expect(result.items[0].id).toBe("a");
+      expect(result.items[0].servers).toEqual([{ serverId: "s1", serverName: "Plex", serverType: "PLEX" }]);
+      expect((result.items[0].copies as Array<{ id: string }>).map((c) => c.id)).toEqual(["b"]);
+      // The one stored match records the absorbed copy for the indexed lookup.
+      expect(mockPrisma.ruleMatch.createMany).toHaveBeenCalledWith({
+        data: [expect.objectContaining({ ruleSetId: "rs1", mediaItemId: "a", copyIds: ["b"] })],
+        skipDuplicates: true,
+      });
+    });
+  });
+
+  describe("runDetection skips", () => {
+    const rs = (o: Record<string, unknown> = {}) => ({
+      id: "rs1", userId: "u1", name: "Music seerr", type: "MUSIC",
+      rules: [{ field: "seerrRequested", operator: "equals", value: "false", enabled: true }],
+      seriesScope: true, serverIds: ["s1"], actionEnabled: false, actionType: null,
+      actionDelayDays: 0, arrInstanceId: null, addImportExclusion: false,
+      addArrTags: [], removeArrTags: [], collectionId: null, stickyMatches: false,
+      user: { mediaServers: [{ id: "s1" }] },
+      ...o,
+    });
+
+    it("skips a rule set with no enabled rule", async () => {
+      mockHasAnyActiveRules.mockReturnValue(false);
+      mockPrisma.ruleSet.findMany.mockResolvedValue([rs()]);
+      expect(await runDetection("u1")).toEqual([]);
+      expect(mockEvaluateMusicScope).not.toHaveBeenCalled();
+      expect(mockPrisma.ruleMatch.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it("does not warn about disarming when a permanently unevaluable rule set had nothing armed", async () => {
+      mockHasAnyActiveRules.mockReturnValue(true);
+      mockHasSeerrRules.mockReturnValue(true);
+      mockPrisma.lifecycleAction.deleteMany.mockResolvedValue({ count: 0 });
+      mockPrisma.ruleMatch.deleteMany.mockResolvedValue({ count: 0 });
+      mockPrisma.ruleSet.findMany.mockResolvedValue([rs()]);
+
+      expect(await runDetection("u1")).toEqual([]);
+
+      expect(mockPrisma.ruleMatch.deleteMany).toHaveBeenCalledWith({ where: { ruleSetId: "rs1" } });
+      expect(logger.warn).not.toHaveBeenCalledWith("Lifecycle", expect.stringContaining("Disarmed"));
+    });
   });
 });

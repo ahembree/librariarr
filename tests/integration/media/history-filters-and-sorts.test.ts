@@ -63,7 +63,7 @@ function titles(body: HistoryResponse) {
   return body.items.map((i) => i.mediaItem.title).sort();
 }
 
-describe("GET /api/media/history — filter and sort branches", () => {
+describe("GET /api/media/history — filters, sorts and serialisation", () => {
   let userId: string;
   let serverA: string;
   let serverB: string;

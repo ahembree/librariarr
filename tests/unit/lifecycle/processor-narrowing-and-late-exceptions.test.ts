@@ -185,7 +185,7 @@ import {
 } from "@/lib/lifecycle/processor";
 
 /*
- * Extra coverage for src/lib/lifecycle/processor.ts: the pass-1 member
+ * src/lib/lifecycle/processor.ts: the pass-1 member
  * narrowing, the pass-2 "excepted since the run started" re-check (the only
  * thing that catches a sibling exception filed mid-run against a whole-record
  * delete), result recording when the row vanished, the post-delete re-sync

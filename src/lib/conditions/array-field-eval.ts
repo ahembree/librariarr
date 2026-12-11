@@ -14,7 +14,7 @@ import { wildcardToRegex } from "./wildcard";
  *
  * Case-sensitivity: ALL operators are case-INsensitive. This is the deliberate,
  * regression-tested behavior (see "Bug 5: genre case sensitivity in-memory" in
- * tests/unit/rules/bug-regression.test.ts) and matches how scalar text fields
+ * tests/unit/rules/not-equals-dates-and-genre-case.test.ts) and matches how scalar text fields
  * compare (`mode: "insensitive"` in Phase 1, lowercased in Phase 2). The query
  * engine previously compared these fields case-SENSITIVELY here, so the same
  * rule matched different items in each engine — this shared implementation

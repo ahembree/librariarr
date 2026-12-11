@@ -102,7 +102,7 @@ describe("invalidateSeerrCaches", () => {
   });
 });
 
-describe("getSeerrRequestStats (branches)", () => {
+describe("getSeerrRequestStats — requester identity, partial walks and play attribution", () => {
   it("logs a non-Error walk failure as a string and marks the result partial", async () => {
     instances("a");
     serveWalks({ a: "socket hang up" });

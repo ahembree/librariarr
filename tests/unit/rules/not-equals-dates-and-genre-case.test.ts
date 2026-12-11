@@ -45,11 +45,11 @@ function makeSeerrMeta(overrides?: Partial<SeerrMetadata>): SeerrMetadata {
   };
 }
 
-// Bug 1: genre notEquals should work in-memory
+// genre notEquals works in memory
 // (genre is evaluated only in memory — its Phase-1 handler returns {} — so
 // this is the whole of its behaviour)
 
-describe("Bug 1: genre notEquals in-memory evaluation", () => {
+describe("genre notEquals in-memory evaluation", () => {
   const items = [
     { id: "1", genres: ["Action", "Drama"] },
     { id: "2", genres: ["Comedy", "Romance"] },
@@ -72,9 +72,9 @@ describe("Bug 1: genre notEquals in-memory evaluation", () => {
   });
 });
 
-// Bug 2: date notEquals should work in-memory
+// date notEquals works in memory
 
-describe("Bug 2: date notEquals in-memory evaluation", () => {
+describe("date notEquals in-memory evaluation", () => {
   const items = [
     { id: "match", lastPlayedAt: "2024-06-15T10:00:00Z" },
     { id: "nomatch", lastPlayedAt: "2024-01-15T14:30:00Z" },
@@ -159,9 +159,9 @@ describe("Bug 2: date notEquals in-memory evaluation", () => {
   });
 });
 
-// Bug 3: Arr date notEquals should NOT default to true
+// Arr date notEquals does not default to true
 
-describe("Bug 3: Arr date notEquals evaluation", () => {
+describe("Arr date notEquals evaluation", () => {
   const extId = "123";
   const items = [{ id: "1", externalIds: [{ source: "TMDB", externalId: extId }] }];
 
@@ -210,9 +210,9 @@ describe("Bug 3: Arr date notEquals evaluation", () => {
   });
 });
 
-// Bug 4: Seerr date notEquals should NOT default to true
+// Seerr date notEquals does not default to true
 
-describe("Bug 4: Seerr date notEquals evaluation", () => {
+describe("Seerr date notEquals evaluation", () => {
   const extId = "789";
   const items = [{ id: "1", externalIds: [{ source: "TMDB", externalId: extId }] }];
 
@@ -245,9 +245,9 @@ describe("Bug 4: Seerr date notEquals evaluation", () => {
   });
 });
 
-// Bug 5: genre case sensitivity (in-memory should be case-insensitive)
+// genre comparisons are case-insensitive in memory
 
-describe("Bug 5: genre case sensitivity in-memory", () => {
+describe("genre case sensitivity in-memory", () => {
   const items = [{ id: "1", genres: ["Action", "Sci-Fi"] }];
 
   it("genre equals is case-insensitive", () => {

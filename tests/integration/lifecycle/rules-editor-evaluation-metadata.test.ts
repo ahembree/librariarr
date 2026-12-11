@@ -1,8 +1,9 @@
 /**
- * Extra coverage for the rule editor's evaluation routes against the REAL
- * engine (only the Arr/Seerr metadata fetchers are stubbed):
- *   POST /api/lifecycle/rules/preview   — Seerr and music-scope paths
+ * The rule editor's evaluation routes against the REAL engine (only the
+ * Arr/Seerr metadata fetchers are stubbed):
+ *   POST /api/lifecycle/rules/preview   — Seerr criteria and music in artist scope
  *   POST /api/lifecycle/rules/test-item — Arr/Seerr reads and group aggregates
+ *   POST /api/lifecycle/rules/[id]/diff — stored Arr instance, Seerr data, artist scope
  */
 import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
 import { cleanDatabase, disconnectTestDb } from "../../setup/test-db";

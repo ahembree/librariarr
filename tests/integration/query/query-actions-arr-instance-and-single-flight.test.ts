@@ -1,4 +1,4 @@
-/** Extra coverage for POST /api/query/actions: instance/family resolution and single-flight. */
+/** POST /api/query/actions: which Arr instance and family an action resolves to, and its single-flight lock. */
 import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
 import { cleanDatabase, disconnectTestDb } from "../../setup/test-db";
 import { setMockSession, clearMockSession } from "../../setup/mock-session";
