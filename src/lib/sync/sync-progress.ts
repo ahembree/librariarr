@@ -3,7 +3,7 @@ import { eventBus } from "@/lib/events/event-bus";
 /**
  * Minimum gap between `sync:progress` events for one server.
  *
- * A sync commits a batch roughly every second over a run of 90–240s, and each
+ * A sync commits a batch roughly every second for the minutes it runs, and each
  * event costs every open tab one `/api/sync/status` query (three uncached DB
  * reads). 2s matches the floor the Tracearr import progress already uses, and
  * is well inside the cadence a progress bar needs to look live.

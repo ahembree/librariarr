@@ -310,16 +310,14 @@ async function loadSortedSeries(
   // The library filters (resolution, genre, year, codec, …) are per-episode
   // facts, so a show qualifies when ANY of its episodes matches — and its
   // figures stay the whole show's: a "4K" filter lists every show with a 4K
-  // episode with its full episode count and quality mix, which is what the
-  // Series page showed when it filtered resolution on the client (it filtered
-  // nothing else, and sent the server no filter at all). `applyCommonFilters`
+  // episode with its full episode count and quality mix. `applyCommonFilters`
   // builds a Prisma where with no SQL form here, so Prisma resolves the
   // qualifying series keys and the aggregate is scoped to them. The date and
   // watchlist filters are facts about the SHOW (its latest play, its newest
   // addition) and are answered on its own figures by `applySeriesFilters`
-  // below — never per episode as well, where they were ANDed into the one
-  // episode that has to match: "4K, last played this month" then demanded a
-  // single episode that is both, and dropped a show whose 4K episodes were
+  // below — never per episode as well, where they would be ANDed into the one
+  // episode that has to match: "4K, last played this month" would demand a
+  // single episode that is both, and drop a show whose 4K episodes were
   // watched years ago and whose latest play was last week.
   const episodeParams = new URLSearchParams(searchParams);
   for (const key of SHOW_LEVEL_FILTER_KEYS) episodeParams.delete(key);

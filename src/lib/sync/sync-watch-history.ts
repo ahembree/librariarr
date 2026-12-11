@@ -45,11 +45,11 @@ interface WatchHistorySyncOptions {
    * Honoured only where it is safe: a client that asserts
    * `supportsHistorySince` (Plex — its history API filters server-side), a
    * server whose history is already established, and one that holds rows to
-   * resume from. Everything else — Jellyfin/Emby (a
-   * per-user "played" set, not dated events, so there is nothing to filter
-   * by), a first import, a server whose history was wiped — falls back to the
-   * full replace, which also remains the scheduled and manual path and is
-   * what reconciles plays the server has since deleted.
+   * resume from. Everything else — Jellyfin/Emby (a per-user "played" set,
+   * not dated events, so there is nothing to filter by), a first import, a
+   * server whose history was wiped — falls back to the full replace, which
+   * also remains the scheduled and manual path and is what reconciles plays
+   * the server has since deleted.
    */
   incremental?: boolean;
   /**
@@ -154,24 +154,22 @@ export async function syncWatchHistory(
   // before re-inserting, so it would wipe the imported Tracearr rows on each
   // run and then the importer's watermark would re-pull them.
   //
-  // The mapping alone is not enough: an admin can map a server and later
-  // disable (or delete) the instance. When that happens we must SKIP, not fall
-  // back to the native path:
+  // A mapped server whose instance is disabled (or deleted) is SKIPPED, never
+  // sent down the native path:
   //
   //  1. The native full-replace below DELETEs the imported Tracearr rows, so a
   //     temporarily disabled instance would destroy the richer history it was
   //     mapped for.
-  //  2. It is not self-correcting. Once those rows are gone the importer's
+  //  2. It is not self-correcting. With those rows gone the importer's
   //     watermark (MAX(watchedAt) WHERE source='TRACEARR') is null again, so
-  //     re-enabling the instance triggers a full re-pull that APPENDS every
-  //     play back alongside the NATIVE rows the fallback just wrote. The same
-  //     play then exists twice, `reconcileWatchStateFromHistory` counts both,
-  //     and `MediaItem.playCount` — which is monotonic and drives destructive
-  //     lifecycle rules — is permanently doubled.
+  //     re-enabling the instance re-pulls every play and APPENDS it alongside
+  //     the NATIVE rows the fallback wrote. `reconcileWatchStateFromHistory`
+  //     counts both copies, and `MediaItem.playCount` — which is monotonic and
+  //     drives destructive lifecycle rules — is permanently doubled.
   //
-  // Leaving the existing rows untouched is better than either: the history
-  // stops advancing until the admin re-enables the instance or clears the
-  // mapping (which wipes the rows deliberately, via the server PUT).
+  // The stored rows are left untouched instead: the history stops advancing
+  // until the admin re-enables the instance or clears the mapping (which wipes
+  // the rows deliberately, via the server PUT).
   if (server.tracearrServerId) {
     const instance = await prisma.tracearrInstance.findFirst({
       where: { userId: server.userId, enabled: true },
@@ -365,12 +363,10 @@ export async function syncWatchHistory(
         serverId
       );
     }, TX_OPTIONS);
-    // ...and release the marker here too. This is a SUCCESSFUL full replace —
-    // the fetch threw on a hard failure above, so reaching here means the
-    // server genuinely reports no plays, which is a complete and faithful
-    // record of its history. Returning early without it would leave a server
-    // switched Tracearr → native whose native history is legitimately empty
-    // (a fresh Plex, or Jellyfin degrading to a per-user response) marked
+    // An empty result is a SUCCESSFUL full replace too (see
+    // `markHistoryEstablished`). Returning without the marker would leave a
+    // server switched Tracearr → native whose native history is legitimately
+    // empty (a fresh Plex, or Jellyfin degrading to a per-user response)
     // un-evidenced FOREVER, pausing every `watchedByUser` rule set scoped to
     // it with nothing that could ever release it.
     await markHistoryEstablished(serverId);
@@ -413,7 +409,6 @@ export async function syncWatchHistory(
     dedupedEntries.push(entry);
   }
 
-  // Batch insert new records
   let insertedCount = 0;
 
   // Wrap the full-replace DELETE and all batch INSERTs in a single transaction
@@ -489,11 +484,8 @@ export async function syncWatchHistory(
   // over.
   await reconcileAfterNativeWrite(serverId, server.name);
 
-  // Tell open pages the stored plays changed. Emitted from here, not from the
-  // callers, so every entry point is covered: the scheduled/realtime job, the
-  // History page's foreground Refresh (whose NDJSON progress reaches only the
-  // tab that started it), and the full sync's inline pass. Only when rows
-  // actually landed — a no-op sync should not cost every open tab a refetch.
+  // Tell open pages the stored plays changed — from here and only when rows
+  // landed, for the reasons given at the Tracearr branch's emit above.
   if (insertedCount > 0) {
     await emitWatchHistoryUpdated(serverId);
   }

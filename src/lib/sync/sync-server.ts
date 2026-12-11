@@ -100,7 +100,6 @@ export function detectAudioProfileFromFilename(filePath: string | null): string 
   // TrueHD Atmos (most specific combo first)
   if (TRUEHD_ATMOS_PATTERN.test(filename)) return "Dolby Atmos";
 
-  // DTS:X
   if (DTSX_PATTERN.test(filename)) return "DTS:X";
 
   // DD+ Atmos (streaming Atmos)
@@ -112,7 +111,6 @@ export function detectAudioProfileFromFilename(filePath: string | null): string 
   // TrueHD (without Atmos)
   if (TRUEHD_PATTERN.test(filename)) return "Dolby TrueHD";
 
-  // DTS-HD MA
   if (DTS_HD_MA_PATTERN.test(filename)) return "DTS-HD MA";
 
   return null;
@@ -166,7 +164,6 @@ export function detectAudioProfile(
     if (audioStream.audioSpatialFormat === "DTSX") return "DTS:X";
   }
 
-  // Check stream display titles for profile keywords
   const displayText = audioStream?.extendedDisplayTitle ?? audioStream?.displayTitle ?? "";
   if (displayText) {
     const upper = displayText.toUpperCase();
@@ -315,20 +312,18 @@ const COLUMN_CASTS: Record<string, string> = {
 // incoming data has no value (matches Prisma's undefined-means-skip behavior).
 const COALESCE_ON_UPDATE = new Set(["genres", "directors", "writers", "roles", "countries"]);
 
-// Columns that should not be overwritten on conflict
 const SKIP_ON_UPDATE = new Set(["id", "libraryId", "ratingKey", "type", "createdAt"]);
 
 // Play state is written NON-REGRESSIVELY: an item can never come back from a
 // sync looking less watched than it already was.
 //
 // `buildItemData` maxes the fetched metadata against the stored watch history,
-// but both of its inputs are account-scoped or table-derived and can legitimately
-// read zero for an item somebody else watched: Plex metadata carries only the
-// admin token's own `viewCount` (Jellyfin/Emby's `UserData` the admin user's),
-// and the stored-history counts (`loadLibraryWatchCountsFromHistory`,
-// `loadWatchCountsFromHistory`) are empty while `WatchHistory` is. A plain
-// `= EXCLUDED` would then write `playCount = 0, lastPlayedAt = null` over a
-// real, higher stored value.
+// but both inputs can legitimately read zero for an item somebody else
+// watched: Plex metadata carries only the admin token's own `viewCount`
+// (Jellyfin/Emby's `UserData` the admin user's), and the stored-history counts
+// (`loadLibraryWatchCountsFromHistory`, `loadWatchCountsFromHistory`) are
+// empty while `WatchHistory` is. A plain `= EXCLUDED` would then write
+// `playCount = 0, lastPlayedAt = null` over a real, higher stored value.
 //
 // That state is reachable: changing a server's watch-history source WIPES its
 // `WatchHistory` (see the `/api/servers/[id]` PUT), and the Tracearr re-import
@@ -341,9 +336,7 @@ const SKIP_ON_UPDATE = new Set(["id", "libraryId", "ratingKey", "type", "created
 // GREATEST over a table that is, at that moment, empty.
 //
 // GREATEST ignores NULLs in Postgres, so a null `lastPlayedAt` on either side
-// simply yields the other. This mirrors `watch-reconcile.ts`: a server that
-// prunes or loses its history can never make an item look less recently
-// watched.
+// yields the other. Same rule as `watch-reconcile.ts`.
 const GREATEST_ON_UPDATE = new Set(["playCount", "lastPlayedAt"]);
 
 // Plex's per-provider ratings. Only a Plex item carries them; a Jellyfin/Emby
@@ -1664,7 +1657,6 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
       logHeapAndCollect("between libraries");
     }
 
-    // Release the watchlist after all libraries are done
     watchlistGuids?.clear();
 
     // Covers a Stop during the last library's post-processing, and a run with

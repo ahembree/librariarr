@@ -28,10 +28,9 @@ import { buildGroupConditions, buildGroupConditionsPreFilter } from "@/lib/condi
 import { COMPLETED_PLAY_FILTER } from "@/lib/media/watch-completion";
 
 // Phase 1 rule → WHERE conversion is shared with the lifecycle rule engine via
-// `ruleToWhere` in where-builder.ts (the query and lifecycle dispatchers were
-// equivalent — their field classifiers resolve to the same sets). So are the
-// `has*Rules` gates (`conditions/helpers.ts`, `hasStreamQueryInMemoryRules` in
-// stream-query-where.ts).
+// `ruleToWhere` in where-builder.ts (the two engines' field classifiers resolve
+// to the same sets). So are the `has*Rules` gates (`conditions/helpers.ts`,
+// `hasStreamQueryInMemoryRules` in stream-query-where.ts).
 
 export interface QueryResult {
   items: Array<Record<string, unknown>>;
@@ -104,9 +103,9 @@ const ITEM_SELECT_FULL = {
   ratingCount: true,
   libraryId: true,
   parentSummary: true,
-  // Condition fields that previously fell to `undefined` in Phase 2 — an
-  // unselected column read as null diverged from Phase 1 (e.g.
-  // `videoProfile notMatchesWildcard` matched every item).
+  // Condition fields Phase 2 reads: an unselected column reads as null and
+  // diverges from Phase 1 (e.g. `videoProfile notMatchesWildcard` would match
+  // every item).
   albumTitle: true,
   videoProfile: true,
   scanType: true,
@@ -421,13 +420,13 @@ export interface ExecuteQueryOptions {
   oneCopyPerEpisode?: boolean;
 }
 
-/**
- * Execute a query definition and return paginated results.
- */
 // How often (in items) the in-memory evaluation loop reports sub-progress.
 // Coarse enough to avoid flooding the stream, fine enough to feel live.
 const EVAL_PROGRESS_INTERVAL = 250;
 
+/**
+ * Execute a query definition and return paginated results.
+ */
 export async function executeQuery(
   definition: QueryDefinition,
   userId: string,
@@ -553,7 +552,6 @@ async function runQueryDefinition(
   // Phase 2 runs.
   const where = buildBaseWhere(definition, effectiveServerIds, needsFullInMemoryEval);
 
-  // Check if we need to group series
   const seriesInScope = mediaTypes.length === 0 || mediaTypes.includes("SERIES");
   const groupSeries = seriesInScope && !definition.includeEpisodes;
 
@@ -668,7 +666,7 @@ async function runQueryDefinition(
  * `evaluateSeriesScope` makes with series scope off), and only those episodes
  * survive. The show's aggregate record is no gate — it reads episode-level
  * fields (resolution, fileSize, …) off its representative episode, so a show
- * whose first episode is 1080p and the rest 4K never passed "Resolution =
+ * whose first episode is 1080p and the rest 4K would never pass "Resolution =
  * 4K". Both views list the episodes that matched — the episode view as rows,
  * the grouped view as each show's matched episodes — and the query-actions
  * route acts on those. Whole shows are acted on where the action itself is
@@ -869,7 +867,7 @@ async function filterAndGroupSeriesEpisodes(
   if (hasSeasonsBehindLatestRules(groups)) await attachSeasonsBehindLatest(episodes);
 
   // Each episode carries its own cross-system values, as on the ungrouped path
-  // — never enriched here, every episode read "matched by no rule set".
+  // — without them, every episode would read "matched by no rule set".
   const crossSystem = hasCrossSystemRules(groups)
     ? await fetchCrossSystemData(episodes.map((ep) => ep.id))
     : undefined;
@@ -981,7 +979,7 @@ async function executeUngrouped(
     return { items: paged, pagination: { page, limit, hasMore, total } };
   }
 
-  // DB-level pagination (original path)
+  // DB-level pagination
   const total = await prisma.mediaItem.count({ where });
   const hasMore = limit > 0 && total > page * limit;
 

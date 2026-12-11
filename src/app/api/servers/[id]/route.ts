@@ -139,9 +139,9 @@ export const PUT = withSession(async (
         tracearrForwardResumeAt: null,
         // The wipe below empties the history, so it is unknown from the same
         // statement that switches the source. Withdrawn only after the wipe,
-        // an unlink (native, no Tracearr flag to pause it) read as established
-        // over an empty history in between — and for good, if the process died
-        // there.
+        // an unlink (native, no Tracearr flag to pause it) would read as
+        // established over an empty history in between — and for good, if the
+        // process died there.
         watchHistorySyncedAt: null,
       }),
     },
@@ -182,10 +182,10 @@ export const PUT = withSession(async (
     // Math.max, and the item upsert itself via `GREATEST_ON_UPDATE` in
     // `sync-server.ts`. That last one is what makes this safe rather than
     // merely intended: without it a full or incremental sync landing between
-    // this wipe and the re-import wrote `playCount = 0` / `lastPlayedAt = null`
-    // over the real values for every item only another household member had
-    // watched, arming exactly the "not played in N months" DELETE rules the
-    // `watchedByUser` guard below does not cover.
+    // this wipe and the re-import would write `playCount = 0` / `lastPlayedAt =
+    // null` over the real values for every item only another household member
+    // had watched, arming exactly the "not played in N months" DELETE rules
+    // the `watchedByUser` guard below does not cover.
 
     apiLogger.info(
       "Auth",

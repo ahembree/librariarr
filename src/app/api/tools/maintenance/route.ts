@@ -90,7 +90,7 @@ export const PUT = withSession(async (session, request: NextRequest) => {
       avatar_url: settings.discordWebhookAvatarUrl || undefined,
       // The STORED message: a request may leave `message` out to keep the
       // current one (the public API's PUT documents exactly that), and the
-      // notice then went out with no message at all.
+      // request's own value would then send the notice with no message at all.
       embeds: [buildMaintenanceEmbed(settings.maintenanceMode, settings.maintenanceMessage)],
     }).catch(() => {});
   }

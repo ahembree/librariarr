@@ -67,7 +67,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
   // The tracks without their blurbs, beside the ids of the ones that have one:
   // an album keeps the first track's summary of all its tracks', and every
   // track of an artist carries the same artist bio, so reading the prose of
-  // each was most of what this route transferred. The few kept are read by id
+  // each would be most of what this route transfers. The few kept are read by id
   // afterwards (`loadMissingSummaries`).
   const [items, summarised] = await Promise.all([
     prisma.mediaItem.findMany({
@@ -99,8 +99,8 @@ export const GET = withSession(async (session, request: NextRequest) => {
       },
       // The fold below keeps the FIRST track carrying each field (summary, year,
       // rating, the linked item), so the rows need a fixed order: unordered,
-      // Postgres returned them in heap order and an UPDATE could change which
-      // track's values an album showed. Track order as the album listing reads
+      // Postgres returns them in heap order and an UPDATE can change which
+      // track's values an album shows. Track order as the album listing reads
       // it: disc (seasonNumber), then track number (episodeNumber), then id.
       orderBy: [
         { seasonNumber: { sort: "asc", nulls: "last" } },

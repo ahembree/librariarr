@@ -141,11 +141,10 @@ async function loadSortedSeasons(sf: ServerFilter, searchParams: URLSearchParams
   }
 
   // The library filters the All Seasons tab sends (resolution, genre, year,
-  // codec, …) were ignored entirely: the page forwarded every one and this
-  // route read only the search. They are per-episode facts, so — as on the
-  // series listing — a season qualifies when ANY of its episodes matches and
-  // keeps its whole-season figures. `applyCommonFilters` builds a Prisma where
-  // with no SQL form here, so Prisma resolves the qualifying seasons first.
+  // codec, …) are per-episode facts, so — as on the series listing — a season
+  // qualifies when ANY of its episodes matches and keeps its whole-season
+  // figures. `applyCommonFilters` builds a Prisma where with no SQL form here,
+  // so Prisma resolves the qualifying seasons first.
   // The last-played and added-at filters are answered on the season's own
   // figures (below), not ANDed into the episode match, where beside any other
   // filter they demanded ONE episode that is, say, both 4K and played recently.

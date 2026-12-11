@@ -93,8 +93,8 @@ export const PUT = withSession(async (
   );
 
   // The server's library list, asked for once — on the first library this
-  // request has no row for, and only then. It was fetched again for every such
-  // library, so enabling five new libraries made five identical requests.
+  // request has no row for, and only then — so enabling five new libraries
+  // makes one request, not five identical ones.
   let serverLibraries: ReturnType<ReturnType<typeof createMediaServerClient>["getLibraries"]> | null = null;
   const loadServerLibraries = () =>
     (serverLibraries ??= createMediaServerClient(server.type, server.url, server.accessToken, {

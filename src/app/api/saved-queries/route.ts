@@ -8,7 +8,7 @@ export const GET = withSession(async (session) => {
   const queries = await prisma.savedQuery.findMany({
     where: { userId: session.userId },
     // `id` breaks ties: two queries saved in the same millisecond otherwise
-    // came back in either order and swapped places in the list between loads.
+    // come back in either order and swap places in the list between loads.
     orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
     select: {
       id: true,

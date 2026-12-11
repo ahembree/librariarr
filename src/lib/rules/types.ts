@@ -28,8 +28,8 @@ export {
 } from "@/lib/conditions";
 
 // ─── Type aliases ───────────────────────────────────────────────────────
-// `RuleField` was historically a strict union; treat it as `string` going
-// forward (matches `QueryRule.field: string` and the runtime reality).
+// `RuleField` is `string`, not a strict union (matches `QueryRule.field:
+// string` and the runtime reality).
 export type RuleField = string;
 export type LifecycleRuleCondition = ConditionLogic;
 export type LifecycleRule = Condition;

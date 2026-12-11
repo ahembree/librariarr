@@ -31,12 +31,9 @@ import type {
  *  2. Provider-id fallback — `tmdb_id` → `imdb_id`, for movies and tracks
  *     only. This is what rescues a record whose `rating_key` is null (the
  *     server never gave Tracearr one) or stale (the item was re-added and got
- *     a new key). TVDB is not used: the two sides disagree about a film's TVDB
- *     identity. Episodes are never resolved this way: Tracearr sends
- *     episode-level provider ids while the sync stores the SERIES-level ids on
- *     every episode row (see `series-key.ts`), so an episode-level id can only
- *     ever equal a series id by numeric coincidence — a different show. A hit
- *     is corroborated with `contradictsIdentity`, exactly like a rating-key hit.
+ *     a new key). Never TVDB and never an episode; `resolveMediaItemId` says
+ *     why at each check. A hit is corroborated with `contradictsIdentity`,
+ *     exactly like a rating-key hit.
  *
  * The index is built once per sync with two queries. A first import can be tens
  * of thousands of records, so a per-record query is not an option.

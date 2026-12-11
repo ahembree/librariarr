@@ -8,10 +8,10 @@ import type { SeerrDataMap } from "@/lib/rules/lifecycle-engine";
  * the same `walkSeerrInstances`).
  * Returns a map keyed by media type: { MOVIE: SeerrDataMap, SERIES: SeerrDataMap }
  *
- * The query path used to read one instance (whichever was added last), so a
- * title requested only through another instance read as never requested:
- * "Has Request = false" returned it, and a query action deleted it, while the
- * same criteria saved as a lifecycle rule did not match it.
+ * Reading one instance would make a title requested only through another read
+ * as never requested: "Has Request = false" would return it, and a query
+ * action delete it, while the same criteria saved as a lifecycle rule would
+ * not match it.
  *
  * Throws when no instance is enabled: an empty map would make every item read
  * as never requested, so a "Has Request = false" query would return the whole

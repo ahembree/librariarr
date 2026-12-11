@@ -167,8 +167,7 @@ export function lookupSeerrMeta(
 }
 
 // Phase 1 rule → WHERE conversion is shared with the query builder via
-// `ruleToWhere` in where-builder.ts (the two engines' dispatchers were
-// equivalent). It's passed to buildGroupConditions below.
+// `ruleToWhere` in where-builder.ts. It's passed to buildGroupConditions below.
 
 function isRuleGroups(input: LifecycleRule[] | LifecycleRuleGroup[]): input is LifecycleRuleGroup[] {
   return input.length > 0 && "rules" in input[0];
@@ -198,8 +197,8 @@ export function hasAnyActiveRules(rules: LifecycleRule[] | LifecycleRuleGroup[])
 // counts) produce EXTERNAL_RULE instead of being silently dropped. Legacy
 // sets route through the group path (`legacyRulesToGroups`, `./legacy.ts`),
 // which also gives them that EXTERNAL-aware pre-filter: an Arr/wildcard rule
-// in an OR bucket no longer narrows the Phase 1 fetch below what Phase 2
-// would match.
+// in an OR bucket does not narrow the Phase 1 fetch below what Phase 2 would
+// match.
 
 /** Check if any rule in the tree uses arr fields */
 function hasArrRules(rules: LifecycleRule[] | LifecycleRuleGroup[]): boolean {
@@ -400,7 +399,7 @@ export function evaluateArrRule(rule: Condition, meta: ArrMetadata | undefined):
     // isNull / isNotNull carry no value, so they must be read as presence
     // checks on the Arr record itself rather than falling into the
     // equals/notEquals path below — there an empty value coerces to
-    // `boolVal = false`, which made BOTH operators mean "not found in Arr".
+    // `boolVal = false`, which would make BOTH operators mean "not found in Arr".
     if (rule.operator === "isNull") return rule.negate ? found : !found;
     if (rule.operator === "isNotNull") return rule.negate ? !found : found;
     const boolVal = String(rule.value).toLowerCase() === "true";
@@ -433,7 +432,7 @@ export function evaluateArrRule(rule: Condition, meta: ArrMetadata | undefined):
     case "arrQualityProfile": {
       // Non-nullable text: "no value" is the empty string, matching how the
       // engine treats non-nullable String columns (see field-metadata.ts).
-      // Handled before the operator switch, whose `default` returned false
+      // Handled before the operator switch, whose `default` returns false
       // for both operators. The Arr mappers fall back to "Unknown", so in
       // practice isNull matches nothing and isNotNull matches every item
       // that resolved to an Arr record.
@@ -480,8 +479,8 @@ export function evaluateArrRule(rule: Condition, meta: ArrMetadata | undefined):
       // record, so isNull matches nothing and isNotNull matches every such
       // item — mirroring the UNSATISFIABLE / MATCH_ALL shapes Phase 1 builds
       // for non-nullable columns. Stated explicitly instead of falling into
-      // `default: return false`, which made the two operators disagree under
-      // negate. The builder hides both for this field (isOperatorVisible).
+      // `default: return false`, which would make the two operators disagree
+      // under negate. The builder hides both for this field (isOperatorVisible).
       if (operator === "isNull") { result = false; break; }
       if (operator === "isNotNull") { result = true; break; }
       const boolVal = String(value).toLowerCase() === "true";
@@ -675,8 +674,8 @@ export function evaluateSeerrRule(rule: Condition, meta: SeerrMetadata | undefin
       // which still sets it), so isNull matches nothing and isNotNull matches
       // everything — the UNSATISFIABLE / MATCH_ALL pair Phase 1 builds for
       // non-nullable columns. Explicit rather than falling into
-      // `default: return false`, which made both operators match nothing.
-      // The builder hides both for this field (isOperatorVisible).
+      // `default: return false`, which would make both operators match
+      // nothing. The builder hides both for this field (isOperatorVisible).
       if (operator === "isNull") { result = false; break; }
       if (operator === "isNotNull") { result = true; break; }
       const boolVal = String(value).toLowerCase() === "true";
@@ -731,10 +730,8 @@ export function evaluateSeerrRule(rule: Condition, meta: SeerrMetadata | undefin
     }
     case "seerrRequestedBy": {
       // Requesters are an always-present list — same shared semantics as
-      // arrTag / watchedByUser / matchedByRuleSet. This branch previously had
-      // no wildcard cases and fell through to `default`, so a "Requested By
-      // matches …" rule (an operator the builder offers on every text field)
-      // silently matched nothing in both directions.
+      // arrTag / watchedByUser / matchedByRuleSet, the wildcard operators
+      // included (the builder offers them on every text field).
       const requesterResult = matchNameListField(m.requestedBy, operator, value);
       if (requesterResult === null) return false; // unknown operator: bypass negate
       result = requesterResult;
@@ -858,8 +855,8 @@ function evaluateRuleAgainstItem(
     // (see the "unknown language filtering" tests). Bypasses `negate`, like
     // every other dead-rule guard. Phase 1 enforces the same thing by ANDing a
     // "has a known language" conjunct onto the negated operators; without it
-    // the two phases disagreed and the same rule matched a different set
-    // depending on whether something else in the rule set forced Phase 2.
+    // the two phases would disagree and the same rule would match a different
+    // set depending on whether something else in the rule set forces Phase 2.
     if (isLangField && streamValues.length === 0) return false;
 
     const strValue = String(value).toLowerCase();
@@ -912,8 +909,8 @@ function evaluateRuleAgainstItem(
   }
 
   // Genre / Labels / Country (JSON array fields) — evaluated via the shared
-  // `matchArrayField` (case-insensitive; see Bug 5 regression) so this
-  // post-filter is identical to the query engine's and can't drift.
+  // `matchArrayField` (case-insensitive) so this post-filter is identical to
+  // the query engine's and can't drift.
   if (field === "genre" || field === "labels" || field === "country") {
     const sourceCol = field === "labels" ? "labels" : field === "country" ? "countries" : "genres";
     const result = matchArrayField(item[sourceCol], operator, String(value));
@@ -923,8 +920,7 @@ function evaluateRuleAgainstItem(
   }
 
   // Has External ID — via the shared `matchExternalIdField` so this and the
-  // query engine can't drift (they previously carried identical inline copies,
-  // which is how the isNull/isNotNull sweep existed in both).
+  // query engine can't drift.
   if (field === "hasExternalId") {
     const result = matchExternalIdField(item.externalIds, operator, String(value));
     // Unknown operator (null) → match nothing, bypassing negate (never fail open).
@@ -936,8 +932,8 @@ function evaluateRuleAgainstItem(
   if (field === "isWatchlisted") {
     // Non-nullable Boolean: isNotNull is the always-true tautology, isNull
     // the always-false one (mirrors Phase 1's MATCH_ALL/UNSATISFIABLE — see
-    // isWatchlistedHandler). Without these, Phase 2's default:false diverged
-    // from a Phase 1 that matched the whole library.
+    // isWatchlistedHandler). Without these, Phase 2's default:false would
+    // diverge from a Phase 1 that matches the whole library.
     if (operator === "isNotNull") return negate ? false : true;
     if (operator === "isNull") return negate ? true : false;
     const boolVal = String(value).toLowerCase() === "true";
@@ -988,10 +984,8 @@ function evaluateRuleAgainstItem(
     }
     if (field === "matchedByRuleSet") {
       // Rule-set names are an always-present list — same shared semantics as
-      // arrTag / seerrRequestedBy / watchedByUser. This branch previously had
-      // no wildcard cases (and was duplicated byte-for-byte in the query
-      // engine), so a "Matched By Rule Set matches …" rule silently matched
-      // nothing in both directions.
+      // arrTag / seerrRequestedBy / watchedByUser, the wildcard operators
+      // included.
       const setResult = matchNameListField(item.matchedRuleSets, operator, value);
       if (setResult === null) return false; // unknown operator: bypass negate
       return negate ? !setResult : setResult;
@@ -1001,9 +995,9 @@ function evaluateRuleAgainstItem(
       // Always-present boolean (coalesced from the enrichment), so isNull
       // matches nothing and isNotNull matches everything — the same trivial
       // pair serverCount uses just above, and what Phase 1 builds for a
-      // non-nullable column. Without these the valueless operators fell into
-      // `default: return false` and matched nothing in either polarity, even
-      // though the builder offered them. The builder now hides both here.
+      // non-nullable column. Without these the valueless operators would fall
+      // into `default: return false` and match nothing in either polarity.
+      // The builder hides both here.
       if (operator === "isNull") return negate ? true : false;
       if (operator === "isNotNull") return negate ? false : true;
       const boolVal = String(value).toLowerCase() === "true";
@@ -1291,7 +1285,8 @@ function getActualValueForField(
   // Helper to format dates nicely. A date-only field (release, premiere, air
   // date) is a calendar day stored as UTC midnight, and the date operators
   // compare UTC days, so it is shown in UTC: in the server's local time a
-  // matched "In Cinemas Date equals 2023-01-01" read "Dec 31, 2022" west of UTC.
+  // matched "In Cinemas Date equals 2023-01-01" would read "Dec 31, 2022" west
+  // of UTC.
   const fmtDate = (v: unknown): string | null => {
     if (!v) return null;
     const d = new Date(v as string);
@@ -2085,7 +2080,7 @@ export async function evaluateSeriesScope(
       // with the series aggregates carried over as series-level constants —
       // the selection the query engine's aggregate path shares — and its
       // members are exactly those episodes. The show's own record is no gate:
-      // it read every per-episode field off the representative. Same arr/seerr
+      // it reads every per-episode field off the representative. Same arr/seerr
       // meta: correlation is series-level.
       const first: { episode?: EpisodeRow; record?: Record<string, unknown> } = {};
       const memberIds = episodesMatchingIndividually(
@@ -2117,9 +2112,9 @@ export async function evaluateSeriesScope(
         perMember,
       );
       // Passing only as a whole (a summed file size, say) is not a match when
-      // the rule is per episode: with no member an episode-scoped action fell
-      // back to the representative, which never matched, and its settled
-      // empty member list then read as covering the whole show.
+      // the rule is per episode: with no member an episode-scoped action would
+      // fall back to the representative, which never matched, and its settled
+      // empty member list would read as covering the whole show.
       if (memberIds.length === 0 || !first.episode || !first.record) continue;
       // The match stands for its member episodes from here on, as the Pending
       // page and the diff total it (`aggregateGroupMembers`): its episode count
@@ -2191,7 +2186,6 @@ export async function evaluateMusicScope(
   const needsStreams = hasStreamRules(rules);
   const needsWatchHistory = hasWatchedByUserRules(rules);
 
-  // Fetch ALL tracks across the user's MUSIC libraries
   const allTracks = await prisma.mediaItem.findMany({
     where: {
       type: "MUSIC",
@@ -2524,8 +2518,8 @@ export async function evaluateLifecycleRules(
   // The cross-system values ride on the returned rows, as the series- and
   // artist-scope engines carry theirs: detection, the preview and the diff
   // explain a match from these records, and without them a match made on
-  // "Matched By Rule Set" or "Has Pending Action" recorded neither among the
-  // criteria it matched on.
+  // "Matched By Rule Set" or "Has Pending Action" would record neither among
+  // the criteria it matched on.
   return filteredItems.map((item) => ({
     ...item,
     ...(crossSystemData?.get(item.id) ?? {}),

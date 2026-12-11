@@ -2346,25 +2346,15 @@ function toJsonParam(value: unknown): string | null {
 }
 
 /**
- * Guard the `Int` columns. The spec types these as integers, but an upstream
- * change that started sending a fractional value would abort the whole INSERT —
- * and take the rest of the batch with it — so round rather than trust.
- */
-/**
  * Coerce one of Tracearr's numeric fields, which arrive in TWO JSON shapes.
  *
  * Most are JSON numbers, but the int64 ones — `progress_ms` and
  * `total_duration_ms` — are serialized as JSON **strings** (`"110500"`), the
  * usual way to keep a 64-bit integer safe from a float64 parser. Accepting only
- * numbers silently discarded both, on 2,998 of 3,000 sampled records: every row
- * in a 106,133-row import had `progressMs` and `totalDurationMs` NULL while the
- * source carried a value for essentially all of them, which left the History
- * page's "3m 40s of 42m" line permanently unrenderable.
- *
- * Nothing about the failure was visible from inside: `Number.isFinite("110500")`
- * is false so the value was dropped rather than erroring, the client's types
- * declared these `number` so TypeScript was satisfied, and every test fixture
- * passed numbers — the exact shape the API never sends for these two fields.
+ * numbers would store `progressMs` and `totalDurationMs` as NULL on nearly
+ * every row, and the History page's "3m 40s of 42m" line could never render.
+ * The loss is silent: `Number.isFinite("110500")` is false, so the value is
+ * dropped rather than erroring.
  */
 function toNumber(value: number | string | null | undefined): number | null {
   if (value == null) return null;
@@ -2374,6 +2364,11 @@ function toNumber(value: number | string | null | undefined): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/**
+ * Guard the `Int` columns. The spec types these as integers, but an upstream
+ * change that started sending a fractional value would abort the whole INSERT —
+ * and take the rest of the batch with it — so round rather than trust.
+ */
 function asInt(value: number | string | null | undefined): number | null {
   const n = toNumber(value);
   return n === null ? null : Math.round(n);
@@ -2394,17 +2389,16 @@ function parseDate(value: string | null | undefined): Date | null {
  * The username to store for a play — the media server's OWN account name, not
  * Tracearr's friendly label.
  *
- * A history record's `user.username` is Tracearr's cross-server identity name.
- * On a real Plex server it disagrees with the server's account name for most
- * users: the same person is "User A" in a record and "usernamea" in Plex's
- * `/accounts`, and `/accounts` is exactly what the NATIVE watch-history path
- * stores. Keeping the identity name would make one human two different people
- * depending on which source a server uses, which is not cosmetic:
+ * A history record's `user.username` is Tracearr's cross-server identity name,
+ * which disagrees with the server's account name for most users: the same
+ * person is "User A" in a record and "usernamea" in Plex's `/accounts`, and
+ * `/accounts` is exactly what the NATIVE watch-history path stores. Keeping
+ * the identity name would make one human two different people depending on
+ * which source a server uses:
  *
  *  - `watchedByUser` lifecycle rules match on this string. Switch a server's
- *    source and every rule naming a user silently stops matching — no error,
- *    just a rule that quietly does nothing, including a rule that was
- *    PROTECTING content from a DELETE.
+ *    source and every rule naming a user silently stops matching, including a
+ *    rule that was PROTECTING content from a DELETE.
  *  - On a mixed setup (one server native, one Tracearr) the same person appears
  *    twice in the History page's user filter and splits the watch leaderboards.
  *
@@ -2414,11 +2408,10 @@ function parseDate(value: string | null | undefined): Date | null {
  * and finally to "Unknown" — which is what the native Plex path stores for a
  * nameless account, so the two still group together.
  *
- * Returns HOW the name was resolved as well as the name itself, because a
- * fallback and a bridged name are worth different amounts on a re-delivered
- * chain and only the caller-side flag can tell them apart — the two strings can
- * be identical for accounts whose identity label matches their account name.
- * See `upsertAssignment`.
+ * Returns HOW the name was resolved as well as the name: a fallback and a
+ * bridged name merge differently on a re-delivered chain (`upsertAssignment`),
+ * and the two strings can be identical for accounts whose identity label
+ * matches their account name.
  */
 function resolveUsername(
   record: TracearrHistoryRecord,

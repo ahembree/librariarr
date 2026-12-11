@@ -40,7 +40,6 @@ export const POST = withSession(async (session, request: Request) => {
   let servers: { id: string; name: string }[];
 
   if (data.serverId) {
-    // Validate ownership
     const server = await prisma.mediaServer.findFirst({
       where: { id: data.serverId, userId: session.userId },
       select: { id: true, name: true },
@@ -132,7 +131,7 @@ export const POST = withSession(async (session, request: Request) => {
 
       // The sync rewrote plays and reconciled `playCount`/`lastPlayedAt`, which
       // the stats and query caches read — not only the filter dropdowns. The
-      // queued watch-history task already does this; the Refresh did not.
+      // queued watch-history task does the same.
       invalidateMediaCaches();
 
       // Tell the client the run was cut short so it can say "run Refresh again

@@ -312,12 +312,8 @@ export async function syncMediaServerItems(
   //   1. the item's own stored row (unambiguous ones only)
   //   2. the server-reported library section key
   //
-  // A mapping failure is classified PER ITEM and never escalates the batch.
-  // Falling back on the first unmappable id would throw away the work done for
-  // every other item and trigger a whole-server sync — and Plex guarantees
-  // unmappable ids on a routine add: a new movie arrives with extras/trailers
-  // that belong to no library section at all. A full sync cannot place those
-  // either.
+  // A mapping failure is classified PER ITEM and never escalates the batch
+  // (the file header says why).
   const groups = new Map<string, MediaMetadataItem[]>();
   const unresolvedIds: string[] = [];
   /** ratingKey → the library it resolved to, so carry-forwards read the right row. */

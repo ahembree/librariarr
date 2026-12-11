@@ -58,9 +58,9 @@ const listGet = withSession(async (session, request: NextRequest) => {
   const { searchParams } = new URL(request.url);
   const serverId = searchParams.get("serverId");
   const withIndex = wantsListIndex(searchParams);
-  // The shared parser, as on the artist listing beside it: this route read
-  // `limit` with a bare parseInt, so `limit=-1` sliced to nothing and answered
-  // `hasMore: true` forever, nothing capped a page, and `offset` was ignored.
+  // The shared parser, as on the artist listing beside it: with a bare
+  // parseInt of `limit`, `limit=-1` slices to nothing and answers
+  // `hasMore: true` forever, nothing caps a page, and `offset` is ignored.
   const { page, limit, skip } = parseListPagination(searchParams, { maxLimit: MAX_GROUPED_LIST_LIMIT });
 
   const sf = await resolveServerFilter(session.userId, serverId, "MUSIC");
@@ -121,10 +121,9 @@ async function loadSortedAlbums(sf: ServerFilter, searchParams: URLSearchParams)
     params.push(escapeLike(search));
     conditions.push(`(mi."albumTitle" ILIKE '%' || $${params.length} || '%' OR mi."parentTitle" ILIKE '%' || $${params.length} || '%')`);
   }
-  // The library filters the Albums tab sends (genre, codec, year, …) were
-  // ignored entirely: the page forwarded every one and this route read only
-  // the search. Applied as the artist listing applies them — the same tab
-  // strip, so the two must agree: Prisma resolves the matching tracks
+  // The library filters the Albums tab sends (genre, codec, year, …), applied
+  // as the artist listing applies them — the same tab strip, so the two must
+  // agree: Prisma resolves the matching tracks
   // (`applyCommonFilters` builds a where with no SQL form here) and every
   // album aggregate runs over those.
   const narrowing: Prisma.MediaItemWhereInput = {};

@@ -210,8 +210,8 @@ export const GET = withSession(async (session, request: NextRequest) => {
     year: 'mi."year"',
     resolution: 'mi."resolution"',
     // The History page's HDR, codec and Server columns. All are sortable
-    // headers, and without a key here they silently fell back to `watchedAt`
-    // (HDR kept its own sort arrow while doing so), and Server sent
+    // headers, and without a key here they would silently fall back to
+    // `watchedAt` while keeping their sort arrow. Server is `serverName`, not
     // `serverUsername` — the User column.
     dynamicRange: 'mi."dynamicRange"',
     videoCodec: 'mi."videoCodec"',

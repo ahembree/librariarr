@@ -87,11 +87,11 @@ export const POST = withSession(async (session, request: NextRequest) => {
     return NextResponse.json({ error: "Rule set not found" }, { status: 404 });
   }
 
-  // SINGLE-FLIGHT — a live security review of the public API found that this
-  // route (mirrored as `POST /api/v1/lifecycle/actions/execute`) ran the Arr
-  // deletions inline with nothing serialising it: N overlapping POSTs for the
-  // same rule set each loaded the same matches, each sent the same delete,
-  // each recorded its own `deletedBytes` and each fired the Discord failure
+  // SINGLE-FLIGHT — this route (mirrored as `POST
+  // /api/v1/lifecycle/actions/execute`) runs the Arr deletions inline, and
+  // without a claim nothing serialises it: N overlapping POSTs for the same
+  // rule set would each load the same matches, each send the same delete,
+  // each record its own `deletedBytes` and each fire the Discord failure
   // summary — trivially from a script holding a key, or a double-clicked
   // Execute button. Claimed here, right after the rule set is loaded and
   // ownership-checked and BEFORE any side effect (the MUSIC+Seerr refusal
@@ -570,7 +570,7 @@ async function executeRuleSet(
     // Same event the scheduled executor emits. A manual Execute deletes media,
     // clears RuleMatch rows and moves the deletion stats — so the Pending list,
     // the Matches page and the dashboard pipeline are all stale the moment it
-    // returns, and nothing was telling them.
+    // returns.
     if (executed > 0 || failed > 0) {
       eventBus.emit({
         type: "lifecycle:action-executed",

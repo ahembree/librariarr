@@ -43,7 +43,7 @@ export function actionMediaType(actionType: string): BatchMediaType | null {
  *  server groups a show's episodes by series identity (seriesKey, falling back
  *  to LOWER(TRIM(parentTitle))) and collapses blank-title/keyless series under
  *  a single fallback key, so giving them per-id groups here would split that
- *  server-group across batches and re-introduce the double-fire. */
+ *  server-group across batches and fire the action once per batch. */
 function groupKey(item: BatchableItem): string {
   if (item.type === "SERIES") {
     const identity =
@@ -105,7 +105,7 @@ export function oversizedActionGroup(
  *
  * The server caps each request at {@link MAX_QUERY_ACTION_ITEMS} ids (a safety
  * bound), so a larger selection is chunked into sequential requests. Two things
- * the naive "slice by index" approach got wrong are handled here:
+ * a naive "slice by index" approach gets wrong are handled here:
  *
  * 1. **Family scoping** — only items of `targetType` (the action's media family)
  *    are batched. The server skips the rest anyway, so sending them just inflates

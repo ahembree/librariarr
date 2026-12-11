@@ -215,9 +215,10 @@ export async function recoverHistoryForNewItems(
   // plays that nothing will ever re-deliver. `findCandidates` excludes any item
   // that already has a TRACEARR row from before it was added, the forward pass
   // reaches back only `OVERLAP_MS`, and `tracearrBackfillComplete` is already
-  // true by the time this runs — so a row written under a Tracearr identity label ("User A")
-  // sits permanently beside rows written under the media server's account name
-  // ("usernamea"), and a `watchedByUser` rule sees one person as two.
+  // true by the time this runs — so a row written under a Tracearr identity
+  // label ("User A") sits permanently beside rows written under the media
+  // server's account name ("usernamea"), and a `watchedByUser` rule sees one
+  // person as two.
   //
   // An empty map is treated as a failure to load for the same reason it is in
   // the archive walk — `getServerAccountNames` returns one rather than throwing
@@ -485,9 +486,9 @@ async function findCandidates(
  * Not the row's own time first. A re-added film played before Librariarr
  * synced it holds a new play OLDER than its row: measured against `createdAt`,
  * that play would read as history from before the add, so the item would be no
- * candidate and its earlier plays would never be asked for. Between the server's add and the
- * row's creation every play is new. `findCandidates` measures the same way
- * (`COALESCE("addedAt", "createdAt")`).
+ * candidate and its earlier plays would never be asked for. Between the
+ * server's add and the row's creation every play is new. `findCandidates`
+ * measures the same way (`COALESCE("addedAt", "createdAt")`).
  */
 function addedTimeOf(candidate: CandidateItem): number {
   return new Date(candidate.addedAt ?? candidate.createdAt).getTime();

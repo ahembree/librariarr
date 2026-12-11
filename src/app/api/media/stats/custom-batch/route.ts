@@ -15,9 +15,9 @@ interface CardAnswer {
 }
 
 /**
- * Cards computed at once. The browser ran at most six of these requests side
- * by side (its connection limit); fifty in parallel would take every pooled
- * database connection a cold cache needs.
+ * Cards computed at once: as many as a browser runs side by side when each
+ * card is its own request (its connection limit). Fifty in parallel would take
+ * every pooled database connection a cold cache needs.
  */
 const CARD_CONCURRENCY = 6;
 
