@@ -558,8 +558,11 @@ function MessageSelector({
 
   // Focus the input only when the user picks "Custom message..." — a saved
   // custom message opens custom mode on load, and focusing then would raise
-  // the mobile keyboard and scroll the page down to the input.
-  const [focusCustom, setFocusCustom] = useState(false);
+  // the mobile keyboard and scroll the page down to the input. The focus is
+  // moved in the Select's close handler, since Radix otherwise returns focus
+  // to its trigger after the input mounts.
+  const customInputRef = useRef<HTMLInputElement>(null);
+  const focusCustomOnClose = useRef(false);
 
   const selectValue = customMode ? CUSTOM_VALUE : selectedMessage;
 
@@ -573,7 +576,7 @@ function MessageSelector({
         onValueChange={(val) => {
           if (val === CUSTOM_VALUE) {
             setCustomMode(true);
-            setFocusCustom(true);
+            focusCustomOnClose.current = true;
             // Nothing to save until a custom message is typed.
             if (customMessage) onSelect(customMessage);
           } else {
@@ -585,7 +588,14 @@ function MessageSelector({
         <SelectTrigger className="w-full">
           <SelectValue placeholder="Select a message..." />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent
+          onCloseAutoFocus={(e) => {
+            if (!focusCustomOnClose.current) return;
+            focusCustomOnClose.current = false;
+            e.preventDefault();
+            customInputRef.current?.focus();
+          }}
+        >
           {messages.map((msg) => (
             <SelectItem key={msg} value={msg}>
               {msg}
@@ -596,11 +606,11 @@ function MessageSelector({
       </Select>
       {customMode && (
         <Input
+          ref={customInputRef}
           placeholder="Enter a custom message..."
           maxLength={500}
           value={customMode ? (isPreset ? customMessage : selectedMessage) : customMessage}
           onChange={(e) => onCustomChange(e.target.value)}
-          autoFocus={focusCustom}
         />
       )}
     </div>
