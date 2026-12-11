@@ -539,10 +539,11 @@ export function evaluateArrRule(rule: Condition, meta: ArrMetadata | undefined):
         field === "arrInCinemasDate" ? meta.inCinemasDate :
         field === "arrDownloadDate" ? meta.downloadDate :
         meta.firstAired;
-      const itemDate = dateStr ? new Date(dateStr) : null;
-      if (operator === "isNull") { result = !itemDate || isNaN(itemDate.getTime()); break; }
-      if (operator === "isNotNull") { result = !!itemDate && !isNaN(itemDate.getTime()); break; }
-      if (!itemDate || isNaN(itemDate.getTime())) return false;
+      if (isUnreadableDate(dateStr)) return false; // unknown value: bypass negate
+      const itemDate = validDateOf(dateStr);
+      if (operator === "isNull") { result = itemDate === null; break; }
+      if (operator === "isNotNull") { result = itemDate !== null; break; }
+      if (itemDate === null) return false;
       const compared = compareDate(itemDate, operator, value);
       if (compared === null) return false; // unknown operator: bypass negate
       result = compared;
@@ -709,9 +710,10 @@ export function evaluateSeerrRule(rule: Condition, meta: SeerrMetadata | undefin
         field === "seerrRequestDate" ? m.requestDate :
         field === "seerrApprovalDate" ? m.approvalDate :
         m.declineDate;
-      const itemDate = dateStr ? new Date(dateStr) : null;
-      if (operator === "isNull") { result = !itemDate || isNaN(itemDate.getTime()); break; }
-      if (operator === "isNotNull") { result = !!itemDate && !isNaN(itemDate.getTime()); break; }
+      if (isUnreadableDate(dateStr)) return false; // unknown value: bypass negate
+      const itemDate = validDateOf(dateStr);
+      if (operator === "isNull") { result = itemDate === null; break; }
+      if (operator === "isNotNull") { result = itemDate !== null; break; }
       if (!SEERR_DATE_OPERATORS.has(operator)) return false; // unknown operator: bypass negate
       // No such date (never requested / approved / declined). Every comparison
       // is false except notEquals — an item with no request date certainly was
@@ -720,7 +722,7 @@ export function evaluateSeerrRule(rule: Condition, meta: SeerrMetadata | undefin
       // (nullValueResult + applyNegateNullable). NOT(notEquals D), i.e.
       // "equals D", therefore never matches a never-requested item, while
       // NOT(requested in the last 90 days) keeps matching one.
-      if (!itemDate || isNaN(itemDate.getTime())) {
+      if (itemDate === null) {
         result = operator === "notEquals";
         break;
       }
@@ -782,6 +784,17 @@ function validDateOf(value: unknown): Date | null {
   if (!value) return null;
   const date = new Date(value as string | Date);
   return isNaN(date.getTime()) ? null : date;
+}
+
+/**
+ * Whether a stored date is present but does not parse. Such a value is unknown,
+ * not empty: reading it as empty would let "Last Played is empty" (never
+ * played) match an item whose date is merely unreadable. Every date branch
+ * therefore matches nothing on it, for every operator, without applying
+ * `negate` — the answer an unknown operator gets.
+ */
+function isUnreadableDate(value: unknown): boolean {
+  return !!value && validDateOf(value) === null;
 }
 
 /**
@@ -1023,13 +1036,13 @@ function evaluateRuleAgainstItem(
     ? userLastPlayedOf(item, ruleUserOf(rule))
     : isEpisodeLevelField(field) ? episodeLevelValue(item, field) : item[field];
 
-  // isNull / isNotNull for every remaining field: NULL and "" are empty, and so
-  // is a date that does not parse, which the comparisons below also read as
-  // missing. The branches below therefore only see comparison operators.
+  // A stored date that does not parse is unknown: no operator matches it.
+  if (ITEM_DATE_FIELDS.has(field) && isUnreadableDate(itemValue)) return false;
+
+  // isNull / isNotNull for every remaining field: NULL and "" are empty. The
+  // branches below therefore only see comparison operators.
   if (operator === "isNull" || operator === "isNotNull") {
-    const isEmpty = ITEM_DATE_FIELDS.has(field)
-      ? validDateOf(itemValue) === null
-      : itemValue === null || itemValue === undefined || itemValue === "";
+    const isEmpty = itemValue === null || itemValue === undefined || itemValue === "";
     const result = operator === "isNull" ? isEmpty : !isEmpty;
     return negate ? !result : result;
   }

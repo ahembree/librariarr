@@ -248,11 +248,15 @@ describe("date fields", () => {
   });
 
   it("missing or invalid dates", () => {
-    // An unparseable date is missing: empty to isNull, and no comparison can match it.
-    expect(ev({ id: "2", addedAt: "garbage" }, rule("addedAt", "isNull"))).toBe(true);
-    expect(ev({ id: "2", addedAt: "garbage" }, rule("addedAt", "isNotNull"))).toBe(false);
-    expect(ev({ id: "2", addedAt: "garbage" }, rule("addedAt", "after", "2000-01-01"))).toBe(false);
-    expect(ev({ id: "2", addedAt: "garbage" }, rule("addedAt", "notEquals", "2000-01-01"))).toBe(true);
+    // An unparseable date is unknown: no operator matches it, negated or not.
+    const unreadable = { id: "2", addedAt: "garbage" };
+    for (const [op, value] of [
+      ["isNull", ""], ["isNotNull", ""], ["after", "2000-01-01"], ["before", "2030-01-01"],
+      ["equals", "2000-01-01"], ["notEquals", "2000-01-01"], ["inLastDays", "30"], ["notInLastDays", "30"],
+    ] as const) {
+      expect(ev(unreadable, rule("addedAt", op, value)), op).toBe(false);
+      expect(ev(unreadable, rule("addedAt", op, value, { negate: true })), `NOT ${op}`).toBe(false);
+    }
     expect(ev({ id: "2" }, rule("addedAt", "before", "2024-01-01"))).toBe(false);
     expect(ev({ id: "2" }, rule("addedAt", "notEquals", "2024-01-01"))).toBe(true);
     expect(ev({ id: "2" }, rule("addedAt", "inLastDays", "5", { negate: true }))).toBe(true);
