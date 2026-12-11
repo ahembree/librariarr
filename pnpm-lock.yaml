@@ -188,8 +188,8 @@ importers:
         specifier: ^5.3.0
         version: 5.3.0
       '@fontsource-variable/sora':
-        specifier: ^5.3.0
-        version: 5.3.0
+        specifier: ^5.3.1
+        version: 5.3.1
       '@prisma/adapter-pg':
         specifier: ^7.10.1
         version: 7.10.1
@@ -829,8 +829,8 @@ packages:
   '@fontsource-variable/plus-jakarta-sans@5.3.0':
     resolution: {integrity: sha512-/l/4r0yyWK9JzAlmA0LiYgGgmJe/Gswt4jTJEzr5QhJfwMbvJZDmYWyW0M4X7yCK69BajMVlV/Lx8g7WDc1+sw==}
 
-  '@fontsource-variable/sora@5.3.0':
-    resolution: {integrity: sha512-h8kHta4Z8SkfUGeI82TUy1n3rbrKpBRGwuk4t4qCwto5oEHxlbOFD2yGP+Df5fbmTXwKGn+o667vYp0E4K8Whw==}
+  '@fontsource-variable/sora@5.3.1':
+    resolution: {integrity: sha512-51uJPQjPEb8Laes5+iVksx/Zv4sLPbhkF+/d6W8AlD+bsdsEQIROdCd6o9Blt3RVxwtiUup3BdoJjjVips5LGA==}
 
   '@graphile/logger@0.3.0':
     resolution: {integrity: sha512-0+79VNQYCIPQ7sD/rjQCvRV15k9zhWYHFc1QE7Bv0GLchgmxsTNtkKT1RSG8zCy0jPchel7x6o2RQ1dnnzhF0A==}
@@ -6093,7 +6093,7 @@ snapshots:
 
   '@fontsource-variable/plus-jakarta-sans@5.3.0': {}
 
-  '@fontsource-variable/sora@5.3.0': {}
+  '@fontsource-variable/sora@5.3.1': {}
 
   '@graphile/logger@0.3.0': {}
 
