@@ -16,19 +16,17 @@ export interface ActionConfig {
 }
 
 /**
- * Canonical signature of an action's effect, used to decide whether a
- * previously-completed non-destructive action is the SAME action we'd schedule
- * now.
+ * Canonical signature of an action's effect: decides whether a completed
+ * non-destructive action is the SAME action we'd schedule now.
  *
  * A non-destructive action (unmonitor, do-nothing, search, quality change)
  * leaves its item in place, so the item keeps matching the rule. To avoid
  * re-running it as a no-op every cycle, scheduling suppresses an item that
- * already has a completed action with the same signature. But if the rule
- * set's action was *re-configured* — different tags, a new target quality
- * profile, a different Arr instance, search-after toggled — the new action has
- * never run on that item and MUST be scheduled. Comparing the full signature
- * (rather than just the action type) is what lets a tag/profile edit re-fire
- * without forcing the user to recreate the rule.
+ * already has a completed action with the same signature. A *re-configured*
+ * action — different tags, a new target quality profile, a different Arr
+ * instance, search-after toggled — has never run on that item and MUST be
+ * scheduled, which is why the full signature is compared and not just the
+ * action type.
  *
  * Tag arrays are compared as sets: order and duplicates don't change the
  * effect. `actionDelayDays` is intentionally NOT part of the signature — it

@@ -15,9 +15,9 @@ export interface FilterPanelReset {
  * "Clear Filters" for a library page whose filter panel keeps its own state.
  *
  * `MediaFilters` only ever merges filters handed to it, so clearing the page's
- * copy refetched an unfiltered list while the panel went on showing every chip
- * — and its next change re-sent them all. A clear now empties the panel too
- * (`resetKey`), and no longer hands it the restored filters (it would
+ * copy alone refetches an unfiltered list while the panel goes on showing
+ * every chip — and its next change re-sends them all. A clear empties the
+ * panel too (`resetKey`), and stops handing it the restored filters (it would
  * re-apply them).
  */
 export function useFilterPanelReset(

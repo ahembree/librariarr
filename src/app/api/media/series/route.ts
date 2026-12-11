@@ -114,8 +114,8 @@ const listGet = withSession(async (session, request: NextRequest) => {
     else where.seasonNumber = intEqualsFilter(n);
   }
   // `escapeLike`: `search` becomes a LIKE pattern, and nothing else escapes
-  // `%` / `_` / `\` — live, `?search=1_ Things` matched "10 Things I Hate
-  // About You" and `?search=%` matched everything (see escape-like.ts).
+  // `%` / `_` / `\` — unescaped, `?search=1_ Things` matches "10 Things I Hate
+  // About You" and `?search=%` matches everything (see escape-like.ts).
   if (search) {
     where.OR = [
       { title: { contains: escapeLike(search), mode: "insensitive" } },

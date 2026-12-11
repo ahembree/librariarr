@@ -107,17 +107,16 @@ async function loadSortedAlbums(sf: ServerFilter, searchParams: URLSearchParams)
   const sortBy = searchParams.get("sortBy") || "albumTitle";
   const sortOrder = searchParams.get("sortOrder") || "asc";
 
-  // Aggregated in SQL, like the artist and series listings: this loaded every
-  // track — 18 columns and its server through a relation — into Node and
-  // folded them in JS, ~550 ms on a 40k-track library for a listing that keeps
-  // one row per album. The key is the fold's: artist and album, each
-  // lower-cased and trimmed, with the same placeholders for a missing title.
+  // Aggregated in SQL, like the artist and series listings, rather than
+  // loading every track into Node and folding them in JS for a listing that
+  // keeps one row per album. The key is artist and album, each lower-cased
+  // and trimmed, with the same placeholders for a missing title.
   const params: unknown[] = [sf.serverIds];
   const conditions = [`mi.type = 'MUSIC'::"LibraryType"`, `l."mediaServerId" = ANY($1::text[])`];
   if (!sf.isSingleServer) conditions.push(`mi."dedupCanonical" = true`);
   // `escapeLike`: `search` becomes a LIKE pattern, and nothing else escapes
-  // `%` / `_` / `\` — live, `?search=1_ Things` matched "10 Things I Hate
-  // About You" and `?search=%` matched everything (see escape-like.ts).
+  // `%` / `_` / `\` — unescaped, `?search=1_ Things` matches "10 Things I Hate
+  // About You" and `?search=%` matches everything (see escape-like.ts).
   if (search) {
     params.push(escapeLike(search));
     conditions.push(`(mi."albumTitle" ILIKE '%' || $${params.length} || '%' OR mi."parentTitle" ILIKE '%' || $${params.length} || '%')`);
@@ -158,11 +157,10 @@ async function loadSortedAlbums(sf: ServerFilter, searchParams: URLSearchParams)
       WHERE ${conditions.join("\n        AND ")}`;
   // The album page lists an album by the same key (`albumTitleKeySql`): a
   // blank album title joins the tracks with none under "Unknown Album" there
-  // and on the artist page, where it used to be a card of its own, untitled.
+  // and on the artist page, rather than making an untitled card of its own.
   const albumKey = `${albumArtistKeySql(`mi."parentTitle"`)} || '::' || ${albumTitleKeySql(`mi."albumTitle"`)}`;
   const albumTitleCol = albumTitleDisplaySql(`mi."albumTitle"`);
-  // "First" in track order — album-level fields are the same on every track;
-  // the fold took whichever arrived first, from a query with no ORDER BY.
+  // "First" in track order — album-level fields are the same on every track.
   const trackOrder = `"seasonNumber", "episodeNumber", id`;
   const first = (col: string) => firstNonNullSql(col, trackOrder);
 

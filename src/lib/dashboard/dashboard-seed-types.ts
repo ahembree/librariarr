@@ -8,7 +8,7 @@ export interface DashboardSeed {
   /**
    * Each read's JSON body by its URL (`seed-urls.ts`). A read that failed or
    * was still running when the render's budget ran out is absent, and its
-   * zone fetches it as before.
+   * zone fetches it itself.
    */
   bodies: Record<string, unknown>;
 }

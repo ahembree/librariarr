@@ -33,7 +33,7 @@ export function extractActionError(error: unknown): string {
 
 /** The full Arr error text, paths and addresses included. Log it; never store or return it. */
 export function describeActionError(error: unknown): string {
-  // Clients now wrap axios errors in IntegrationError, which exposes the
+  // Clients wrap axios errors in IntegrationError, which exposes the
   // status / detail directly and keeps the original AxiosError as `cause`.
   if (error && typeof error === "object" && "name" in error && (error as { name: unknown }).name === "IntegrationError") {
     const ie = error as unknown as { status: number | null; detail: string | null; message: string };
@@ -323,12 +323,12 @@ function familyOfActionType(actionType: string): ArrFamily | null {
 /**
  * What one execution run looks up once rather than per action: which Arr
  * family an instance id belongs to (immutable — ids are per table) and each
- * instance's tag list (one GET, where every action used to read it again).
+ * instance's tag list (one GET for the run, not one per action).
  * The instance row itself is still read per action, so an instance disabled
  * or deleted mid-run stops being acted on at once.
  *
  * Pass one to `executeAction` for every action of a run; without one each
- * call reads for itself, as before.
+ * call reads for itself.
  */
 export class ArrExecutionContext {
   private readonly families = new Map<string, Promise<ArrFamily | null>>();
@@ -448,7 +448,6 @@ async function executeTagOperations(session: ActionArrSession, action: ActionRec
     currentTags.add(tagId);
   }
 
-  // Remove tags
   for (const label of action.removeArrTags) {
     const tagId = tagMap.get(label.toLowerCase());
     if (tagId !== undefined) {
@@ -472,7 +471,6 @@ export async function cleanupArrTags(
 ): Promise<void> {
   if (tagLabels.length === 0) return;
 
-  // Determine which Arr type this instance belongs to
   const found = await familyOfArrInstance(arrInstanceId);
   if (!found) throw new Error("Arr instance not found");
 
@@ -484,8 +482,8 @@ export async function cleanupArrTags(
   );
   if (targetTags.length === 0) return;
 
-  // One bulk-editor request for every record carrying a tag, where each
-  // record used to cost a GET and a PUT of its own.
+  // One bulk-editor request for every record carrying a tag, rather than a
+  // GET and a PUT per record.
   const targetIds = new Set(targetTags.map((t) => t.id));
   const records: ArrRecord[] = await adapter.list(client);
   const tagged = records.filter((r) => r.tags.some((id) => targetIds.has(id))).map((r) => r.id);

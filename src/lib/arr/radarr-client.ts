@@ -27,7 +27,7 @@ export interface RadarrMovie {
   originalLanguage?: { id: number; name: string };
   // `qualityCutoffNotMet` lives on the embedded movieFile (MovieFileResource),
   // not on the movie itself — reading it off the top-level movie always yields
-  // undefined (the "Quality Cutoff Met" rule never matching) bug.
+  // undefined, and the "Quality Cutoff Met" rule then never matches.
   movieFile?: { quality?: { quality?: { name?: string } }; dateAdded?: string; customFormatScore?: number; qualityCutoffNotMet?: boolean };
   // Radarr movie lifecycle status: tba | announced | inCinemas | released | deleted
   status?: string;
@@ -47,7 +47,7 @@ interface RadarrMovieFile {
 // request line stays well under Radarr's ~8 KB Kestrel limit on large libraries.
 const MOVIE_FILE_QUERY_CHUNK = 100;
 // Chunks in flight at once. 10k movies are 100 chunks, which one at a time
-// were the slowest part of every movie-metadata fetch; more than a few at once
+// are the slowest part of a movie-metadata fetch; more than a few at once
 // only queue inside Radarr, which computes each file's custom formats.
 const MOVIE_FILE_QUERY_CONCURRENCY = 4;
 
@@ -144,8 +144,8 @@ export class RadarrClient extends ArrClientBase {
       onProgress?.(Math.min(1, done / movieIds.length));
       return data;
     });
-    // Merged in chunk order, so a movie id answered twice keeps the answer
-    // the one-at-a-time loop would have kept.
+    // Merged in chunk order, so a movie id answered twice keeps its last
+    // answer, whichever chunk finished first.
     for (const data of pages) {
       for (const file of data) {
         if (file.customFormatScore != null) {

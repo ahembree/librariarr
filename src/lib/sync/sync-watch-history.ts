@@ -17,13 +17,10 @@ import { emitWatchHistoryUpdated } from "./watch-history-events";
 
 // Rows per INSERT. Each statement sends one array per column (`unnest`), so
 // the bind-parameter count is fixed at 8 whatever the batch size and the only
-// limit is the payload. 5,000 is ten times fewer round trips than the 500-row
-// multi-VALUES statement it replaced: inside the full-replace transaction a
-// 160k-play history was ~320 sequential statements, and on a database a few
-// milliseconds away the round trips, not the inserts, were what ran the
-// transaction toward its timeout. Locally the two shapes cost about the same
-// (150k rows: 6.6–7.3 s as VALUES×500, 6.2–6.6 s as unnest×5000 — index
-// maintenance dominates), so the gain is the latency, not the CPU.
+// limit is the payload. Large batches keep the round trips down: inside the
+// full-replace transaction, on a database a few milliseconds away, the round
+// trips, not the inserts, are what run the transaction toward its timeout.
+// The gain is the latency, not the CPU (index maintenance dominates that).
 const BATCH_SIZE = 5_000;
 
 /**
@@ -40,12 +37,10 @@ interface WatchHistorySyncOptions {
    * the full replace.
    *
    * The realtime `watch-changed` job is what asks for this. Every Plex
-   * playback that ends fires one, and the full replace it used to run
-   * re-fetched the server's ENTIRE history and rewrote every row of it —
-   * measured on a 141k-play server: ~38 s of Plex paging plus ~7 s of
-   * DELETE + INSERT, twice within three minutes on a quiet evening, each run
-   * parked on the serial `MAIN_QUEUE` ahead of every sync and lifecycle job.
-   * With Plex's `viewedAt>=` filter it is one request for the last hour.
+   * playback that ends fires one, and a full replace re-fetches the server's
+   * ENTIRE history and rewrites every row of it, parked on the serial
+   * `MAIN_QUEUE` ahead of every sync and lifecycle job. With Plex's
+   * `viewedAt>=` filter it is one request for the last hour.
    *
    * Honoured only where it is safe: a client that asserts
    * `supportsHistorySince` (Plex — its history API filters server-side), a
@@ -76,14 +71,12 @@ interface WatchHistorySyncOptions {
 // empty. A large history easily exceeds Prisma's 5s default, so give the
 // transaction a generous window (and a longer connection wait under load).
 //
-// The budget must not be smaller than the request that drives it, or the slow
-// case fails in the most confusing way possible. At 500 rows per statement a
-// 160k-play history is ~320 sequential round-trips inside this one transaction;
-// past roughly 375ms each, the old 120s cap expired *after* the progress bar
-// had climbed to nearly 100% and rolled the entire rewrite back. The streaming
-// route allows 30 minutes (`MAX_SYNC_LIFETIME_MS`), so sit just under it and
-// let the request's own cap — which reports itself to the user — be the thing
-// that stops a runaway sync.
+// The budget must not be smaller than the request that drives it: a cap that
+// expires on a slow database after the progress bar has climbed to nearly 100%
+// rolls the entire rewrite back. The streaming route allows 30 minutes
+// (`MAX_SYNC_LIFETIME_MS`), so sit just under it and let the request's own
+// cap — which reports itself to the user — be the thing that stops a runaway
+// sync.
 const TX_OPTIONS = { timeout: 25 * 60_000, maxWait: 15_000 } as const;
 
 /**
@@ -94,10 +87,10 @@ const TX_OPTIONS = { timeout: 25 * 60_000, maxWait: 15_000 } as const;
  * Shared by both native full-replace exits, the normal one and the
  * legitimately-empty one, because "the server reports no plays" is a complete
  * and faithful answer: the fetch throws on a hard failure, so reaching either
- * exit means the question was answered. Leaving the empty case unmarked paused
- * every play-activity rule on that server forever, with nothing in the system
- * able to release it — and a server nobody watches is a real steady state, not
- * an error.
+ * exit means the question was answered. Leaving the empty case unmarked would
+ * pause every play-activity rule on that server forever, with nothing in the
+ * system able to release it — and a server nobody watches is a real steady
+ * state, not an error.
  *
  * Never called on a failed fetch, which returns earlier: the history is still
  * unknown there, and the marker must keep saying so.
@@ -121,7 +114,6 @@ export async function syncWatchHistory(
   signal?: AbortSignal,
   options: WatchHistorySyncOptions = {}
 ): Promise<{ count: number }> {
-  // Load server record
   const serverRows = await prisma.$queryRawUnsafe<
     {
       id: string;
@@ -158,28 +150,28 @@ export async function syncWatchHistory(
   // mutually exclusive: mapping this server to a Tracearr `server_id` replaces
   // the native full-replace below with an incremental, append/upsert import
   // from Tracearr's durable log (`sync-tracearr-history.ts`). Running both
-  // would be actively destructive — the native path DELETEs every row for the
-  // server before re-inserting, so it would wipe the imported Tracearr rows on
-  // each run and then the importer's watermark would re-pull them.
+  // would be destructive — the native path DELETEs every row for the server
+  // before re-inserting, so it would wipe the imported Tracearr rows on each
+  // run and then the importer's watermark would re-pull them.
   //
   // The mapping alone is not enough: an admin can map a server and later
   // disable (or delete) the instance. When that happens we must SKIP, not fall
-  // back to the native path, because falling back is doubly destructive:
+  // back to the native path:
   //
-  //  1. The native full-replace below DELETEs every row for the server —
-  //     including the imported Tracearr rows — so a temporarily disabled
-  //     instance would silently destroy the richer history it was mapped for.
-  //  2. Worse, it is not self-correcting. Once those rows are gone the
-  //     importer's watermark (MAX(watchedAt) WHERE source='TRACEARR') is null
-  //     again, so re-enabling the instance triggers a full re-pull that APPENDS
-  //     every play back alongside the NATIVE rows the fallback just wrote. The
-  //     same play then exists twice, `reconcileWatchStateFromHistory` counts
-  //     both, and `MediaItem.playCount` — which is monotonic and drives
-  //     destructive lifecycle rules — is permanently doubled.
+  //  1. The native full-replace below DELETEs the imported Tracearr rows, so a
+  //     temporarily disabled instance would destroy the richer history it was
+  //     mapped for.
+  //  2. It is not self-correcting. Once those rows are gone the importer's
+  //     watermark (MAX(watchedAt) WHERE source='TRACEARR') is null again, so
+  //     re-enabling the instance triggers a full re-pull that APPENDS every
+  //     play back alongside the NATIVE rows the fallback just wrote. The same
+  //     play then exists twice, `reconcileWatchStateFromHistory` counts both,
+  //     and `MediaItem.playCount` — which is monotonic and drives destructive
+  //     lifecycle rules — is permanently doubled.
   //
-  // Leaving the existing rows untouched is strictly better than either: the
-  // history simply stops advancing until the admin re-enables the instance or
-  // clears the mapping (which wipes the rows deliberately, via the server PUT).
+  // Leaving the existing rows untouched is better than either: the history
+  // stops advancing until the admin re-enables the instance or clears the
+  // mapping (which wipes the rows deliberately, via the server PUT).
   if (server.tracearrServerId) {
     const instance = await prisma.tracearrInstance.findFirst({
       where: { userId: server.userId, enabled: true },
@@ -207,10 +199,10 @@ export async function syncWatchHistory(
     // bounded to an hour of overlap, so it answers in seconds regardless of how
     // much history the server holds.
     //
-    // The backfill is the opposite shape: a server's entire retained history,
-    // ~1,600 pages at 160k plays. Running it here would put a multi-hour archive
-    // walk inside a request that dies with the tab. It goes on the durable queue
-    // instead, where it survives restarts and re-enqueues itself until done.
+    // The backfill is the opposite shape: a server's entire retained history.
+    // Running it here would put a multi-hour archive walk inside a request that
+    // dies with the tab. It goes on the durable queue instead, where it
+    // survives restarts and re-enqueues itself until done.
     const result = await syncTracearrHistory(serverId, {
       onProgress,
       signal,
@@ -221,11 +213,11 @@ export async function syncWatchHistory(
     //
     // The task does double duty: while the walk is unfinished it takes another
     // slice, and once it is finished it runs the re-added-item recovery pass.
-    // Gating this on `backfillPending` made that second job unreachable —
-    // `backfillPending` latches false forever once the walk completes, so no
-    // backfill job was ever enqueued again and the recovery pass ran exactly
-    // once per server, in the very slice that finished the walk, before any
-    // re-add it exists to repair could have happened.
+    // Gating this on `backfillPending` would make that second job unreachable:
+    // `backfillPending` latches false forever once the walk completes, so the
+    // recovery pass would run exactly once per server, in the very slice that
+    // finished the walk, before any re-add it exists to repair could have
+    // happened.
     //
     // jobKey-deduped, so repeated Refreshes collapse onto one queued run rather
     // than stacking one per click, and a completed-backfill run is cheap: it
@@ -234,8 +226,8 @@ export async function syncWatchHistory(
     //
     // Except while that job is backing off after a failure: a keyed enqueue
     // resets graphile-worker's attempts and run_at, so enqueueing on every
-    // forward sync re-ran a failing slice (and its join-index build) on every
-    // play instead of letting the backoff and `maxAttempts` apply.
+    // forward sync would re-run a failing slice (and its join-index build) on
+    // every play instead of letting the backoff and `maxAttempts` apply.
     const backfillKey = `tracearr-backfill:${serverId}`;
     if (!(await isJobRetrying(backfillKey))) {
       await enqueueJob(
@@ -376,11 +368,11 @@ export async function syncWatchHistory(
     // ...and release the marker here too. This is a SUCCESSFUL full replace —
     // the fetch threw on a hard failure above, so reaching here means the
     // server genuinely reports no plays, which is a complete and faithful
-    // record of its history. Returning early without clearing left a server
+    // record of its history. Returning early without it would leave a server
     // switched Tracearr → native whose native history is legitimately empty
     // (a fresh Plex, or Jellyfin degrading to a per-user response) marked
-    // un-evidenced FOREVER, silently pausing every `watchedByUser` rule set
-    // scoped to it with nothing that could ever release it.
+    // un-evidenced FOREVER, pausing every `watchedByUser` rule set scoped to
+    // it with nothing that could ever release it.
     await markHistoryEstablished(serverId);
     return { count: 0 };
   }
@@ -406,11 +398,10 @@ export async function syncWatchHistory(
   // without per-play timestamps represents one of those plays. Jellyfin and
   // Emby do exactly that: `getDetailedWatchHistory` emits `UserData.PlayCount`
   // entries per item/user and only the first carries `LastPlayedDate`, so a
-  // key of `ratingKey|username|(watchedAt ?? "")` collapsed all the undated
-  // ones into a single row and an item played five times stored two — capping
-  // `playCount` at 2 per user everywhere it is read (the Play Count column,
-  // the hover card, and `playCount` lifecycle rules), while the per-item
-  // history panel, which queries the server live, still showed five.
+  // key of `ratingKey|username|(watchedAt ?? "")` would collapse all the
+  // undated ones into a single row and an item played five times would store
+  // two — capping `playCount` at 2 per user everywhere it is read (the Play
+  // Count column, the hover card, and `playCount` lifecycle rules).
   const seen = new Set<string>();
   const dedupedEntries: typeof entries = [];
   for (const entry of entries) {
@@ -427,11 +418,9 @@ export async function syncWatchHistory(
 
   // Wrap the full-replace DELETE and all batch INSERTs in a single transaction
   // so a mid-insert failure rolls back instead of leaving the table empty
-  // (the previous out-of-transaction version permanently wiped history on any
-  // insert error until the next successful sync).
+  // until the next successful sync.
   await prisma.$transaction(async (tx) => {
     await lockServerHistory(tx, serverId);
-    // Full replace: delete existing watch history for this server
     await tx.$executeRawUnsafe(
       `DELETE FROM "WatchHistory" WHERE "mediaServerId"=$1`,
       serverId
@@ -493,10 +482,11 @@ export async function syncWatchHistory(
   // Push the freshly stored history into `MediaItem.playCount`/`lastPlayedAt`.
   // Those columns are what the rule and query engines read (`lastPlayedAt`, and
   // the `seriesLastPlayedAt` aggregate rolled up from it), but the item sync
-  // derives them from account-scoped server metadata — so a play by any other
-  // user on the server landed in `WatchHistory` and nowhere else. Non-fatal:
-  // the history rows are already committed, so a failure here is corrected by
-  // the next sync rather than being worth failing the whole run over.
+  // derives them from account-scoped server metadata — so without this a play
+  // by any other user on the server is in `WatchHistory` and nowhere else.
+  // Non-fatal: the history rows are already committed, so a failure here is
+  // corrected by the next sync rather than being worth failing the whole run
+  // over.
   await reconcileAfterNativeWrite(serverId, server.name);
 
   // Tell open pages the stored plays changed. Emitted from here, not from the
@@ -635,7 +625,7 @@ async function appendNewEntries(
  *
  * A rating key is unique only within a library (`@@unique([libraryId,
  * ratingKey])`), so one server can hold the same key in two. A plain
- * key → id map let whichever row came last take every play for that key —
+ * key → id map would let whichever row comes last take every play for that key —
  * plays filed on the wrong item, feeding the monotonic `playCount` /
  * `lastPlayedAt` that never walk back. An ambiguous key is placed by the
  * library section the entry names (Plex history carries one) and otherwise
@@ -708,8 +698,7 @@ async function lockServerHistory(db: RawWriter, serverId: string): Promise<void>
  * Timestamps travel as ISO-8601 text cast to `timestamp(3)`: Prisma stores a
  * `DateTime` as UTC in a column without a time zone, and a `timestamp` cast
  * ignores the `Z`, so the stored wall-clock value is the UTC instant whatever
- * the session's `TimeZone` — the same value the old per-row Date parameters
- * produced.
+ * the session's `TimeZone`.
  */
 async function insertNativeRows(db: RawWriter, serverId: string, rows: NativeRow[]): Promise<number> {
   if (rows.length === 0) return 0;

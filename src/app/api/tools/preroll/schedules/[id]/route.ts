@@ -40,7 +40,6 @@ export const PUT = withSession(async (
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  // Build merged input for validation
   const merged: ScheduleInput = {
     name: body.name ?? existing.name,
     prerollPath: body.prerollPath ?? existing.prerollPath,
@@ -54,7 +53,7 @@ export const PUT = withSession(async (
     enabled: body.enabled ?? existing.enabled,
   };
 
-  // Refused as on create: a blank name or path passed the schema and was
+  // Refused as on create: a blank name or path passes the schema and would be
   // stored as "" once trimmed.
   if (body.name !== undefined && body.name.trim() === "") {
     return NextResponse.json({ error: "Name is required" }, { status: 400 });
@@ -64,8 +63,8 @@ export const PUT = withSession(async (
   }
 
   // A date sent without a type is written whatever the schedule's type, so it
-  // must parse: an unparseable one compared as NaN (passing the start-before-end
-  // check) and reached the database write as an Invalid Date.
+  // must parse: an unparseable one compares as NaN (passing the start-before-end
+  // check) and would reach the database write as an Invalid Date.
   for (const [label, value] of [["Start date", body.startDate], ["End date", body.endDate]] as const) {
     if (value !== undefined && isNaN(new Date(value).getTime())) {
       return NextResponse.json({ error: `${label} must be a valid date` }, { status: 400 });
@@ -138,9 +137,9 @@ export const PUT = withSession(async (
   }
 
   // With a type sent, the whole date/time definition is rewritten for it (the
-  // validated merged values), as on create and in the blackout PUT: switching
-  // type used to leave the old type's dates, days or times stored. Without
-  // one, only the fields sent are written.
+  // validated merged values), as on create and in the blackout PUT, so
+  // switching type does not leave the previous type's dates, days or times
+  // stored. Without one, only the fields sent are written.
   const isDateType = merged.scheduleType === "one_time" || merged.scheduleType === "seasonal";
   const isRecurring = merged.scheduleType === "recurring";
   const definition =

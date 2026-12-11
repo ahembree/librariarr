@@ -21,26 +21,22 @@ import { TracearrMappingChangedError } from "@/lib/sync/tracearr-mapping-changed
  * removal path, a manual purge — takes every play of it with it. When the file
  * returns (a re-download, a library moved between servers, a rename that made
  * the sync see a delete plus an add) the sync creates a *fresh* row with
- * `playCount 0` and `lastPlayedAt null`.
- *
- * That is not a cosmetic gap. Those are the two columns
- * `watch-reconcile.ts` maintains and the two the lifecycle engine reads, so a
- * re-added item reads as **never watched** — exactly the state a "not played in
- * N months" or `playCount = 0` DELETE rule is written to act on. The household
- * finished the series last month; the rule deletes it this month.
+ * `playCount 0` and `lastPlayedAt null` — the two columns `watch-reconcile.ts`
+ * maintains and the lifecycle engine reads, so a re-added item reads as
+ * **never watched**: exactly the state a "not played in N months" or
+ * `playCount = 0` DELETE rule is written to act on.
  *
  * The archive backfill cannot fix this. Once `tracearrBackfillComplete` is set,
  * only the forward pass runs (one hour of overlap), and the plays being
- * recovered here are old by definition — they are exactly the ones the backfill
- * already walked past, while the item they belonged to was absent and its
- * records were skipped as `unresolved`. Tracearr still holds them; they just
- * need asking for again, by name.
+ * recovered here are the ones the backfill walked past while the item they
+ * belonged to was absent and its records were skipped as `unresolved`.
+ * Tracearr still holds them; this pass asks for them again, per item.
  *
  * **Why this is bounded rather than a sweep.** `/api/v2/public/history` takes
  * `rating_key` as a single value, not a list, so a targeted lookup costs one
  * request per item against an API that rate-limits per key on a rolling
  * 1-minute window. An unbounded pass over a large library would be thousands of
- * requests, every run, forever. Both bounds below are what keep it honest.
+ * requests on every run; the two bounds below prevent that.
  */
 
 /**
@@ -76,13 +72,13 @@ export const DEFAULT_CANDIDATE_LIMIT = 200;
 /**
  * Items Tracearr has already ANSWERED for — item id → when.
  *
- * Without it the cap starved the window. An item that was never played gets no
+ * Without it the cap starves the window. An item that was never played gets no
  * Tracearr row, so it stays a candidate for its whole seven days, and the
  * candidate query orders newest-first: once more than the cap's worth of
- * recent items had no plays (the normal state after a purge-and-resync, a
- * restore or a library move — exactly when recovery matters), every pass asked
- * about the same newest unplayed items again and never reached the re-added
- * ones further down, which then aged out of the window still reading as never
+ * recent items have no plays (the normal state after a purge-and-resync, a
+ * restore or a library move — exactly when recovery matters), every pass would
+ * ask about the same newest unplayed items again and never reach the re-added
+ * ones further down, which then age out of the window still reading as never
  * watched.
  *
  * One answer per item is enough. The plays this pass exists to recover are OLD
@@ -488,8 +484,8 @@ async function findCandidates(
  *
  * Not the row's own time first. A re-added film played before Librariarr
  * synced it holds a new play OLDER than its row: measured against `createdAt`,
- * that play read as history from before the add, so the item was no candidate
- * and its earlier plays were never asked for. Between the server's add and the
+ * that play would read as history from before the add, so the item would be no
+ * candidate and its earlier plays would never be asked for. Between the server's add and the
  * row's creation every play is new. `findCandidates` measures the same way
  * (`COALESCE("addedAt", "createdAt")`).
  */

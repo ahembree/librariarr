@@ -11,7 +11,7 @@ import { sortedQueryString } from "@/lib/sorted-query";
  * play) before it can cut a page, and the movies listing under a track-count
  * filter has to check every candidate's tracks. The library pages ask for a
  * listing one page at a time as the user scrolls, so without this every page
- * redid the whole listing's work to keep 100 of its rows. The rows are kept
+ * redoes the whole listing's work to keep 100 of its rows. The rows are kept
  * for a minute under `LIST_RESPONSE_CACHE_PREFIX`, so `invalidateMediaCaches()`
  * drops them with the finished responses; identical concurrent requests share
  * one run (`appCache.getOrSet`).

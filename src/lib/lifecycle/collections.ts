@@ -175,8 +175,7 @@ export async function syncCollectionById(
 /**
  * Sync every collection owned by a user (or all users when `userId` is omitted)
  * from current matches. Collections whose rule sets are all disabled/unassigned
- * resolve to an empty union and are removed from Plex — this replaces the old
- * per-rule "disabled collection cleanup" pass.
+ * resolve to an empty union and are removed from Plex.
  */
 export async function syncAllCollections(
   userId: string | undefined,
@@ -752,8 +751,7 @@ async function mediaFieldValues(
  * Plex already has them in.
  *
  * Only the items out of place are moved (`planCollectionMoves`), so a run
- * that changes no value sends no write — where every member used to be moved
- * one after another on every run.
+ * that changes no value sends no write.
  */
 async function applyCustomOrder(
   client: PlexClient,
@@ -797,8 +795,8 @@ export interface CollectionRemoval {
   seriesTitle: string | null;
   /**
    * The item's own library. A rating key identifies an item only within one
-   * server — applied to every library, the same key on another server named a
-   * different title, which this then removed from its collection.
+   * server — applied to every library, the same key on another server names a
+   * different title, which would be removed from its collection.
    */
   libraryId?: string;
 }
@@ -851,7 +849,7 @@ export async function removeItemsFromCollections(userId: string, removals: Colle
         try {
           // For series-scope rules, resolve the series-level ratingKey by title —
           // matched as the sync matched it when adding the show; an exact compare
-          // missed a show stored "the office" that Plex calls "The Office".
+          // would miss a show stored "the office" that Plex calls "The Office".
           const wanted = new Set<string>();
           for (const r of forLibrary.filter((x) => x.collectionName === name)) {
             if (r.seriesTitle) {

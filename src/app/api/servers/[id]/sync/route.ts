@@ -31,8 +31,8 @@ export const POST = withSession(async (
 
   // Optional: scope sync to a specific library. No body syncs every enabled
   // library; a body that is not valid JSON or names no valid library key is
-  // refused — it used to be ignored, so a client's malformed request to sync
-  // ONE library synced all of them.
+  // refused: ignored, a client's malformed request to sync ONE library would
+  // sync all of them.
   const { data: body, error } = await validateOptionalRequest(request, serverSyncSchema);
   if (error) return error;
   const libraryKey = body.libraryKey;

@@ -23,8 +23,8 @@ import { GET as getServers } from "@/app/api/servers/route";
 
 /**
  * How long the server render waits for the slowest read. One still running
- * then is left to the browser, which asks for it as it did before any was
- * read here; the render does not wait on it.
+ * then is left to the browser, which asks for it itself; the render does not
+ * wait on it.
  */
 export const DASHBOARD_SEED_BUDGET_MS = 1500;
 

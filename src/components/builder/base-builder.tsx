@@ -156,7 +156,7 @@ function hasMixedConnectives(items: Array<{ condition: LifecycleRuleCondition }>
 // Negation lives in the operator dropdown instead of a separate NOT switch.
 // Operators with dedicated negative twins keep using them; the rest get
 // synthesized "Not …" entries that write { operator, negate: true } — the
-// exact pair the old switch wrote, so stored rules are untouched.
+// stored form of a negated rule, so existing rules are untouched.
 
 const NEGATIVE_TWIN: Record<string, string> = {
   equals: "notEquals",

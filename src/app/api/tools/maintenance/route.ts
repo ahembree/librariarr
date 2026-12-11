@@ -68,14 +68,14 @@ export const PUT = withSession(async (session, request: NextRequest) => {
   // if configured. A new row (prior === null) counts as a transition when
   // enabled is true.
   // A request that leaves `enabled` out keeps the current state, so it is never
-  // a transition (comparing against undefined announced one on every edit made
-  // while maintenance was on).
+  // a transition (comparing against undefined would announce one on every edit
+  // made while maintenance is on).
   const stateChanged = (prior?.maintenanceMode ?? false) !== settings.maintenanceMode;
 
   // Tell every open tab. The banner lives in the app shell on every page, and
   // its only other update paths are a 30s poll and a same-tab window event —
-  // so before this, a second tab (and any change made from elsewhere) showed
-  // stale maintenance state for up to half a minute.
+  // so without this event a second tab (and any change made from elsewhere)
+  // shows stale maintenance state for up to half a minute.
   if (stateChanged) {
     eventBus.emit({
       type: "settings:changed",

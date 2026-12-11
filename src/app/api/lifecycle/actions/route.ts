@@ -132,10 +132,9 @@ const RULE_SET_SELECT = {
 type LibraryServers = ReadonlyMap<string, { id: string; name: string; type: string }>;
 
 /**
- * The user's rule sets and each library's server, read once. They used to come
+ * The user's rule sets and each library's server, read once rather than
  * through Prisma's per-row relation includes (`ruleSet`, `library.mediaServer`),
- * which stitched the same handful of rows onto every action — measured at
- * ~150 ms of a 10.8k-action listing. Each rule set's holds
+ * which stitch the same handful of rows onto every action. Each rule set's holds
  * (`actionsHeldSince`, `scopeHoldReason`) come with it, so the listing reports
  * them without a read per row.
  */

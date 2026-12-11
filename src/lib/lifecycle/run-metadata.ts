@@ -31,10 +31,9 @@ const arrTypeOf = (type: string): ArrType => (type === "MOVIE" ? "MOVIE" : type 
  *   rule set's Arr criteria are read from its own instance — see
  *   `resolveArrInstanceScope`), with Radarr's custom-format scores only when a
  *   rule set sharing that read uses Custom Format Score.
- * - Seerr is walked once per owner for every type the run needs: a MOVIE and a
- *   SERIES rule set used to cost two walks, each of which made Seerr ask every
- *   Arr app about every page, and on a server ignoring the `mediaType` filter
- *   read the whole request list twice.
+ * - Seerr is walked once per owner for every type the run needs: a walk per
+ *   type makes Seerr ask every Arr app about every page each time, and on a
+ *   server ignoring the `mediaType` filter reads the whole request list twice.
  *
  * A failed read is remembered too, so the remaining rule sets needing it skip
  * at once (each through its own catch) instead of re-reading an instance that

@@ -1393,8 +1393,7 @@ export default function QueryPage() {
           // Circuit-breaker: a batch where failures DOMINATE and nothing executed
           // signals a systemic downstream failure (e.g. the Arr instance is down).
           // Stop rather than marching every remaining batch through the same
-          // doomed, slow (15s-timeout) calls — the old ≤1000 cap made a down
-          // instance a single failed batch; batching removed that backstop.
+          // doomed, slow (15s-timeout) calls.
           // Require failed > skipped so a batch that merely fell out of the live
           // set (mostly skipped) plus one incidental error doesn't abort a run
           // whose remaining batches are still valid.

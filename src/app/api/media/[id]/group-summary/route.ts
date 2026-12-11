@@ -157,8 +157,7 @@ async function computeGroupSummary(
 ) {
   // Server presence for this one group (keyed as the listings key it:
   // seriesKey for SERIES, the normalized artist title for MUSIC) is read
-  // beside the items — it used to be computed for every group of the library,
-  // after the items had loaded, and then looked up for this one.
+  // beside the items, not computed for every group of the library.
   const [servers, items] = await Promise.all([
     getServerPresenceForGroup(type, serverIds, seriesKey ? { seriesKey } : { parentTitle }),
     loadGroupItems(type, parentTitle, seriesKey, serverIds, isSingleServer),

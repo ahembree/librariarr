@@ -117,7 +117,7 @@ export function useMediaDetailPanel() {
     const name = request.label ?? request.title ?? request.group?.title
       ?? (request.seed && formatMediaItemTitle(request.seed));
     // The seed stays on screen when the record cannot be had; its content then
-    // asks for the record on its own, as it did before this hook loaded it.
+    // asks for the record on its own.
     const fallBackToContent = () => {
       if (token === reqToken.current && request.seed) {
         setSelection((prev) => (prev ? { ...prev, detailLoaded: false } : prev));

@@ -73,8 +73,8 @@ const first = (col: string) => firstNonNullSql(col, `"episodeNumber", id`);
 const listGet = withSession(async (session, request: NextRequest) => {
   const { searchParams } = new URL(request.url);
   // Paged like the other listings, so the All Seasons tab reads it a page at a
-  // time as it scrolls. Without a `limit` the whole listing is answered, as
-  // before this route was paged (`limit=0` says the same).
+  // time as it scrolls. Without a `limit` the whole listing is answered
+  // (`limit=0` says the same).
   const { page, limit, skip } = searchParams.has("limit")
     ? parseListPagination(searchParams, { maxLimit: MAX_GROUPED_LIST_LIMIT })
     : { page: 1, limit: 0, skip: 0 };

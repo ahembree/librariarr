@@ -343,7 +343,7 @@ export async function processLifecycleRules(userId?: string) {
   // Arr/Seerr metadata shared across rule sets of the same owner + type
   // (mirrors runDetection). Each Seerr request page makes Seerr query every
   // Arr instance it knows, so re-walking the whole request list once per rule
-  // set multiplied the cost — and let rule sets in one run read different
+  // set would multiply the cost — and let rule sets in one run read different
   // snapshots. A failed fetch is cached too, so the remaining rule sets of that
   // type skip immediately (each through its own catch below).
   const metadata = createRunMetadata(ruleSets);
@@ -519,7 +519,7 @@ export async function processLifecycleRules(userId?: string) {
   // UNION of every rule set feeding a collection, so this runs once after all
   // rule sets (and their actions) are processed — never per rule set. Collections
   // with no remaining enabled rule sets resolve to an empty union and are removed
-  // from Plex (replacing the old "disabled collection cleanup" pass).
+  // from Plex.
   await syncAllCollections(userId, collectionCache);
 
   // Notify connected clients that detection is done
@@ -695,8 +695,9 @@ export async function executeLifecycleActions(userId?: string, options: ExecuteL
   const exceptionSet = new Set(allExceptions.map((e) => `${e.userId}:${e.mediaItemId}`));
   // An exception on ANOTHER copy of an action's item or member — the same
   // dedupKey on another server — protects it too: the action acts on the Arr
-  // record every copy is backed by. Excluding a title from the library page of
-  // the copy detection did not keep left the kept copy's action armed.
+  // record every copy is backed by. Otherwise excluding a title from the library
+  // page of the copy detection did not keep would leave the kept copy's action
+  // armed.
   for (const uid of new Set(allExceptions.map((e) => e.userId))) {
     const candidates = pendingActions
       .filter((a) => a.userId === uid)
@@ -752,10 +753,10 @@ export async function executeLifecycleActions(userId?: string, options: ExecuteL
   const memberEpisodes = await loadMemberEpisodes(pendingActions);
 
   // PASS 1 — cancel or narrow. Every check here runs BEFORE the ceiling is
-  // counted, so the count is what the run would actually destroy: counting the
-  // raw pending list included actions about to be cancelled as stale, excepted
-  // or identity-swapped, and a held run (which `continue`d ahead of these
-  // checks) cleaned none of them up, so the next run counted them again.
+  // counted, so the count is what the run would actually destroy: the raw
+  // pending list includes actions about to be cancelled as stale, excepted or
+  // identity-swapped, and a run held before these checks would clean none of
+  // them up, so the next run would count them again.
   // Cancelling is `deleteMany`: the row may already be gone (cancelled, or run
   // by a manual Execute, since the load above), and a P2025 here would abort
   // the whole run.
@@ -767,8 +768,8 @@ export async function executeLifecycleActions(userId?: string, options: ExecuteL
   }> = [];
 
   // The cancellations pass 1 decides on, written together once it is done —
-  // one statement per slice, where there was one per cancelled action (each
-  // still logged where it is decided). Still `deleteMany`, for the reason above.
+  // one statement per slice rather than one per cancelled action (each
+  // logged where it is decided). Still `deleteMany`, for the reason above.
   const cancelled: string[] = [];
   const identityCancelled: Array<{ id: string; ruleSetId: string; mediaItemId: string }> = [];
 
@@ -785,7 +786,7 @@ export async function executeLifecycleActions(userId?: string, options: ExecuteL
 
     // Permanent-invalidity backstop: a MUSIC rule set with Seerr criteria can
     // never evaluate (Seerr has no music requests), so its matches are the
-    // vacuous whole-library flood this PR's detection guard now refuses to
+    // vacuous whole-library flood the detection guard refuses to
     // produce. Detection disarms such rule sets, but this executor can run
     // BEFORE the first post-upgrade detection cycle — cancel here too rather
     // than fire a pre-existing armed flood.
@@ -823,9 +824,9 @@ export async function executeLifecycleActions(userId?: string, options: ExecuteL
     // Compared through matchIdentityChange, never title to title: a series or
     // artist action records its GROUP (title = the show or artist, parent
     // cleared) against a representative episode or track, whose own title is
-    // the episode's or track's. A direct comparison read every one of them as
-    // a Fix Match ("Breaking Bad" → "Pilot") and cancelled it when due, so no
-    // scheduled series or artist action ever ran.
+    // the episode's or track's. A direct comparison would read every one of
+    // them as a Fix Match ("Breaking Bad" → "Pilot") and cancel it when due, so
+    // no scheduled series or artist action would ever run.
     const ruleSetType = (action.ruleSet?.type ?? action.ruleSetType) as LibraryType;
     const identityChange = matchIdentityChange(
       {
@@ -1052,9 +1053,9 @@ export async function executeLifecycleActions(userId?: string, options: ExecuteL
     // which deletes this PENDING row when it finishes), the user can cancel
     // the action, push it back (reschedule), change the rule set's action
     // (re-snapshotted onto the row), file an exception or edit the rule set.
-    // Acting on the loaded copy anyway sent the delete a second time — or one
-    // the user had just cancelled, postponed or protected — and the write
-    // below then threw P2025 on a vanished row from inside the catch, aborting
+    // Acting on the loaded copy anyway would send the delete a second time — or
+    // one the user had just cancelled, postponed or protected — and a write
+    // to a vanished row would throw P2025 from inside the catch, aborting
     // the run. So the item is claimed in the registry the rule-set Execute
     // and force-retry routes use (one of them on this item now answers 409,
     // and one already running makes this run leave it pending), and under

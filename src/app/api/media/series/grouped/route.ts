@@ -202,9 +202,9 @@ function applySeriesFilters<T extends SeriesItem>(list: T[], params: URLSearchPa
 const listGet = withSession(async (session, request: NextRequest) => {
   const { searchParams } = new URL(request.url);
   // The shared parser, so `offset` (documented for every paged listing, and
-  // what an offset-based client pages with) is honoured here too: these routes
-  // used to read only `page`, and `?limit=50&offset=50` answered page 1 again
-  // with `hasMore: true` — a client paging by offset looped forever. "All" is
+  // what an offset-based client pages with) is honoured here too: a route that
+  // reads only `page` answers `?limit=50&offset=50` with page 1 again and
+  // `hasMore: true`, and a client paging by offset loops forever. "All" is
   // `isFullListingLimit` inside it, so the API-key guard's charge for a full
   // listing cannot drift from this route.
   const { page, limit, skip } = parseListPagination(searchParams, { maxLimit: MAX_GROUPED_LIST_LIMIT });

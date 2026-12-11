@@ -34,11 +34,9 @@ interface DeletionStats {
  * deleted and must be counted. Each one stands for the sum of its member items
  * when it lists any (a series or artist), else its own item's file size.
  *
- * Every match of every delete rule set used to be loaded with its whole stored
- * snapshot, only to read its member ids and drop the ones already scheduled:
- * 0.45 s on 10.8k pending actions. Matches that already have an action are now
- * dropped in SQL and only the member ids of the rest are read, sizes come from
- * one lookup, and completed actions are summed in the database.
+ * Matches that already have an action are dropped in SQL and only the member
+ * ids of the rest are read (never a match's whole stored snapshot), sizes come
+ * from one lookup, and completed actions are summed in the database.
  *
  * Shared by `GET /api/lifecycle/stats` (the Pending page) and
  * `GET /api/lifecycle/summary` (the dashboard) so their figures cannot drift.

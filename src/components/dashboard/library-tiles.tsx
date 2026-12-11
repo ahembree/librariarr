@@ -273,8 +273,7 @@ function LibraryTile({
 /**
  * Library overview: one navigable tile per media type — headline count,
  * a 12-month additions sparkline, and size/runtime data rows — plus a
- * totals tile. Replaces both the old stats card and the per-type
- * dashboard tabs.
+ * totals tile.
  */
 export const LibraryTiles = memo(function LibraryTiles({
   stats,
@@ -284,7 +283,7 @@ export const LibraryTiles = memo(function LibraryTiles({
   /**
    * null while the stats load. The tiles and their sparklines don't wait for
    * them: the stats are the slowest request on a cold cache, and the sparkline
-   * requests used to queue behind them.
+   * requests must not queue behind them.
    */
   stats: LibraryStats | null;
   availableTypes: string[];

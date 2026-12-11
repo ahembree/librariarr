@@ -13,7 +13,7 @@ export function monthLabel(d: Date): string {
 /**
  * Extend a month series through the current month. The timeline API fills
  * gaps only between its first and last non-empty buckets, so without this a
- * library that added nothing recently charted the months ending at its last
+ * library that added nothing recently charts the months ending at its last
  * addition under a "last 12mo" caption. `carry` repeats the last value (a
  * running size) instead of padding with zero additions. `now` is the current
  * time, or the current month's label when it must be another clock's (the

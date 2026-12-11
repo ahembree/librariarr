@@ -32,7 +32,7 @@ export default function LifecycleRulesPage() {
   // the fallback's, replaced a moment later by the one the hash names.
   const hydrated = useHydrated();
   // Seeded from the layout's read, so the tabs are known on the first render:
-  // a hash naming a type with no library no longer mounts that tab only to
+  // a hash naming a type with no library does not mount that tab only to
   // replace it once the types arrive.
   const libraryTypes = useLibraryTypes();
   const availableTypes = useMemo(() => {

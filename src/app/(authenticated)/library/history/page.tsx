@@ -258,7 +258,7 @@ export default function HistoryPage() {
   const [syncing, setSyncing] = useState(false);
   // Live progress for the foreground watch-history sync. `syncing` still owns
   // the button's disabled/spinner treatment; this only drives the bar, so a
-  // stream that never emits a plan simply leaves the old spinner-only look.
+  // stream that never emits a plan simply leaves the spinner-only look.
   const {
     state: syncProgress,
     handleUpdate: onSyncProgress,
@@ -272,10 +272,10 @@ export default function HistoryPage() {
   // Whether a successful read has ever reported every mapped server finished.
   // This — not the pending flag — gates the poll, because the two answers
   // differ on exactly the case that matters. A failed read is "unknown", and
-  // unknown must keep asking; when the poll was gated on the pending flag and a
-  // failure cleared it, one blip (a deploy, a 500, a momentary network drop)
-  // latched the note off and stopped the poll for the rest of the session while
-  // the archive walk was still running.
+  // unknown must keep asking; with the poll gated on the pending flag, which a
+  // failure clears, one blip (a deploy, a 500, a momentary network drop) would
+  // latch the note off and stop the poll for the rest of the session while
+  // the archive walk is still running.
   const [importBackfillSettled, setImportBackfillSettled] = useState(false);
   // How far that backfill has got, as a whole percentage of the archive's time
   // span, or null when no honest number exists yet. Null is NOT zero: it means
@@ -750,10 +750,10 @@ export default function HistoryPage() {
     syncAbortRef.current?.abort();
   }, []);
 
-  // The import is writing the very rows this page lists, so refresh them too.
-  // Previously only the notice above the table refreshed: a backfill could add
-  // tens of thousands of plays (27,046 in one observed session) while the table
-  // below it sat unchanged, which reads as "the import isn't working".
+  // The import is writing the very rows this page lists, so refresh them too,
+  // not only the notice above the table: a backfill can add tens of thousands
+  // of plays, and a table that sits unchanged below it reads as "the import
+  // isn't working".
   //
   // `watch-history:updated` fires once per backfill slice — about every five
   // minutes — rather than per page, so this cannot become a refetch storm.
@@ -761,7 +761,7 @@ export default function HistoryPage() {
   // Not while this page's own Refresh runs: that sync emits the event once per
   // server that gained plays, and `handleSync` re-reads the table and the
   // import status itself when it ends (on success, failure or Stop alike), so
-  // each event was a second and third read of the same rows. An event from
+  // each event would be a second and third read of the same rows. An event from
   // anything else meanwhile lands before that final read and is covered by it.
   const eventDuringSyncRef = useRef(false);
   useRealtime("watch-history:updated", () => {

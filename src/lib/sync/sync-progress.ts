@@ -29,8 +29,8 @@ const lastEmit = new Map<string, number>();
  * `/api/sync/status`. The receiver refetches that route, which stays the single
  * place progress is computed.
  *
- * This event is what lets those surfaces stop polling every 2 seconds for the
- * whole duration of a sync.
+ * Those surfaces refetch on this event instead of polling every 2 seconds for
+ * the whole duration of a sync.
  */
 export function emitSyncProgress(userId: string, serverId: string): void {
   const now = Date.now();

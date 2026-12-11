@@ -64,7 +64,7 @@ export function computeDedupKey(
   if (type === "MUSIC") {
     // The album is part of a track's identity: without it a song's studio,
     // live and compilation versions — or two "Intro" tracks by one artist on
-    // different albums — shared one key, and every deduplicated listing showed
+    // different albums — share one key, and every deduplicated listing shows
     // only the canonical one of them, even on a single server.
     const parent = opts.parentTitle
       ? normalizeTitle(opts.parentTitle)

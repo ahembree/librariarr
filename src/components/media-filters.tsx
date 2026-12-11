@@ -1096,10 +1096,10 @@ export function MediaFilters({ onFilterChange, externalFilters, mediaType, prefi
   // Range slider states (file size, duration)
   const [durationRange, setDurationRange] = useState<[number, number] | null>(null);
 
-  // A page's "Clear Filters" empties the panel in place. Pages used to remount
-  // it with a new `key`, which also threw away the filter options it had
-  // fetched (a scan of every item, fetched again on the next open). The page
-  // has already cleared its own copy, so nothing is broadcast.
+  // A page's "Clear Filters" empties the panel in place: remounting it with a
+  // new `key` would also throw away the filter options it has fetched (a scan
+  // of every item, fetched again on the next open). The page has already
+  // cleared its own copy, so nothing is broadcast.
   const [prevResetKey, setPrevResetKey] = useState(resetKey);
   if (prevResetKey !== resetKey) {
     setPrevResetKey(resetKey);

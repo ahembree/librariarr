@@ -86,10 +86,10 @@ export default function LoginPage() {
   const [restoreProgress, setRestoreProgress] = useState<string | null>(null);
 
   // Where a sign-in goes next: the dashboard with a server, onboarding
-  // without. The sign-in routes answer `hasServers`; this used to ask
+  // without. The sign-in routes answer `hasServers`, so nothing asks
   // `/api/servers` (every server with its libraries' item counts and latest
   // sync job) after signing in just to count them. Anything but `true` reads
-  // as none, as a failed `/api/servers` read did.
+  // as none.
   const completeAuth = useCallback((hasServers: unknown) => {
     router.push(hasServers === true ? "/" : "/onboarding");
   }, [router]);

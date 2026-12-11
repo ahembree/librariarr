@@ -732,10 +732,10 @@ export function LifecycleRulePage({
   };
 
   // Fetch Arr recycle bin status when destructive action + Arr instance are selected.
-  // The early-return path used to call setRecycleBinStatus(null); removed because consumers
-  // (recycle-bin banner at the bottom of the destructive-action card and the save-time modal)
-  // are already gated by isDestructiveAction(actionType) / modal-open state, so stale data
-  // can never render when conditions are off.
+  // The early-return path does not clear the status: its consumers (recycle-bin banner at
+  // the bottom of the destructive-action card and the save-time modal) are already gated by
+  // isDestructiveAction(actionType) / modal-open state, so stale data can never render
+  // when conditions are off.
   useEffect(() => {
     if (!arrInstanceId || !actionEnabled || !isDestructiveAction(actionType)) return;
     let cancelled = false;
@@ -1597,7 +1597,7 @@ export function LifecycleRulePage({
 
   // The builder and its logic preview, as one element kept while what they
   // read is unchanged: React skips re-rendering an element it has already
-  // rendered, so typing a name, a collection or a delay no longer re-renders
+  // rendered, so typing a name, a collection or a delay does not re-render
   // every rule row and the pseudocode.
   const arrUnreachable = integrationsStatus.arrUnreachable;
   const seerrUnreachable = integrationsStatus.seerrUnreachable;

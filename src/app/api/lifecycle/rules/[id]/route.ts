@@ -283,8 +283,8 @@ export const PUT = withSession(async (
   // under what was just saved. The executor acts on a PENDING action as long
   // as its RuleMatch row exists, and detection and execution run on separate
   // schedules: with the matches kept ("Save only"), an action whose item the
-  // edited rules no longer select ran before the next detection dropped it —
-  // from the schedule, or from Execute on the Pending page. Set when the
+  // edited rules no longer select would run before the next detection drops
+  // it — from the schedule, or from Execute on the Pending page. Set when the
   // matches are cleared too: a detection run already under way read the old
   // rules, and the matches it writes must not arm actions either. The next
   // detection that evaluates the rule set under these rules releases it

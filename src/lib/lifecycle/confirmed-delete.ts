@@ -5,10 +5,9 @@
  * Sonarr's bulk episode-file delete, Lidarr's bulk track-file delete and
  * Radarr's movie-file delete move each file into the recycle bin INSIDE the
  * request. With the recycle bin on another mount that is a copy of every file,
- * and a large selection (a long-running show's seasons) outlived the client's
- * timeout while the app went on deleting: the action was recorded FAILED
- * ("Sonarr did not answer in time (/api/v3/episodefile/bulk): ECONNABORTED")
- * for files that were in fact deleted.
+ * and a large selection (a long-running show's seasons) outlives the client's
+ * timeout while the app goes on deleting: failing the action on that timeout
+ * would record FAILED for files that are in fact deleted.
  *
  * So the files go a chunk at a time (each request a bounded amount of work),
  * and a chunk whose request went unanswered is confirmed rather than failed:

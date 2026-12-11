@@ -87,8 +87,8 @@ export function actionTargetTitle(action: ActionTargetParts): string {
  * checks before a force-retry. A series action records its show (title = the
  * show, no parent), the shape `scheduleActionsForRuleSet` writes, never the
  * representative episode's own title: that episode being re-titled by a
- * metadata refresh does not make it a different show, but compared against an
- * episode-level snapshot it refused the retry as a Fix Match. An action on one
+ * metadata refresh does not make it a different show, and an episode-level
+ * snapshot would refuse the retry as a Fix Match. An action on one
  * episode also records that episode's numbers, and only such an action does,
  * so `snapshotTargetTitle` can still name it "<Show> SxxExx" once the episode's
  * row is purged.

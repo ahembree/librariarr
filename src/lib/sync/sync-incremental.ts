@@ -43,14 +43,14 @@ import { closeDeadSyncJobs } from "@/lib/sync/cleanup-orphaned-syncs";
  *
  * **A mapping failure is per-item and does not escalate.** An id no evidence can
  * place in a library is counted as `unresolved`, logged, and dropped. This is
- * load-bearing: Plex emits unmappable ids on every routine add (one new movie
- * arrived alongside 27 extras/trailers belonging to no library section), and the
- * previous "first unmappable id aborts the batch and triggers a whole-server
- * sync" turned a single added movie into ~64k item-writes. A full sync lists one
- * type per enabled library, so it could not have stored those ids either —
- * escalating was pure cost. The exceptions are a section key with no matching
- * `Library` row (a genuinely new library, which only the full sync can create)
- * and Jellyfin/Emby, which report no section at all; both still fall back.
+ * load-bearing: Plex emits unmappable ids on every routine add (a new movie
+ * arrives alongside extras/trailers belonging to no library section), and
+ * aborting the batch on the first one would turn a single added movie into a
+ * whole-server sync. A full sync lists one type per enabled library, so it
+ * cannot store those ids either. The exceptions are a section key with no
+ * matching `Library` row (a genuinely new library, which only the full sync can
+ * create) and Jellyfin/Emby, which report no section at all; both still fall
+ * back.
  *
  * **The upsert overwrites every column it writes**, so any column whose
  * authoritative source this path lacks has to be handled explicitly or it is
@@ -113,11 +113,11 @@ const ITEM_ROW_COLUMNS =
   `mi."id", mi."ratingKey", mi."libraryId", mi."thumbUrl", mi."parentThumbUrl", mi."seasonThumbUrl", mi."isWatchlisted", mi."dedupKey"`;
 
 /**
- * How many metadata requests the incremental sync keeps in flight. Up to 100
+ * How many metadata requests the incremental sync keeps in flight: up to 100
  * changed items, their shows and artists, and the library lookups a
- * Jellyfin/Emby add needs used to go out one at a time — a change set that
- * should take a second took a minute behind a slow server. Small enough that
- * a burst of realtime changes cannot crowd out the server's own clients.
+ * Jellyfin/Emby add needs. One at a time, a change set that should take a
+ * second takes a minute behind a slow server. Small enough that a burst of
+ * realtime changes cannot crowd out the server's own clients.
  */
 const FETCH_CONCURRENCY = 8;
 
@@ -178,8 +178,8 @@ export async function syncMediaServerItems(
 
   // Disabled libraries are loaded too, carrying their `enabled` flag. They must
   // be RECOGNISED so an item in one can be skipped deliberately; filtering them
-  // out here made such an item look like it belonged to an unknown library,
-  // which escalated to a whole-server sync that then skipped the library anyway.
+  // out here would make such an item look like it belongs to an unknown library,
+  // which escalates to a whole-server sync that then skips the library anyway.
   const libraryRows = await prisma.$queryRawUnsafe<LibraryRow[]>(
     `SELECT "id","key","type"::text AS "type","enabled" FROM "Library" WHERE "mediaServerId"=$1`,
     serverId,
@@ -198,9 +198,9 @@ export async function syncMediaServerItems(
     : [];
   // Keyed to a LIST, not a single row: the uniqueness constraint is
   // `@@unique([libraryId, ratingKey])`, so one server can legitimately hold the
-  // same ratingKey in two libraries. Collapsing to one row let an arbitrary
-  // "last row wins" pick decide an item's library — and with it the LibraryType
-  // and the whole Arr/Seerr correlation.
+  // same ratingKey in two libraries. Collapsing to one row would let an
+  // arbitrary "last row wins" pick decide an item's library — and with it the
+  // LibraryType and the whole Arr/Seerr correlation.
   const existingByRatingKey = new Map<string, ItemRow[]>();
   for (const row of existingRows) {
     const bucket = existingByRatingKey.get(row.ratingKey);
@@ -263,9 +263,9 @@ export async function syncMediaServerItems(
       // typed ones before they get here, and the self-write registry drops
       // the echo of librariarr's own collection writes). Kept as defence in
       // depth: without it a container would round-trip in as a phantom item.
-      // Route the id to the delete set so a phantom row synced before this
-      // guard existed is cleaned up rather than waiting for a full sync
-      // (nothing legitimate shares a container's ratingKey).
+      // Route the id to the delete set so a phantom row already stored is
+      // cleaned up rather than waiting for a full sync (nothing legitimate
+      // shares a container's ratingKey).
       toDelete.add(id);
       skippedNonMedia++;
     } else {
@@ -285,7 +285,7 @@ export async function syncMediaServerItems(
 
   // The library of each new item a server places by lookup alone (Jellyfin/
   // Emby name no section, see below), asked for up front and in parallel. A
-  // failed lookup leaves the item unresolved, as before.
+  // failed lookup leaves the item unresolved.
   const lookedUpLibrary = new Map<string, string | null>();
   if (client.resolveLibraryKey) {
     const resolveLibraryKey = client.resolveLibraryKey.bind(client);
@@ -313,11 +313,11 @@ export async function syncMediaServerItems(
   //   2. the server-reported library section key
   //
   // A mapping failure is classified PER ITEM and never escalates the batch.
-  // This used to `return fellBack(...)` on the first unmappable id, which threw
-  // away the work already done for every other item and triggered a whole-server
-  // sync — and Plex guarantees unmappable ids on a routine add: one new movie
-  // arrived with 27 extras/trailers that belong to no library section at all.
-  // A full sync cannot place those either, so escalating was pure cost.
+  // Falling back on the first unmappable id would throw away the work done for
+  // every other item and trigger a whole-server sync — and Plex guarantees
+  // unmappable ids on a routine add: a new movie arrives with extras/trailers
+  // that belong to no library section at all. A full sync cannot place those
+  // either.
   const groups = new Map<string, MediaMetadataItem[]>();
   const unresolvedIds: string[] = [];
   /** ratingKey → the library it resolved to, so carry-forwards read the right row. */
@@ -349,13 +349,12 @@ export async function syncMediaServerItems(
       // No section reported at all — Jellyfin/Emby never populate it. Fall back
       // to the item's own stored row, and for an item never stored (a new add)
       // ask the server which library holds it. Without that lookup every new
-      // Jellyfin/Emby item was unresolved — and unresolved escalates on those
-      // servers — so every single add cost a whole-server sync.
+      // Jellyfin/Emby item would be unresolved — and unresolved escalates on
+      // those servers — so every single add would cost a whole-server sync.
       libraryId = soleExisting(item.ratingKey)?.libraryId;
       // A failed lookup (absent from the map) is left unresolved. On
-      // Jellyfin/Emby that still falls back to a full sync below — exactly the
-      // behaviour before this lookup existed — so a transient failure here
-      // costs what every add used to cost.
+      // Jellyfin/Emby that still falls back to a full sync below, so a
+      // transient failure here costs one whole-server sync.
       const key = libraryId ? undefined : lookedUpLibrary.get(item.ratingKey);
       if (key) {
         const lib = libByKey.get(key);
@@ -382,7 +381,7 @@ export async function syncMediaServerItems(
       // these, so writing them here creates a phantom row that the next full
       // sync purges. Skip (don't delete: unlike a container, a mistyped id is
       // ambiguous enough that guessing a deletion isn't worth it — the full
-      // sync's stale purge cleans up anything written before this guard).
+      // sync's stale purge cleans up any such row already stored).
       skippedNonMedia++;
       continue;
     }
@@ -506,12 +505,12 @@ export async function syncMediaServerItems(
     // watch history (all users) rather than the fetched metadata (admin account
     // only). `buildItemData` maxes the two, so this keeps a play by another
     // household member from being overwritten with the admin's older view —
-    // which is what made `lastPlayedAt`, and the `seriesLastPlayedAt` aggregate
+    // which would make `lastPlayedAt`, and the `seriesLastPlayedAt` aggregate
     // built from it, disagree with the History page.
     //
     // Per library: the map is keyed by rating key, which is unique only within
     // a library (the reason `existingByRatingKey` above is a list), so one
-    // server-wide aggregate summed two libraries' plays into both items.
+    // server-wide aggregate would sum two libraries' plays into both items.
     const watchCounts = await loadWatchCountsFromHistory(
       serverId,
       items.map((it) => it.ratingKey),
@@ -613,9 +612,8 @@ export async function syncMediaServerItems(
     }
   }
 
-  // One line per run, always. Every classification counter is here: before this,
-  // a run that silently dropped every id it was handed logged nothing at all,
-  // which is why diagnosing the escalation loop needed a WebSocket capture.
+  // One line per run, always, with every classification counter: a run that
+  // drops every id it was handed must still show in the log.
   const counters =
     `upserted ${upserted}, deleted ${deleted}` +
     (skippedNonMedia > 0 ? `, skipped ${skippedNonMedia} non-media` : "") +
@@ -638,13 +636,13 @@ export async function syncMediaServerItems(
   //    server, and only `syncMediaServer` creates `Library` rows.
   //  - ANY unresolved id on Jellyfin/Emby. Their `normalizeItem` never populates
   //    `librarySectionID`; a new item there is placed through
-  //    `client.resolveLibraryKey` (`/Items/{id}/Ancestors`) above, so this now
+  //    `client.resolveLibraryKey` (`/Items/{id}/Ancestors`) above, so this
   //    covers only an item that lookup could not place — a transient failure,
   //    or a library the server does not report as one. Escalating is bounded
   //    there (no Plex-style extras storm emitting dozens of sectionless ids per
   //    add) and keeps those servers from dropping a change on the floor.
   // Side effects run whenever rows actually changed, BEFORE any status decision.
-  // A run can now both write rows and report `fell-back` (per-item classification
+  // A run can both write rows and report `fell-back` (per-item classification
   // means the fallback is decided at the end, not on the first bad id), so
   // returning early here would leave the caches holding pre-write answers, the
   // dedup canonical flags stale — every list showing the item twice on a

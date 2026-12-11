@@ -37,9 +37,8 @@ interface SyncJob {
 
 /**
  * The Library Sync card: running syncs with their progress, then the recent
- * results for 30 s. It refreshes nothing else — it used to refresh the
- * dashboard's stats on its own 10 s throttle beside the sync indicator's, and
- * again at the end of a sync beside the page's own `sync:completed` refetch.
+ * results for 30 s. It refreshes nothing else: the dashboard page asks for
+ * its own stats, at the end of a sync included (`sync:completed`).
  */
 export function SyncStatus() {
   const [jobs, setJobs] = useState<SyncJob[]>([]);

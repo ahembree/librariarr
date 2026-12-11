@@ -282,8 +282,8 @@ let pendingSnapshotAt: number | null = null;
  * emitted between the two reached nobody. The stream's first `connected` event
  * names when each event type last went out; the subscribers of every type
  * emitted that late or later refetch once, as on a reconnect. Only those: a
- * playback in progress emits `session-changed` every few seconds, and a
- * resync of every subscriber then re-read everything the render had just read.
+ * playback in progress emits `session-changed` every few seconds, and a resync
+ * of every subscriber would then re-read everything the render has just read.
  * A page that fetched its own data on mount never needs this — the stream
  * opens before its answers arrive.
  */

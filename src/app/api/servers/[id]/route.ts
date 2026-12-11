@@ -243,8 +243,8 @@ export const PUT = withSession(async (
   } else if (connectionChanged) {
     // The image proxy caches each item's server URL, token and TLS setting
     // under `image-meta:` for 5 minutes. The edit form never sends `enabled`,
-    // so without this an edited connection kept fetching artwork from the old
-    // address, with the old token, until that cache expired.
+    // so without this an edited connection would keep fetching artwork from the
+    // old address, with the old token, until that cache expires.
     invalidateMediaCaches();
   }
 
@@ -370,7 +370,7 @@ export const DELETE = withSession(async (
 
   // Recompute canonical flags for remaining items, then invalidate the caches
   // that depend on them. In the other order a listing asked for during the
-  // recompute was cached with the old flags (titles whose shown copy was on
+  // recompute is cached with the old flags (titles whose shown copy was on
   // this server missing) and served to every tab's `server:changed` refetch.
   await recomputeCanonical(userId);
   invalidateMediaCaches();

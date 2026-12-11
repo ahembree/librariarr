@@ -144,7 +144,7 @@ interface ApiKeyGuardOptions {
    * on `parseListPagination` — so such a read is charged like one. Opt-in: a
    * route that floors the limit (play history, an item's plays, recently
    * added) or never reads it (search, stats, …) returns a page or less for
-   * `limit=0`, and charging it twenty requests overcharged every one of them.
+   * `limit=0`, and charging it twenty requests would overcharge every one.
    * `tests/unit/api-keys/v1-routes.test.ts` holds the flag to exactly the
    * routes whose handler parses a limit that way.
    */
@@ -294,7 +294,7 @@ export async function authenticateApiKey(
   const now = new Date();
   if (row.expiresAt && row.expiresAt.getTime() <= now.getTime()) {
     // A known key past its date, not a guess: the failure limiter is for
-    // credentials that might be forged, and charging this one turned the
+    // credentials that might be forged, and charging this one would turn the
     // "expired" answer a still-polling integration needs into a 429 after
     // twenty calls. Forgotten so the row is re-read next time (deleted or
     // renewed); logged once per key per window, not per poll.
@@ -424,8 +424,8 @@ function rememberVerified(presented: string, id: string): void {
  * (`limitZeroMeansAll`). The latter is decided by
  * `isFullListingLimit`, the same rule the handlers apply, never by comparing
  * the raw string to `"0"`: the handlers `parseInt` the value, so `limit=00`,
- * `+0`, `0.0`, `0e0` and `0abc` all returned the whole library — verified
- * live — while a string comparison charged each as one ordinary request.
+ * `+0`, `0.0`, `0e0` and `0abc` all return the whole library, which a string
+ * comparison would charge as one ordinary request each.
  */
 function requestCost(request: NextRequest, fullListing: boolean, limitZeroMeansAll: boolean): number {
   if (request.method !== "GET" && request.method !== "HEAD") return 1;
@@ -438,7 +438,7 @@ function requestCost(request: NextRequest, fullListing: boolean, limitZeroMeansA
  * `decodeURIComponent` that decodes what it can, so a stray `%` in a search
  * term cannot turn the guard into a 400 or a throw. When the value is not
  * valid percent-encoding, its ASCII escapes are still decoded (a key is ASCII
- * alone): handing the input back unchanged let a stray `%zz` beside a
+ * alone): handing the input back unchanged would let a stray `%zz` beside a
  * doubly-encoded key (`lbr%255F…%25zz`) skip the extra layer.
  */
 function safeDecode(value: string): string {
@@ -454,12 +454,11 @@ function safeDecode(value: string): string {
 /**
  * The URL parser decodes the query string once, so a key percent-encoded
  * TWICE — `?q=lbr%255F<43 chars>` — reaches this check as `lbr%5F…`, which
- * the pattern does not match. Verified live: that spelling was a 200 where
- * every other encoding was a 400. The URL is logged everywhere it passes, and
- * a proxy or client that decodes one more layer than we do reveals the key,
- * so each part is tested raw and decoded one more time. One extra pass is
- * enough: the pattern only ever meets `_` after `lbr`, and a third layer
- * (`%25255F`) decodes to `%255F`, which is still not a key when it is logged.
+ * the pattern does not match. The URL is logged everywhere it passes, and a
+ * proxy or client that decodes one more layer than we do reveals the key, so
+ * each part is tested raw and decoded one more time. One extra pass is enough:
+ * the pattern only ever meets `_` after `lbr`, and a third layer (`%25255F`)
+ * decodes to `%255F`, which is still not a key when it is logged.
  */
 function carriesKey(part: string): boolean {
   return containsApiKey(part) || containsApiKey(safeDecode(part));
@@ -468,7 +467,7 @@ function carriesKey(part: string): boolean {
 function urlCarriesKey(url: URL): boolean {
   // Unlike the query string, the parser leaves the path percent-encoded, so
   // the path gets the layer the parser gave the query before the same two
-  // checks — or `/lbr%255F…` passed where `?q=lbr%255F…` was refused.
+  // checks — or `/lbr%255F…` would pass where `?q=lbr%255F…` is refused.
   if (carriesKey(safeDecode(url.pathname))) return true;
   for (const [name, value] of url.searchParams) {
     if (KEY_QUERY_PARAMS.has(name.toLowerCase())) return true;

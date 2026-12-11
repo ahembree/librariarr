@@ -341,13 +341,12 @@ export const GET = withSession(async (session, request: NextRequest) => {
 
   // Newest first — the order every visit opens on — is a walk of the
   // `watchedAt` index, not a sort of every play. `DESC NULLS LAST` matches no
-  // B-tree index (a backward scan yields NULLS FIRST), so the query used to sort
-  // every play to return 100 of them: ~45 ms at 150k plays, on every page and
-  // every filter change. It is split instead: the non-null rows, which the
-  // index serves in order, then the null ones — read only when the page reaches
-  // past every non-null row, since walking for them is what the planner gets
-  // wrong (on rows whose nulls cluster at the end of the primary key it walked
-  // the whole key). Same rows, same order. The same holds for every other
+  // B-tree index (a backward scan yields NULLS FIRST), so one query would sort
+  // every play to return 100 of them, on every page and every filter change.
+  // It is split instead: the non-null rows, which the index serves in order,
+  // then the null ones — read only when the page reaches past every non-null
+  // row, since walking for them is what the planner gets wrong (on rows whose
+  // nulls cluster at the end of the primary key it walks the whole key). Same rows, same order. The same holds for every other
   // descending sort on a column of the play itself; ascending sorts (NULLS
   // LAST is the default there) already match an index. Past `SPLIT_MAX_REACH`
   // rows the walk costs more than the sort, so deep pages keep the plain query.

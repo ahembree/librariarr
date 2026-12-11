@@ -165,11 +165,10 @@ export default function SeriesPage() {
   if (selectedServerId !== "all") {
     listParams.set("serverId", selectedServerId);
   }
-  // Every filter goes to the server. This page used to send none and
-  // filter on the client for resolution, dates and search only, so the
-  // rest of the panel — Episode Count, Watched %, Last Episode Aired,
-  // Watchlisted (which the route already implements), genre, year, codecs
-  // — showed an active chip over an unfiltered list.
+  // Every filter goes to the server — Episode Count, Watched %, Last Episode
+  // Aired, Watchlisted, genre, year and codecs as well as resolution, dates
+  // and search. A filter not sent would show an active chip over an
+  // unfiltered list.
   for (const [key, value] of Object.entries(filters)) {
     if (value) listParams.set(key, value);
   }

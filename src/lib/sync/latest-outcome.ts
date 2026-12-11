@@ -6,9 +6,9 @@ interface FinishedSyncJob {
 
 /**
  * The sync outcome the idle indicator shows: the most recently FINISHED of
- * the COMPLETED and FAILED jobs, by `completedAt`. Preferring any success hid
- * a failure that came after it behind a green check for as long as that
- * success stayed in the recent-jobs list. A failed job with no `completedAt`
+ * the COMPLETED and FAILED jobs, by `completedAt`. Preferring any success would
+ * hide a failure that came after it behind a green check for as long as that
+ * success stays in the recent-jobs list. A failed job with no `completedAt`
  * is still reported when no success exists.
  */
 export function latestSyncOutcome<J extends FinishedSyncJob>(

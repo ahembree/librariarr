@@ -16,8 +16,7 @@ export interface MediaServerConnectionValue {
 /**
  * The fields of a Jellyfin/Emby server form — URL, API key, the TLS switch,
  * and on onboarding a name — shared by Settings → Media Servers → Add Server
- * and onboarding, which had each written them out (onboarding's API key in a
- * plain text box). Field ids are `<idPrefix>-name|url|apikey|tls`.
+ * and onboarding. Field ids are `<idPrefix>-name|url|apikey|tls`.
  *
  * Every edit goes through `onChange` with the whole value, so the caller can
  * drop a connection test that no longer describes what is on screen.

@@ -59,10 +59,9 @@ export default function SeasonDetailPage() {
   const { getHex } = useChipColors();
   const { show, setVisible, prefs } = useCardDisplay("SERIES_EPISODES");
   const { size, setSize, landscapeGridStyle } = useCardSize();
-  // The episodes are asked for by this page's id, beside the record — they
-  // used to wait for it, to read its show and season — and both are re-read
-  // together on every `sync:completed` (new/removed items) without a manual
-  // refresh. The Arr/Seerr cards need only the id, so their requests start
+  // The episodes are asked for by this page's id, beside the record rather
+  // than after it, and both are re-read together on every `sync:completed`
+  // (new/removed items) without a manual refresh. The Arr/Seerr cards need only the id, so their requests start
   // with them, once per id.
   const { item, playServers, loading, syncTick } = useMediaDetailRecord(id, {
     mediaType: "SERIES",

@@ -238,7 +238,7 @@ export interface RulePreviewSectionProps {
  * The rule editor's Preview Results: the header with the diff counts, the
  * table/card toggle and the results themselves. Memoised and holding its own
  * sort and view state, so typing in the editor above (a name, a collection,
- * a pasted import) no longer re-renders a preview of thousands of rows.
+ * a pasted import) does not re-render a preview of thousands of rows.
  */
 export const RulePreviewSection = memo(function RulePreviewSection({
   items,

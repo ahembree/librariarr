@@ -895,9 +895,9 @@ export default function SettingsPage() {
 
   // ─── Initial data loading ───
 
-  // Each tab renders as soon as its OWN data is in. The page used to wait for
-  // every tab's — two dozen requests, including the GitHub release check
-  // behind system info — so the slowest of them decided when anything showed.
+  // Each tab renders as soon as its OWN data is in, so the slowest of the
+  // page's two dozen requests (the GitHub release check behind system info
+  // among them) does not decide when anything shows.
   // The open tab's requests go out first (the browser serves a handful of
   // same-origin requests at a time, in the order they were made) and the other
   // tabs load behind them, so switching tabs afterwards is still instant —

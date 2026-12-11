@@ -17,12 +17,12 @@ function text(value: unknown): string | null {
  * The snapshot fields `matchIdentityChange` reads, as one comparable string.
  * Detection rewrites a match it keeps whenever this differs between the stored
  * snapshot and the item it just matched, so the snapshot always describes the
- * item as the latest run saw it. Without that, a match that kept matching after
+ * item as the latest run saw it. Without that, a match that keeps matching after
  * a re-title (a metadata refresh, a Fix Match onto a work the rules still
- * select) kept its old snapshot forever: every direct execute of the rule set
- * answered 409, and running detection again — the remedy the refusal names —
- * changed nothing, because detection only rewrote a kept match when its
- * members, servers or copies changed.
+ * select) would keep its first snapshot forever: every direct execute of the
+ * rule set would answer 409, and running detection again — the remedy the
+ * refusal names — would change nothing, because a kept match is otherwise
+ * rewritten only when its members, servers or copies change.
  */
 export function identityFingerprint(item: Record<string, unknown> | undefined): string {
   if (!item) return "";

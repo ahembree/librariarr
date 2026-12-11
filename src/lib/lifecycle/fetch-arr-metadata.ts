@@ -20,9 +20,9 @@ export function arrFamilyLabel(type: "MOVIE" | "SERIES" | "MUSIC"): string {
  * A rule set's action runs against `RuleSet.arrInstanceId`, so its criteria
  * must be judged on that same instance's records. Merged across every
  * instance, a movie present on two Radarrs (a 1080p and a 4K one is the common
- * setup) was judged on whichever instance happened to be read last: a `keep`
- * tag on the 4K copy could be replaced by the 1080p copy's tags, the rule set
- * matched, and its DELETE ran against the 4K instance.
+ * setup) would be judged on whichever instance happened to be read last: a
+ * `keep` tag on the 4K copy could be replaced by the 1080p copy's tags, the
+ * rule set would match, and its DELETE would run against the 4K instance.
  *
  * Returns the instance when `arrInstanceId` names one of this family that the
  * user owns; `null` otherwise (no instance chosen, or an id from another
@@ -105,7 +105,7 @@ async function loadScoped(
  * an instance of the family, only that instance is read (see
  * `resolveArrInstanceScope`); otherwise every enabled instance is, oldest
  * first, and an item on several keeps the OLDEST instance's record — a fixed
- * order, where the unordered query let the answer change from run to run.
+ * order, so the answer does not change from run to run.
  * The instances are read in parallel (`loadArrFamilyData`).
  *
  * Always read fresh: detection and execution decide what to delete from it.

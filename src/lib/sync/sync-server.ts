@@ -61,7 +61,6 @@ const HDR_GENERIC_PATTERN = /\bhdr\b/i;
 export function detectDynamicRangeFromFilename(filePath: string | null): string {
   if (!filePath) return "SDR";
 
-  // Extract just the filename from the path
   const filename = filePath.split("/").pop() ?? filePath;
 
   const hasDV = DV_PATTERN.test(filename);
@@ -238,7 +237,7 @@ async function enrichBatch(
  * `collect: false` only logs. A forced collection is a full, stop-the-world
  * mark-compact, so it belongs at the boundaries where a large set of objects
  * has just been released (between pages and libraries) — not every ~250
- * items, which paid one per five upsert batches for a log line.
+ * items, which would pay one per five upsert batches for a log line.
  */
 function logHeapAndCollect(label: string, { collect = true }: { collect?: boolean } = {}): { usedMB: number; rss: number } {
   const gcAvailable = typeof globalThis.gc === "function";
@@ -269,9 +268,9 @@ function formatDuration(ms: number): string {
 }
 
 // ─── Raw SQL batch upsert ─────────────────────────────────────────────────────
-// Replaces N individual `prisma.mediaItem.upsert()` calls with a single
-// INSERT ... ON CONFLICT query. This eliminates Prisma internal state that
-// accumulated ~130 MB per page (34K-item sync) and was never garbage-collected.
+// A single INSERT ... ON CONFLICT query per batch rather than N individual
+// `prisma.mediaItem.upsert()` calls, whose Prisma internal state accumulates
+// page after page of a large sync and is never garbage-collected.
 
 const MEDIA_ITEM_COLUMNS = [
   "id", "libraryId", "ratingKey", "parentRatingKey", "grandparentRatingKey", "type",
@@ -328,23 +327,23 @@ const SKIP_ON_UPDATE = new Set(["id", "libraryId", "ratingKey", "type", "created
 // admin token's own `viewCount` (Jellyfin/Emby's `UserData` the admin user's),
 // and the stored-history counts (`loadLibraryWatchCountsFromHistory`,
 // `loadWatchCountsFromHistory`) are empty while `WatchHistory` is. A plain
-// `= EXCLUDED` then writes `playCount = 0,
-// lastPlayedAt = null` over a real, higher stored value.
+// `= EXCLUDED` would then write `playCount = 0, lastPlayedAt = null` over a
+// real, higher stored value.
 //
-// That is reachable on purpose, not just in theory: changing a server's
-// watch-history source WIPES its `WatchHistory` (see the `/api/servers/[id]`
-// PUT), and the Tracearr re-import that refills it runs newest-first over
-// hours. Any full or incremental sync landing in that window zeroed both
-// columns for every item only another household member had watched — and
-// unlike `watchedByUser`, these two feed `playCount = 0` and "not played in N
-// months" DELETE rules that the evaluability guard does not gate. The trailing
-// `reconcileWatchStateFromHistory` could not undo it either: it is monotonic
+// That state is reachable: changing a server's watch-history source WIPES its
+// `WatchHistory` (see the `/api/servers/[id]` PUT), and the Tracearr re-import
+// that refills it runs newest-first over hours. A full or incremental sync
+// landing in that window would zero both columns for every item only another
+// household member had watched — and unlike `watchedByUser`, these two feed
+// `playCount = 0` and "not played in N months" DELETE rules that the
+// evaluability guard does not gate. The trailing
+// `reconcileWatchStateFromHistory` cannot undo it either: it is monotonic
 // GREATEST over a table that is, at that moment, empty.
 //
 // GREATEST ignores NULLs in Postgres, so a null `lastPlayedAt` on either side
-// simply yields the other. This mirrors `watch-reconcile.ts` and makes true the
-// invariant the rest of the codebase already states: a server that prunes or
-// loses its history can never make an item look less recently watched.
+// simply yields the other. This mirrors `watch-reconcile.ts`: a server that
+// prunes or loses its history can never make an item look less recently
+// watched.
 const GREATEST_ON_UPDATE = new Set(["playCount", "lastPlayedAt"]);
 
 // Plex's per-provider ratings. Only a Plex item carries them; a Jellyfin/Emby
@@ -578,8 +577,8 @@ export async function processBatch(
 ): Promise<{ dedupKeys: string[]; addedAtCorrections: AddedAtCorrection[] }> {
   if (items.length === 0) return { dedupKeys: [], addedAtCorrections: [] };
 
-  // Raw SQL upsert — single INSERT ON CONFLICT query replaces N individual
-  // Prisma upserts, eliminating per-operation internal state retention.
+  // Raw SQL upsert — a single INSERT ON CONFLICT query for the batch, without
+  // the per-operation internal state N individual Prisma upserts retain.
   const now = new Date();
   const params: unknown[] = [];
   for (const item of items) {
@@ -823,10 +822,9 @@ interface SyncMediaServerOptions {
  *
  * Adoption is for that collision only. A run that names its row lost nothing
  * to a collision, and an inline caller (`PostDeleteResync`) was never queued:
- * adopting let either take another request's PENDING row — the user's Settings
- * Sync, or one library job's row on the library pages — report into it and
- * mark it COMPLETED, so that request read as settled before it ran and its own
- * job then reported into a row of its own (or another job's).
+ * adopting would let either take another request's PENDING row — the user's
+ * Settings Sync, or one library job's row on the library pages — report into
+ * it and mark it COMPLETED, so that request reads as settled before it runs.
  */
 async function claimSyncJob(
   serverId: string,
@@ -866,19 +864,19 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
   // can settle the dataset, as long as work was done.
   let processedItems = 0;
   // The run changed the dataset without processing an item: a vanished library
-  // was purged. Gating on `processedItems` alone skipped the canonical
-  // recompute and cache drop for a run that purged and then synced nothing, so
-  // listings kept showing the deleted items and, across servers, the surviving
-  // copies stayed non-canonical and vanished.
+  // was purged. Gating on `processedItems` alone would skip the canonical
+  // recompute and cache drop for a run that purges and then syncs nothing, so
+  // listings would keep showing the deleted items and, across servers, the
+  // surviving copies would stay non-canonical and vanish.
   let datasetChanged = false;
   let settled = false;
 
   // Recompute canonical flags and drop the media caches — once, and BEFORE any
   // terminal event goes out. `sync:completed` wakes every listing subscriber on
-  // every open tab and they refetch immediately; with this work parked in the
-  // `finally` (after the announcement) they were handed the old cache entries
-  // and the old `dedupCanonical` flags, and no later event came to correct
-  // them. The incremental sync already had this order.
+  // every open tab and they refetch immediately; with this work left to the
+  // `finally` (after the announcement) they would be handed the old cache
+  // entries and the old `dedupCanonical` flags, and no later event comes to
+  // correct them. The incremental sync keeps the same order.
   const settleDataset = async () => {
     if (settled) return;
     settled = true;
@@ -942,9 +940,9 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
   try {
     // Transition from PENDING → RUNNING now that we have the slot. Inside the
     // try so a failure lands in the catch and marks the row FAILED: outside it,
-    // the row stayed PENDING forever — and a PENDING row makes the sync route
-    // answer 409 and the settings page disable every Sync button until a
-    // restart ran `cleanupOrphanedSyncJobs`. Conditional on PENDING: the cancel
+    // the row would stay PENDING forever — and a PENDING row makes the sync
+    // route answer 409 and the settings page disable every Sync button until a
+    // restart runs `cleanupOrphanedSyncJobs`. Conditional on PENDING: the cancel
     // route ends a still-queued row directly, and can do so between the claim
     // above and this update; overwriting its CANCELLED would run a sync the
     // user already stopped.
@@ -1033,14 +1031,14 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
 
     const libraries = await client.getLibraries();
 
-    // Libraries the server no longer lists. Nothing else ever removed them:
-    // the stale-item purge is per library and only visits libraries the server
+    // Libraries the server no longer lists. Nothing else removes them: the
+    // stale-item purge is per library and only visits libraries the server
     // reported, so a library deleted (or re-created under a new key) on the
-    // server left its rows frozen in place — still listed, still evaluated by
-    // lifecycle rules with a lastPlayedAt that could never advance again, and
-    // so eventually matched by every "not played in N months" rule and acted
-    // on through Radarr/Sonarr against media the user still has in the
-    // replacement library. Full (unscoped) syncs only, and only when the
+    // server would leave its rows frozen in place — still listed, still
+    // evaluated by lifecycle rules with a lastPlayedAt that can never advance
+    // again, and so eventually matched by every "not played in N months" rule
+    // and acted on through Radarr/Sonarr against media the user still has in
+    // the replacement library. Full (unscoped) syncs only, and only when the
     // server reported at least one syncable library: an empty list is far more
     // likely a bad answer than "delete everything" — the same fail-toward-
     // keeping stance as the item purge.
@@ -1059,7 +1057,6 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
     );
     const disabledKeys = new Set(disabledLibraries.map((l) => l.key));
 
-    // Filter to the libraries we'll actually sync
     const targetLibraries = libraries.filter((lib) => {
       if (disabledKeys.has(lib.key)) {
         logger.info("Sync", `Skipping disabled library "${lib.title}"`);
@@ -1078,14 +1075,13 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
 
     // Play counts come from the STORED watch history, one library at a time
     // (see `loadLibraryWatchCountsFromHistory`), not from a live scan of the
-    // server's whole play history. That scan read the same endpoint the
-    // watch-history pass at the end of this sync reads again to rewrite
-    // `WatchHistory` and reconcile both columns from it — every full sync paged
-    // a large Plex server's entire history twice. A Tracearr-mapped server's
-    // plays are Tracearr's, so the native scan there was not even the right
-    // source. A run that skips the watch-history pass (the per-library fan-out)
-    // still reconciles from the stored rows below, and its follow-up job brings
-    // the new plays.
+    // server's whole play history. The watch-history pass at the end of this
+    // sync reads that endpoint to rewrite `WatchHistory` and reconcile both
+    // columns from it, so a scan here would page a large Plex server's entire
+    // history twice per full sync — and a Tracearr-mapped server's plays are
+    // Tracearr's, so the native scan is not the right source there. A run that
+    // skips the watch-history pass (the per-library fan-out) still reconciles
+    // from the stored rows below, and its follow-up job brings the new plays.
 
     // Fetch Plex watchlist GUIDs for cross-referencing during sync.
     // Jellyfin/Emby set isWatchlisted via IsFavorite in the item data directly.
@@ -1103,9 +1099,9 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
     }
     // Plex only: the watchlist could not be fetched this run. Plex item
     // metadata carries no watchlist flag at all, so a `false` from the upsert
-    // would be the absence of an answer written over a stored `true` — every
-    // plex.tv outage cleared the flag on every item the sync touched. Carry the
-    // stored flag forward instead; the next successful fetch reconciles.
+    // would be the absence of an answer written over a stored `true` — a
+    // plex.tv outage would clear the flag on every item the sync touches. Carry
+    // the stored flag forward instead; the next successful fetch reconciles.
     const watchlistUnknown = client instanceof PlexClient && watchlistGuids === undefined;
     if (watchlistUnknown) {
       logger.warn("Sync", "Plex watchlist unavailable — keeping every item's stored watchlist flag this sync");
@@ -1116,7 +1112,6 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
     let totalItems = 0;
 
     for (const lib of targetLibraries) {
-      // Check for cancellation between libraries
       if (await cancelRequested()) {
         await finishCancelled(server.userId);
         return;
@@ -1213,7 +1208,6 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
         );
       }
 
-      // Skip disabled libraries
       if (!library.enabled) continue;
       touchedTypes.add(libraryType);
 
@@ -1332,7 +1326,6 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
 
         // Process this page in DB batches
         for (let i = 0; i < pageItems.length; i += UPSERT_BATCH_SIZE) {
-          // Check for cancellation between batches
           if (processedItems > 0 && i % (UPSERT_BATCH_SIZE * 5) === 0) {
             if (await cancelRequested()) {
               cancelled = true;
@@ -1352,13 +1345,13 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
             const keptKeys: string[] = [];
             if (toEnrich.length > 0) {
               // A failed fetch leaves the BULK listing item, which carries no
-              // stream detail. Upserting it overwrote every stream-derived
-              // column of a good row (`dynamicRange` fell back to the filename,
-              // so a Dolby Vision film read as SDR to the rule engine;
-              // `videoBitDepth`, `videoRangeType`… went null) AND recorded the
-              // item's `serverUpdatedAt` — so every later sync classified it as
-              // unchanged above and never enriched it again. One timeout made
-              // the degradation permanent until Plex next touched the item.
+              // stream detail. Upserting it would overwrite every stream-derived
+              // column of a good row (`dynamicRange` falls back to the filename,
+              // so a Dolby Vision film reads as SDR to the rule engine;
+              // `videoBitDepth`, `videoRangeType`… go null) AND record the
+              // item's `serverUpdatedAt` — so every later sync would classify it
+              // as unchanged above and never enrich it again. One timeout would
+              // make the degradation permanent until Plex next touches the item.
               //
               // So: a stored row keeps what it has, and its old
               // `serverUpdatedAt` makes the next sync retry. A new item is still
@@ -1506,7 +1499,7 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
       //  - When the server reports a total, require the traversal to have
       //    processed at least that many items. A short page silently truncated
       //    by the server (HTTP 200 with fewer items than remain, no error)
-      //    previously counted as "reached the end" and wiped the untouched
+      //    would otherwise count as "reached the end" and wipe the untouched
       //    remainder.
       //  - Without a reported total, fall back to the short/empty-final-page
       //    terminal condition (reachedLibraryEnd).
@@ -1597,10 +1590,10 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
       // Watchlist membership for EVERY row in the library, not only the ones
       // this sync enriched. Adding a movie to the plex.tv watchlist changes
       // nothing on the item itself — its `updatedAt` stays put — so an item
-      // whose metadata had not changed skipped the upsert above and kept
+      // whose metadata has not changed skips the upsert above and would keep
       // whatever `isWatchlisted` it was first stored with: a watchlist add or
-      // removal on an unchanged item never reached the "Is Watchlisted"
-      // criterion. One set-based pass over the stored external ids fixes both
+      // removal on an unchanged item would never reach the "Is Watchlisted"
+      // criterion. One set-based pass over the stored external ids covers both
       // directions. Runs only when the watchlist is authoritative (fetched);
       // `watchlistUnknown` keeps the stored flags.
       if (watchlistGuids !== undefined) {
@@ -1632,7 +1625,7 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
       if (showSummaryMap && showSummaryMap.size > 0) {
         // Maps are keyed by series ratingKey; match episodes via their stored
         // grandparentRatingKey rather than parentTitle (titles can collide).
-        // One statement for every show: it was one UPDATE per show, each
+        // One statement for every show, rather than one UPDATE per show each
         // scanning the library's rows for its grandparentRatingKey.
         const updated = await prisma.$executeRawUnsafe(
           `UPDATE "MediaItem" mi
@@ -1694,8 +1687,8 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
       // a page of another type skips the refetch that shows the new plays.
       await addServerLibraryTypes(serverId, touchedTypes);
       // Stop has to reach this phase too: it can run for minutes, and nothing
-      // else checks the flag while it does, so a Stop pressed here used to be
-      // ignored outright and the run finished COMPLETED. The Tracearr importer
+      // else checks the flag while it does, so without the watch a Stop pressed
+      // here is ignored and the run finishes COMPLETED. The Tracearr importer
       // stops at its next page, keeping what it wrote; the native path aborts
       // its fetch mid-request, or rolls its full-replace transaction back at
       // its next write batch, so the previous history stays intact.
@@ -1885,7 +1878,7 @@ async function confirmGoneFromLibrary(
 /**
  * Remove the `Library` rows (and, by cascade, every item, stream, external id,
  * play, match and exception under them) for libraries the server no longer
- * reports. See the call site in `syncMediaServer` for why leaving them was a
+ * reports. See the call site in `syncMediaServer` for why leaving them is a
  * lifecycle hazard. Logs each removal at WARN with the cascaded exception
  * count, as the stale-item purge does — that protection does not come back if
  * the media reappears under another library. Returns the type of each library

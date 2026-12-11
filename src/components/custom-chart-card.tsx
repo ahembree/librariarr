@@ -113,8 +113,7 @@ interface CustomChartCardProps {
   loading: boolean;
   /**
    * The current request failed. Shown as an error rather than "No data" or the
-   * previous config's data, which used to stay on screen under the edited
-   * card's new title.
+   * previous config's data under the edited card's new title.
    */
   failed: boolean;
   /** The current request's data; null while loading or after a failure. */

@@ -6,14 +6,12 @@ import { invalidateMediaCaches } from "@/lib/cache/invalidate";
 /**
  * Announce that a server's stored play data changed.
  *
- * Deliberately its own event type rather than `sync:completed`. The two answer
- * different questions and have very different costs:
+ * Deliberately its own event type rather than `sync:completed`:
  *
- * - `sync:completed` means "this server's library was re-scanned", and sixteen
- *   subscribers respond by refetching whole media listings. Firing it here
- *   would be a refetch storm: the Tracearr backfill emits once per five-minute
- *   slice for as long as a multi-hour archive walk takes, so every library page
- *   would re-pull tens of thousands of rows, over and over, for hours.
+ * - `sync:completed` means "this server's library was re-scanned", and its
+ *   subscribers refetch whole media listings. The Tracearr backfill emits once
+ *   per five-minute slice for as long as an archive walk takes, so firing it
+ *   here would have every library page re-pull its list for hours.
  * - `watch-history:updated` means "plays moved", which concerns only the
  *   play-derived surfaces — the History page, watch statistics, and the
  *   per-item play lists.
@@ -22,9 +20,8 @@ import { invalidateMediaCaches } from "@/lib/cache/invalidate";
  * *in flight* and drives only the "still importing" notice. This one says the
  * data itself is different and should be re-read.
  *
- * Carries only `meta.serverId` — no counts. Like `tracearr:import-progress`,
- * the receiving page refetches the route that owns the numbers, so there is
- * only ever one place they are computed; the signature takes nothing else so a
+ * Carries only `meta.serverId` — no counts: the receiving page refetches the
+ * route that owns the numbers, and the signature takes nothing else so a
  * caller cannot attach figures.
  *
  * The media caches are dropped FIRST, here rather than by each caller: the

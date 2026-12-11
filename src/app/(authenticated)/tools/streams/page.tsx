@@ -1008,7 +1008,7 @@ type TerminateTarget = SessionWithServer | "all" | "selected";
  * The live session list with its selection, the terminate dialog and the
  * detail panel. The list is pushed over `/api/tools/sessions/stream` every
  * time it changes, so it lives here, apart from the maintenance, transcode
- * and blackout panels, which a session update no longer re-renders.
+ * and blackout panels, which a session update does not re-render.
  */
 function ActiveSessionsSection() {
   const [sessions, setSessions] = useState<SessionWithServer[]>([]);

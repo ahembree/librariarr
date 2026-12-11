@@ -4,18 +4,15 @@ import { isDestructiveActionType } from "@/lib/lifecycle/action-types";
 /**
  * The optional ceiling on how many items ONE destructive run may act on.
  *
- * Deliberately opt-in and unlimited by default. Librariarr exists to delete
+ * Deliberately opt-in and unlimited by default: Librariarr exists to delete
  * media without supervision, and a user whose rules legitimately select
- * thousands of items should not be second-guessed for it — a hard cap shipped
- * on by default would be the wrong trade for this application.
+ * thousands of items should not be second-guessed for it.
  *
  * What it defends against is not a rule being wrong. Every vacuous-match guard
  * in the codebase refuses a KNOWN failure — Arr metadata that could not be
- * fetched, Seerr criteria on music, play history that was never established —
- * and each was written after finding a specific way the engine could match an
- * entire library on absent evidence. A ceiling is the only defence that does
- * not depend on having enumerated the hazards first: it bounds the blast radius
- * of the ones nobody has found yet.
+ * fetched, Seerr criteria on music, play history that was never established.
+ * A ceiling is the only defence that does not depend on having enumerated the
+ * hazards first: it bounds the blast radius of the ones nobody has found yet.
  *
  * Counted per RUN across every rule set, over destructive actions only.
  * Exceeding it holds the WHOLE batch rather than trimming it to the limit —

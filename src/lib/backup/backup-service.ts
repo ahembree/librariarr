@@ -151,10 +151,7 @@ function reviver(_key: string, value: unknown): unknown {
 // either here or in `BACKUP_EXCLUDED_TABLES` — asserted over Prisma's model
 // list by tests/unit/backup/table-order.test.ts, because restore begins with
 // `TRUNCATE "User" CASCADE`: a table missing from both is destroyed by every
-// restore and never refilled. `collection` and `trashManagedResource` were
-// missing that way, and since `RuleSet.collectionId` references `Collection`,
-// a backup holding any rule set assigned to a Plex collection could not be
-// restored at all.
+// restore and never refilled.
 export const BACKUP_TABLE_ORDER = [
   "systemConfig",
   "user",
@@ -251,12 +248,11 @@ export async function createBackup(passphrase?: string | null, configOnly = true
       tables[table] = 0;
       continue;
     }
-    // A read that fails fails the backup. It used to be caught and stored as an
-    // empty table ("may not exist in some schema versions" — every table here
-    // exists, see table-order.test.ts), so a database hiccup mid-backup wrote a
-    // file reported as successful that silently lacked the table: restoring it
-    // truncated the table and refilled nothing, and the scheduled run then
-    // pruned an older, complete backup to make room for it.
+    // A read that fails fails the backup (every table here exists, see
+    // table-order.test.ts). Caught and stored as an empty table, a database
+    // hiccup mid-backup would write a file reported as successful that silently
+    // lacks the table: restoring it truncates the table and refills nothing, and
+    // the scheduled run prunes an older, complete backup to make room for it.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const rows = await (prisma as any)[table].findMany();
     data[table] = credentialsEncrypted ? sealBackupCredentials(table, rows) : rows;
@@ -1014,7 +1010,7 @@ export function getBackupFilePath(filename: string): string | null {
 
 // Map a Prisma delegate name to its PostgreSQL table: the model name, which is
 // the delegate with its first letter upper-cased (no model uses @@map). Derived
-// rather than listed, because a name missing from a hand-kept list fell through
+// rather than listed, because a name missing from a hand-kept list falls through
 // unchanged, and a TRUNCATE of a table that does not exist aborts the restore's
 // whole transaction — every statement after it fails.
 function tableToDbName(table: string): string {
@@ -1113,8 +1109,8 @@ function detachMissingCollections(rows: unknown[], collectionIds: Set<unknown>):
  * Revoking a session is bumping `User.sessionVersion` (logout, a password
  * change): `getSession()` refuses a cookie sealed with any other version. The
  * file holds the version as it was when the backup was taken, so restoring it
- * verbatim moved the version BACK, and every cookie sealed at that value —
- * one stolen before the backup and revoked since included — was honoured
+ * verbatim would move the version BACK, and every cookie sealed at that value —
+ * one stolen before the backup and revoked since included — would be honoured
  * again for the rest of its 30 days. Same reasoning as leaving `apiKey` out of
  * backups: a restore must not undo a revocation. The restore route signs the
  * browser that ran it out as well.
@@ -1132,7 +1128,7 @@ function revokeRestoredSessions(rows: unknown[], versionInUse: number): unknown[
  * Keep the "What's new" dialog closed for every release already seen. The
  * file holds `AppSettings.lastSeenVersion` as it was when the backup was taken
  * (null in any backup from before the column), so restoring it verbatim
- * reopened the dialog for releases the admin had already read.
+ * would reopen the dialog for releases the admin has already read.
  */
 export function keepSeenReleaseNotes(rows: unknown[], versionInUse: string | null): unknown[] {
   if (versionInUse === null) return rows;
@@ -1159,7 +1155,7 @@ const SESSION_VERSION_EPOCH_MS = Date.UTC(2024, 0, 1);
  * is unknown when the restore runs from the setup screen — no user row is left
  * (after `reset-auth delete-user`, or a lost database volume beside a kept
  * session secret) — so a cookie sealed at a version issued after the backup
- * was taken, and revoked since, came back. Versions grow by one per sign-out
+ * was taken, and revoked since, would come back. Versions grow by one per sign-out
  * or password change, and every restore lands on at least this many seconds
  * since 2024, so nothing issued earlier reaches it; it stays inside the
  * column's 32-bit Int until 2092.
@@ -1175,11 +1171,11 @@ function sessionVersionFloor(now = Date.now()): number {
 // JSON.stringify wrote — and never turned back into a Date by their shape.
 // Prisma's DateTime input takes that string (`Date | string` in the generated
 // types) and only a DateTime field reads it as a date, so the field's own type
-// decides. Converting every string that looked like a timestamp turned a String
-// column's value into a Date whenever the whole value was one — a title, a rule
-// set name, a log message such as "2024-01-01T00:00:00Z" — and Prisma refused
-// the batch ("Expected String, provided DateTime"), so the backup could not be
-// restored at all.
+// decides. Converting every string that looks like a timestamp would turn a
+// String column's value into a Date whenever the whole value is one — a title,
+// a rule set name, a log message such as "2024-01-01T00:00:00Z" — and Prisma
+// refuses such a batch ("Expected String, provided DateTime"), so the backup
+// could not be restored at all.
 function deserializeRow(row: Record<string, unknown>, table?: string): Record<string, unknown> {
   const renames = table ? LEGACY_FIELD_RENAMES[table] : undefined;
   // Drop columns the current schema no longer has. Prisma validates createMany

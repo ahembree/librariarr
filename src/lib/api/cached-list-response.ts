@@ -34,8 +34,8 @@ export const LIST_RESPONSE_CACHE_MAX_BYTES = 8 * 1024 * 1024;
 
 /**
  * What every kept listing may hold together (compressed). The entry bound
- * alone let two dozen near-limit bodies hold ~190 MB on a small NAS; past this
- * the oldest are dropped, as past the entry bound.
+ * alone lets two dozen near-limit bodies hold ~190 MB; past this the oldest
+ * are dropped, as past the entry bound.
  */
 export const LIST_RESPONSE_CACHE_MAX_TOTAL_BYTES = 48 * 1024 * 1024;
 
@@ -95,9 +95,9 @@ export function listCacheKey(name: string, url: string): string {
  * A library listing's `GET`, answered from `appCache` when the same listing
  * was asked for in the last minute.
  *
- * Moving between the library pages and back — or from a page to an item and
- * back — re-ran the whole listing each time: the aggregate SQL, the
- * serialisation and the compression, for an answer nothing had changed. Every
+ * Without it, moving between the library pages and back — or from a page to
+ * an item and back — re-runs the whole listing each time: the aggregate SQL,
+ * the serialisation and the compression, for an answer nothing has changed. Every
  * mutation that can change one goes through `invalidateMediaCaches()`, which
  * drops these (`LIST_RESPONSE_CACHE_PREFIX`), and the TTL bounds anything else.
  *
@@ -107,7 +107,7 @@ export function listCacheKey(name: string, url: string): string {
  * identical requests share one run of the handler.
  * Only a 200 under `LIST_RESPONSE_CACHE_MAX_BYTES` is kept; anything else is
  * passed on as the handler answered it. A request that is not signed in goes
- * straight to the handler, which refuses it as before.
+ * straight to the handler, which refuses it.
  */
 export function withListResponseCache(
   name: string,
