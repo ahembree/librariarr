@@ -52,7 +52,7 @@ export const GET = withSession(async (session) => {
       // `/Users`; Plex lists `/accounts` (every account that has streamed).
       // Settled on its own so a failure here still lets the live-session
       // lookup count — otherwise an /accounts hiccup would drop even the users
-      // who are streaming, which is the very regression this route must avoid.
+      // who are streaming, which is the very thing this route must avoid.
       (client.listUsernames ? client.listUsernames() : Promise.resolve([])).catch((error: unknown) => {
         apiLogger.debug("Users", `Could not list users for "${server.type}" server`, {
           error: String(error),

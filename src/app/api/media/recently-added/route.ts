@@ -21,25 +21,24 @@ const RECENTLY_ADDED_TTL_MS = 10 * 60_000;
  * Recently added shelf for the dashboard.
  *
  * Rows are **collapsed into the unit a person actually added**, because one
- * addition is rarely one row: dropping in a season pack, or letting Plex pick up
- * this week's episode, emits one `MediaItem` per episode and used to flood the
- * shelf with identical posters. Grouping is:
+ * addition is rarely one row: a season pack, or this week's episode, is one
+ * `MediaItem` per episode and would flood the shelf with identical posters.
+ * Grouping is:
  *
  * - **SERIES** → `seriesKey` + `seasonNumber`. Keyed on `seriesKey`, never
  *   `parentTitle`, so two shows sharing a title stay separate (see "Series
  *   identity" in CLAUDE.md); split by season so two seasons of the same show
- *   read as two additions, which is what the shelf is for.
+ *   read as two additions.
  * - **MUSIC** → artist + album (`parentTitle` + `albumTitle`, lower/trimmed —
- *   the composite key `/api/media/music/albums/all` already uses, since there is
- *   no artist-identity column).
+ *   the composite key `/api/media/music/albums/all` uses, since there is no
+ *   artist-identity column).
  * - **MOVIE**, and anything missing its grouping key, stays one row per item.
  *
  * Grouping happens in SQL rather than by over-fetching and folding in JS: the
  * shelf wants N *groups*, and a single season pack can be hundreds of rows, so
  * no fixed row budget both fills the shelf and stays bounded. It deliberately
- * does NOT reuse `/api/media/series/grouped`, which aggregates the whole library
- * in memory before slicing — proportionate for a full library page, absurd for
- * 24 tiles.
+ * does NOT reuse `/api/media/series/grouped`, which aggregates the whole
+ * library in memory before slicing.
  */
 export const GET = withSession(async (session, request: NextRequest) => {
   const { searchParams } = request.nextUrl;
@@ -106,8 +105,8 @@ export const GET = withSession(async (session, request: NextRequest) => {
   // The scan carries only what grouping and ranking need. The newest groups
   // are picked first and only their members are windowed, counted and given a
   // representative, whose row is then read by id: carrying every column of
-  // every item through the window and a dozen ordered aggregates cost ~0.9 s on
-  // a 167k-item library to produce 24 tiles (~0.35 s now).
+  // every item through the window and a dozen ordered aggregates costs far
+  // more for the same 24 tiles.
   const sql = `
     WITH keyed AS (
       SELECT mi.id, mi."addedAt", l."mediaServerId",

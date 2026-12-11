@@ -16,15 +16,13 @@ import { INT_MAX, INT_MIN } from "@/lib/filters/build-where";
  * different detail for the same underlying rows.
  *
  * Reads the stored `WatchHistory` table rather than the live server, because
- * this view needs the individual play events (who / when / which episode).
- * `/api/media/[id]/history` deliberately answers a different question — a
- * per-user aggregate for ONE item, fetched live — so it can't be reused here.
+ * this view needs the individual play events (who / when / which episode);
+ * `/api/media/[id]/history` answers a different question — a per-user
+ * aggregate for ONE item, fetched live.
  *
  * Every user's plays are included. `WatchHistory` is populated from the
- * server-wide, per-user `getDetailedWatchHistory()` (Plex's
- * `/status/sessions/history/all` resolved through its account map;
- * Jellyfin/Emby's per-user `/Users/{id}/Items`), and nothing here filters on
- * `serverUsername` — `session.userId` is the Librariarr admin who owns the
+ * server-wide, per-user `getDetailedWatchHistory()`, and nothing here filters
+ * on `serverUsername` — `session.userId` is the Librariarr admin who owns the
  * server record, not a media-server account.
  */
 export const GET = withSession(async (session, request: NextRequest) => {
@@ -52,7 +50,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
     return NextResponse.json({ error: "episodeNumber must be a number" }, { status: 400 });
   }
   // Bound for the `::int` casts below: out of the column's range a number
-  // matches nothing (as on /api/media/series), where binding it failed the
+  // matches nothing (as on /api/media/series), where binding it would fail the
   // query with "integer out of range" — a 500 instead of an empty page.
   const outOfRange = (n: number | null) => n != null && (n < INT_MIN || n > INT_MAX);
   if (outOfRange(seasonNumber) || outOfRange(episodeNumber)) {

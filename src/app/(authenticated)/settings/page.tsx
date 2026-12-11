@@ -1082,11 +1082,10 @@ export default function SettingsPage() {
   // the status endpoint — which stays the single place the readout is computed,
   // so the event carries no figures to disagree with it.
   //
-  // Polling was the wrong shape twice over: it moved on a fixed clock rather
-  // than when anything changed, and it was gated on the backfill being
-  // incomplete — so a forward-pass import on an already-backfilled server, which
-  // is most syncs, updated nothing at all while the server rows beside it
-  // refreshed every two seconds.
+  // A poll is the wrong shape twice over: it moves on a fixed clock rather
+  // than when anything changes, and one gated on the backfill being
+  // incomplete shows nothing for a forward-pass import on an
+  // already-backfilled server, which is most syncs.
   useRealtime("tracearr:import-progress", () => {
     if (!hasTracearrInstance) return;
     void fetchTracearrImportStatus();

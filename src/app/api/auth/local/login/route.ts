@@ -70,7 +70,7 @@ export const POST = withAuditRequest(async function POST(request: NextRequest) {
     if (!user || !user.passwordHash) {
       // Burn the same bcrypt cost the known-user path pays, so the response
       // time does not tell the caller whether the username exists (a cost-12
-      // compare is ~250ms; skipping it made an unknown name answer in ~5ms).
+      // compare is ~250ms; skipping it lets an unknown name answer in ~5ms).
       await bcrypt.compare(password, UNKNOWN_USER_DUMMY_HASH);
       logSignInFailure(request, "password", user ? "the account has no password" : "unknown username");
       return NextResponse.json(

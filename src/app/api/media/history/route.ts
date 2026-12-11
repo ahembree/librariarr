@@ -22,8 +22,8 @@ const FILTER_VALUES_TTL_MS = 10 * 60_000;
  * transcode (any re-encode — the flag, or a video or audio decision of
  * "transcode"), 1 for a remux (a "copy" decision), 0 for direct play, NULL
  * when the play records none of the three — every native row, which the
- * History page shows without a chip. Sorting on `isTranscode` alone put an
- * audio-only transcode, labelled Transcode, among the direct plays.
+ * History page shows without a chip. Sorting on `isTranscode` alone would put
+ * an audio-only transcode, labelled Transcode, among the direct plays.
  */
 const STREAM_DECISION_SORT_SQL = `CASE
     WHEN wh."isTranscode" IS NULL AND COALESCE(wh."videoDecision", '') = '' AND COALESCE(wh."audioDecision", '') = '' THEN NULL
@@ -36,10 +36,10 @@ export const GET = withSession(async (session, request: NextRequest) => {
   const { searchParams } = new URL(request.url);
   const page = parsePage(searchParams);
   const rawLimit = parseInt(searchParams.get("limit") ?? "50");
-  // Floor at 1 and cap at 200 — a negative/zero limit produced LIMIT 0 or a
-  // negative OFFSET (Postgres rejects negative OFFSET → 500). The OFFSET below
-  // goes through `clampSkip` for the other end: `page=99999999999999999999`
-  // was a 500 (`ValueOutOfRange`) where it should be an empty page.
+  // Floor at 1 and cap at 200 — a negative/zero limit would produce LIMIT 0 or
+  // a negative OFFSET (Postgres rejects negative OFFSET → 500). The OFFSET
+  // below goes through `clampSkip` for the other end: without it
+  // `page=99999999999999999999` is a 500 (`ValueOutOfRange`), not an empty page.
   const limit = Math.max(1, Math.min(Number.isNaN(rawLimit) ? 50 : rawLimit, 200));
   const search = searchParams.get("search");
   const sortBy = searchParams.get("sortBy") ?? "watchedAt";
@@ -267,7 +267,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
   // Cached filter dropdown values — only change when watch history syncs, and
   // every write of watch history ends in `invalidateMediaCaches()`, which drops
   // this prefix; the TTL is only an upper bound. At the 60 s default nearly
-  // every visit re-read every play for them (~35 ms at 150k plays).
+  // every visit would re-read every play for them.
   const filterCacheKey = `watch-history-filters:${session.userId}`;
   const filterValuesP = appCache.getOrSet(filterCacheKey, async () => {
     const distinctRows = await prisma.$queryRawUnsafe<Array<{
@@ -304,8 +304,8 @@ export const GET = withSession(async (session, request: NextRequest) => {
 
   // The count only needs the MediaItem join when a condition reads `mi.`;
   // the join is one index probe per play, and without it the count is an
-  // index-only scan. Measured at 141k plays: 65 ms → 9 ms for the unfiltered
-  // page every History visit starts on.
+  // index-only scan — the case for the unfiltered page every History visit
+  // starts on.
   const needsItemJoin = itemConditions.length > 0;
   const countP = prisma.$queryRawUnsafe<[{ count: bigint }]>(
     `SELECT COUNT(*) AS "count" FROM "WatchHistory" wh

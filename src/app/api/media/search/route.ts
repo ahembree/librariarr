@@ -97,9 +97,9 @@ async function searchType(
 
   // Music scope: search by artist (parentTitle) and album (albumTitle), return deduplicated grouped results
   if (musicScope && type === "MUSIC") {
-    // Grouped and counted in SQL. Grouping the first 200 matching TRACKS in JS
-    // (ordered by artist) let one prolific artist fill the window, so a later
-    // matching artist or album never came back at all, and every count was the
+    // Grouped and counted in SQL. Grouping a window of matching TRACKS in JS
+    // (ordered by artist) would let one prolific artist fill it, so a later
+    // matching artist or album never comes back at all, and every count is the
     // number of tracks that landed in the window. A copy on another server is
     // the same track, so tracks are counted as `itemCount` counts them.
     const pattern = titleSearchPattern(search);
@@ -199,14 +199,14 @@ async function searchType(
   }
 
   // Series (or artist) scope: one row per show, grouped and counted in SQL.
-  // This took the first 100 matching EPISODE rows (ordered by the episode's own
-  // title) and grouped them in JS, so a long show whose episode titles sort
-  // first filled the window and a second matching show was never returned at
-  // all — the Exceptions dialog could not find it to protect it — and every
-  // "N eps" was the number of rows that landed in the window. Keyed on series
-  // identity (`seriesKey`; a legacy row without one keys on its title the way
-  // `resolveSeriesKey` would) so two same-titled shows list separately, and a
-  // copy on another server is the same episode (see `itemCount`).
+  // Grouping a window of matching EPISODE rows (ordered by the episode's own
+  // title) in JS would let a long show whose episode titles sort first fill
+  // it, so a second matching show is never returned at all — the Exceptions
+  // dialog cannot find it to protect it — and every "N eps" is the number of
+  // rows that landed in the window. Keyed on series identity (`seriesKey`; a
+  // legacy row without one keys on its title the way `resolveSeriesKey` would)
+  // so two same-titled shows list separately, and a copy on another server is
+  // the same episode (see `itemCount`).
   if (seriesScope && type !== "MOVIE") {
     const seriesGroup = Prisma.sql`COALESCE(mi."seriesKey", 'title:' || LOWER(TRIM(mi."parentTitle")))`;
     const groups = await prisma.$queryRaw<{ id: string; n: number }[]>`

@@ -279,8 +279,8 @@ export default function HistoryPage() {
   const [importBackfillSettled, setImportBackfillSettled] = useState(false);
   // How far that backfill has got, as a whole percentage of the archive's time
   // span, or null when no honest number exists yet. Null is NOT zero: it means
-  // the start of the archive hasn't been measured, so the note keeps its
-  // original wording rather than claiming 0%.
+  // the start of the archive hasn't been measured, so the note carries no
+  // percentage rather than claiming 0%.
   const [importBackfillPercent, setImportBackfillPercent] = useState<number | null>(null);
 
   // Pagination
@@ -927,10 +927,9 @@ export default function HistoryPage() {
               repaint inside this fixed-height block, so the filters and table
               below never shuffle as progress ticks. Gated on `syncing` alone
               rather than on the phase list, so Stop exists for the whole run
-              including the moment before the plan event lands — a sync a user
-              can't reach the brakes for is the bug this fixes. It also renders
-              above the empty state, so the "Sync Now" path gets the same
-              control. */}
+              including the moment before the plan event lands — a running sync
+              must always be stoppable. It also renders above the empty state,
+              so the "Sync Now" path gets the same control. */}
           {syncing && (
             <div className="mb-4 flex items-center gap-3 rounded-xl border border-border/60 bg-card/40 px-4 py-3">
               <div className="min-w-0 flex-1">
@@ -971,7 +970,7 @@ export default function HistoryPage() {
                   plays whose media has since been deleted can't be stored, so a
                   count-based reading of "63%" against this table's row count
                   would never add up. Without a measured span there is no honest
-                  number, so the note keeps its original wording rather than
+                  number, so the note carries no percentage rather than
                   showing 0%. */}
               {importBackfillPercent === null
                 ? "Still importing older history in the background."

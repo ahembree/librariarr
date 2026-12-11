@@ -355,30 +355,24 @@ function TracearrLiveImportLine({
  * Whether the Tracearr archive behind a mapped server has finished importing.
  *
  * Tracearr serves history newest-first, so a large archive is imported by
- * walking backwards through ~1,600 pages in five-minute slices on the job
- * queue — it keeps running long after the mapping was made and this page was
- * closed. Until this line existed the only evidence was a row count creeping
- * up on the History page, which is the "how do I know once the Tracearr data
- * has fully synced?" gap: a count that is still growing cannot tell you
- * whether it is nearly done or barely started, only the persisted completion
- * flag can.
+ * walking backwards in five-minute slices on the job queue — it keeps running
+ * long after the mapping was made and this page was closed. A row count that
+ * is still growing cannot say whether the import is nearly done or barely
+ * started; only the persisted completion flag can.
  *
- * A run in progress takes precedence over all of these (`TracearrLiveImportLine`),
- * so the server shows one import readout, never two.
- *
- * Otherwise, four distinct renderings, because collapsing any two of them lies:
+ * A run in progress takes precedence (`TracearrLiveImportLine`), so the server
+ * shows one import readout, never two. Otherwise, four distinct renderings:
  *   - complete            → the finished line (a count, no bar)
  *   - no rows yet         → "waiting", not "0 plays imported"
  *   - fraction is a number→ a determinate bar at that percentage
- *   - fraction is null    → the original indeterminate line
- * The last two are the subtle pair: `backfillFraction` null means the far edge
- * of the archive hasn't been measured yet, so no honest percentage exists —
- * drawing an empty bar there would tell the user "0% done" when the truth is
- * "not known yet". A REAL zero (measured, no span covered) does get the bar.
+ *   - fraction is null    → the indeterminate line
+ * `backfillFraction` null means the far edge of the archive hasn't been
+ * measured yet: an empty bar there would say "0% done" when the truth is "not
+ * known yet". A REAL zero (measured, no span covered) does get the bar.
  *
  * Renders nothing without a status: the endpoint reports only mapped servers,
  * so a native-history server and the moment before the first status response
- * both correctly show no line rather than a placeholder.
+ * show no line rather than a placeholder.
  */
 function TracearrImportStatusLine({ status }: { status: TracearrImportStatus | undefined }) {
   if (!status) return null;

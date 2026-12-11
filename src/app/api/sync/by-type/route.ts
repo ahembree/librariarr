@@ -41,17 +41,16 @@ export const POST = withSession(async (session, request: NextRequest) => {
     // Each library job's row exists from the moment the sync is asked for,
     // exactly as in `/api/servers/[id]/sync`: MAIN_QUEUE is serial, so these
     // jobs can wait behind a Tracearr backfill slice, another server's sync or
-    // a lifecycle run, and with no row until the worker reached them the
-    // library page's Sync button saw no RUNNING/PENDING job on its first poll
-    // and reported the sync finished while it had not started.
+    // a lifecycle run, and with no row until the worker reaches them the
+    // library page's Sync button would see no RUNNING/PENDING job on its first
+    // poll and report the sync finished before it has started.
     //
     // One row per library job, each carried in its own payload and claimed by
     // that job (see `claimSyncJob`). A row shared by the server's library jobs
-    // was claimed by the first and completed with it, so the button stopped
-    // spinning between libraries — before a Series request that had joined a
-    // queued Movies row synced anything at all — and a Stop pressed then could
-    // not reach the libraries still queued. Now a queued row is PENDING until
-    // its own job runs, and Stop ends every PENDING row.
+    // would be claimed by the first and completed with it, so the button would
+    // stop spinning between libraries and a Stop pressed then could not reach
+    // the libraries still queued. A queued row is PENDING until its own job
+    // runs, and Stop ends every PENDING row.
     //
     // A row is reused only for the job it already belongs to: a keyed enqueue
     // replaces a still-queued job's payload, so a repeated request for the same

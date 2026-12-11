@@ -125,8 +125,7 @@ async function loadSortedSeasons(sf: ServerFilter, searchParams: URLSearchParams
   const sortOrder = searchParams.get("sortOrder") || "asc";
 
   // Aggregated in SQL rather than by loading every episode row (with its
-  // `summary` text) into Node and folding in JS: measured on a 28k-episode
-  // library that path took ~310 ms per request and shipped a paragraph per
+  // `summary` text) into Node and folding in JS, which ships a paragraph per
   // episode across the wire to keep one per season. Same shape as the series
   // listing: a NARROW aggregate and a DISTINCT ON representative row, run in
   // parallel — see /api/media/series/grouped for why they are not one query.

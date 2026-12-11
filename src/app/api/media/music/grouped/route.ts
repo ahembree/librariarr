@@ -198,9 +198,8 @@ async function loadSortedArtists(
       JOIN "Library" l ON mi."libraryId" = l.id
       WHERE ${conditions.join("\n        AND ")}`;
 
-  // "First" in track order. The fold took the first non-null value in whatever
-  // order the rows arrived (the query had no ORDER BY); artist-level fields
-  // are the same on every track, so this keeps that answer and makes it stable.
+  // "First" in track order. Artist-level fields are the same on every track,
+  // so the order does not change the answer; it makes it stable.
   const trackOrder = `"albumTitle", "seasonNumber", "episodeNumber", id`;
   const first = (col: string) => firstNonNullSql(col, trackOrder);
 
@@ -272,7 +271,7 @@ async function loadSortedArtists(
     ),
     // Read beside the aggregate only when every artist is returned; a page or
     // a filtered listing reads presence after paging, for the artists it
-    // returns (the scan across the whole library was the slowest part).
+    // returns (the scan across the whole library is the slowest part).
     sf.isSingleServer || presenceAfterPaging ? null : getServerPresenceByGroup("MUSIC", sf.serverIds),
   ]);
 

@@ -280,13 +280,11 @@ async function loadSortedSeries(
   const sortOrder = searchParams.get("sortOrder") || "asc";
   const startsWith = searchParams.get("startsWith");
 
-  // One SQL GROUP BY for every server count. This was the multi-server path
-  // only; a single-server install loaded every episode row into Node — with
-  // its `summary` and `parentSummary` prose — and aggregated in JS, then kept
-  // one non-null value per show out of hundreds it had transferred. Measured on
-  // a 28k-episode library: ~320 ms per request versus ~40 ms for the aggregate
-  // below, on the page every series view opens with. The only thing the two
-  // server counts differ on is the `dedupCanonical` conjunct.
+  // One SQL GROUP BY for every server count, a single server included: loading
+  // every episode row into Node — with its `summary` and `parentSummary` prose
+  // — and aggregating in JS transfers hundreds of values per show to keep one,
+  // on the page every series view opens with. The only thing the two server
+  // counts differ on is the `dedupCanonical` conjunct.
   const artworkServerId =
     sf.preferredArtworkServerId ?? sf.preferredTitleServerId ?? "";
 
@@ -381,12 +379,11 @@ async function loadSortedSeries(
   // is NARROW — counts, sums, maxes and a handful of scalar firsts — and the
   // representative row (artwork, summary, genres) is picked by a separate
   // DISTINCT ON. Folding the wide text columns into the aggregate as ordered
-  // `array_agg`s made the GroupAggregate carry 800-byte rows through a dozen
-  // per-group sorts: measured on 28k episodes, 150 ms for the single statement
-  // versus ~70 ms wall for the pair. The resolution label is computed once per
-  // row in a subquery pinned with `OFFSET 0`; inlined, the planner substitutes
-  // the regex CASE into each of the six FILTER clauses and evaluates it six
-  // times per row.
+  // `array_agg`s makes the GroupAggregate carry 800-byte rows through a dozen
+  // per-group sorts, which is slower than the pair. The resolution label is
+  // computed once per row in a subquery pinned with `OFFSET 0`; inlined, the
+  // planner substitutes the regex CASE into each of the six FILTER clauses and
+  // evaluates it six times per row.
   //
   // `ORDER BY group_key`: the list is sorted below with a stable sort, so this
   // is the order of ties — shows with equal episode counts, or two same-titled

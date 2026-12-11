@@ -342,8 +342,8 @@ async function handlePendingGrouped(request: NextRequest, userId: string) {
     // 2. The matches of action-enabled rule sets — their keys only. Once the
     // scheduler has run nearly every match already has a PENDING action, and
     // loading every match's `itemData` snapshot and media row just to drop it
-    // was the slowest part of this route: measured on 10.8k matches, 640–900 ms
-    // against ~35 ms for the keys. The full rows are read for those left.
+    // would be the slowest part of this route by far. The full rows are read
+    // for those left.
     prisma.ruleMatch.findMany({
       where: { ruleSet: { userId, enabled: true, actionEnabled: true, actionType: { not: null } } },
       select: { id: true, ruleSetId: true, mediaItemId: true },

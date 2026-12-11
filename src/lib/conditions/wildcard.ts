@@ -2,22 +2,22 @@
  * Glob-style matching for the wildcard operators (`*` = any run of characters,
  * `?` = exactly one), case-insensitive and anchored at both ends.
  *
- * It used to compile the pattern to a RegExp (`*` → `.*`). Every `*` is then a
+ * The pattern is never compiled to a RegExp (`*` → `.*`). Every `*` would be a
  * backtracking point, so a pattern with a handful of them — `*******~`, or
  * `*a*a*a*a*b` — costs time exponential in their number against a value that
  * almost matches, and the match runs synchronously on the event loop once per
- * library item: seven stars took 1.9 s for ONE 49-character title. The value
- * is a rule's, and the AI assistant's `search_media` tool passes one a model
- * chose, so text a media server controls could ask for it.
+ * library item. The value is a rule's, and the AI assistant's `search_media`
+ * tool passes one a model chose, so text a media server controls could ask
+ * for it.
  *
  * This matcher backtracks to the most recent `*` only, which is enough for a
  * glob (an earlier `*` taking more never helps once the literal run after it
  * has matched at its leftmost position), so the cost is bounded by
  * `pattern.length × value.length` whatever the pattern.
  *
- * It answers exactly as the RegExp did, because destructive rules are written
- * against that behaviour (`tests/unit/conditions/wildcard.test.ts` compares the
- * two on random input):
+ * It answers exactly as that RegExp would, because destructive rules are
+ * written against that behaviour (`tests/unit/conditions/wildcard.test.ts`
+ * compares the two on random input):
  *  - neither `*` nor `?` matches a line terminator, as `.` does not;
  *  - `?` is one UTF-16 code unit;
  *  - case folds as the `i` flag does without `u`: one code unit to its

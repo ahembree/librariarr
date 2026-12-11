@@ -41,8 +41,8 @@
  *   shape exactly. An item with no stream of the type matches neither
  *   `all` nor its negation — never swept in by a NOT. The builder has no NOT
  *   toggle on a stream query itself, but one can sit inside a negated group;
- *   dropping the NOT there turned "NOT (4K AND all audio English)" into a
- *   rule that matched 4K all-English movies.
+ *   dropping the NOT there would turn "NOT (4K AND all audio English)" into
+ *   a rule that matches 4K all-English movies.
  */
 import type { ConditionGroup, ConditionLogic } from "./types";
 

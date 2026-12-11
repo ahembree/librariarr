@@ -278,8 +278,8 @@ export async function PUT(request: NextRequest) {
       : null;
 
   // Upsert rather than update so a Plex-first deployment whose AppSettings
-  // row was never created (now fixed for new installs, but legacy data
-  // exists) can save SSO config without first poking some other setting.
+  // row was never created (legacy data; new installs create it) can save
+  // SSO config without first poking some other setting.
   // `previousSsoConfig: undefined` in the update payload means "don't
   // touch this field," preserving any earlier snapshot when this save is
   // a no-op on the writable fields.

@@ -120,20 +120,6 @@ const MATCH_ALL_WHERE: Prisma.MediaItemWhereInput = {
 };
 
 /**
- * A contains/notContains/wildcard rule with no meaningful value is
- * unconfigured. Treat it as match-nothing so partially configured rules
- * can never sweep the library.
- *
- * For contains/notContains: an empty multi-select (`""`, `"|"`, whitespace-only)
- *   means no values are selected — `notContains <nothing>` would otherwise be
- *   vacuously true and match every item with a non-empty field.
- * For matchesWildcard/notMatchesWildcard: an empty pattern (`""`,
- *   whitespace-only) means no pattern was supplied. Treating it as the
- *   regex `^$` would make `notMatchesWildcard ""` match every item with a
- *   non-empty field. `*` is intentional (matches everything) and is NOT
- *   treated as unconfigured.
- */
-/**
  * Run the rule-dispatcher safety guards in the canonical order:
  *
  *   1. Unconfigured contains / notContains / wildcard → match-nothing.
@@ -156,6 +142,20 @@ function validateRulePreamble(
   return null;
 }
 
+/**
+ * A contains/notContains/wildcard rule with no meaningful value is
+ * unconfigured. Treat it as match-nothing so partially configured rules
+ * can never sweep the library.
+ *
+ * For contains/notContains: an empty multi-select (`""`, `"|"`, whitespace-only)
+ *   means no values are selected — `notContains <nothing>` would otherwise be
+ *   vacuously true and match every item with a non-empty field.
+ * For matchesWildcard/notMatchesWildcard: an empty pattern (`""`,
+ *   whitespace-only) means no pattern was supplied. Treating it as the
+ *   regex `^$` would make `notMatchesWildcard ""` match every item with a
+ *   non-empty field. `*` is intentional (matches everything) and is NOT
+ *   treated as unconfigured.
+ */
 export function isUnconfiguredContainsRule(operator: string, value: string | number): boolean {
   if (operator === "contains" || operator === "notContains") {
     return String(value).split("|").map((s) => s.trim()).filter(Boolean).length === 0;
@@ -304,8 +304,8 @@ const dateHandler: FieldHandler = (operator, value, field, negate) => {
     }
     // Day boundaries are computed in UTC (setUTCDate / UTC-midnight day-start)
     // so Phase-1 windows align with Phase 2's UTC `toISOString().split("T")[0]`
-    // day comparison — on non-UTC deployments local-tz boundaries disagreed
-    // and dropped items the in-memory phase would have matched.
+    // day comparison — on non-UTC deployments local-tz boundaries would
+    // disagree and drop items the in-memory phase matches.
     case "equals": {
       const dayStart = new Date(String(value));
       const dayEnd = new Date(dayStart);
@@ -344,7 +344,7 @@ const numericHandler: FieldHandler = (operator, value, field, negate) => {
   switch (operator) {
     // Positive operators on nullable column: applyNegateNullable wraps with
     // OR null on negate. For non-nullable columns (playCount) the helper is
-    // a no-op so behavior is unchanged.
+    // a no-op.
     case "equals":
       return applyNegateNullable(field, { [field]: numValue }, negate);
     case "greaterThan":
@@ -426,38 +426,34 @@ const episodeNumberHandler: FieldHandler = (operator, value, field, negate) => {
 const resolutionHandler: FieldHandler = () => {
   // Resolution comparisons need normalizeResolutionLabel (height-style DB
   // values like "1024p" must compare as "1080P"), which SQL IN-lists cannot
-  // express — raw-value lists made Phase 1 disagree with Phase 2 in both
-  // directions (e.g. `notContains 1080P` matched a "1024p" item in SQL but
+  // express — raw-value lists would make Phase 1 disagree with Phase 2 in both
+  // directions (e.g. `notContains 1080P` matches a "1024p" item in SQL but
   // not in memory). hasResolutionRules routes every resolution rule through
   // the in-memory phase; the prefilter treats this {} as EXTERNAL.
   return {};
 };
 const genreLabelsHandler: FieldHandler = () => {
   // `genre`, `labels` and `country` are JSONB arrays, and Phase 2's
-  // `matchArrayField` compares them case-INsensitively — the deliberate,
-  // regression-tested behavior, matching how every scalar text field compares
-  // (`mode: "insensitive"` in Phase 1, lowercased in Phase 2).
+  // `matchArrayField` compares them case-INsensitively, as every scalar text
+  // field compares (`mode: "insensitive"` in Phase 1, lowercased in Phase 2).
   //
   // Prisma's `array_contains` is the only array predicate available here and it
   // is case-SENSITIVE, with no insensitive form: matching `["Action"]` against
   // "action" needs `EXISTS (SELECT 1 FROM jsonb_array_elements_text(genres) e
   // WHERE lower(e) = lower($1))`, which a typed `MediaItemWhereInput` cannot
-  // express. So the two phases disagreed on any value whose case differed from
-  // the stored tag — and `notContains` / `notEquals` disagreed by matching
-  // EVERYTHING in SQL while matching almost nothing in memory. That is not
-  // hypothetical: `/api/media/distinct-values` builds the enumerable dropdown
-  // with a case-sensitive `SELECT DISTINCT`, so a multi-server library lists
-  // "Sci-Fi" and "sci-fi" as separate options and picking either one silently
-  // missed the other server's copies in the SQL-only path.
+  // express. A SQL clause would disagree with Phase 2 on any value whose case
+  // differs from the stored tag — `notContains` / `notEquals` by matching
+  // EVERYTHING in SQL while matching almost nothing in memory. The case does
+  // differ in practice: `/api/media/distinct-values` builds the enumerable
+  // dropdown with a case-sensitive `SELECT DISTINCT`, so a multi-server library
+  // lists "Sci-Fi" and "sci-fi" as separate options.
   //
-  // Route every operator through the in-memory phase instead, exactly like
+  // So every operator goes through the in-memory phase, exactly like
   // `resolutionHandler` above and for the same reason (SQL cannot express the
   // normalization). `hasArrayFieldRules` forces Phase 2 in both engines; the
-  // pre-filter treats this {} as EXTERNAL, so it stays a superset. Routing the
-  // whole field — rather than just the value comparisons — also settles
-  // isNull/isNotNull, where Phase 1 tested only `Prisma.DbNull` and so read a
-  // stored empty array `[]` as "not empty" while `matchArrayField` reads it as
-  // empty.
+  // pre-filter treats this {} as EXTERNAL, so it stays a superset. That covers
+  // isNull/isNotNull too: a `Prisma.DbNull` test reads a stored empty array
+  // `[]` as "not empty", while `matchArrayField` reads it as empty.
   return {};
 };
 
@@ -543,6 +539,10 @@ const textGenericHandler: FieldHandler = (operator, value, field, negate) => {
   return applyNegate(clause, negate);
 };
 
+/** External-id sources written by sync — the finite domain hasExternalId
+ *  wildcards match against (both phases use the same list). */
+const KNOWN_EXTERNAL_ID_SOURCES = ["TMDB", "TVDB", "IMDB", "MUSICBRAINZ"] as const;
+
 /**
  * hasExternalId presence check via the `externalIds` relation. The "value"
  * is the source name (TMDB, TVDB, IMDB, MUSICBRAINZ) for the per-source
@@ -550,22 +550,17 @@ const textGenericHandler: FieldHandler = (operator, value, field, negate) => {
  *
  * isNull / isNotNull are VALUELESS — the builder clears the value when one is
  * selected — so they ask about the id LIST instead: "no external ids at all"
- * / "at least one", matching every other list-shaped field. They used to be
- * aliased onto notEquals/equals, which compared against the cleared value and
- * emitted `{ none: { source: "" } }` — true for every row, so "Is Empty"
- * matched the whole library. Phase 2 built the same vacuous comparison, so
- * the phases agreed and nothing detected the sweep. Keep this in step with
- * `matchExternalIdField` in ./external-id-eval.
+ * / "at least one", matching every other list-shaped field. Aliased onto
+ * notEquals/equals they would compare against the cleared value and emit
+ * `{ none: { source: "" } }` — true for every row, so "Is Empty" would match
+ * the whole library. Keep this in step with `matchExternalIdField` in
+ * ./external-id-eval.
  */
-/** External-id sources written by sync — the finite domain hasExternalId
- *  wildcards match against (both phases use the same list). */
-const KNOWN_EXTERNAL_ID_SOURCES = ["TMDB", "TVDB", "IMDB", "MUSICBRAINZ"] as const;
-
 const hasExternalIdHandler: FieldHandler = (operator, value, _field, negate) => {
   // hasExternalId is enumerable, so the UI offers `contains`/`notContains`
   // as a multi-select over sources (e.g. "TMDB|IMDB"). Without these cases
-  // the handler returned {} and, with no detector to trigger Phase 2, swept
-  // the whole library. Treat them as source list-membership.
+  // the handler would return {} and, with no detector to trigger Phase 2,
+  // sweep the whole library. Treat them as source list-membership.
   const sources = String(value).split("|").map((v) => v.trim()).filter(Boolean);
   let clause: Prisma.MediaItemWhereInput;
   switch (operator) {
@@ -635,19 +630,20 @@ const streamRelationHandler: FieldHandler = (operator, value, field, negate) => 
   // bypasses `negate` there rather than flipping to true. The positive
   // operators get that for free in SQL — nothing to equal. Every other shape
   // does not: a bare `NOT { streams: { some: … } }` is satisfied by a row with
-  // no such stream at all, or only an Unknown one, so Phase 1 admitted items
-  // Phase 2 rejects. Because Phase 2 only runs when something else in the rule
-  // set demands it (a wildcard, an Arr field, …), the same rule matched a
-  // DIFFERENT set depending on an unrelated rule beside it — on a DELETE rule
-  // set, a different set of files.
+  // no such stream at all, or only an Unknown one, which Phase 2 rejects.
+  // Because Phase 2 only runs when something else in the rule set demands it
+  // (a wildcard, an Arr field, …), an unguarded clause would make the same
+  // rule match a DIFFERENT set depending on an unrelated rule beside it — on a
+  // DELETE rule set, a different set of files.
   //
   // So the guard is applied ONCE, to the finished clause, AFTER `negate`:
   // `hasKnownLanguage AND (predicate, possibly negated)` is exactly Phase 2's
   // "no known language → false, negate not applied". ANDing it into the
-  // individual `notEquals`/`notContains` branches instead left the `negate:
-  // true` forms of all four operators failing open — `NOT (audioLanguage
-  // equals German)` matched every item with no audio track, and a group-level
-  // NOT produces exactly that via pushDownGroupNegation.
+  // individual `notEquals`/`notContains` branches instead would leave the
+  // `negate: true` forms of all four operators failing open — `NOT
+  // (audioLanguage equals German)` would match every item with no audio
+  // track, and a group-level NOT produces exactly that via
+  // pushDownGroupNegation.
   //
   // isNull / isNotNull are excluded: they ARE the has-a-known-value question,
   // and they already agree with Phase 2 in both negate directions.
@@ -731,9 +727,9 @@ const watchedByUserHandler: FieldHandler = (operator, value, _field, negate) => 
   let clause: Prisma.MediaItemWhereInput;
   switch (operator) {
     // `escapeLike`, like every other insensitive `equals` here (see its doc):
-    // un-escaped, `_` in a username was a wildcard in SQL and a literal in
-    // Phase 2, so the same rule matched different sets depending on whether
-    // anything else forced in-memory re-evaluation. The `in:` branches below
+    // un-escaped, `_` in a username is a wildcard in SQL and a literal in
+    // Phase 2, so the same rule would match different sets depending on whether
+    // anything else forces in-memory re-evaluation. The `in:` branches below
     // stay unescaped — Prisma compiles those to `LOWER(col) IN (LOWER(…))`.
     case "equals":
       clause = { watchHistory: { some: { ...COMPLETED_PLAY_FILTER, serverUsername: { equals: escapeLike(strVal), mode: "insensitive" } } } };
@@ -798,9 +794,8 @@ export const STREAM_COUNT_FIELDS = new Set(["audioStreamCount", "subtitleStreamC
 
 /**
  * Convert a single rule into a Prisma WHERE clause (Phase 1). Shared by the
- * lifecycle rule engine (`ruleToWhereClause`) and the query builder
- * (`queryRuleToWhere`) — the two were byte-for-byte equivalent because their
- * field classifiers (`isExternalField`/`isExternalQueryField`,
+ * lifecycle rule engine and the query builder, whose field classifiers
+ * (`isExternalField`/`isExternalQueryField`,
  * `isCrossSystemField`/`isCrossSystemQueryField`) resolve to the same sets.
  *
  * Fields handled only in Phase 2 return `{}` (no constraint): external

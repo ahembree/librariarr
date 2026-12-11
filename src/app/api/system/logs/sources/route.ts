@@ -5,11 +5,9 @@ import { prisma } from "@/lib/db";
 export const GET = withSession(async () => {
   // The distinct sources, walked down the `source` index one value at a time
   // (a "loose index scan": each step asks for the first source after the
-  // last). Prisma's `distinct` is applied in Node — it read every log row's
-  // id and source and kept the first of each — and a GROUP BY still visits
-  // every index entry; this costs one index probe per source. Measured on
-  // 500k rows with 40 sources: ~530 ms for `distinct`, ~28 ms for GROUP BY,
-  // ~2 ms for this.
+  // last). Prisma's `distinct` is applied in Node — it reads every log row's
+  // id and source and keeps the first of each — and a GROUP BY still visits
+  // every index entry; this costs one index probe per source.
   const sources = await prisma.$queryRaw<{ source: string }[]>`
     WITH RECURSIVE s AS (
       (SELECT source FROM "LogEntry" ORDER BY source LIMIT 1)
