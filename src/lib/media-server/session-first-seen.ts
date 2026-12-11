@@ -5,10 +5,9 @@ import type { MediaSession } from "./types";
  * one-shot sessions list route: when each session was first seen, and the last
  * detail either route observed for it.
  *
- * Previously each route kept its own map; the list route stamped `now` on every
- * call, so hitting it (e.g. a manual refresh) reset the displayed duration of
- * streams the SSE route had been timing. Sharing one map keeps the value
- * stable across both.
+ * With a map per route, a call to the list route (e.g. a manual refresh)
+ * would stamp `now` and reset the displayed duration of streams the SSE route
+ * had been timing. Sharing one map keeps the value stable across both.
  *
  * Keyed "serverId:sessionId". Not persisted — a restart resets durations, which
  * is acceptable for a live view.

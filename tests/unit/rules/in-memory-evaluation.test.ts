@@ -101,6 +101,17 @@ describe("stream language / codec fields", () => {
     expect(ev({ id: "3", streams: [audio(null, null)] }, rule("streamAudioCodec", "isNull"))).toBe(true);
     expect(ev({ id: "3" }, rule("subtitleLanguage", "isNull", "", { negate: true }))).toBe(false);
   });
+
+  it("a stream with no codec has nothing to compare", () => {
+    // Phase 1's SQL never matches a NULL codec, so Phase 2 must not either:
+    // not as the empty string, and not through a wildcard that matches anything.
+    const noCodec = { id: "4", streams: [audio("English", null)] };
+    expect(ev(noCodec, rule("streamAudioCodec", "equals", ""))).toBe(false);
+    expect(ev(noCodec, rule("streamAudioCodec", "matchesWildcard", "*"))).toBe(false);
+    expect(ev(noCodec, rule("streamAudioCodec", "notEquals", "aac"))).toBe(true);
+    // An empty-string codec is a stored value and still compares.
+    expect(ev({ id: "5", streams: [audio("English", "")] }, rule("streamAudioCodec", "equals", ""))).toBe(true);
+  });
 });
 
 describe("stream count fields", () => {
@@ -237,8 +248,9 @@ describe("date fields", () => {
   });
 
   it("missing or invalid dates", () => {
-    // An unparseable date is not "empty" to isNull (only null/""), but no comparison can match it.
-    expect(ev({ id: "2", addedAt: "garbage" }, rule("addedAt", "isNull"))).toBe(false);
+    // An unparseable date is missing: empty to isNull, and no comparison can match it.
+    expect(ev({ id: "2", addedAt: "garbage" }, rule("addedAt", "isNull"))).toBe(true);
+    expect(ev({ id: "2", addedAt: "garbage" }, rule("addedAt", "isNotNull"))).toBe(false);
     expect(ev({ id: "2", addedAt: "garbage" }, rule("addedAt", "after", "2000-01-01"))).toBe(false);
     expect(ev({ id: "2", addedAt: "garbage" }, rule("addedAt", "notEquals", "2000-01-01"))).toBe(true);
     expect(ev({ id: "2" }, rule("addedAt", "before", "2024-01-01"))).toBe(false);

@@ -20,13 +20,13 @@ import { invalidateMediaCaches } from "@/lib/cache/invalidate";
  * the preferred title server, then the oldest. Disabling a server without
  * deleting its data keeps its items; if one of them stayed canonical, every
  * query that combines `dedupCanonical = true` with the enabled-server scope
- * (the multi-server listings, the Seerr request stats) lost the title entirely.
+ * (the multi-server listings, the Seerr request stats) would lose the title.
  * Groups that exist only on disabled servers still get a canonical copy.
  *
- * Only rows whose flag actually changes are written. The previous form set the
- * flag on EVERY row the user owns on every call — after every full and
- * incremental sync — which rewrote (and re-indexed) a whole library's worth of
- * tuples to change, usually, nothing.
+ * Only rows whose flag actually changes are written: setting it on EVERY row
+ * the user owns on every call — after every full and incremental sync — would
+ * rewrite (and re-index) a whole library's worth of tuples to change, usually,
+ * nothing.
  *
  * `options.dedupKeys` limits the recompute to those groups. A caller that knows
  * exactly which rows it wrote (the incremental sync) passes the keys of every
@@ -83,15 +83,16 @@ export async function recomputeCanonical(
  * Plex copy — the same item on a Plex server, by `dedupKey` — and clears them
  * where the group has no Plex copy left.
  *
- * Only Plex lists each provider's score, so a listing reading its canonical
- * copy (`dedupCanonical`, which may well be the Jellyfin one) filtered, sorted
- * and showed a title with a Plex copy as unrated, and a rule judged the
- * Jellyfin copy of a film on a score its Plex copy had. Each column takes the
- * first score among the group's Plex copies: an enabled server first, then
- * the canonical copy, then the lowest id. Plex rows keep their own. Only rows
- * whose values change are written; `dedupKeys` scopes it like the flags.
+ * Only Plex lists each provider's score, so without this a listing reading its
+ * canonical copy (`dedupCanonical`, which may well be the Jellyfin one)
+ * filters, sorts and shows a title with a Plex copy as unrated, and a rule
+ * cannot judge the Jellyfin copy of a film on the score its Plex copy has.
+ * Each column takes the first score among the group's Plex copies: an enabled
+ * server first, then the canonical copy, then the lowest id. Plex rows keep
+ * their own. Only rows whose values change are written; `dedupKeys` scopes it
+ * like the flags.
  */
-export async function mirrorProviderRatings(
+async function mirrorProviderRatings(
   client: Prisma.TransactionClient,
   userId: string,
   dedupKeys: string[] | null,
@@ -176,7 +177,6 @@ async function writeCanonicalFlags(
  * Used after migration or when items were synced before dedupKey was added.
  */
 export async function backfillDedupKeys(userId?: string): Promise<number> {
-  // Fetch items missing dedupKey in batches
   const BATCH_SIZE = 1000;
   let totalUpdated = 0;
   let hasMore = true;
@@ -230,9 +230,9 @@ export async function backfillDedupKeys(userId?: string): Promise<number> {
 
     // External ids for every type whose key reads them — movies (TMDB/IMDB)
     // and episodes (the stored series-level TVDB). Loading them for movies alone
-    // gave a backfilled episode `series:<title>:sXeY` where the sync writes
-    // `series:tvdb:<id>:sXeY`, so the two copies never deduped. Track keys read
-    // no external id.
+    // would give a backfilled episode `series:<title>:sXeY` where the sync writes
+    // `series:tvdb:<id>:sXeY`, so the two copies would never dedup. Track keys
+    // read no external id.
     const keyedIds = items
       .filter((i) => i.type === "MOVIE" || i.type === "SERIES")
       .map((i) => i.id);
@@ -314,7 +314,7 @@ export async function backfillSeriesKeys(userId?: string): Promise<number> {
  */
 const LEGACY_TRACK_GROUPS_PER_BATCH = 500;
 
-export interface LegacyTrackRekeyResult {
+interface LegacyTrackRekeyResult {
   /** Rows given their new key (every batch that committed). */
   rekeyed: number;
   /**
@@ -326,21 +326,19 @@ export interface LegacyTrackRekeyResult {
 }
 
 /**
- * Re-key every track whose dedupKey predates the album.
- *
- * Track keys gained the album (`music:<artist>:<title>` became
- * `track:<artist>:<album>:<title>`). The old key folded a song's studio, live
- * and compilation versions into one group, so deduplicated listings showed one
- * of them. A row still carrying it is re-keyed here rather than staying wrong
+ * Re-key every track whose dedupKey predates the album: the legacy
+ * `music:<artist>:<title>` becomes `track:<artist>:<album>:<title>`. The
+ * legacy key folds a song's studio, live and compilation versions into one
+ * group, so a row still carrying it is re-keyed here rather than staying wrong
  * until a full sync of its server: at startup, and after a restore (a backup
  * taken before the change brings the old keys back).
  *
  * **In place, never through NULL.** Each batch computes the new key and writes
  * it over the old one in one statement. Clearing every legacy key first and
- * re-keying afterwards left whatever a failed batch did not reach — a deadlock
- * with a music sync the worker had started, say — without a key until the next
- * boot: a keyless row is canonical by default, so its copies showed twice, and
- * an exception on one copy stopped protecting the others.
+ * re-keying afterwards would leave whatever a failed batch does not reach — a
+ * deadlock with a music sync, say — without a key until the next boot: a
+ * keyless row is canonical by default, so its copies show twice, and an
+ * exception on one copy stops protecting the others.
  *
  * **Atomic and retryable per batch.** The key write and the canonical recompute
  * of the groups it touched (the old keys and the new ones) share a transaction,
@@ -352,7 +350,7 @@ export interface LegacyTrackRekeyResult {
  * **Resumable.** The rows themselves are the cursor: each batch selects keys
  * still in the old shape, so the next run picks up exactly what is left.
  */
-export async function rekeyLegacyTrackKeys(): Promise<LegacyTrackRekeyResult> {
+async function rekeyLegacyTrackKeys(): Promise<LegacyTrackRekeyResult> {
   let rekeyed = 0;
   try {
     for (;;) {

@@ -11,7 +11,7 @@ import { apiLogger } from "@/lib/logger";
 /**
  * The answer when the media server cannot list its libraries (offline, a
  * rejected token, a 5xx). The client throws the raw AxiosError; left to escape
- * the handler it became a bare 500 and a dump of the request — headers and
+ * the handler it becomes a bare 500 and a dump of the request — headers and
  * all — in the container log.
  */
 function librariesUnavailable(serverName: string, error: unknown) {
@@ -93,8 +93,8 @@ export const PUT = withSession(async (
   );
 
   // The server's library list, asked for once — on the first library this
-  // request has no row for, and only then. It was fetched again for every such
-  // library, so enabling five new libraries made five identical requests.
+  // request has no row for, and only then — so enabling five new libraries
+  // makes one request, not five identical ones.
   let serverLibraries: ReturnType<ReturnType<typeof createMediaServerClient>["getLibraries"]> | null = null;
   const loadServerLibraries = () =>
     (serverLibraries ??= createMediaServerClient(server.type, server.url, server.accessToken, {

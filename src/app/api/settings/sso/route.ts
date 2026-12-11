@@ -188,9 +188,9 @@ export async function PUT(request: NextRequest) {
   // will be usable afterwards. Without this, an admin who set up SSO-only
   // login (plexLoginEnabled=false, localAuthEnabled=false) could disable
   // SSO and end up with no login methods at all.
-  // Parenthesised: without them `&&` bound only to the OIDC test, so in
-  // forward-auth mode a stored user header read as "SSO was usable" even with
-  // SSO off, and any save then hit the lockout refusal below.
+  // Parenthesised: without them `&&` binds only to the OIDC test, so in
+  // forward-auth mode a stored user header reads as "SSO was usable" even with
+  // SSO off, and any save then hits the lockout refusal below.
   const wasSsoUsable =
     !!current.ssoEnabled &&
     (current.ssoMode === "OIDC"
@@ -278,8 +278,8 @@ export async function PUT(request: NextRequest) {
       : null;
 
   // Upsert rather than update so a Plex-first deployment whose AppSettings
-  // row was never created (now fixed for new installs, but legacy data
-  // exists) can save SSO config without first poking some other setting.
+  // row was never created (legacy data; new installs create it) can save
+  // SSO config without first poking some other setting.
   // `previousSsoConfig: undefined` in the update payload means "don't
   // touch this field," preserving any earlier snapshot when this save is
   // a no-op on the writable fields.

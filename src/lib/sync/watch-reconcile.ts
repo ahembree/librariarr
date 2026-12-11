@@ -7,54 +7,46 @@ import { completedPlaySql } from "@/lib/media/watch-completion";
  * ALL-users record of plays) and the two denormalized columns the rule/query
  * engines actually read: `MediaItem.playCount` and `MediaItem.lastPlayedAt`.
  *
- * Why this exists: those columns were only ever written by the *item* sync,
- * which derives them from the media server's per-item metadata — and that
- * metadata is scoped to the **authenticated account**:
+ * The *item* sync derives those columns from the media server's per-item
+ * metadata, which is scoped to the **authenticated account**:
  *
  *  - Plex: `viewCount`/`lastViewedAt` on `/library/sections/…` reflect the
  *    admin token's own views. Plays by other Plex Home / shared users are only
  *    visible through `/status/sessions/history/all`.
  *  - Jellyfin/Emby: `UserData` is fetched with the admin `UserId`, so plays
- *    by any other Jellyfin user never reached these columns at all.
+ *    by any other Jellyfin user are not in it.
  *
- * `WatchHistory`, by contrast, is populated from the server-wide, per-user
- * history (`getDetailedWatchHistory`). So the History page could show an
- * episode played two months ago while `lastPlayedAt` — and therefore the
- * `seriesLastPlayedAt` / `Series Last Played` aggregate, `playCount`,
- * `watchedEpisodeCount` and `watchedEpisodePercentage` — still reported the
- * admin's own view from two years earlier, silently arming lifecycle rules
- * against series someone in the household is actively watching.
+ * `WatchHistory` is populated from the server-wide, per-user history
+ * (`getDetailedWatchHistory`). Without the reconcile, `lastPlayedAt` — and
+ * therefore the `seriesLastPlayedAt` / `Series Last Played` aggregate,
+ * `playCount`, `watchedEpisodeCount` and `watchedEpisodePercentage` — would
+ * report only the admin's own views, arming lifecycle rules against series
+ * someone else in the household is watching.
  *
  * Both helpers are **monotonic**: they only ever move a play count up or a
  * play date forward, mirroring the `Math.max(metadata, history)` the item sync
- * already applies. A media server that prunes its history can therefore never
- * make an item look *less* recently watched than we know it to be — the safe
- * direction for an engine that deletes files.
+ * applies. A media server that prunes its history can therefore never make an
+ * item look *less* recently watched than we know it to be — the safe direction
+ * for an engine that deletes files.
  *
  * ## Two provenances, one rule: only completed plays count
  *
- * `WatchHistory` rows now arrive from two sources (`WatchHistory.source`):
+ * `WatchHistory` rows arrive from two sources (`WatchHistory.source`):
  *
  *  - `NATIVE` — the media server's own history (`getDetailedWatchHistory()`).
  *    Every server only reports plays it considers finished, so a native row IS
- *    a play; its `watched` column is null because there is nothing to qualify.
- *  - `TRACEARR` — Tracearr's `/api/v2/public/history`. A Tracearr record is an
- *    **aggregate over a resume chain**, not a finished-play event: it exists
- *    from the moment playback starts, and `watched` only flips true once the
- *    chain crosses Tracearr's per-media-type completion threshold. A row can
- *    therefore describe a 4%-watched abandoned play, or a stream still running
- *    right now.
+ *    a play; its `watched` column is null.
+ *  - `TRACEARR` — Tracearr's `/api/v2/public/history`. A record is an
+ *    **aggregate over a resume chain**: it exists from the moment playback
+ *    starts, and `watched` only flips true once the chain crosses Tracearr's
+ *    per-media-type completion threshold. A row can therefore describe a
+ *    4%-watched abandoned play, or a stream still running.
  *
  * So both aggregates below count only rows where `watched IS DISTINCT FROM
- * false` — i.e. `watched = true` (a completed Tracearr play) or `watched IS
- * NULL` (a native row, unchanged behaviour). Counting a `watched = false` row
- * would be wrong in two compounding ways: it inflates `playCount`, and —
- * because these writes are monotonic `GREATEST` — a single abandoned play
- * would pin `lastPlayedAt` to "just now" **permanently**, with no later sync
- * able to walk it back. Those are the two columns `seriesLastPlayedAt`,
- * `watchedEpisodeCount` and `watchedEpisodePercentage` are derived from, so
- * the failure mode is not a cosmetic one: it silently disarms (or arms) rules
- * that delete files.
+ * false` (`completedPlaySql`): a completed Tracearr play or a native row. A
+ * `watched = false` row would inflate `playCount`, and — because these writes
+ * are monotonic `GREATEST` — pin `lastPlayedAt` to "just now" **permanently**,
+ * disarming (or arming) rules that delete files.
  */
 
 interface WatchCountEntry {
@@ -76,7 +68,7 @@ export async function loadWatchCountsFromHistory(
    * The library being written. Required because the map is keyed by rating
    * key, and `@@unique([libraryId, ratingKey])` makes that unique only within a
    * library — the same server can hold one key in two, and an unscoped
-   * aggregate summed both items' plays into both.
+   * aggregate would sum both items' plays into both.
    */
   libraryId: string,
 ): Promise<Map<string, WatchCountEntry>> {
@@ -89,14 +81,13 @@ export async function loadWatchCountsFromHistory(
  * full sync feeds `buildItemData` instead of a live scan of the server's whole
  * play history.
  *
- * That scan (Plex's `/status/sessions/history/all`) used to run at the start of
- * every full sync and then AGAIN in the watch-history pass the same sync ends
- * with, which re-reads the identical endpoint to rewrite `WatchHistory` and
- * reconciles both columns from it. Reading the stored rows here costs one query
- * per library and no server round trip; the trailing pass still brings the
- * plays recorded since the last sync. Per library for the reason
- * `loadWatchCountsFromHistory` takes one: a rating key is unique only within a
- * library.
+ * That scan (Plex's `/status/sessions/history/all`) is what the watch-history
+ * pass the same sync ends with reads to rewrite `WatchHistory` and reconcile
+ * both columns, so running it here too would read the endpoint twice. Reading
+ * the stored rows costs one query per library and no server round trip; the
+ * trailing pass still brings the plays recorded since the last sync. Per
+ * library for the reason `loadWatchCountsFromHistory` takes one: a rating key
+ * is unique only within a library.
  */
 export async function loadLibraryWatchCountsFromHistory(
   serverId: string,
@@ -117,8 +108,8 @@ async function aggregateStoredPlays(
   // documented in the file header, and the reason this function matters as much
   // as `reconcileWatchStateFromHistory`: the map it returns is fed straight into
   // `buildItemData`, which maxes it into the very same `playCount` /
-  // `lastPlayedAt` columns. Fixing only the reconcile would leave the next
-  // incremental sync re-inflating both from partial Tracearr rows. Keep the two
+  // `lastPlayedAt` columns. A looser predicate here would have the next
+  // incremental sync re-inflate both from partial Tracearr rows. Keep the two
   // predicates in lockstep.
   const rows = await prisma.$queryRawUnsafe<
     Array<{ ratingKey: string; plays: bigint | number; lastWatched: Date | null }>
@@ -176,15 +167,10 @@ export async function reconcileWatchStateFromHistory(
   const mediaItemIds = scoped ? [...new Set(options.mediaItemIds)] : [];
   if (scoped && mediaItemIds.length === 0) return 0;
 
-  // `"watched" IS DISTINCT FROM false` restricts the aggregate to plays that
-  // actually happened: `true` (a Tracearr chain past its completion threshold)
-  // or `NULL` (a native row — the server only reports finished plays, so those
-  // count exactly as they always did). A Tracearr row for a 4%-watched
+  // Completed plays only (see the file header): a Tracearr row for an
   // abandoned play, or for a stream that is playing right now, is stored and
-  // shown on the History page but must not reach these columns — the writes
-  // below are monotonic `GREATEST`, so one such row would pin `lastPlayedAt`
-  // to "just now" forever. Mirrors the predicate in
-  // `loadWatchCountsFromHistory`; change both or neither.
+  // shown on the History page but must not reach these columns. Mirrors the
+  // predicate in `loadWatchCountsFromHistory`; change both or neither.
   const updated = await prisma.$executeRawUnsafe(
     `UPDATE "MediaItem" mi
         SET "playCount" = GREATEST(mi."playCount", hist."plays"),

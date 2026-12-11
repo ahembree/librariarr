@@ -825,8 +825,8 @@ export default function SettingsPage() {
     try {
       const response = await bundleOf(bundleRef).get("/api/settings/lifecycle-schedule");
       // The route answers the fields at the top level, not under `settings` as
-      // the sync schedule's does: read under `settings`, a stored schedule was
-      // never shown, and both pickers read "Every 6 hours" whatever was saved.
+      // the sync schedule's does: read under `settings`, a stored schedule is
+      // never shown, and both pickers read "Every 6 hours" whatever is saved.
       const data = (await response.json()) as {
         lifecycleDetectionSchedule?: string;
         lastScheduledLifecycleDetection?: string | null;
@@ -895,9 +895,9 @@ export default function SettingsPage() {
 
   // ─── Initial data loading ───
 
-  // Each tab renders as soon as its OWN data is in. The page used to wait for
-  // every tab's — two dozen requests, including the GitHub release check
-  // behind system info — so the slowest of them decided when anything showed.
+  // Each tab renders as soon as its OWN data is in, so the slowest of the
+  // page's two dozen requests (the GitHub release check behind system info
+  // among them) does not decide when anything shows.
   // The open tab's requests go out first (the browser serves a handful of
   // same-origin requests at a time, in the order they were made) and the other
   // tabs load behind them, so switching tabs afterwards is still instant —
@@ -1071,8 +1071,8 @@ export default function SettingsPage() {
   // `failed` re-read the list and a reconnect's resync covers a gap. Armed by
   // a pending request as well as by a job row: between pressing Sync and the
   // first refetch that sees the new row, `hasActiveSync` is still false, so
-  // with the stream down nothing refetched at all and the button spun to its
-  // 5-minute timeout.
+  // with the stream down nothing would refetch at all and the button would
+  // spin to its 5-minute timeout.
   const pollServers = hasActiveSync || activeSyncingServer !== null;
   useFallbackPoll(() => { void fetchServers(); }, 15000, pollServers);
 
@@ -1082,11 +1082,10 @@ export default function SettingsPage() {
   // the status endpoint — which stays the single place the readout is computed,
   // so the event carries no figures to disagree with it.
   //
-  // Polling was the wrong shape twice over: it moved on a fixed clock rather
-  // than when anything changed, and it was gated on the backfill being
-  // incomplete — so a forward-pass import on an already-backfilled server, which
-  // is most syncs, updated nothing at all while the server rows beside it
-  // refreshed every two seconds.
+  // A poll is the wrong shape twice over: it moves on a fixed clock rather
+  // than when anything changes, and one gated on the backfill being
+  // incomplete shows nothing for a forward-pass import on an
+  // already-backfilled server, which is most syncs.
   useRealtime("tracearr:import-progress", () => {
     if (!hasTracearrInstance) return;
     void fetchTracearrImportStatus();
@@ -1220,9 +1219,9 @@ export default function SettingsPage() {
   const syncServer = async (serverId: string, libraryKey?: string) => {
     const id = ++syncRequestSeq.current;
     setSyncRequest({ id, serverId, requestedAt: null });
-    // Every exit ends THIS request only. Matching on the server id let the
-    // first press's 5-minute timer cancel a second press on the same server,
-    // and an error on one request cleared whichever request was current.
+    // Every exit ends THIS request only. Matching on the server id would let
+    // the first press's 5-minute timer cancel a second press on the same
+    // server, and an error on one request clear whichever request is current.
     const release = () => setSyncRequest((current) => (current?.id === id ? null : current));
     try {
       const res = await fetch(`/api/servers/${serverId}/sync`, {

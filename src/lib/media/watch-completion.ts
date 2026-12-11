@@ -10,10 +10,10 @@ import type { Prisma } from "@/generated/prisma/client";
  * type completion threshold (85% by default), and false while it is a partial
  * or still-in-progress view.
  *
- * Before Tracearr, every row in the table was a completed play, and several
- * consumers were written against that assumption. Storing partial plays
- * silently redefines what those consumers mean unless they all adopt the same
- * predicate — so it lives here, once, in both the SQL and Prisma dialects:
+ * With only NATIVE rows every row in the table is a completed play, and a
+ * consumer can read it as one. Partial plays stored beside them silently
+ * redefine what each consumer means unless they all adopt the same predicate
+ * — so it lives here, once, in both the SQL and Prisma dialects:
  *
  *  - `watch-reconcile.ts` rolls rows into `MediaItem.playCount`/`lastPlayedAt`,
  *    the columns the lifecycle and query engines read to arm DELETE actions.

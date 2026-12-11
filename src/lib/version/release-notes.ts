@@ -210,7 +210,7 @@ export function splitReleaseItemScope(item: string): { scope: string | null; tex
 export type ReleaseSectionKind = "breaking" | "features" | "fixes" | "performance" | "other";
 
 /** The kinds in the order a release lists them: breaking changes first. */
-export const RELEASE_SECTION_KIND_ORDER: ReleaseSectionKind[] = [
+const RELEASE_SECTION_KIND_ORDER: ReleaseSectionKind[] = [
   "breaking",
   "features",
   "fixes",

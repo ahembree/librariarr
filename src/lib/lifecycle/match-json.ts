@@ -5,12 +5,12 @@
  * A match's `itemData` is the whole item row detection saw — about 2 KB per
  * movie, more for a show or artist with its member ids — and the Matches page
  * reads every match. Parsing each one into an object only to serialise it
- * straight back cost ~550 ms on 11.4k matches, against ~280 ms for reading the
- * text and splicing the timestamp in.
+ * straight back is slower than reading the text and splicing the timestamp
+ * in.
  *
- * The result parses to exactly what the spread produced. A snapshot that
+ * The result parses to exactly what the spread produces. A snapshot that
  * already holds a `detectedAt` key keeps it in place and takes the stamp's
- * value, as the spread did, because a JSON parser keeps the first position of
+ * value, as in the spread, because a JSON parser keeps the first position of
  * a repeated key and its last value. Anything that is not a JSON object
  * (a legacy null, say) goes through the spread itself.
  */

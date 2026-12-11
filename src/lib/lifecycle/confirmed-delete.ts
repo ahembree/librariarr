@@ -5,10 +5,9 @@
  * Sonarr's bulk episode-file delete, Lidarr's bulk track-file delete and
  * Radarr's movie-file delete move each file into the recycle bin INSIDE the
  * request. With the recycle bin on another mount that is a copy of every file,
- * and a large selection (a long-running show's seasons) outlived the client's
- * timeout while the app went on deleting: the action was recorded FAILED
- * ("Sonarr did not answer in time (/api/v3/episodefile/bulk): ECONNABORTED")
- * for files that were in fact deleted.
+ * and a large selection (a long-running show's seasons) outlives the client's
+ * timeout while the app goes on deleting: failing the action on that timeout
+ * would record FAILED for files that are in fact deleted.
  *
  * So the files go a chunk at a time (each request a bounded amount of work),
  * and a chunk whose request went unanswered is confirmed rather than failed:
@@ -24,7 +23,7 @@ import { isHostLevelFailure } from "@/lib/lifecycle/unreachable-instances";
 import { logger } from "@/lib/logger";
 
 /** Files per delete request. */
-export const FILE_DELETE_CHUNK = 25;
+const FILE_DELETE_CHUNK = 25;
 /** The longest an unanswered chunk is waited for, however steadily its files go. */
 export const DELETE_CONFIRM_TIMEOUT_MS = 60 * 60_000;
 /**

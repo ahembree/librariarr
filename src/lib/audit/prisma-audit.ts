@@ -373,7 +373,7 @@ async function readBefore(delegate: Delegate | undefined, operation: string, arg
  * that transaction and is not bounded: it waits on nothing the transaction
  * holds, and abandoning it would leave the transaction's connection busy.
  */
-export const BEFORE_READ_TIMEOUT_MS = 2_000;
+const BEFORE_READ_TIMEOUT_MS = 2_000;
 
 async function withinBeforeReadTimeout<T>(read: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;

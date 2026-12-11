@@ -7,15 +7,12 @@ import { wildcardToRegex } from "./wildcard";
  * rule-set names), and every operator asks a question about that list.
  *
  * SHARED by the lifecycle rule engine and the query engine, for the same reason
- * `array-field-eval.ts` and `external-id-eval.ts` exist: the four fields
- * previously carried four hand-written operator switches (two of them
- * duplicated byte-for-byte across both engines), and they drifted.
- * `matchedByRuleSet` and `seerrRequestedBy` were missing `matchesWildcard` /
- * `notMatchesWildcard` entirely while `arrTag` and `watchedByUser` had them —
- * the rule and query builders offer the operators on all four (they are text
- * fields), so those two rules fell through to the `default` and matched
- * NOTHING, in both directions and with no error. "Requested By does not match
- * *service-account*" silently returned an empty set instead of nearly the whole
+ * `array-field-eval.ts` and `external-id-eval.ts` exist: one operator switch
+ * serves all four fields. The rule and query builders offer the same operators
+ * on all four (they are text fields), and an operator one field's switch
+ * lacked would fall through to the `default` and match NOTHING, in both
+ * directions and with no error — "Requested By does not match
+ * *service-account*" would return an empty set instead of nearly the whole
  * library.
  *
  * Returns the PRE-negate result for a known operator, or `null` for an unknown

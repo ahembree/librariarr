@@ -356,7 +356,8 @@ describe("taskList", () => {
     await expect(
       (taskList[TASK_CLEANUP_ACTIONS] as (p: unknown, h: unknown) => Promise<void>)({}, helpers),
     ).resolves.toBeUndefined();
-    expect(lifecycleAction.deleteMany).toHaveBeenCalled();
+    // Orphan sweep + retention deletion, both before the failing step.
+    expect(lifecycleAction.deleteMany).toHaveBeenCalledTimes(2);
     expect(logger.warn).toHaveBeenCalledWith("Jobs", "Sync job cleanup failed", { error: "Error: db busy" });
   });
 });

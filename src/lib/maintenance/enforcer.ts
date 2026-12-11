@@ -37,16 +37,16 @@ let prerollRunning = false;
 //   blackout              → "blackout:scheduleId:userId:serverId:sessionId"
 // Maintenance mode and the transcode manager each keep their own timer for a
 // session ("maintenance" / "transcode"): with one shared timer, a stream that
-// had sat out most of one feature's grace period was stopped with no grace at
-// all the moment the other feature matched it instead.
+// had sat out most of one feature's grace period would be stopped with no
+// grace at all the moment the other feature matched it instead.
 const pendingTerminations = new Map<string, number>();
 
 // For "block_new_only" blackout: tracks session IDs that existed when the
 // blackout started. Keyed PER SERVER (`${userId}-${scheduleId}:${serverId}`)
 // because session IDs are only meaningful to the server that issued them —
-// a schedule-level key let whichever server answered first write the snapshot,
-// after which every other server's pre-existing sessions looked "new" and were
-// terminated on the very first tick.
+// a schedule-level key would let whichever server answered first write the
+// snapshot, after which every other server's pre-existing sessions would look
+// "new" and be terminated on the very first tick.
 const knownBlackoutSessions = new Map<string, Set<string>>();
 
 /** Snapshot key for one server under one blackout schedule. */
@@ -96,13 +96,13 @@ export function sessionMatchesCriteria(
   const isAnyTranscode = isVideoTranscode || isAudioTranscode;
   // Plex's session `Media` element describes the stream being DELIVERED, not
   // the source file: a 4K movie transcoded down to SD reports 568x320 here, so
-  // reading the session alone made "4K Transcoding" miss every downscale — the
-  // exact case it exists to catch. Prefer the synced library item's resolution,
-  // which is the source. Jellyfin/Emby report the library item's own
-  // dimensions, so their session values are already the source and the
-  // fallback stays correct for them (and for anything not synced yet). The
-  // fallback classifies with the sync's own tiers, so an unsynced item is 4K
-  // exactly when its synced row would be.
+  // reading the session alone would make "4K Transcoding" miss every
+  // downscale — the exact case it exists to catch. Prefer the synced library
+  // item's resolution, which is the source. Jellyfin/Emby report the library
+  // item's own dimensions, so their session values are already the source and
+  // the fallback stays correct for them (and for anything not synced yet).
+  // The fallback classifies with the sync's own tiers, so an unsynced item is
+  // 4K exactly when its synced row would be.
   const is4K = sourceResolution
     ? normalizeResolutionLabel(sourceResolution) === "4K"
     : normalizeResolutionFromDimensions(session.mediaWidth, session.mediaHeight) === "4k";
@@ -113,8 +113,8 @@ export function sessionMatchesCriteria(
   if (criteria.audioTranscoding && isAudioTranscode) return true;
   // "4K Transcoding" targets the expensive case: 4K *video* being re-encoded.
   // A 4K file whose audio alone is transcoded direct-streams the video and
-  // costs the server almost nothing, so it must not match here — it used to,
-  // which silently killed cheap streams. Users who do want those caught pick
+  // costs the server almost nothing, so it must not match here: that would
+  // silently kill cheap streams. Users who do want those caught pick
   // "Audio Transcoding" or "Any Transcoding".
   if (criteria.fourKTranscoding && isVideoTranscode && is4K) return true;
   if (criteria.remoteTranscoding && isAnyTranscode && isRemote) return true;
@@ -133,9 +133,9 @@ export function isBlackoutActive(schedule: ScheduleWindow): boolean {
 // The preroll path the enforcer last applied to each Plex server ("" once it
 // cleared it), keyed by server id, to avoid redundant Plex API calls. Per
 // server, not per user: keyed by user, a Plex server added or re-enabled while
-// a schedule was active was skipped as "already applied" until the desired path
-// next changed. `userId` is the server's owner, for the cleanup once that user
-// has no enabled schedule left.
+// a schedule is active would be skipped as "already applied" until the desired
+// path next changed. `userId` is the server's owner, for the cleanup once that
+// user has no enabled schedule left.
 //
 // `serverValue` is what the server reported holding right after the enforcer
 // set `path` — the value a later read is compared with, so a server that
@@ -147,8 +147,8 @@ const lastPrerollPath = new Map<string, { userId: string; path: string; serverVa
  * a path it applied (`ownPaths` — the cached one and every schedule's path).
  * A preroll set by hand in Plex, or by a preset's Apply, is left alone. The
  * cache is in memory, so after a restart it is empty and the enforcer cannot
- * know what it set; unconditionally clearing then wiped a manual preroll on
- * every Plex server the moment no schedule was active.
+ * know what it set; unconditionally clearing would then wipe a manual preroll
+ * on every Plex server the moment no schedule is active.
  */
 async function clearPrerollIfOurs(
   client: { getPrerollSetting?(): Promise<string>; clearPreroll?(): Promise<void> },
@@ -185,7 +185,7 @@ export async function processPrerollSchedules() {
       where: { enabled: true },
       // A total order (PREROLL_SCHEDULE_ORDER): every schedule starts at
       // priority 0 and a recurring one may overlap a dated one, so ordering by
-      // priority alone let Postgres' row order pick the winner of a tie.
+      // priority alone would let Postgres' row order pick the winner of a tie.
       orderBy: PREROLL_SCHEDULE_ORDER,
       include: {
         user: {
@@ -202,8 +202,9 @@ export async function processPrerollSchedules() {
 
     // No early return when there are no schedules: the cleanup below, which
     // clears a preroll the enforcer set for a user who has no enabled schedule
-    // left, has to run then too. Returning here skipped it exactly when the last
-    // schedule was deleted or disabled, so its preroll stayed on Plex for good.
+    // left, has to run then too. Returning here would skip it exactly when the
+    // last schedule is deleted or disabled, so its preroll would stay on Plex
+    // for good.
 
     // Group by user
     const byUser = new Map<string, { servers: typeof schedules[0]["user"]["mediaServers"]; schedules: typeof schedules }>();
@@ -233,8 +234,8 @@ export async function processPrerollSchedules() {
       // A server whose cached path differs needs the change. While a schedule
       // is active, a server the cache says already has it is checked too: the
       // cache only records what the enforcer sent, so a value Plex changed on
-      // its own (it has been seen to replace the path with "undefined") stayed
-      // wrong for the rest of the window. Clearing stays cache-only.
+      // its own (it has been seen to replace the path with "undefined") would
+      // stay wrong for the rest of the window. Clearing stays cache-only.
       const outdated = servers.filter(
         (server) => desiredPath !== "" || lastPrerollPath.get(server.id)?.path !== desiredPath,
       );
@@ -351,10 +352,10 @@ interface EnforcedServer {
 
 /**
  * One tick's view of each server's sessions: fetched once, shared by the
- * maintenance/transcode loop and every active blackout schedule. Each used to
- * call `getSessions()` itself, so a server under maintenance with two blackout
- * windows open was asked three times a tick — and on a session-changed push
- * the tick runs every couple of seconds.
+ * maintenance/transcode loop and every active blackout schedule. With each
+ * calling `getSessions()` itself, a server under maintenance with two blackout
+ * windows open would be asked three times a tick — and on a session-changed
+ * push the tick runs every couple of seconds.
  *
  * A session terminated earlier in the tick is left out of what later loops
  * see, so a second loop never stops it again (logging a failure, or a second
@@ -404,7 +405,7 @@ function createTickSessions() {
  * pass (a blackout's `terminate_immediate`, a maintenance grace period starting
  * late). It runs as one coalesced catch-up pass, like the realtime manager's
  * `reconcile()`. The interval's own tick passes `catchUp: false` and is simply
- * skipped while a pass runs, as before.
+ * skipped while a pass runs.
  */
 export async function runEnforcerTick({ catchUp = true }: { catchUp?: boolean } = {}) {
   if (isRunning) {
@@ -518,7 +519,7 @@ async function runEnforcerPass() {
               for (const session of sessions) {
                 // A session with no id can't be tracked or terminated, and an
                 // empty id would collide multiple sessions onto one pending key
-                // and issue a futile terminate(""). Plex now falls back to the
+                // and issue a futile terminate(""). Plex falls back to the
                 // item sessionKey, so this is defensive.
                 if (!session.sessionId) continue;
                 const sessionKey = `maint:${settings.userId}:${server.id}:${session.sessionId}`;
@@ -553,7 +554,7 @@ async function runEnforcerPass() {
                 // resolve ITS source resolution so we neither terminate the
                 // 1080p copy of a 4K title nor miss the 4K copy of an item
                 // synced as 1080p. Guarded and best-effort — any failure falls
-                // back to the item-level value (prior behavior).
+                // back to the item-level value.
                 if (
                   transcodeEnabled &&
                   criteria.fourKTranscoding &&
@@ -749,10 +750,11 @@ async function runEnforcerPass() {
                         `Blackout "${schedule.name}": session "${session.username}" (${formatSessionMediaTitle(session)}) pending termination (delay: ${blackoutDelayMs / 1000}s)`
                       );
                       // Deliver the actual warning where the server can show one
-                      // (Jellyfin/Emby). Without this, warn_then_terminate never
-                      // warned — the viewer's first and only signal was the
-                      // stream stopping. On Plex notifySession is undefined and
-                      // the grace delay is the only "warning" possible.
+                      // (Jellyfin/Emby). Without this, warn_then_terminate would
+                      // never warn — the viewer's first and only signal would
+                      // be the stream stopping. On Plex notifySession is
+                      // undefined and the grace delay is the only "warning"
+                      // possible.
                       if (client.notifySession) {
                         client
                           .notifySession(session.sessionId, blackoutMsg)

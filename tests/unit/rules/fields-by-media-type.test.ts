@@ -3,9 +3,7 @@ import { getMatchedCriteriaForItems } from "@/lib/rules/lifecycle-engine";
 import type { ArrMetadata, ArrDataMap, SeerrMetadata, SeerrDataMap } from "@/lib/rules/lifecycle-engine";
 import type { LifecycleRule, LifecycleRuleGroup } from "@/lib/rules/types";
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 function makeRule(overrides: Partial<LifecycleRule> & Pick<LifecycleRule, "field" | "operator" | "value">): LifecycleRule {
   return { id: "r1", condition: "AND", ...overrides };
@@ -47,9 +45,7 @@ function matched(
   return getMatchedCriteriaForItems(items, rules, type, arrData, seerrData);
 }
 
-// ---------------------------------------------------------------------------
 // 1. Standard fields produce same results across MOVIE, SERIES, MUSIC
-// ---------------------------------------------------------------------------
 
 describe("Standard fields across media types", () => {
   const types: Array<"MOVIE" | "SERIES" | "MUSIC"> = ["MOVIE", "SERIES", "MUSIC"];
@@ -132,9 +128,7 @@ describe("Standard fields across media types", () => {
   }
 });
 
-// ---------------------------------------------------------------------------
 // 2. External ID source per type
-// ---------------------------------------------------------------------------
 
 describe("Arr external ID source per type", () => {
   const arrMeta = makeArrMeta({ tags: ["keep"], monitored: true });
@@ -238,9 +232,7 @@ describe("Seerr external ID source per type", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 3. Seerr cross-type evaluation
-// ---------------------------------------------------------------------------
 
 describe("Seerr fields with SERIES type", () => {
   const tvdbId = "81189";
@@ -348,9 +340,7 @@ describe("Seerr fields with MUSIC type", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 4. Arr field type isolation
-// ---------------------------------------------------------------------------
 
 describe("Movie-only Arr fields return false for SERIES type", () => {
   const tvdbId = "305288";
@@ -442,9 +432,7 @@ describe("Series-only Arr fields return false for MOVIE type", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 5. Series aggregate field isolation
-// ---------------------------------------------------------------------------
 
 describe("Series aggregate fields return false for MOVIE type", () => {
   const movieItems = [
@@ -505,9 +493,7 @@ describe("Series aggregate fields return false for MUSIC type", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 6. Stream fields across types
-// ---------------------------------------------------------------------------
 
 describe("Stream fields are type-agnostic", () => {
   const streamItem = [

@@ -33,9 +33,9 @@ const TERMINAL_STATUSES = new Set(["COMPLETED", "FAILED", "CANCELLED"]);
  * Decided by TIME, not by job identity or status alone. `syncJobs[0]` is the
  * server's newest job, which for every sync after the first is the previous
  * run's COMPLETED row at the moment the button is pressed — reading its status
- * cleared the spinner before this run existed. Comparing ids against the list
- * the page happened to hold was no better: a list that had missed an event
- * named an older job, so the newer finished one read as "ours". A job stamped
+ * would clear the spinner before this run exists. Comparing ids against the
+ * list the page happens to hold is no better: a list that missed an event
+ * names an older job, so the newer finished one reads as "ours". A job stamped
  * `startedAt` at or after the server's `requestedAt` was started after the
  * enqueue, on the same clock, so it cannot be the previous run.
  */

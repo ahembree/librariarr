@@ -10,11 +10,11 @@ const LIST_REFETCH_DEBOUNCE_MS = 300;
  * (its filters, sort or server).
  *
  * Changes are debounced, so ticking three resolutions in a row fetches once.
- * The FIRST fetch is not: the pages used to debounce it too, so every visit
- * waited 300 ms before asking for anything. It runs in a microtask — outside
- * the effect body, where its loading state is set, but before the browser lays
- * out and paints the skeleton, which a `setTimeout(0)` waited behind (15–40 ms
- * after the page's other requests had gone out, measured).
+ * The FIRST fetch is not, so a visit does not wait 300 ms before asking for
+ * anything. It runs in a microtask — outside the effect body, where its
+ * loading state is set, but before the browser lays out and paints the
+ * skeleton, which a `setTimeout(0)` waits behind (15–40 ms after the page's
+ * other requests have gone out).
  */
 export function useListFetch(fetchList: () => void, debounceMs = LIST_REFETCH_DEBOUNCE_MS): void {
   // Set when a fetch has started, not when the effect runs: Strict Mode runs

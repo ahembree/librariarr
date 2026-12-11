@@ -60,7 +60,7 @@ afterAll(async () => {
 });
 
 describe("Lifecycle Rules CRUD", () => {
-  // ---- GET /api/lifecycle/rules ----
+  // GET /api/lifecycle/rules
 
   describe("GET /api/lifecycle/rules", () => {
     it("returns 401 without auth", async () => {
@@ -125,7 +125,7 @@ describe("Lifecycle Rules CRUD", () => {
     });
   });
 
-  // ---- POST /api/lifecycle/rules ----
+  // POST /api/lifecycle/rules
 
   describe("POST /api/lifecycle/rules", () => {
     it("returns 401 without auth", async () => {
@@ -467,7 +467,7 @@ describe("Lifecycle Rules CRUD", () => {
     });
   });
 
-  // ---- PUT /api/lifecycle/rules/[id] ----
+  // PUT /api/lifecycle/rules/[id]
 
   describe("PUT /api/lifecycle/rules/[id]", () => {
     it("returns 401 without auth", async () => {
@@ -917,7 +917,7 @@ describe("Lifecycle Rules CRUD", () => {
     });
   });
 
-  // ---- DELETE /api/lifecycle/rules/[id] ----
+  // DELETE /api/lifecycle/rules/[id]
 
   describe("DELETE /api/lifecycle/rules/[id]", () => {
     it("returns 401 without auth", async () => {
@@ -1090,9 +1090,7 @@ describe("Lifecycle Rules CRUD", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Audit regressions — action configuration must target the right Arr family
-// ---------------------------------------------------------------------------
 
 describe("action configuration validation", () => {
   const base = (serverId: string) => ({
@@ -1168,9 +1166,7 @@ describe("action configuration validation", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Season and episode criteria need series scope off
-// ---------------------------------------------------------------------------
 
 describe("season and episode criteria", () => {
   const seasonRule = { id: "r1", field: "seasonsBehindLatest", operator: "greaterThanOrEqual", value: 2, condition: "AND" };

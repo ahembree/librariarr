@@ -12,17 +12,17 @@
 export const ARTIST_KEY_SQL = `LOWER(TRIM(mi."parentTitle"))`;
 
 /** What the album listings show for a track with no album / no artist, and the group it falls in. */
-export const UNKNOWN_ALBUM = "Unknown Album";
+const UNKNOWN_ALBUM = "Unknown Album";
 export const UNKNOWN_ARTIST = "Unknown Artist";
 
 /**
  * The album a track groups under, as every album view groups it — the All
  * Albums tab (`artist::album`), the artist page's album cards, the album page
  * that opens from them and the artist card's `albumCount`: lower-cased and
- * trimmed, a missing or blank title in the "Unknown Album" group. The album
- * page matched the exact stored spellings instead, so an album merged from
- * "Abbey Road" and "abbey road " listed fewer tracks than its card, and the
- * "Unknown Album · 12 tracks" card opened an empty page.
+ * trimmed, a missing or blank title in the "Unknown Album" group. A view
+ * matching the exact stored spellings instead would list fewer tracks than
+ * its card for an album merged from "Abbey Road" and "abbey road ", and open
+ * an empty page from the "Unknown Album · 12 tracks" card.
  */
 export function albumTitleKeySql(col: string): string {
   return `LOWER(COALESCE(NULLIF(TRIM(${col}), ''), '${UNKNOWN_ALBUM}'))`;
@@ -56,7 +56,7 @@ export function albumTitleDisplay(albumTitle: string | null): string {
 
 /**
  * A track's audio-codec chip label: upper-cased, `Unknown` when missing or
- * blank — what the JS fold these listings replaced computed per track.
+ * blank.
  */
 export function audioCodecLabelSql(col: string): string {
   return `COALESCE(UPPER(NULLIF(${col}, '')), 'Unknown')`;

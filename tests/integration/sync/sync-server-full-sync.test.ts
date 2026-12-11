@@ -609,7 +609,7 @@ describe("traversal and cancellation", () => {
     expect(await prisma.mediaItem.count({ where: { id: old.id } })).toBe(1);
     // Items were written, so listings must refresh.
     expect(eventBus.emit).toHaveBeenLastCalledWith(expect.objectContaining({ type: "sync:completed", userId: user.id }));
-    expect(invalidateMediaCaches).toHaveBeenCalled();
+    expect(invalidateMediaCaches).toHaveBeenCalledOnce();
   });
 
   it("skips a library disabled after the sync started instead of writing to it", async () => {
@@ -827,7 +827,9 @@ describe("status line and memory housekeeping", () => {
 
     await syncMediaServer(server.id, undefined, { skipWatchHistory: true });
 
-    expect(gc).toHaveBeenCalled();
+    // Called, with no arguments. How many phase boundaries collect is the
+    // sync's own business, so the count is not pinned.
+    expect(gc).toHaveBeenCalledWith();
     expect((await latestJob(server.id)).status).toBe("COMPLETED");
   });
 });

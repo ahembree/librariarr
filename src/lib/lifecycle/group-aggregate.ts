@@ -13,10 +13,10 @@ import { prisma } from "@/lib/db";
  * That shape difference is visible: `MediaTable` picks its title format off
  * `matchedEpisodes`, so a row without it falls into the per-episode branch and
  * renders "The Show — Pilot" where a properly aggregated row renders
- * "The Show". The rules-preview table merges rows from two endpoints, so the
- * mismatch showed up as removed series rendering differently from added ones.
+ * "The Show". The rules-preview table merges rows from two endpoints, so a
+ * mismatch shows up as removed series rendering differently from added ones.
  *
- * These helpers are shared by every such route so the two can't drift again.
+ * These helpers are shared by every such route so the routes can't drift.
  * Totals are recomputed from the members' CURRENT rows rather than read out of
  * the stored snapshot, so a preview reflects the library as it is now.
  */

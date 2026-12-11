@@ -54,7 +54,7 @@ export interface SavedRuleSet {
   createdAt: string;
 }
 
-export interface ArrInstance {
+interface ArrInstance {
   id: string;
   name: string;
   url: string;
@@ -113,7 +113,7 @@ export function playHistoryFaultOf(s: ServerRow): PlayHistoryFault {
   return null;
 }
 
-export function toRuleEditorServer(s: ServerRow): RuleEditorServer {
+function toRuleEditorServer(s: ServerRow): RuleEditorServer {
   return {
     id: s.id,
     name: s.name,
@@ -159,7 +159,7 @@ export function integrationsFrom(body: InstancesBody): RuleEditorIntegrations {
 
 /**
  * "Matched By Rule Set" offers every rule set's name. The distinct-values
- * route reads them at the time it answered; built from the rule sets held
+ * route reads them at the time it answers; built from the rule sets held
  * here it follows a save or a delete on this page without re-reading that
  * route (a scan of every item and stream).
  */

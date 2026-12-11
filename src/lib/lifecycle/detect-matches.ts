@@ -246,24 +246,25 @@ async function planActionCarryOver(
  * lists in its `copies` (so the carry-over below moves that match onto it
  * rather than a newly matching third copy taking over), else the lowest id —
  * never whichever row the engine returned first. The rule diff ranks the same
- * three tiers (`copyRank`) so its preview agrees. Its query is unordered, so the
- * order changes whenever a sync rewrites a row, and each swap re-keyed the
- * match: the incremental run deleted one copy's match and created the other's,
- * which cancelled the PENDING action and scheduled a new one `actionDelayDays`
- * out — restarting the countdown — while a sticky rule set kept both matches
- * and armed two actions against one Arr record.
+ * three tiers (`copyRank`) so its preview agrees. The engine's query is
+ * unordered, so its order changes whenever a sync rewrites a row, and a
+ * representative that followed it would re-key the match on each swap: the
+ * incremental run would delete one copy's match and create the other's,
+ * cancelling the PENDING action and scheduling a new one `actionDelayDays`
+ * out, while a sticky rule set would keep both matches and arm two actions
+ * against one Arr record.
  *
  * `copies` exists because RuleMatch holds only the representative while some
  * consumers work per copy: a Plex collection is written per library from the
- * matches' `libraryId`/`ratingKey`, so a rule set that both acts and feeds a
- * collection dropped the title from every other server's collection, and
- * `matchedByRuleSet` read false for the other servers' copies.
+ * matches' `libraryId`/`ratingKey`, so without it a rule set that both acts
+ * and feeds a collection would drop the title from every other server's
+ * collection, and `matchedByRuleSet` would read false for those copies.
  *
  * Members merge as the union of distinct items: the same episode on two
- * servers (same dedupKey) is ONE file in the Arr app, so keeping both copies'
- * ids doubled the size the Pending page and the deletion stats report. Only a
- * later copy's member is dropped for a key an earlier copy already has — two
- * members of one copy are never merged, even if their keys collide.
+ * servers (same dedupKey) is ONE file in the Arr app, and keeping both copies'
+ * ids would double the size the Pending page and the deletion stats report.
+ * Only a later copy's member is dropped for a key an earlier copy already
+ * has — two members of one copy are never merged, even if their keys collide.
  *
  * `tracksAsMembers`: the group is an artist's matched tracks folded into one
  * match (`groupsTracksByArtist`), each track standing for itself as a member.
@@ -389,7 +390,7 @@ const DISCARDED: DetectionResult = { items: [], count: 0, episodeIdMap: new Map(
  * persist the results to the RuleMatch table — only while the rule set is
  * still at the version the caller read (`RuleSetConfig.version`).
  *
- * Returns the enriched items (same shape as the old live matches API).
+ * Returns the enriched items.
  */
 export async function detectAndSaveMatches(
   ruleSet: RuleSetConfig,
@@ -543,10 +544,10 @@ export async function detectAndSaveMatches(
   // Every match records the id its Arr app resolves it by, alongside its title
   // and year: they are the identity both checks before an action runs compare
   // against (see match-identity.ts), and the engine returns `externalIds` only
-  // when a rule needed them. Without it the direct-execute check could not see
+  // when a rule needed them. Without it the direct-execute check cannot see
   // an id change, and a sticky rule set re-scheduling a match its rules no
-  // longer select took the id from the row as it is now, so a same-titled
-  // re-identification (Battlestar Galactica 1978 → 2004) passed both.
+  // longer select would take the id from the row as it is now, so a same-titled
+  // re-identification (Battlestar Galactica 1978 → 2004) would pass both.
   const arrIds = await arrExternalIdsOf(ruleSet.type, enrichedItems);
   for (const item of enrichedItems) {
     if (Array.isArray(item.externalIds)) continue;
@@ -566,9 +567,9 @@ export async function detectAndSaveMatches(
     // keyed as the guard keys it (`isGroupProtected`: the series' `seriesKey`;
     // the normalized artist name, told apart from a same-named artist by its
     // MusicBrainz id). Matching the exact `parentTitle` on the rule set's
-    // servers missed an exception filed on another server's copy of the show
-    // whenever the two servers titled it differently ("The Office" vs "The
-    // Office (US)").
+    // servers would miss an exception filed on another server's copy of the
+    // show whenever the two servers title it differently ("The Office" vs
+    // "The Office (US)").
     const targets = enrichedItems.map((item) => ({
       item,
       target: {
@@ -622,11 +623,11 @@ export async function detectAndSaveMatches(
             // If the representative ID itself was excepted, promote a remaining
             // member so execution-time exception checks don't cancel the action
             // for the non-excepted episodes — the LOWEST id, the same stable
-            // choice `groupSeriesResults` makes. `remainingMembers[0]` followed
+            // choice `groupSeriesResults` makes. `remainingMembers[0]` follows
             // the engine's unordered row order, which a sync rewriting any
-            // member changes: the match was re-keyed, its action cancelled and
-            // rescheduled `actionDelayDays` out, and a sticky rule set kept
-            // both and armed two actions against one series.
+            // member changes: the match would be re-keyed, its action cancelled
+            // and rescheduled `actionDelayDays` out, and a sticky rule set
+            // would keep both and arm two actions against one series.
             if (excludedIds.has(item.id as string)) {
               updated.id = remainingMembers.reduce((min, id) => (compareIds(id, min) < 0 ? id : min));
             }
@@ -669,12 +670,12 @@ export async function detectAndSaveMatches(
   // server, so we can't key on dedupCanonical). Without Arr criteria no Arr
   // metadata is fetched and every arrId is null — yet an armed action still
   // resolves its Arr record by this same external id on the rule set's one Arr
-  // instance, so a Seerr- or play-count-only rule set scheduled one action per
-  // server copy: the second DELETE failed ("not found"), file deletes counted
-  // bytes twice, and the deletion ceiling counted every title twice. In that
+  // instance, so one action per server copy would fail its second DELETE
+  // ("not found") and count the bytes and the deletion ceiling twice. In that
   // case collapse on the external id alone (only when an action is armed, so
   // collection-only rule sets keep one match per server copy), loading the id
   // for items the engine returned without external ids.
+  //
   // Every match the rule set held before this run: the copy already matched
   // stays a title's representative, a title carries over to another copy when
   // the kept one stops matching (below), and the incremental write tells new,
@@ -726,9 +727,9 @@ export async function detectAndSaveMatches(
   // Carry-over. A held match whose kept copy no longer matches, while a copy
   // it had absorbed (`itemData.copies`) still does, is the SAME title still
   // matching — the collapse above only sees copies that match in this run.
-  // Treated as a stale match plus a new one, it cancelled the pending action
-  // and scheduled a fresh one `actionDelayDays` out (restarting the countdown),
-  // and a sticky rule set kept both and armed two actions against one Arr
+  // Treated as a stale match plus a new one, it would cancel the pending action
+  // and schedule a fresh one `actionDelayDays` out (restarting the countdown),
+  // and a sticky rule set would keep both and arm two actions against one Arr
   // record. The match and its PENDING action move to the copy instead.
   // Not gated on the server count: a rule set narrowed to the copy's server
   // alone still holds the same title (and the diff previews it as retained).
@@ -844,10 +845,10 @@ export async function detectAndSaveMatches(
   // changed — a copy appeared on another server, episodes were added or
   // dropped — or whose identity did (a re-title, a new year or external id).
   // Nothing else rewrites a row the incremental run keeps, so without this a
-  // collection never learned of a new copy, the executor went on intersecting
-  // an action against the members of the day the match was made, and the
-  // direct-execute identity check compared against a snapshot no run would
-  // ever refresh (see `identityFingerprint`).
+  // collection would never learn of a new copy, the executor would go on
+  // intersecting an action against the members of the day the match was made,
+  // and the direct-execute identity check would compare against a snapshot no
+  // run ever refreshes (see `identityFingerprint`).
   const refreshed = enrichedItems.filter((item) => {
     const id = item.id as string;
     if (!existingIds.has(id)) return false;
@@ -870,7 +871,7 @@ export async function detectAndSaveMatches(
   const committed = await commitDetection(ruleSet, hasWrites ? async (tx) => {
     // The refreshed snapshots, a slice of rows per statement rather than one
     // statement per match. An UPDATE … FROM skips a row deleted since it was
-    // read, as updateMany did.
+    // read, as updateMany does.
     for (const chunk of inChunks(refreshed, REFRESH_CHUNK)) {
       await tx.$executeRawUnsafe(
         `UPDATE "RuleMatch" rm
@@ -953,7 +954,7 @@ export async function detectAndSaveMatches(
     const staleItemMap = new Map(staleItems.map((item) => [item.id, item as unknown as Record<string, unknown>]));
     // Each rule re-evaluated against the current rows of the stale matches
     // that recorded criteria — in one call, which evaluates every item on its
-    // own exactly as one call per item did.
+    // own exactly as one call per item would.
     const currentCriteriaMap = getMatchedCriteriaForItems(
       staleIds
         .filter((id) => (existingDataMap.get(id)?.matchedCriteria as unknown[] | undefined)?.length)
@@ -1031,7 +1032,7 @@ export async function detectAndSaveMatches(
 }
 
 /** Why a run reports a rule set it evaluated but whose matches it discarded. */
-export const DISCARDED_REASON =
+const DISCARDED_REASON =
   "The rule set was edited while this run evaluated it, so its results were discarded — run detection again to evaluate it as it is now.";
 
 /** A rule set a detection run could not evaluate because something threw, or whose result it discarded. */
@@ -1104,9 +1105,9 @@ export async function runDetection(
   for (const rs of ruleSets) {
     // Per-rule-set isolation, mirroring processLifecycleRules: an Arr or Seerr
     // fetch failure skips only the rule sets that need it. Without this one
-    // unreachable Seerr aborted "Re-evaluate All" midway — rule sets after it
-    // were never evaluated, and the route never scheduled actions or synced
-    // collections for the ones whose matches had already been rewritten. A
+    // unreachable Seerr would abort "Re-evaluate All" midway — rule sets after
+    // it would never be evaluated, and the route would never schedule actions
+    // or sync collections for the ones whose matches were already rewritten. A
     // single-rule-set run still surfaces the failure to its caller.
     try {
       const allServerIds = rs.user.mediaServers.map((s) => s.id);

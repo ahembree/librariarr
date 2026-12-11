@@ -339,8 +339,8 @@ const COLUMN_GROUPS: Record<string, string> = {
 
 /**
  * The visible columns, stored as a list; none stored (or an empty list) means
- * the defaults. Read through `useStoredSet`: the page wrote it with a bare
- * `localStorage.setItem`, which throws in a private window.
+ * the defaults. Read and written through `useStoredSet`: a bare
+ * `localStorage.setItem` throws in a private window.
  */
 const VISIBLE_KEY = "query-visible-columns";
 
@@ -590,11 +590,10 @@ export default function QueryPage() {
       })
       .catch(() => {});
 
-    // Every integration's instances in one request (it was one per type), and
-    // the Seerr requester names beside them (`withMetadata`, which replaced
-    // the per-instance metadata chain that waited for the Seerr list). Two
-    // requests, side by side, so a slow or unreachable Seerr instance never
-    // holds back the Arr pickers or the connection warnings.
+    // Every integration's instances in one request, not one per type, and the
+    // Seerr requester names beside them (`withMetadata`). Two requests, side
+    // by side, so a slow or unreachable Seerr instance never holds back the
+    // Arr pickers or the connection warnings.
     fetch("/api/integrations/instances")
       .then((r) => (r.ok ? r.json() : null))
       .then((data: IntegrationInstances | null) => {
@@ -618,7 +617,7 @@ export default function QueryPage() {
     fetch("/api/integrations/instances?withMetadata=1")
       .then((r) => (r.ok ? r.json() : null))
       .then((data: IntegrationInstances | null) => {
-        // Set only when an enabled instance exists, as before: with none the
+        // Set only when an enabled instance exists: with none the
         // field stays a free-text input rather than an empty dropdown.
         if (!data || enabledSeerr(data).length === 0) return;
         const users = Array.isArray(data.seerrUsers) ? data.seerrUsers : [];
@@ -1393,8 +1392,7 @@ export default function QueryPage() {
           // Circuit-breaker: a batch where failures DOMINATE and nothing executed
           // signals a systemic downstream failure (e.g. the Arr instance is down).
           // Stop rather than marching every remaining batch through the same
-          // doomed, slow (15s-timeout) calls — the old ≤1000 cap made a down
-          // instance a single failed batch; batching removed that backstop.
+          // doomed, slow (15s-timeout) calls.
           // Require failed > skipped so a batch that merely fell out of the live
           // set (mostly skipped) plus one incidental error doesn't abort a run
           // whose remaining batches are still valid.

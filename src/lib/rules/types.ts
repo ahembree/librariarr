@@ -16,26 +16,20 @@ import {
   isStreamField as _isStreamField,
   isExternalField as _isExternalField,
   isCrossSystemField as _isCrossSystemField,
-  isSeriesAggregateField as _isSeriesAggregateField,
-  isArrayField as _isArrayField,
   type Condition,
   type ConditionGroup,
   type ConditionLogic,
 } from "@/lib/conditions";
 
-export type { StreamQueryField } from "@/lib/conditions";
 export {
   STREAM_QUERY_FIELDS,
-  STREAM_TYPE_INT_MAP,
   isStreamQueryField,
   isStreamQueryGroup,
-  isStreamQueryComputedField,
-  streamQueryFieldToColumn,
 } from "@/lib/conditions";
 
 // ─── Type aliases ───────────────────────────────────────────────────────
-// `RuleField` was historically a strict union; treat it as `string` going
-// forward (matches `QueryRule.field: string` and the runtime reality).
+// `RuleField` is `string`, not a strict union (matches `QueryRule.field:
+// string` and the runtime reality).
 export type RuleField = string;
 export type LifecycleRuleCondition = ConditionLogic;
 export type LifecycleRule = Condition;
@@ -57,5 +51,3 @@ export const isSeerrField = _isSeerrField;
 export const isStreamField = _isStreamField;
 export const isExternalField = _isExternalField;
 export const isCrossSystemField = _isCrossSystemField;
-export const isSeriesAggregateField = _isSeriesAggregateField;
-export const isArrayField = _isArrayField;

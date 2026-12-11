@@ -185,9 +185,9 @@ function fillGaps(points: TimelinePoint[], bin: string, series: string[]): Timel
   while (cursor <= lastDate) {
     // Too many buckets to fill (Release Date by day across decades — the
     // dialog offers Day for every date field): return the real points as they
-    // are. This used to stop the walk at the limit and return only what it
-    // had walked, silently dropping every point after it — the most recent
-    // data first.
+    // are. Stopping the walk at the limit and returning only what it had
+    // walked would silently drop every point after it — the most recent data
+    // first.
     if (filled.length >= MAX_FILLED_BUCKETS) return points;
     const label = formatBucket(cursor, bin);
     const point = existing.get(label);

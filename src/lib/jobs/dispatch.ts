@@ -20,8 +20,7 @@ import {
  * the job is durably queued the worker retries it on its own if it fails mid-run.
  *
  * `jobKey` deduplicates pending work (e.g. the dispatcher firing again while a
- * sync is still queued), and `MAIN_QUEUE` serializes the heavy domain jobs to
- * mirror the original sequential scheduler.
+ * sync is still queued), and `MAIN_QUEUE` serializes the heavy domain jobs.
  */
 export async function dispatchScheduledJobs(): Promise<void> {
   const now = new Date();
@@ -102,7 +101,7 @@ export async function dispatchScheduledJobs(): Promise<void> {
         // unmonitor). It marks each action COMPLETED/FAILED individually, so a
         // whole-job retry could re-attempt already-applied actions and skew the
         // deletion stats. Any actions left PENDING are re-evaluated on the next
-        // scheduled execution, matching the original (non-retrying) scheduler.
+        // scheduled execution.
         const ok = await enqueueJob(
           TASK_LIFECYCLE_EXECUTION,
           { userId: settings.userId },

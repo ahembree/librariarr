@@ -37,9 +37,9 @@ export const DEAD_SYNC_RUN_ERROR = "The sync stopped without recording how it en
  * mid-sync fails the catch's FAILED update too, and the row stays RUNNING with
  * nothing left to end it. Every guard that reads a RUNNING row — the sync
  * task's "already running", the watch-history task and the incremental sync
- * ("full sync in progress"), the sync route's 409, Stop — then treated the
- * server as busy until a restart ran `cleanupOrphanedSyncJobs`. Each of them
- * calls this first. A row is live only while `live-sync-runs` holds it, and
+ * ("full sync in progress"), the sync route's 409, Stop — would then treat the
+ * server as busy until a restart runs `cleanupOrphanedSyncJobs`, so each of
+ * them calls this first. A row is live only while `live-sync-runs` holds it, and
  * a live run is never touched; the update is conditional on RUNNING, so a run
  * that ends between the read and the write keeps its own outcome.
  */

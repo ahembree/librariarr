@@ -48,7 +48,7 @@ export default async function RootLayout({
 }>) {
   // Render every page per request: its scripts carry the request's CSP nonce
   // (`src/proxy.ts`), and a page prerendered at build time would have none, so
-  // the browser would refuse to run it. Only the login pages were static.
+  // the browser would refuse to run it. Without this the login pages are static.
   await connection();
   const accent = await loadAccentColor();
   return (

@@ -64,7 +64,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
   // The episodes without their blurbs, beside the ids of the ones that have
   // one: the fold keeps one summary per season out of every episode's, so
   // reading the prose of every episode (two paragraphs each, for hundreds of
-  // episodes) to use a dozen was most of what this route transferred. The
+  // episodes) to use a dozen would be most of what this route transfers. The
   // dozen are read by id afterwards (`loadMissingSummaries`).
   const [items, summarised] = await Promise.all([
     prisma.mediaItem.findMany({
@@ -96,8 +96,8 @@ export const GET = withSession(async (session, request: NextRequest) => {
       },
       // The fold below keeps the FIRST episode carrying each field (summary, year,
       // rating, the linked item), so the rows need a fixed order: unordered,
-      // Postgres returned them in heap order and an UPDATE could change which
-      // episode's values a season showed.
+      // Postgres returns them in heap order and an UPDATE can change which
+      // episode's values a season shows.
       orderBy: [
         { seasonNumber: { sort: "asc", nulls: "last" } },
         { episodeNumber: { sort: "asc", nulls: "last" } },

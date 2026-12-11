@@ -3,8 +3,8 @@
  *
  * The cards differ in width and height, so the grid is not reshuffled while a
  * card is dragged: a sorting strategy that slides neighbours aside assumes
- * cards of one size and stretched or overlapped them, and reflowing on every
- * move made the card under the pointer change with each reflow. Instead the
+ * cards of one size and stretches or overlaps them, and reflowing on every
+ * move makes the card under the pointer change with each reflow. Instead the
  * card nearest the pointer is the target, and which half of it the pointer is
  * in says whether the dragged card goes before or after it.
  */

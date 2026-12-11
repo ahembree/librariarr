@@ -26,7 +26,7 @@ export interface UseIntegrationInstancesOptions<I extends IntegrationInstance> {
 }
 
 /** The add form above the list. */
-export interface IntegrationAddForm {
+interface IntegrationAddForm {
   open: boolean;
   form: InstanceForm;
   saving: boolean;
@@ -41,7 +41,7 @@ export interface IntegrationAddForm {
 }
 
 /** The inline edit form of one saved instance. */
-export interface IntegrationEditForm<I extends IntegrationInstance> {
+interface IntegrationEditForm<I extends IntegrationInstance> {
   /** The instance being edited, or null. */
   id: string | null;
   form: InstanceForm;
@@ -71,9 +71,7 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 /**
  * One integration type's instances on Settings → Integrations: the add form
  * and its test, the inline edit form and its test, removal and the enable
- * toggle. The page held this for each of the five types by hand — some sixty
- * pieces of state, with the copies drifting (only the Arr and Seerr edit tests
- * guarded against a stale answer).
+ * toggle.
  *
  * What it keeps, for every type:
  * - the edit save and the edit test go through `fetchWithReauth`, since both
@@ -106,9 +104,9 @@ export function useIntegrationInstances<I extends IntegrationInstance>(
 
   // Per-form test sequence: only the newest test may write its result. A test
   // still in flight for another instance (Edit A → Cancel → Edit B) or for
-  // credentials since edited used to land afterwards and overwrite the form's
-  // result — disabling Save on a healthy instance, or enabling it on one whose
-  // new credentials were never tested.
+  // credentials since edited would otherwise land afterwards and overwrite the
+  // form's result — disabling Save on a healthy instance, or enabling it on
+  // one whose new credentials were never tested.
   const addTestSeq = useRef(0);
   const editTestSeq = useRef(0);
 

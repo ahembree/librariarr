@@ -6,7 +6,7 @@ export type AppEventType =
   /**
    * A sync finished and changed the dataset (`meta`: `SyncCompletedMeta` —
    * `serverId`, and `libraryTypes` when the run knows which library types it
-   * touched; absent means "refetch as before").
+   * touched; absent means "refetch whatever type you show").
    */
   | "sync:completed"
   /**
@@ -16,9 +16,9 @@ export type AppEventType =
    * receiver refetches `/api/sync/status`, which stays the single place
    * progress is computed.
    *
-   * Exists so the three surfaces that render sync progress stop polling every
-   * 2 seconds for the whole 90–240s of a sync. Before it, that poll was the
-   * only way to see a sync advance, and it was the heaviest in the app.
+   * Exists so the three surfaces that render sync progress do not poll every
+   * 2 seconds for the whole 90–240s of a sync, which would be the heaviest
+   * poll in the app.
    */
   | "sync:progress"
   | "sync:failed"
@@ -88,8 +88,8 @@ export type AppEventType =
    *
    * Carries nothing: every open tab refetches `/api/settings/shell`, the one
    * place those values are read. The layout renders them only on a full page
-   * load, so without this a second tab or device kept the values it loaded and
-   * its next save overwrote the newer ones.
+   * load, so without this a second tab or device keeps the values it loaded and
+   * its next save overwrites the newer ones.
    */
   | "display-settings:changed";
 
@@ -162,9 +162,9 @@ class AppEventBus {
 
 // Pinned to globalThis unconditionally, not only in development: the job worker
 // and the realtime manager started from instrumentation load their own copy of
-// this module, so a production build pinned to nothing had two buses, and
-// nothing they emitted (a background sync's progress and result, Tracearr
-// import progress, a media server's connection state) reached
+// this module, so a production build pinned to nothing has two buses, and
+// nothing they emit (a background sync's progress and result, Tracearr
+// import progress, a media server's connection state) reaches
 // /api/events/stream.
 const globalForEventBus = globalThis as unknown as {
   eventBus: AppEventBus | undefined;

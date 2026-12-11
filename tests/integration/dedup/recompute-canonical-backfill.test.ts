@@ -154,7 +154,7 @@ describe("runBackfillIfNeeded", () => {
     // Other keys are left as they were.
     expect((await read(movie.id)).dedupKey).toBe("movie:tmdb:949");
     expect(mockLogger.info).toHaveBeenCalledWith("Sync", "Re-keyed 3 track(s) whose dedupKey predates the album");
-    expect(invalidateMediaCaches).toHaveBeenCalled();
+    expect(invalidateMediaCaches).toHaveBeenCalledOnce();
 
     // Nothing is left in the old shape, so the next boot re-keys nothing.
     vi.clearAllMocks();
@@ -244,7 +244,7 @@ describe("runBackfillIfNeeded", () => {
         { error: "Error: connection lost" },
       );
       // The listings built on the old keys are dropped for what was done.
-      expect(invalidateMediaCaches).toHaveBeenCalled();
+      expect(invalidateMediaCaches).toHaveBeenCalledOnce();
 
       vi.clearAllMocks();
       await runBackfillIfNeeded();
@@ -254,7 +254,7 @@ describe("runBackfillIfNeeded", () => {
       expect(finished.every((g) => g.keys.size === 1 && [...g.keys][0]!.startsWith("track:artist:album:song "))).toBe(true);
       expect(finished.every((g) => g.shown === 1)).toBe(true);
       expect(mockLogger.info).toHaveBeenCalledWith("Sync", "Re-keyed 200 track(s) whose dedupKey predates the album");
-      expect(invalidateMediaCaches).toHaveBeenCalled();
+      expect(invalidateMediaCaches).toHaveBeenCalledOnce();
     });
 
     it("retries a deadlocked batch", async () => {

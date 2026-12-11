@@ -21,11 +21,11 @@ export const DEFAULT_LIST_LIMIT = 50;
 /**
  * The largest row offset any list route will ask the database for — the
  * Postgres `integer` bound, which is what both `OFFSET` in raw SQL and Prisma's
- * `skip` validate against. Verified live: `?page=99999999999999999999` on the
- * movies list was a 500 (`PrismaClientValidationError` on `skip`) and on the
- * history list a 500 (`ValueOutOfRange` from `$queryRawUnsafe`'s `OFFSET`),
- * where a page past the end should simply be an empty page. A double past
- * 2^53 also stops being an integer at all, which is what Prisma refused.
+ * `skip` validate against. Unbounded, `?page=99999999999999999999` is a 500 on
+ * the movies list (`PrismaClientValidationError` on `skip`) and on the history
+ * list (`ValueOutOfRange` from `$queryRawUnsafe`'s `OFFSET`), where a page
+ * past the end should simply be an empty page. A double past 2^53 also stops
+ * being an integer at all, which Prisma refuses.
  */
 export const MAX_SKIP = 2 ** 31 - 1;
 
@@ -47,12 +47,12 @@ export function clampSkip(skip: number): number {
  * This is THE rule, shared with the API-key guard's request cost — not a
  * string comparison against `"0"`. Every list handler reads `limit` with
  * `parseInt`, which accepts far more spellings of zero than the literal:
- * verified live, `limit=00`, `+0`, `-0`, `0.0`, `0e0`, ` 0` (leading space)
- * and `0abc` each returned the whole library while the guard, comparing the
- * raw string, charged them as one request instead of twenty. `0x` did NOT:
- * `parseInt("0x")` is `NaN` (a hex prefix with no digits), so the handlers
- * fell back to the default page size — which is exactly why the guard has to
- * ask this function rather than keep its own approximation of it.
+ * `limit=00`, `+0`, `-0`, `0.0`, `0e0`, ` 0` (leading space) and `0abc` each
+ * return the whole library, and a guard comparing the raw string would charge
+ * them as one request instead of twenty. `0x` does NOT: `parseInt("0x")` is
+ * `NaN` (a hex prefix with no digits), so the handlers fall back to the
+ * default page size — which is exactly why the guard has to ask this function
+ * rather than keep its own approximation of it.
  */
 export function isFullListingLimit(raw: string | null): boolean {
   if (raw === null) return false;
@@ -87,8 +87,8 @@ export function parseListPagination(
 
   const rawLimitParam = searchParams.get("limit");
   const rawLimit = parseInt(rawLimitParam ?? String(DEFAULT_LIST_LIMIT));
-  // A negative limit previously produced a Prisma reverse-take and an
-  // always-true hasMore, so clamp to [1, maxLimit] with 0 reserved for "all".
+  // A negative limit would produce a Prisma reverse-take and an always-true
+  // hasMore, so clamp to [1, maxLimit] with 0 reserved for "all".
   const limit = isFullListingLimit(rawLimitParam)
     ? 0
     : Math.max(1, Math.min(Number.isNaN(rawLimit) ? DEFAULT_LIST_LIMIT : rawLimit, maxLimit));

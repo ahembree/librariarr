@@ -199,7 +199,11 @@ describe("dispatchScheduledJobs", () => {
 
     await dispatchScheduledJobs();
 
-    expect(enqueueJob).toHaveBeenCalled();
+    expect(enqueueJob.mock.calls.map(([task]) => task)).toEqual([
+      TASK_SYNC_SERVER,
+      TASK_LIFECYCLE_DETECTION,
+      TASK_LIFECYCLE_EXECUTION,
+    ]);
     expect(enqueueJob).not.toHaveBeenCalledWith(TASK_SCHEDULED_BACKUP, expect.anything(), expect.anything());
     expect(appSettings.update).not.toHaveBeenCalledWith(
       expect.objectContaining({ data: { lastBackupAt: expect.any(Date) } }),

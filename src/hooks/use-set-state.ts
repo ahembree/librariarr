@@ -16,8 +16,8 @@ export interface SetActions<T> {
 
 /**
  * A `Set` held as state — selections, expanded rows, ids in flight — with
- * the updates every caller wrote as `setX((prev) => { const next = new
- * Set(prev); … return next; })`. Each update hands React a new set (a set
+ * the updates a caller would otherwise write as `setX((prev) => { const next =
+ * new Set(prev); … return next; })`. Each update hands React a new set (a set
  * mutated in place would not re-render), and an update that changes nothing
  * keeps the old one, so nothing re-renders for it. The actions object is
  * stable apart from `has`, which reads the current set.

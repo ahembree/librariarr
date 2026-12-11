@@ -203,7 +203,7 @@ describe("POST /api/auth/plex/link", () => {
     expect(settings.plexLoginEnabled).toBe(false);
   });
 
-  // ─── authToken-based flow (new client-side polling approach) ───
+  // authToken-based flow (new client-side polling approach)
 
   it("successfully links Plex account when authToken is provided directly", async () => {
     const user = await createUserWithoutPlex();

@@ -177,10 +177,9 @@ function OnboardingContent({ onAskPlexLogin }: { onAskPlexLogin: () => void }) {
     async function detect() {
       try {
         // Marked only when a token was actually found, so the Plex view hides
-        // its back button for a Plex sign-in alone. It used to be set
-        // unconditionally — `fetchPlexServers` swallows a missing token — so a
-        // local account that linked Plex later lost the way back to Jellyfin
-        // and Emby.
+        // its back button for a Plex sign-in alone. Set unconditionally
+        // (`fetchPlexServers` swallows a missing token), a local account that
+        // links Plex later would lose the way back to Jellyfin and Emby.
         if (await fetchPlexServers()) setAutoDetectedPlex(true);
       } catch {
         // No Plex token or network error → stay on "choose"
@@ -298,9 +297,9 @@ function OnboardingContent({ onAskPlexLogin }: { onAskPlexLogin: () => void }) {
   // ─── Manual server handlers (Jellyfin/Emby) ───
 
   // Connect only TESTS the connection; the server is created on "Select
-  // Libraries". Connect used to create it, and the form stays editable after a
-  // successful connect — any edit (a typo in the name) brought Connect back,
-  // and pressing it again created a second server, since a Jellyfin/Emby
+  // Libraries". The form stays editable after a successful connect and any
+  // edit (a typo in the name) brings Connect back, so a Connect that created
+  // the server would create a second one when pressed again: a Jellyfin/Emby
   // server has no machine id to deduplicate on.
   const testManualConnection = useCallback(async () => {
     setManualTesting(true);

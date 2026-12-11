@@ -195,7 +195,12 @@ describe("scheduled execution while the actions change under it", () => {
       ].sort(),
     );
     // The post-delete re-sync still ran for what this run deleted.
-    expect(mockSyncMediaServer).toHaveBeenCalled();
+    const library = await prisma.library.findUniqueOrThrow({ where: { id: items[0].libraryId } });
+    expect(mockSyncMediaServer).toHaveBeenCalledExactlyOnceWith(
+      library.mediaServerId,
+      library.key,
+      expect.objectContaining({ skipWatchHistory: true }),
+    );
   });
 
   it("records an action that ran even though it was cancelled while its Arr call was in flight", async () => {

@@ -177,7 +177,7 @@ describe("Tools maintenance endpoints", () => {
     });
   });
 
-  // ----- GET /api/tools/maintenance -----
+  // GET /api/tools/maintenance
 
   describe("GET /api/tools/maintenance", () => {
     it("returns 401 without auth", async () => {
@@ -234,7 +234,7 @@ describe("Tools maintenance endpoints", () => {
     });
   });
 
-  // ----- PUT /api/tools/maintenance -----
+  // PUT /api/tools/maintenance
 
   describe("PUT /api/tools/maintenance", () => {
     it("returns 401 without auth", async () => {

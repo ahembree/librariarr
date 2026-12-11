@@ -21,7 +21,7 @@ import type { MediaServerType } from "@/generated/prisma/client";
  *   (connecting/connected/disconnected). Connection-driven, never derived from
  *   a server message.
  */
-export type RealtimeEventKind =
+type RealtimeEventKind =
   | "session-changed"
   | "library-changed"
   | "watch-changed"

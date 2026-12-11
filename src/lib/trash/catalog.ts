@@ -65,10 +65,10 @@ async function mapConcurrent<T, R>(
 
 /**
  * Fetch one guide file. A failure here THROWS (after the axios-level retries) so
- * the whole catalog build fails and is NOT cached — previously a transient
- * per-file blip was swallowed to `null`, filtered out, and an incomplete catalog
- * was cached for hours, silently dropping managed resources and (for a profile
- * referencing the dropped CF) zeroing its score on the next sync.
+ * the whole catalog build fails and is NOT cached — a transient per-file blip
+ * swallowed to `null` and filtered out would cache an incomplete catalog for
+ * hours, silently dropping managed resources and (for a profile referencing
+ * the dropped CF) zeroing its score on the next sync.
  */
 async function fetchJson<T>(path: string, commit: string): Promise<T> {
   try {

@@ -117,7 +117,7 @@ describe("releaseRefUrl", () => {
 describe("splitReleaseItemRefs", () => {
   it("takes release-please's ref group off the item, keeping its link", () => {
     const item = cleanReleaseItem(
-      `**rules:** add User Last Played criterion ([#556](${REPO}/issues/556)) ([5d76873](${REPO}/commit/5d7687324be90cd8a0a6257475d34ebb39f267ab))`,
+      `**rules:** add User Last Played criterion ([#556](${REPO}/issues/556)) ([2da63de](${REPO}/commit/2da63de98c4908f20eeaec243f8b15a49afa0cc2))`,
     );
     expect(splitReleaseItemRefs(item)).toEqual({
       text: "rules: add User Last Played criterion",

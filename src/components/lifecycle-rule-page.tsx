@@ -732,10 +732,10 @@ export function LifecycleRulePage({
   };
 
   // Fetch Arr recycle bin status when destructive action + Arr instance are selected.
-  // The early-return path used to call setRecycleBinStatus(null); removed because consumers
-  // (recycle-bin banner at the bottom of the destructive-action card and the save-time modal)
-  // are already gated by isDestructiveAction(actionType) / modal-open state, so stale data
-  // can never render when conditions are off.
+  // The early-return path does not clear the status: its consumers (recycle-bin banner at
+  // the bottom of the destructive-action card and the save-time modal) are already gated by
+  // isDestructiveAction(actionType) / modal-open state, so stale data can never render
+  // when conditions are off.
   useEffect(() => {
     if (!arrInstanceId || !actionEnabled || !isDestructiveAction(actionType)) return;
     let cancelled = false;
@@ -1238,7 +1238,7 @@ export function LifecycleRulePage({
     const token = ++loadTokenRef.current;
     setName(ruleSet.name);
     // Converted once: a legacy rule set's buckets get fresh ids on every
-    // conversion, so a second one for the snapshot read as an unsaved edit.
+    // conversion, so a second one for the snapshot would read as an unsaved edit.
     const loadedGroups = legacyToGroups(ruleSet.rules);
     setGroups(loadedGroups);
     setActiveRuleSetId(ruleSet.id);
@@ -1388,8 +1388,8 @@ export function LifecycleRulePage({
       if (activeRuleSetId === id) {
         setEnabled(!currentEnabled);
         // The toggle saved this value, so it is not an unsaved edit: moving
-        // only the form left the rule set reading as dirty, and switching
-        // away asked to discard changes that did not exist.
+        // only the form would leave the rule set reading as dirty, and
+        // switching away would ask to discard changes that do not exist.
         setSnapshot((s) => (s ? { ...s, enabled: !currentEnabled } : s));
       }
       await refreshRuleSets();
@@ -1597,7 +1597,7 @@ export function LifecycleRulePage({
 
   // The builder and its logic preview, as one element kept while what they
   // read is unchanged: React skips re-rendering an element it has already
-  // rendered, so typing a name, a collection or a delay no longer re-renders
+  // rendered, so typing a name, a collection or a delay does not re-render
   // every rule row and the pseudocode.
   const arrUnreachable = integrationsStatus.arrUnreachable;
   const seerrUnreachable = integrationsStatus.seerrUnreachable;

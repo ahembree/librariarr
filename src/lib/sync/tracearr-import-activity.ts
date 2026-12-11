@@ -3,11 +3,11 @@
  * got this run.
  *
  * The stored rows answer "how much history is here" (the status route's
- * counts and coverage bar); they cannot answer "is an import running now". That
- * gap mattered once syncs started queueing behind the backfill: the Settings
- * page showed a sync as Queued while the job ahead of it — a five-minute
- * archive slice — was invisible, and a completed backfill read "History fully
- * imported" even while a catch-up import was running.
+ * counts and coverage bar); they cannot answer "is an import running now".
+ * Syncs queue behind the backfill, so without this the Settings page shows a
+ * sync as Queued while the job ahead of it — a five-minute archive slice — is
+ * invisible, and a completed backfill reads "History fully imported" even
+ * while a catch-up import is running.
  *
  * In-process on purpose. The worker runs inside the app process, so the
  * importer (writer) and the status route (reader) share it; nothing here needs
@@ -41,9 +41,9 @@ interface Entry extends TracearrImportActivity {
  *
  * Two imports of the same server can overlap — the History page's Refresh runs
  * in a request, outside the serial MAIN_QUEUE a backfill slice runs on. Keyed
- * by server alone, the second run overwrote the first's entry, each wrote its
- * pages into the other's counters, and whichever finished first removed the
- * readout while the other was still importing.
+ * by server alone, the second run would overwrite the first's entry, each
+ * would write its pages into the other's counters, and whichever finished
+ * first would remove the readout while the other was still importing.
  */
 export interface TracearrImportHandle {
   readonly serverId: string;

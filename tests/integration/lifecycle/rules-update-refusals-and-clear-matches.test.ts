@@ -1,4 +1,4 @@
-/** Extra coverage for PUT /api/lifecycle/rules/[id]. */
+/** PUT /api/lifecycle/rules/[id]: what it refuses, and when a save clears matches and pending actions. */
 import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
 import { cleanDatabase, disconnectTestDb, getTestPrisma } from "../../setup/test-db";
 import { setMockSession, clearMockSession } from "../../setup/mock-session";

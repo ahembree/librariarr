@@ -6,9 +6,9 @@ import { logger } from "@/lib/logger";
  *
  * `RuleSet.arrInstanceId` and `LifecycleAction.arrInstanceId` are plain strings
  * (the id can name a Radarr, Sonarr or Lidarr instance, so there is no FK to
- * cascade or null them). Left in place, the rule set kept matching and
- * scheduling actions that all failed with "instance not found", and its
- * pending actions sat there failing on every run.
+ * cascade or null them). Left in place, the rule set keeps matching and
+ * scheduling actions that all fail with "instance not found", and its
+ * pending actions fail on every run.
  *
  * So, in the deleting transaction: pending actions bound to the instance are
  * cancelled, and the rule sets lose the instance and have their action turned

@@ -82,7 +82,7 @@ export function EvaluationScopeCard({
  * blocked criterion is one the whole show answers itself). Never a click that
  * leads from one violation to the other.
  */
-export function GroupScopeWarning({
+function GroupScopeWarning({
   violation,
   onSetScope,
 }: {
@@ -170,7 +170,7 @@ export function groupScopeBlockedReason(violation: GroupScopeViolation): string 
  * artist (`wholeRecordActionBlockedBy`). Also the reason on the Arr tags and
  * Lidarr search-after switches, which make any action act on the whole record.
  */
-export function wholeRecordActionReason(
+function wholeRecordActionReason(
   type: GroupScopeViolation["type"],
   what: string,
   blocked: Pick<GroupScopeViolation, "fields" | "streamQuery">,

@@ -127,7 +127,7 @@ export class SonarrClient extends ArrClientBase {
    * after now, monitored or not — from the calendar, the one endpoint that
    * answers that for every series in one request. A series resource's
    * `nextAiring` only considers MONITORED episodes, so a continuing show whose
-   * upcoming episodes are unmonitored read as having nothing unaired.
+   * upcoming episodes are unmonitored reads as having nothing unaired.
    */
   async getSeriesIdsWithUpcomingEpisodes(now = new Date()): Promise<Set<number>> {
     const end = new Date(now);

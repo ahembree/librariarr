@@ -9,7 +9,6 @@ import { normalizeResolutionLabel } from "@/lib/resolution";
  * (`GET /api/media/distinct-values`) and the Query builder
  * (`GET /api/query/distinct-values`), from one loader.
  *
- * The two routes ran the same statements from two copies of the same code.
  * The Query builder's answer is the library's without the numeric ranges and
  * stream-count ranges (which only the filter bar's sliders read), and with
  * Dynamic Range listed alphabetically rather than by rank. Each keeps its own
@@ -27,9 +26,9 @@ const CACHE_TTL_MS = 5 * 60_000;
 
 /**
  * The cached answer, computed once however many requests miss at the same
- * moment (`getOrSet` is single-flight; the routes used `get` then `set`, so
- * every request that arrived while the first was computing ran the whole set
- * of scans again).
+ * moment (`getOrSet` is single-flight; with `get` then `set`, every request
+ * that arrives while the first is computing would run the whole set of scans
+ * again).
  */
 export function getDistinctValues(userId: string, kind: DistinctValuesKind): Promise<Record<string, unknown>> {
   return appCache.getOrSet(CACHE_KEYS[kind], () => computeDistinctValues(userId, kind), CACHE_TTL_MS);
@@ -136,7 +135,7 @@ interface StreamCountRow {
 const STREAM_COLUMNS = `"streamType", language, codec, profile, "languageCode", "scanType",
   "videoRangeType", "audioChannelLayout", "colorPrimaries", "colorRange", "chromaSubsampling"`;
 
-export async function computeDistinctValues(userId: string, kind: DistinctValuesKind): Promise<Record<string, unknown>> {
+async function computeDistinctValues(userId: string, kind: DistinctValuesKind): Promise<Record<string, unknown>> {
   // Single-pass aggregation: all distinct values + min/max ranges in one query
   // (the Query builder ignores the ranges; computing them in the same scan
   // costs it nothing). Genres require a separate query due to CROSS JOIN
@@ -203,9 +202,9 @@ export async function computeDistinctValues(userId: string, kind: DistinctValues
     // distinct COMBINATIONS of the columns they read rather than over every
     // stream. A library has hundreds of thousands of streams and a few
     // thousand combinations at most, and each `array_agg(DISTINCT …)` sorts its
-    // input: two statements of them over the raw rows took ~830 ms wall for
-    // 720k streams (each aggregate a separate sort), this ~130 ms — the same
-    // arrays, in the same order.
+    // input (each aggregate a separate sort), so aggregating the combinations
+    // is far cheaper than aggregating the raw rows — the same arrays, in the
+    // same order.
     prisma.$queryRawUnsafe<StreamDistinctRow[]>(`
       SELECT
         array_agg(DISTINCT language) FILTER (WHERE language IS NOT NULL AND "streamType" = 2) AS "audioLanguages",
@@ -251,8 +250,8 @@ export async function computeDistinctValues(userId: string, kind: DistinctValues
     // `watchedByUser` field. Scoped via the user→server join to mirror the
     // ruleSets query above; under single-user this matches every server.
     // Only users with a COMPLETED play: the rule matches on that predicate in
-    // both phases, so a user whose only rows are partial Tracearr plays was
-    // offered as a value no rule could ever match.
+    // both phases, so a user whose only rows are partial Tracearr plays would
+    // be offered as a value no rule could ever match.
     prisma.$queryRaw<{ serverUsername: string }[]>`
       SELECT DISTINCT wh."serverUsername" AS "serverUsername"
       FROM "WatchHistory" wh
@@ -276,7 +275,7 @@ export async function computeDistinctValues(userId: string, kind: DistinctValues
     audioCodec: sortedText(r.audioCodecs),
     container: sortedText(r.containers),
     // The filter bar ranks Dynamic Range best first; the Query builder lists
-    // it alphabetically, as it always has.
+    // it alphabetically.
     dynamicRange:
       kind === "library"
         ? (r.dynamicRanges ?? []).sort((a, b) => dynamicRangeRank(b) - dynamicRangeRank(a))

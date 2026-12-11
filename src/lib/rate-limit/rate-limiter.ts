@@ -121,19 +121,19 @@ export const authRateLimiter = new RateLimiter(10, 15 * 60 * 1000, 10_000);
 // is only as trustworthy as the IP, and the IP comes from a header when a proxy
 // is trusted — so a client that can rotate `X-Forwarded-For` (a direct-exposure
 // install, or a proxy that appends rather than replaces) gets a fresh per-IP
-// bucket on every request. Measured before this existed: 12 login attempts with
-// 12 different forwarded addresses, zero 429s. This bucket cannot be escaped by
-// anything in the request.
+// bucket on every request. Without the floor, 12 login attempts with 12
+// different forwarded addresses draw zero 429s. This bucket cannot be escaped
+// by anything in the request.
 //
 // It does NOT apply to an address a sign-in has succeeded from (`knownAddresses`
-// below). Applied to everyone, it was a lockout anyone could cause: sixty wrong
-// passwords from anywhere — four a minute, from a single rotating or shared
-// address — refused every client on the bucket for the rest of the window, the
-// admin included, for as long as the sender cared to keep going. An address
-// the admin has signed in from is judged by its own per-address budget alone,
-// which only that address's failures can spend; a flood of forged addresses
-// still meets the floor. An address that forges the admin's own keeps sharing
-// the admin's budget, as it always did.
+// below). Applied to everyone, it would be a lockout anyone could cause: sixty
+// wrong passwords from anywhere — four a minute, from a single rotating or
+// shared address — would refuse every client on the bucket for the rest of the
+// window, the admin included, for as long as the sender cares to keep going.
+// An address the admin has signed in from is judged by its own per-address
+// budget alone, which only that address's failures can spend; a flood of
+// forged addresses still meets the floor. An address that forges the admin's
+// own keeps sharing the admin's budget.
 export const authGlobalRateLimiter = new RateLimiter(60, 15 * 60 * 1000);
 
 // ─── Addresses a sign-in has succeeded from ───
@@ -143,10 +143,10 @@ export const authGlobalRateLimiter = new RateLimiter(60, 15 * 60 * 1000);
 // sign-ins through a proxy that reports a fresh address each time cannot grow
 // it without end. Unlike the limiters' counts, these survive a restart: they
 // are stored (`known-addresses.ts`, the `KnownSignInAddress` table) and read
-// back once per process. Kept in memory only, a restart forgot every address,
-// and whoever was sending four wrong passwords a minute then held the floor
-// against the admin as well, by every sign-in method, for as long as they
-// cared to keep going. Where no proxy header names the client —
+// back once per process. Kept in memory only, a restart would forget every
+// address, and whoever is sending four wrong passwords a minute would then
+// hold the floor against the admin as well, by every sign-in method, for as
+// long as they care to keep going. Where no proxy header names the client —
 // `TRUST_PROXY_HEADERS=false`, or a direct install with no proxy at all —
 // every client is the one address "unknown", whose per-address budget of ten
 // is already shared by everyone: the floor adds nothing there, and "unknown"
@@ -157,8 +157,8 @@ const knownAddresses = new Map<string, number>();
 /**
  * The stored addresses, read once per process the first time the limiter is
  * asked about one. Not awaited by the (synchronous) limiter: the read is one
- * small query, and a request that races it is judged as it was before there
- * was anything to read. A failed read is retried on a later request.
+ * small query, and a request that races it is judged as though there were
+ * nothing to read. A failed read is retried on a later request.
  */
 let knownAddressesLoad: Promise<void> | null = null;
 
@@ -338,8 +338,8 @@ export function checkRateLimit(
 
 // Bounds only the LOGGING of refusals: one WARN per bucket and address (or per
 // bucket, for the floor) per quarter hour, however many requests are refused.
-// A lockout used to leave no trace at all — a password-guessing run against the
-// one admin account showed nowhere — but a line per refused request would let
+// A lockout must leave a trace — unlogged, a password-guessing run against the
+// one admin account shows nowhere — but a line per refused request would let
 // the same run fill the log.
 const lockoutLogLimiter = new RateLimiter(1, 15 * 60 * 1000, 1_000);
 

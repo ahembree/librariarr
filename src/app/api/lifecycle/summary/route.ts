@@ -7,9 +7,8 @@ import { computeDeletionStats } from "@/lib/lifecycle/deletion-stats";
  * The figures the dashboard's lifecycle pipeline renders, in one request:
  * rule sets, current matches, pending deletions and space reclaimed.
  *
- * The zone used to read them from three routes, one of them the full Matches
- * listing — every match's stored snapshot, ~1 MB compressed on 11k matches —
- * fetched only to be counted. Matches are counted here the way that listing
+ * The zone must not fetch the full Matches listing (every match's stored
+ * snapshot) only to count it. Matches are counted here the way that listing
  * reports them (enabled rule sets only); the deletion figures are the same
  * computation `/api/lifecycle/stats` returns.
  */

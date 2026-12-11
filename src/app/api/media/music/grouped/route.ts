@@ -54,9 +54,9 @@ interface ArtistRepresentativeRow {
 const listGet = withSession(async (session, request: NextRequest) => {
   const { searchParams } = new URL(request.url);
   // The shared parser, so `offset` (documented for every paged listing, and
-  // what an offset-based client pages with) is honoured here too: these routes
-  // used to read only `page`, and `?limit=50&offset=50` answered page 1 again
-  // with `hasMore: true` — a client paging by offset looped forever. "All" is
+  // what an offset-based client pages with) is honoured here too: a route that
+  // reads only `page` answers `?limit=50&offset=50` with page 1 again and
+  // `hasMore: true`, and a client paging by offset loops forever. "All" is
   // `isFullListingLimit` inside it, so the API-key guard's charge for a full
   // listing cannot drift from this route.
   const { page, limit, skip } = parseListPagination(searchParams, { maxLimit: MAX_GROUPED_LIST_LIMIT });
@@ -145,8 +145,8 @@ async function loadSortedArtists(
   };
 
   // `escapeLike`: `search` becomes a LIKE pattern, and nothing else escapes
-  // `%` / `_` / `\` — live, `?search=1_ Things` matched "10 Things I Hate
-  // About You" and `?search=%` matched everything (see escape-like.ts).
+  // `%` / `_` / `\` — unescaped, `?search=1_ Things` matches "10 Things I Hate
+  // About You" and `?search=%` matches everything (see escape-like.ts).
   if (search) {
     whereClause.parentTitle = {
       contains: escapeLike(search),
@@ -167,15 +167,13 @@ async function loadSortedArtists(
     whereClause.dedupCanonical = true;
   }
 
-  // Aggregated in SQL, like the series listings. This route used to load
-  // every track — 20 columns and its server through a relation — into Node and
-  // fold them in JS: measured at 550–800 ms on a 40k-track library, nearly all
-  // of it Prisma materialising rows the fold then threw away, against ~60 ms
-  // for the GROUP BY. The filters stay Prisma's: `applyCommonFilters` builds a
-  // Prisma where that has no SQL form here, so when one narrows the listing
-  // Prisma resolves just the matching ids (~40 ms for 40k) and the aggregate
-  // runs over those. Without a filter the base predicate below is the whole
-  // where, and the id round trip is skipped.
+  // Aggregated in SQL, like the series listings: loading every track into Node
+  // and folding them in JS is about ten times slower than the GROUP BY, nearly
+  // all of it Prisma materialising rows the fold then throws away. The filters
+  // stay Prisma's: `applyCommonFilters` builds a Prisma where that has no SQL
+  // form here, so when one narrows the listing Prisma resolves just the
+  // matching ids and the aggregate runs over those. Without a filter the base
+  // predicate below is the whole where, and the id round trip is skipped.
   const narrowing: Prisma.MediaItemWhereInput = {};
   applyCommonFilters(narrowing, searchParams, genreSpellings, resolutionSpellings);
   const filtered = !!search || !!startsWith || Object.keys(narrowing).length > 0;
@@ -200,9 +198,8 @@ async function loadSortedArtists(
       JOIN "Library" l ON mi."libraryId" = l.id
       WHERE ${conditions.join("\n        AND ")}`;
 
-  // "First" in track order. The fold took the first non-null value in whatever
-  // order the rows arrived (the query had no ORDER BY); artist-level fields
-  // are the same on every track, so this keeps that answer and makes it stable.
+  // "First" in track order. Artist-level fields are the same on every track,
+  // so the order does not change the answer; it makes it stable.
   const trackOrder = `"albumTitle", "seasonNumber", "episodeNumber", id`;
   const first = (col: string) => firstNonNullSql(col, trackOrder);
 
@@ -274,7 +271,7 @@ async function loadSortedArtists(
     ),
     // Read beside the aggregate only when every artist is returned; a page or
     // a filtered listing reads presence after paging, for the artists it
-    // returns (the scan across the whole library was the slowest part).
+    // returns (the scan across the whole library is the slowest part).
     sf.isSingleServer || presenceAfterPaging ? null : getServerPresenceByGroup("MUSIC", sf.serverIds),
   ]);
 

@@ -76,7 +76,7 @@ describe("Server CRUD endpoints", () => {
     await disconnectTestDb();
   });
 
-  // ----- GET /api/servers -----
+  // GET /api/servers
 
   describe("GET /api/servers", () => {
     it("returns 401 without auth", async () => {
@@ -210,7 +210,7 @@ describe("Server CRUD endpoints", () => {
     });
   });
 
-  // ----- POST /api/servers -----
+  // POST /api/servers
 
   describe("POST /api/servers", () => {
     it("returns 401 without auth", async () => {
@@ -420,7 +420,7 @@ describe("Server CRUD endpoints", () => {
     });
   });
 
-  // ----- POST /api/servers — a discovered Plex server, by machine id -----
+  // POST /api/servers — a discovered Plex server, by machine id
 
   // Discovery (`GET /api/auth/plex/servers`) no longer hands the browser each
   // owned server's token — plex.tv can answer with the account's own token,
@@ -547,7 +547,7 @@ describe("Server CRUD endpoints", () => {
     });
   });
 
-  // ----- PUT /api/servers/[id] -----
+  // PUT /api/servers/[id]
 
   describe("PUT /api/servers/[id]", () => {
     it("returns 401 without auth", async () => {

@@ -6,17 +6,16 @@ import { prisma } from "@/lib/db";
  * The series and season listings pick one representative episode per group
  * for artwork, and take the summary from that same row. Show-level text is on
  * every episode so that almost always works — but a season's art row and its
- * only summarised episode can differ, and the JS fold this replaced picked
- * each field independently. Rather than carry the summary text through the
- * aggregate (the width that made the single-query version slow), the
- * aggregate records the id of the first summarised episode and this fetches
- * the text for just the groups that need it: a primary-key lookup, and on a
- * real library it runs for a handful of groups or none.
+ * only summarised episode can differ. Rather than carry the summary text
+ * through the aggregate (its width slows the query), the aggregate records
+ * the id of the first summarised episode and this fetches the text for just
+ * the groups that need it: a primary-key lookup, and on a real library it
+ * runs for a handful of groups or none.
  *
  * Takes `[groupKey, mediaItemId]` pairs and the field the caller is completing
  * (`"show"`: `parentSummary`, else the episode's own; `"episode"`: the
  * episode's own only) and returns groupKey → summary. Blank text counts as
- * missing, as it did in the JS fold.
+ * missing.
  */
 export async function loadMissingSummaries(
   pairs: ReadonlyArray<readonly [string, string]>,

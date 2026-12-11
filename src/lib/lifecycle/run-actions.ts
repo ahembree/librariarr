@@ -140,7 +140,7 @@ export interface ActionRunProgress {
  * Write a history row, keeping it when one of its links no longer resolves.
  * A sync can purge the item's row (or the rule set can be deleted) while its
  * Arr call runs; both links are SET NULL on delete, so a create naming a gone
- * one fails its foreign key — and that used to throw out of the loop, leaving
+ * one fails its foreign key — which, thrown out of the loop, would leave
  * the action that DID run without history and the remaining items unprocessed.
  * Mirrors the scheduled executor's `recordVanishedAction`.
  */

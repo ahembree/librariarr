@@ -9,9 +9,10 @@ interface FailureEntry {
 
 // Pinned to globalThis: the job worker and the enforcer (started from
 // instrumentation) and the route handlers each load their own copy of this
-// module in a production build, so an unpinned map was one circuit breaker per
-// side — a server the enforcer had just found down cost every route its full
-// retry budget again, and the shell's unreachable banner disagreed with it.
+// module in a production build, so an unpinned map would be one circuit
+// breaker per side — a server the enforcer had just found down would cost
+// every route its full retry budget again, and the shell's unreachable banner
+// would disagree with it.
 const globalForHealth = globalThis as unknown as {
   mediaServerFailures: Map<string, FailureEntry> | undefined;
 };

@@ -30,7 +30,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
 
   // Each match's snapshot is read as JSON text and spliced into the response
   // (see `matchItemJson`), never parsed: the page reads every match, and a
-  // parse-and-reserialise of each ~2 KB row was most of this route's time.
+  // parse-and-reserialise of each ~2 KB row would be most of this route's time.
   const matchRows = ruleSets.length === 0
     ? []
     : await prisma.$queryRawUnsafe<{ ruleSetId: string; item: string | null; detectedAt: Date }[]>(

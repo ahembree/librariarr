@@ -115,12 +115,11 @@ export async function getPlexFriends(
     });
 
     // The v2 friends endpoint wraps the list in an object: `{ users: [...] }`.
-    // The old code mapped over `response.data` directly, so `.map` threw (the
-    // payload is an object, not an array), the throw was swallowed by the catch
-    // below, and NO friends ever reached the excluded-users picker — it only
-    // ever listed the owner and whoever happened to be streaming at that moment.
-    // Unwrap `users`, and still accept a bare array in case a deployment or
-    // future revision returns one.
+    // Mapping over `response.data` directly throws (the payload is an object,
+    // not an array), the catch below swallows it, and NO friends reach the
+    // excluded-users picker — it then lists only the owner and whoever happens
+    // to be streaming at that moment. Unwrap `users`, and still accept a bare
+    // array in case a deployment or future revision returns one.
     const data = response.data as { users?: PlexFriend[] } | PlexFriend[] | null;
     const friends: PlexFriend[] = Array.isArray(data)
       ? data

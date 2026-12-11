@@ -190,8 +190,7 @@ export async function loadArrRecord(
 /**
  * Several instances' records merged into one map. The instances are read in
  * parallel and merged in the order given, so an item on several keeps the
- * record of the FIRST instance listing it — callers pass them oldest first,
- * the fixed order the one-at-a-time reads used to give.
+ * record of the FIRST instance listing it — callers pass them oldest first.
  */
 export async function loadArrFamilyData(
   family: ArrFamily,

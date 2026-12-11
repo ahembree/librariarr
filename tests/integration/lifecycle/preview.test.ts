@@ -437,7 +437,7 @@ describe("Lifecycle Rules Preview", () => {
       expect(body.error).toMatch(/Seerr criteria are not supported for music/i);
     });
   });
-  // ---- The refusal actually reaching the user ----
+  // The refusal actually reaching the user
   //
   // The route and the client were each correct in isolation and broken
   // together. A refusal is answered as plain JSON BEFORE the NDJSON stream

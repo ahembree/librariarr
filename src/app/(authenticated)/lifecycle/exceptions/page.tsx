@@ -430,7 +430,6 @@ function AddExceptionDialog({
         }),
       });
       if (response.ok) {
-        // Remove from search results and refresh exceptions
         setSearchResults((prev) => prev.filter((r) => r.id !== item.id));
         await onAdded();
         toast.success("Exception added", { description: getSearchResultLabel(item) });

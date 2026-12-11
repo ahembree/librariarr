@@ -12,8 +12,8 @@ import {
 
 // The prompt and its sign-in methods (the Plex and OIDC flows) load once the
 // page is idle, or when a prompt is asked for first: mounted in the shell,
-// they were part of the script every page ran before it was interactive, for
-// a prompt most visits never see.
+// they would be part of the script every page runs before it is interactive,
+// for a prompt most visits never see.
 const reauthDialogModule = createModuleLoader(() => import("@/components/reauth-dialog"));
 
 type ReauthDialogComponent = ComponentType<{ request: ReauthRequest | null }>;

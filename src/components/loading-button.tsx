@@ -21,8 +21,8 @@ export interface LoadingButtonProps extends ComponentProps<typeof Button> {
 
 /**
  * A button whose icon turns into a spinner while its action runs, disabled
- * meanwhile — the `{busy ? <Loader2 … /> : <Icon … />}` every form wrote out
- * by hand, with the spinner and the icon sized alike so the label never moves.
+ * meanwhile — the `{busy ? <Loader2 … /> : <Icon … />}` of every form, with
+ * the spinner and the icon sized alike so the label never moves.
  */
 export function LoadingButton({
   loading = false,

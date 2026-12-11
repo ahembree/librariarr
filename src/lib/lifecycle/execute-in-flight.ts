@@ -5,18 +5,17 @@
  * (`POST /api/lifecycle/actions/[id]`) and the ad-hoc query action route
  * (`POST /api/query/actions`).
  *
- * Exists because of a finding from a live security review of the public API.
  * Those routes run Arr deletions in the request — deliberately, since their
  * synchronous `{ executed, failed, errors }` response is the contract, and the
  * queued alternative already exists as `POST /api/v1/jobs/execution` — so
- * nothing serialised them: not `MAIN_QUEUE` (they run outside it), and not
- * the `RuleMatch` cleanup either, which happens AFTER the Arr call. N requests
- * for the same rule set that overlap therefore each load the same matches,
- * each send the same delete to Sonarr/Radarr/Lidarr, each record a COMPLETED
- * action with its own `deletedBytes` (double-counting the deletion stats),
- * and each fire the Discord failure summary for the ones the second delete
- * turned into a 404. A script holding a `lifecycle:execute` key can fire them
- * concurrently with no effort, and the UI's Execute button can be
+ * nothing else serialises them: not `MAIN_QUEUE` (they run outside it), and
+ * not the `RuleMatch` cleanup either, which happens AFTER the Arr call.
+ * Without this registry, N overlapping requests for the same rule set each
+ * load the same matches, each send the same delete to Sonarr/Radarr/Lidarr,
+ * each record a COMPLETED action with its own `deletedBytes` (double-counting
+ * the deletion stats), and each fire the Discord failure summary for the ones
+ * the second delete turned into a 404. A script holding a `lifecycle:execute`
+ * key can fire them concurrently, and the UI's Execute button can be
  * double-clicked.
  *
  * The lock is held from the moment the target is loaded and ownership-checked
@@ -32,13 +31,13 @@
  * rule set a run holds either the WHOLE scope (Execute All, which acts on
  * every match) or only the items it names (a per-item Execute, a force-retry):
  * the hazard is two runs acting on the same match at once, and a scope-wide
- * lock made the Pending page's per-item Execute buttons — which run side by
- * side on different items — answer 409 to one another. Runs of disjoint items
- * are no more a hazard together than one after the other: the copies of one
- * title are collapsed into one match whenever an action is armed, and two
+ * lock would make the Pending page's per-item Execute buttons — which run side
+ * by side on different items — answer 409 to one another. Runs of disjoint
+ * items are no more a hazard together than one after the other: the copies of
+ * one title are collapsed into one match whenever an action is armed, and two
  * different matches that still resolve to one Arr record (two tracks under a
  * whole-artist delete) meet the same record in sequence too, which this lock
- * never covered.
+ * does not cover.
  *
  * The ad-hoc query route and the rule-set paths (the two routes above and the
  * scheduled executor's pass 2) are also kept apart, as WHOLE runs: a query
@@ -51,8 +50,8 @@
  * them (`beginQueryExecution`, bounded) instead of failing: the Query page
  * sends a large selection as sequential batches, releasing the claim between
  * them, and the scheduled executor claims per action, so refusing outright
- * stopped a long query run part-way whenever a scheduled run overlapped it.
-
+ * would stop a long query run part-way whenever a scheduled run overlaps it.
+ *
  * In-process on purpose: a lock that dies with the process is a lock whose
  * holder is no longer running. Pinned to `globalThis` unconditionally, the
  * same way as `eventBus` and the realtime self-write registry — the routes
@@ -169,7 +168,7 @@ export function tryBeginQueryExecution(userId: string): QueryExecutionClaim {
 }
 
 /** How long a query action waits for running rule-set executions. */
-export const QUERY_EXECUTION_WAIT_MS = 60_000;
+const QUERY_EXECUTION_WAIT_MS = 60_000;
 const QUERY_EXECUTION_POLL_MS = 250;
 
 /**

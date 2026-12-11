@@ -53,8 +53,8 @@ async function queryDirectDirect(
 ): Promise<CrossTabRow[]> {
   const dedupClause = dedupEnabled ? `AND mi."dedupCanonical" = true` : "";
   // Capped per TYPE, not overall: the card filters to one type after the
-  // fact, so a global cap let a large library's cells crowd a small one's out
-  // entirely (a Music filter then read "No data available").
+  // fact, so a global cap would let a large library's cells crowd a small
+  // one's out entirely (a Music filter would then read "No data available").
   return prisma.$queryRawUnsafe<CrossTabRow[]>(
     `SELECT "dim1", "dim2", "type", "_count" FROM (
        SELECT mi."${field1}"::text AS "dim1", mi."${field2}"::text AS "dim2",
@@ -237,8 +237,8 @@ function resolveValues(meta: DimensionMeta, item: RawItem): string[] {
       if (isNaN(date.getTime())) return [meta.nullLabel];
       // UTC, as the breakdown and timeline bucket the same column in SQL
       // (`TO_CHAR` of the stored timestamp, which Prisma hands back as UTC).
-      // The process timezone (TZ=America/New_York on the Unraid template) put
-      // an item added in a month's first UTC hours in the previous month here.
+      // The process timezone (TZ=America/New_York on the Unraid template) would
+      // put an item added in a month's first UTC hours in the previous month.
       if (meta.dateBucketGranularity === "year") {
         return [String(date.getUTCFullYear())];
       }

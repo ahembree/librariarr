@@ -25,8 +25,8 @@ import { groupScopeHoldReason, groupScopeViolation, type GroupScopeAction } from
  *  - true (permanent): the configuration can NEVER evaluate (Seerr criteria
  *    on a MUSIC rule set — Seerr has no music requests). Detection callers
  *    must also DISARM the rule set (clear matches, cancel pending actions):
- *    a vacuous whole-library flood armed before this guard existed would
- *    otherwise stay frozen forever and still execute.
+ *    a vacuous whole-library flood it already armed would otherwise stay
+ *    frozen forever and still execute.
  *
  * A rule set on which a per-episode/per-track criterion could make a whole
  * show or artist its action's target (`groupScopeViolation`: it judges whole
@@ -61,7 +61,7 @@ type RuleEvaluability =
  * whole library, so the answer must be "refuse", not "no evidence, therefore
  * false".
  *
- * Extracted from the rule-set guard because TWO independent paths act
+ * Separate from the rule-set guard because TWO independent paths act
  * destructively on these criteria — saved lifecycle rule sets, and the ad-hoc
  * query page's actions route, which has no `actionDelayDays` review window at
  * all — and they must refuse under identical conditions or the looser one
@@ -279,8 +279,9 @@ export async function checkLifecycleRuleEvaluability(
   // The trigger is EVERY play-activity field, not just `watchedByUser`: that
   // one reads the rows and goes vacuous the instant they are gone, but
   // `playCount = 0` and `lastPlayedAt is null` go vacuous identically whenever
-  // the denormalized columns were never established. Gating only the first left
-  // the other six answering "never watched" for a whole library on no evidence.
+  // the denormalized columns were never established. Gating only the first
+  // would leave the other six answering "never watched" for a whole library on
+  // no evidence.
   //
   // Gated on the rule check FIRST so a rule set that asks nothing about play
   // activity never pays for the server count — this runs per rule set on every

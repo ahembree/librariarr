@@ -72,7 +72,7 @@ function findMain(): HTMLElement | null {
 
 /**
  * The row virtualizer behind every poster grid — the library pages, the Query
- * results, the rule preview, Matches and Pending each set one up by hand: the
+ * results, the rule preview, Matches and Pending — and what each needs: the
  * row height from the column width and the artwork's aspect, the scroll
  * margin of a grid inside `<main>`, re-measuring when the column count
  * changes, the deferred overscan, and the index-based scroll restoration that

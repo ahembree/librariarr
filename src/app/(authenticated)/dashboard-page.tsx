@@ -182,7 +182,7 @@ export function DashboardPage() {
   // load and a later visit asks for its own.
   const hydrated = useSyncExternalStore(subscribeNothing, () => true, () => false);
   // The saved layout and the user's name, read by the server layout. Null
-  // outside it or when that read failed: both are then fetched as before.
+  // outside it or when that read failed: both are then fetched.
   const shell = useShellSettings();
   const shellSnapshot = useShellSnapshot();
   // What the server render read, on the visit it rendered (see `page.tsx`):
@@ -210,8 +210,7 @@ export function DashboardPage() {
   // is, and kept current by `server:changed` and `sync:completed`. The layout's
   // own copy is never re-read, so a later visit trusts the store only while
   // the stream is delivering those events and has not marked it stale;
-  // otherwise it is re-read before the zones that depend on it mount, as this
-  // page re-read the types on every later visit.
+  // otherwise it is re-read before the zones that depend on it mount.
   const libraryTypes = useLibraryTypes();
   const availableTypes = libraryTypes?.types ?? NO_TYPES;
   const [typesSettled, setTypesSettled] = useState(() =>
@@ -277,10 +276,8 @@ export function DashboardPage() {
   const shownStatsServerRef = useRef<string>(ALL_SERVERS);
 
   // The ONE place the stats are asked for — on load, on a server pick, on the
-  // events below, and while a sync runs. The sync indicator used to ask on its
-  // own 10 s throttle and again when it saw a sync end, beside this page's own
-  // `sync:completed` refetch, so every sync ended in two identical requests
-  // (and the Library Sync card had a copy of the same logic).
+  // events below, and while a sync runs. A second asker (the sync indicator,
+  // the Library Sync card) would end every sync in two identical requests.
   const fetchStats = useCallback(async () => {
     const token = ++statsReqToken.current;
     lastStatsAtRef.current = Date.now();
@@ -302,9 +299,9 @@ export function DashboardPage() {
   }, [selectedServerId]);
 
   // The realtime callbacks are stable, but their stats refresh must honour the
-  // CURRENT server filter: fetching unfiltered stats there replaced one
+  // CURRENT server filter: fetching unfiltered stats there would replace one
   // server's figures with every server's on each sync or lifecycle event while
-  // the selector still named the one server.
+  // the selector still names the one server.
   const fetchStatsRef = useRef(fetchStats);
   useEffect(() => {
     fetchStatsRef.current = fetchStats;
@@ -312,8 +309,8 @@ export function DashboardPage() {
 
   // The saved layout is read once. Re-reading it on every realtime refresh
   // could land a GET issued before an in-flight layout PUT and revert the edit
-  // the user just made on screen. Marked when the read is ISSUED: the zones no
-  // longer wait for it, so a refresh can land while it is still in flight.
+  // the user just made on screen. Marked when the read is ISSUED: the zones do
+  // not wait for it, so a refresh can land while it is still in flight.
   // Inside the shell the store owns the layout and keeps it current.
   const layoutReadRef = useRef(shell !== null);
 
@@ -347,8 +344,7 @@ export function DashboardPage() {
   // lifecycle run moves only the schedule (deleted media leaves the library
   // through the sync it triggers). The server list and the library types are
   // their stores' own (`server:changed`; `server:changed` and
-  // `sync:completed`) — this page fetched both, and the schedule and the
-  // stats, on every one of these events.
+  // `sync:completed`).
   const refresh = useCallback(
     (parts: { stats?: boolean; schedule?: boolean }) => {
       if (parts.stats) void fetchStatsRef.current();
@@ -381,10 +377,9 @@ export function DashboardPage() {
     void libraryTypesResource.refresh();
   }, [onSyncCompleted]);
 
-  // Each response is applied as it lands. The page used to wait for all of
-  // them (the stats among them, the slowest by far on a cold cache) before
-  // drawing anything, and only then mounted the zones — which started their
-  // own requests a full round trip late.
+  // Each response is applied as it lands, so one slow route (the stats are the
+  // slowest by far on a cold cache) does not hold up the rest, and the zones
+  // mount and start their own requests without waiting for any of them.
   useEffect(() => {
     void (async () => {
       await Promise.all([
@@ -430,10 +425,10 @@ export function DashboardPage() {
   }, [selectedServerId, fetchStats]);
 
   // Resolved once per saved layout, not on every render: a fresh copy of the
-  // cards redrew every Insights chart whenever anything on the page changed.
+  // cards would redraw every Insights chart whenever anything on the page changes.
   const resolvedLayout = useMemo(() => resolveLayout(layout) ?? getDefaultLayout(), [layout]);
-  // The Insights grid is the customizable remainder of the old "main" tab
-  // layout; cards that became fixed zones above it are filtered out.
+  // The Insights grid is the customizable part of the layout's `main` cards;
+  // the cards that are fixed zones above it are filtered out.
   const insightCards = useMemo(() => insightsOf(resolvedLayout), [resolvedLayout]);
   // The layout as last rendered, for the editing callbacks: they stay the
   // same functions across edits (the grid and its cards are memoised on

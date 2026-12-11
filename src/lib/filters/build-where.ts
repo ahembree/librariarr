@@ -34,7 +34,7 @@ function safeBigInt(value: string | null): bigint | null {
  * The ranges the filtered columns hold. A value outside its column's range is
  * not something Prisma or Postgres will compare against — `yearConditions=
  * gt:3000000000`, `fileSizeMin=99999999999999999999` or `addedAtMin=
- * -200000-01-01` each failed the whole listing with a 500 — so every number
+ * -200000-01-01` would each fail the whole listing with a 500 — so every number
  * and date is brought into range first, in a way that keeps its meaning: a
  * bound past the end of the range matches everything or nothing, exactly as
  * it would have if the database could have compared it.
@@ -159,7 +159,7 @@ export function applyCommonFilters(
   // String multi-select filters (case-insensitive contains for each).
   // `escapeLike`: `contains` is a LIKE pattern and Prisma does not escape
   // `%` / `_` / `\`, so an unescaped value is a wildcard, not a codec name
-  // (the same hole the list routes' `search` had — see escape-like.ts).
+  // (the same hole as the list routes' `search` — see escape-like.ts).
   const multiContains: [string, keyof Prisma.MediaItemWhereInput][] = [
     ["videoCodec", "videoCodec"],
     ["audioCodec", "audioCodec"],
@@ -568,7 +568,7 @@ const RESOLUTION_LABELS = new Set<string>(QUALITY_ORDER);
  * Rows whose resolution carries `label` by `normalizeResolutionLabel`, given
  * the stored values grouped by label. With `otherIncludesNull`, "Other" also
  * takes a row with no resolution, as the series quality chips count it. A
- * value that is not a label at all is matched as a stored value, as before.
+ * value that is not a label at all is matched as a stored value.
  */
 function resolutionLabelClause(
   label: string,

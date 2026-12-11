@@ -51,7 +51,7 @@ describe("usePlexOAuth cancellation", () => {
       started = result.current.startAuth();
     });
     act(() => result.current.cancel());
-    expect(popup.close).toHaveBeenCalled();
+    expect(popup.close).toHaveBeenCalledOnce();
     expect(result.current.isLoading).toBe(false);
 
     await act(async () => {

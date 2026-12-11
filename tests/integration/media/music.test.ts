@@ -36,7 +36,7 @@ describe("Music endpoints", () => {
     clearMockSession();
   });
 
-  // ----- GET /api/media/music (tracks) -----
+  // GET /api/media/music (tracks)
 
   describe("GET /api/media/music", () => {
     it("returns 401 without auth", async () => {

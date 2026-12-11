@@ -16,13 +16,12 @@
  *
  *   1. `tvdb:<id>`  — the series-level TVDB id (what Sonarr correlates on)
  *   2. `tmdb:<id>`  — the series-level TMDB id
- *   3. `title:<lower(trim(parentTitle))>` — no external id at all; this is
- *      exactly the key the series listing used before, so unmatched shows
- *      keep grouping the way they always did
+ *   3. `title:<lower(trim(parentTitle))>` — no external id at all: a show
+ *      without one groups by its normalized title
  *
- * This keeps both required properties: the same show on two servers still
- * merges (it shares a TVDB id — the cross-server watch history depends on
- * that), while two different shows with one title finally separate. It is
+ * This keeps both required properties: the same show on two servers merges
+ * (it shares a TVDB id — the cross-server watch history depends on that),
+ * while two different shows with one title separate. It is
  * deliberately NOT keyed on `grandparentRatingKey`: that id is per-server, so
  * the same show on two servers would split.
  *
@@ -73,10 +72,8 @@ function findExternalId(ids: ReadonlyArray<SeriesExternalIdLike>, source: "TVDB"
 }
 
 /**
- * The title normalization behind the `title:` fallback — `LOWER(TRIM(x))`,
- * byte-for-byte what the series listing grouped on before external ids were
- * used, so unmatched shows keep their old grouping (and cross-server spelling
- * differences in case/whitespace still merge).
+ * The title normalization behind the `title:` fallback — `LOWER(TRIM(x))`, so
+ * cross-server spelling differences in case/whitespace merge.
  */
 export function normalizeSeriesTitle(title: string): string {
   return title.trim().toLowerCase();
@@ -91,8 +88,7 @@ export function seriesKeyFromTitle(parentTitle: string): string | null {
 /**
  * Compute the series key for an episode: TVDB id, else TMDB id, else the
  * normalized `parentTitle`; null when none of the three exists (such a row is
- * not a series member and is excluded from every series view, exactly as a
- * null `parentTitle` was before).
+ * not a series member and is excluded from every series view).
  */
 export function computeSeriesKey(input: SeriesKeyInput): string | null {
   const ids = input.externalIds ?? [];

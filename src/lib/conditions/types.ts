@@ -67,7 +67,7 @@ export interface ConditionGroup {
   };
 }
 
-export type ConditionSection =
+type ConditionSection =
   | "content"
   | "activity"
   | "video"

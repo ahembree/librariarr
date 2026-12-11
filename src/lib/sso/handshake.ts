@@ -5,13 +5,13 @@ import { isTruthyFlag } from "@/lib/env-flag";
  * provider and the callback: `state`, the PKCE verifier, which flow it is, and
  * when it began.
  *
- * It used to have no age. A handshake that was started and abandoned — the
- * popup closed, the IdP tab left open — stayed in the 30-day cookie, so the
- * "link an SSO identity" step, which needs a recent sign-in to START, could be
- * FINISHED weeks later by whoever held a copy of that cookie and the
- * authorization URL: their own account at the IdP became the admin's linked
- * identity. A handshake is now good for ten minutes, the time the waiting
- * page gives it (`OIDC_TIMEOUT_MS`, reauth-client.ts).
+ * It has an age because a handshake that was started and abandoned — the
+ * popup closed, the IdP tab left open — stays in the 30-day cookie. With no
+ * limit the "link an SSO identity" step, which needs a recent sign-in to
+ * START, could be FINISHED weeks later by whoever held a copy of that cookie
+ * and the authorization URL: their own account at the IdP would become the
+ * admin's linked identity. A handshake is good for ten minutes, the time the
+ * waiting page gives it (`OIDC_TIMEOUT_MS`, reauth-client.ts).
  */
 export const OIDC_HANDSHAKE_TTL_MS = 10 * 60 * 1000;
 

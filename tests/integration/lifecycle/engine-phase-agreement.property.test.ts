@@ -38,7 +38,7 @@ const { evaluateLifecycleRules, evaluateAllRulesInMemory } = await import(
   "@/lib/rules/lifecycle-engine"
 );
 
-// ─── Deterministic PRNG ──────────────────────────────────────────────────────
+// Deterministic PRNG
 
 function mulberry32(seed: number) {
   let a = seed >>> 0;
@@ -55,7 +55,7 @@ type Rng = () => number;
 const pick = <T,>(rng: Rng, arr: readonly T[]): T => arr[Math.floor(rng() * arr.length)];
 const chance = (rng: Rng, p: number): boolean => rng() < p;
 
-// ─── Seeded library ──────────────────────────────────────────────────────────
+// Seeded library
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.now();
@@ -103,7 +103,7 @@ function buildSeedSpecs(): SeedSpec[] {
   }));
 }
 
-// ─── Random rule-tree generator ──────────────────────────────────────────────
+// Random rule-tree generator
 
 interface FieldGen {
   field: string;
@@ -214,7 +214,7 @@ function genTree(rng: Rng): { groups: LifecycleRuleGroup[]; ctx: GenContext } {
   return { groups, ctx };
 }
 
-// ─── Phase 2 reference evaluation ────────────────────────────────────────────
+// Phase 2 reference evaluation
 
 /** Mirrors the serialization evaluateLifecycleRules applies before its own
  *  in-memory filter, so the reference evaluation sees identical shapes. */
@@ -230,7 +230,7 @@ function serialize(item: Record<string, unknown>): Record<string, unknown> {
   };
 }
 
-// ─── The audit ───────────────────────────────────────────────────────────────
+// The audit
 
 const TREES = 500;
 const SEED = 0x5eed;
@@ -423,11 +423,9 @@ describe("rule engine phase agreement (property audit)", () => {
   }, 120_000);
 });
 
-// ---------------------------------------------------------------------------
 // Legacy flat rules — converted through the same group machinery, so the
 // phases must agree for the pre-groups format too (incl. disabled rules,
 // whose connectives previously moved Phase 1 bucket boundaries).
-// ---------------------------------------------------------------------------
 
 describe("legacy flat rules phase agreement", () => {
   it(`agrees across 150 random flat rule sets`, async () => {

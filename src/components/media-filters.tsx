@@ -52,7 +52,7 @@ interface MediaFiltersProps {
   /**
    * Offer the show-level filters (Episode Count, Watched Episodes, Watched %,
    * Last Episode Aired). Only the series listing computes those figures; on
-   * the episode and season tabs they showed an active chip over an unfiltered
+   * the episode and season tabs they would show an active chip over an unfiltered
    * list, so a page opts in rather than getting them for any SERIES type.
    */
   seriesAggregateFilters?: boolean;
@@ -790,7 +790,6 @@ function FileSizePopover({
   const isMobile = useIsMobile();
   const isActive = !!(filters.fileSizeMin || filters.fileSizeMax);
 
-  // Parse existing filter values back to display units
   const parseToUnit = (bytes: string | undefined, unit: "MB" | "GB") => {
     if (!bytes) return "";
     const divisor = unit === "GB" ? 1024 * MB : MB;
@@ -1060,7 +1059,6 @@ export function MediaFilters({ onFilterChange, externalFilters, mediaType, prefi
   const filterSearchLower = filterSearch.toLowerCase();
   const isSearching = filterSearchLower.length > 0;
 
-  // Check if a label matches the current filter search
   const matchesFilterSearch = useCallback(
     (label: string) => !isSearching || label.toLowerCase().includes(filterSearchLower),
     [isSearching, filterSearchLower],
@@ -1096,10 +1094,10 @@ export function MediaFilters({ onFilterChange, externalFilters, mediaType, prefi
   // Range slider states (file size, duration)
   const [durationRange, setDurationRange] = useState<[number, number] | null>(null);
 
-  // A page's "Clear Filters" empties the panel in place. Pages used to remount
-  // it with a new `key`, which also threw away the filter options it had
-  // fetched (a scan of every item, fetched again on the next open). The page
-  // has already cleared its own copy, so nothing is broadcast.
+  // A page's "Clear Filters" empties the panel in place: remounting it with a
+  // new `key` would also throw away the filter options it has fetched (a scan
+  // of every item, fetched again on the next open). The page has already
+  // cleared its own copy, so nothing is broadcast.
   const [prevResetKey, setPrevResetKey] = useState(resetKey);
   if (prevResetKey !== resetKey) {
     setPrevResetKey(resetKey);
@@ -1960,7 +1958,7 @@ export function MediaFilters({ onFilterChange, externalFilters, mediaType, prefi
                     className="pb-safe px-safe flex flex-col p-0 rounded-t-xl"
                     // dvh: the drag works in window.innerHeight, and 90vh is
                     // taller than a phone's screen while its toolbars show,
-                    // which put the drag handle off the top.
+                    // which puts the drag handle off the top.
                     style={{ height: `${sheetHeight}dvh` }}
                     showCloseButton={false}
                     onOpenAutoFocus={(e) => e.preventDefault()}

@@ -3,11 +3,11 @@
  *
  * Tracks carry their artist only as `parentTitle`, so two different artists
  * who share a name ("Nirvana" the 1960s UK band and the Seattle one, "Bush",
- * "Low") grouped as ONE artist everywhere tracks were folded by title: one
+ * "Low") would group as ONE artist everywhere tracks are folded by title: one
  * aggregate for the rule engine (play counts, last played, size and watched-by
  * blended across both), one group for the whole-artist exception guard (an
- * exception on one blocked deletes of the other, and an exception on the other
- * was all that protected it).
+ * exception on one would block deletes of the other, and an exception on the
+ * other would be all that protects it).
  *
  * Every track already stores its ARTIST's MusicBrainz id as `MUSICBRAINZ`
  * (Jellyfin/Emby from `MusicBrainzAlbumArtist ?? MusicBrainzArtist`, Plex
@@ -22,7 +22,7 @@
  * "not played in N months" rule matching the rest arms a DELETE_LIDARR that
  * removes the whole artist, the album played every week included. So a title
  * group is split ONLY when it carries two or more different ids AND every
- * track carries one. Anything else keeps the title whole, as it always was.
+ * track carries one. Anything else keeps the title whole.
  *
  * One artist can still carry two ids (an id MusicBrainz has since merged, or
  * Jellyfin falling back to a track artist's id), and that is invisible here.
@@ -63,8 +63,8 @@ export const normalizeArtistTitle = normalizeSeriesTitle;
 /**
  * Splits one artist-title group by MusicBrainz id when — and only when — it
  * holds two or more different ids and every track carries one: each id
- * becomes its own group. Otherwise the group is returned whole, exactly as it
- * grouped before (see the header for why an untagged track never splits).
+ * becomes its own group. Otherwise the group is returned whole (see the
+ * header for why an untagged track never splits).
  *
  * Groups come back in first-seen order; tracks keep their order within each.
  */

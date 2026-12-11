@@ -7,8 +7,8 @@
  * - Invalidation reaches in-flight computes too: a compute that was running
  *   when its key was invalidated still answers the callers already waiting on
  *   it, but is not cached, and later callers start a fresh one. Otherwise a
- *   slow compute that began before a mutation cached its pre-mutation result
- *   for a full TTL right after the mutation's invalidation had run.
+ *   slow compute that began before a mutation caches its pre-mutation result
+ *   for a full TTL right after the mutation's invalidation has run.
  * - The store is bounded: when it exceeds `maxEntries`, expired entries are
  *   swept first, then the oldest entries are evicted (insertion order). This
  *   keeps a long-running process from growing unbounded as keys diversify.
@@ -62,9 +62,9 @@ export class MemoryCache {
    *
    * `shouldCache` keeps a result the caller must not reuse out of the cache
    * (a partial answer, say) while still handing it to every caller already
-   * waiting on the compute. Evicting such a result after the fact instead left
-   * a window in which other callers were served it, and the eviction also
-   * abandoned any fresh compute another caller had started meanwhile.
+   * waiting on the compute. Evicting such a result after the fact instead leaves
+   * a window in which other callers are served it, and the eviction also
+   * abandons any fresh compute another caller has started meanwhile.
    */
   async getOrSet<T>(
     key: string,
@@ -139,9 +139,9 @@ export class MemoryCache {
 }
 
 // Pinned to globalThis unconditionally: the job worker started from
-// instrumentation gets its own copy of this module, so an unpinned singleton
-// meant a background sync's `invalidateMediaCaches()` cleared the worker's
-// cache and left the one the routes read stale until its TTL ran out.
+// instrumentation gets its own copy of this module, so with an unpinned
+// singleton a background sync's `invalidateMediaCaches()` clears the worker's
+// cache and leaves the one the routes read stale until its TTL runs out.
 const globalForAppCache = globalThis as unknown as { appCache: MemoryCache | undefined };
 
 /** Shared singleton for app-wide caching. 60s default TTL. */

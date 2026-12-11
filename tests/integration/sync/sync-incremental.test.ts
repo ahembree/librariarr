@@ -629,7 +629,7 @@ describe("syncMediaServerItems", () => {
     expect(result.status).toBe("fell-back");
     expect(result.unresolved).toBe(1);
   });
-  // ── Jellyfin/Emby: placing an item the server does not label ──────────
+  // Jellyfin/Emby: placing an item the server does not label
   // Their items carry no library section, so a brand-new item used to be
   // unresolved on every add — and unresolved escalates on those servers, so
   // every single add cost a whole-server sync.

@@ -22,7 +22,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
   }
 
   // A RUNNING row whose run has died (its terminal write threw) has nothing
-  // left to notice a flag: flagging it, Stop did nothing. End it here
+  // left to notice a flag: flagging it, Stop would do nothing. End it here
   // (`closeDeadSyncJobs` announces it); only live runs are flagged below.
   const closedDead = await closeDeadSyncJobs(serverId);
 

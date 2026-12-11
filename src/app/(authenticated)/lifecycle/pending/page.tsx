@@ -268,8 +268,8 @@ function VirtualizedActionTable({
   const paddingTop = virtualRows.length > 0 ? virtualRows[0].start : 0;
   // Before the box is measured no row is in range: the spacer then stands for
   // the whole list, so the table never draws 0px tall for a render (a phone,
-  // where the box grows with the list and the page scrolls, was clamped to
-  // its top when the table mounted).
+  // where the box grows with the list and the page scrolls, would be clamped
+  // to its top when the table mounts).
   const paddingBottom =
     virtualRows.length > 0
       ? virtualizer.getTotalSize() - virtualRows[virtualRows.length - 1].end
@@ -847,7 +847,7 @@ export default function PendingActionsPage() {
 
   // Only the latest request may write. The Pending listing is the slow one
   // (it estimates rows for matches without an action), so switching to
-  // Completed while it loaded let it land second and fill the Completed tab
+  // Completed while it loads would let it land second and fill the Completed tab
   // with pending rows — without their Execute buttons, which follow the tab.
   const actionsReqToken = useRef(0);
   // The status tab whose listing is on screen. Re-reading it (after an

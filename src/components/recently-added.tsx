@@ -131,7 +131,7 @@ function ShelfTile({
   // the season thumb from `SeasonId` alone, with none of the image-tag guard
   // `grandparentThumb` has, so a season with no artwork yields a URL that fails
   // to fetch. Fall back once to the series/artist image before giving up, so
-  // those tiles keep the poster they used to show instead of a bare icon.
+  // those tiles show a poster instead of a bare icon.
   const [artTier, setArtTier] = useState<0 | 1>(0);
   const [imgError, setImgError] = useState(false);
   // The tile is keyed by its group, which outlives the row representing it: a
@@ -219,8 +219,8 @@ function shelfHoverData(item: RecentItem, json: unknown): MediaHoverData {
 /**
  * One shelf entry, memoised on its row and the shelf's stable click handler:
  * the shelf re-renders when its chevrons change and on every refetch, and
- * each entry used to be rebuilt each time with new handlers and a new popover
- * placeholder.
+ * without the memo each entry is rebuilt each time with new handlers and a
+ * new popover placeholder.
  */
 const ShelfEntry = memo(function ShelfEntry({ item, onOpen }: { item: RecentItem; onOpen: (item: RecentItem) => void }) {
   const onClick = useCallback(() => onOpen(item), [onOpen, item]);
@@ -352,7 +352,7 @@ export const RecentlyAdded = memo(function RecentlyAdded({
   // Reset to the start only when the USER changed the selection. Doing it on
   // every `items` change would yank the shelf back to 0 on each background sync:
   // the full sync emits `sync:completed` unconditionally (and /api/sync/by-type
-  // fans out one job per library, so several land in a row), which now triggers
+  // fans out one job per library, so several land in a row), which triggers
   // a refetch here — scrolling someone out of position while they read.
   useEffect(() => {
     shelfRef.current?.scrollTo({ left: 0 });

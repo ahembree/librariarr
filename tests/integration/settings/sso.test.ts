@@ -217,7 +217,7 @@ describe("PUT /api/settings/sso", () => {
     expect(mockInvalidateCache).toHaveBeenCalledTimes(1);
   });
 
-  // ── Enable guards ─────────────────────────────────────────────────────
+  // Enable guards
 
   it("refuses to enable SSO when OIDC issuer/client_id are missing", async () => {
     const user = await createTestUser();
@@ -461,7 +461,7 @@ describe("PUT /api/settings/sso", () => {
     });
   });
 
-  // ── Disable lockout guard ─────────────────────────────────────────────
+  // Disable lockout guard
 
   it("refuses to disable SSO when admin has no Plex and no local credentials", async () => {
     const user = await createTestUser();
@@ -647,7 +647,7 @@ describe("PUT /api/settings/sso", () => {
     expect(body.ssoEnabled).toBe(false);
   });
 
-  // ── The admin's link must survive a save while SSO stays on ─────────────
+  // The admin's link must survive a save while SSO stays on
   //
   // Another issuer, or the other mode, would orphan it: SSO login refuses the
   // admin as not_linked, the password is off because SSO replaces it, and
@@ -762,7 +762,7 @@ describe("PUT /api/settings/sso", () => {
     expect((await prisma.appSettings.findFirstOrThrow()).ssoEnabled).toBe(true);
   });
 
-  // ── Snapshot semantics ────────────────────────────────────────────────
+  // Snapshot semantics
 
   it("captures previousSsoConfig snapshot when writable fields change", async () => {
     const user = await createTestUser();

@@ -117,7 +117,7 @@ describe("detectAudioProfileFromFilename", () => {
   });
 });
 
-// --- Stream-metadata-based detection ---
+// Stream-metadata-based detection
 
 function makeVideoStream(overrides: Partial<MediaStream> = {}): MediaStream {
   return { id: 1, streamType: 1, ...overrides };

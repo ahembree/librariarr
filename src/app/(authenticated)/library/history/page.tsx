@@ -144,9 +144,9 @@ const COLUMN_TO_SORT_FIELD: Record<string, string> = {
   fileSize: "fileSize",
   deviceName: "deviceName",
   platform: "platform",
-  // Its own key: mapping it to `serverUsername` sorted by the User column and,
-  // through the reverse map below, moved User's sort arrow onto this column
-  // (so User could never be sorted descending). Every value here must be
+  // Its own key: mapping it to `serverUsername` would sort by the User column
+  // and, through the reverse map below, move User's sort arrow onto this
+  // column (so User could never be sorted descending). Every value here must be
   // unique for that reverse map to name the column the user clicked.
   server: "serverName",
   // Tracearr stream facts. `streamResolution` maps to its own API sort key
@@ -258,7 +258,7 @@ export default function HistoryPage() {
   const [syncing, setSyncing] = useState(false);
   // Live progress for the foreground watch-history sync. `syncing` still owns
   // the button's disabled/spinner treatment; this only drives the bar, so a
-  // stream that never emits a plan simply leaves the old spinner-only look.
+  // stream that never emits a plan simply leaves the spinner-only look.
   const {
     state: syncProgress,
     handleUpdate: onSyncProgress,
@@ -272,15 +272,15 @@ export default function HistoryPage() {
   // Whether a successful read has ever reported every mapped server finished.
   // This — not the pending flag — gates the poll, because the two answers
   // differ on exactly the case that matters. A failed read is "unknown", and
-  // unknown must keep asking; when the poll was gated on the pending flag and a
-  // failure cleared it, one blip (a deploy, a 500, a momentary network drop)
-  // latched the note off and stopped the poll for the rest of the session while
-  // the archive walk was still running.
+  // unknown must keep asking; with the poll gated on the pending flag, which a
+  // failure clears, one blip (a deploy, a 500, a momentary network drop) would
+  // latch the note off and stop the poll for the rest of the session while
+  // the archive walk is still running.
   const [importBackfillSettled, setImportBackfillSettled] = useState(false);
   // How far that backfill has got, as a whole percentage of the archive's time
   // span, or null when no honest number exists yet. Null is NOT zero: it means
-  // the start of the archive hasn't been measured, so the note keeps its
-  // original wording rather than claiming 0%.
+  // the start of the archive hasn't been measured, so the note carries no
+  // percentage rather than claiming 0%.
   const [importBackfillPercent, setImportBackfillPercent] = useState<number | null>(null);
 
   // Pagination
@@ -642,10 +642,9 @@ export default function HistoryPage() {
    * means UNKNOWN, not finished, so it deliberately changes nothing: the last
    * known state stays on screen and the poll keeps asking. Only a successful
    * response can move the flags. Resolving a failure to "nothing pending"
-   * instead is what made one transient error hide the note permanently — the
-   * flag it cleared also gated the poll, so nothing ever asked again even
-   * though the backfill was still running. It stays silent either way: this is
-   * a background note about someone else's job, never an error toast.
+   * instead would let one transient error hide the note while the backfill is
+   * still running. It stays silent either way: this is a background note about
+   * someone else's job, never an error toast.
    */
   const fetchImportBackfillPending = useCallback(async () => {
     try {
@@ -750,10 +749,10 @@ export default function HistoryPage() {
     syncAbortRef.current?.abort();
   }, []);
 
-  // The import is writing the very rows this page lists, so refresh them too.
-  // Previously only the notice above the table refreshed: a backfill could add
-  // tens of thousands of plays (27,046 in one observed session) while the table
-  // below it sat unchanged, which reads as "the import isn't working".
+  // The import is writing the very rows this page lists, so refresh them too,
+  // not only the notice above the table: a backfill can add tens of thousands
+  // of plays, and a table that sits unchanged below it reads as "the import
+  // isn't working".
   //
   // `watch-history:updated` fires once per backfill slice — about every five
   // minutes — rather than per page, so this cannot become a refetch storm.
@@ -761,7 +760,7 @@ export default function HistoryPage() {
   // Not while this page's own Refresh runs: that sync emits the event once per
   // server that gained plays, and `handleSync` re-reads the table and the
   // import status itself when it ends (on success, failure or Stop alike), so
-  // each event was a second and third read of the same rows. An event from
+  // each event would be a second and third read of the same rows. An event from
   // anything else meanwhile lands before that final read and is covered by it.
   const eventDuringSyncRef = useRef(false);
   useRealtime("watch-history:updated", () => {
@@ -927,10 +926,9 @@ export default function HistoryPage() {
               repaint inside this fixed-height block, so the filters and table
               below never shuffle as progress ticks. Gated on `syncing` alone
               rather than on the phase list, so Stop exists for the whole run
-              including the moment before the plan event lands — a sync a user
-              can't reach the brakes for is the bug this fixes. It also renders
-              above the empty state, so the "Sync Now" path gets the same
-              control. */}
+              including the moment before the plan event lands — a running sync
+              must always be stoppable. It also renders above the empty state,
+              so the "Sync Now" path gets the same control. */}
           {syncing && (
             <div className="mb-4 flex items-center gap-3 rounded-xl border border-border/60 bg-card/40 px-4 py-3">
               <div className="min-w-0 flex-1">
@@ -971,7 +969,7 @@ export default function HistoryPage() {
                   plays whose media has since been deleted can't be stored, so a
                   count-based reading of "63%" against this table's row count
                   would never add up. Without a measured span there is no honest
-                  number, so the note keeps its original wording rather than
+                  number, so the note carries no percentage rather than
                   showing 0%. */}
               {importBackfillPercent === null
                 ? "Still importing older history in the background."

@@ -25,8 +25,8 @@ export interface CrossSystemDataOptions {
   /**
    * The rule set being evaluated. Its own pending actions are not "another"
    * pending action: counted, a rule set reading "Has Pending Action = false"
-   * saw the action it scheduled on its last run, dropped the match, cancelled
-   * the action and scheduled it again `actionDelayDays` out on the next.
+   * would see the action it scheduled on its last run, drop the match, cancel
+   * the action and schedule it again `actionDelayDays` out on the next.
    */
   excludeRuleSetId?: string;
 }
@@ -88,13 +88,12 @@ export async function fetchCrossSystemData(
   // A show or an artist match is stored on ONE representative episode or track
   // and lists everything it acts on in `itemData.memberIds` — every one of
   // those was matched by the rule set too. Counting the representative alone,
-  // a "NOT Matched By Rule Set = Keep" rule read every other episode of a show
-  // "Keep" holds as unmatched, and deleted them.
+  // a "NOT Matched By Rule Set = Keep" rule would read every other episode of
+  // a show "Keep" holds as unmatched, and delete them.
   // The member lists are read whole and intersected here: the callers pass a
-  // whole library's ids, and joined in SQL against `unnest($1)` the lookup was
-  // estimated past `jit_above_cost`, so Postgres JIT-compiled it on every
-  // detection run (~0.7 s for 28k episodes, ~4 s for 150k). This reads one
-  // row per series/artist match instead.
+  // whole library's ids, and joined in SQL against `unnest($1)` the lookup is
+  // estimated past `jit_above_cost`, so Postgres would JIT-compile it on every
+  // detection run. This reads one row per series/artist match instead.
   const memberLists = await prisma.$queryRawUnsafe<{ memberIds: unknown; name: string }[]>(
     `SELECT rm."itemData"->'memberIds' AS "memberIds", rs.name
        FROM "RuleMatch" rm
@@ -121,14 +120,14 @@ export async function fetchCrossSystemData(
   // Pending actions. An item has one pending when an action names it: as the
   // item the action is stored against; as one of the episodes or tracks a show
   // or artist action acts on (`matchedMediaItemIds` — the action is stored on
-  // ONE representative, and reading that alone left every other episode of a
-  // show already scheduled for deletion free to be scheduled again); or as
+  // ONE representative, and reading that alone would leave every other episode
+  // of a show already scheduled for deletion free to be scheduled again); or as
   // another copy of what it names — a title matched on several servers is held
   // on one copy with the others in the match's `copyIds`, and every copy (the
   // same `dedupKey`) is backed by the one Arr record the action acts on, so a
-  // second rule set on another server scheduled the same title again. Every
-  // pending action is read whole and intersected here: the callers pass a
-  // whole library's ids, and only pending actions are read, not the library.
+  // second rule set on another server must not schedule the same title again.
+  // Every pending action is read whole and intersected here: the callers pass
+  // a whole library's ids, and only pending actions are read, not the library.
   const pendingActions = await prisma.lifecycleAction.findMany({
     where: {
       status: "PENDING",

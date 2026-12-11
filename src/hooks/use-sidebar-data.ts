@@ -113,7 +113,7 @@ export interface CurrentUser {
 
 const ALL_LIBRARY_TYPES: LibraryType[] = ["MOVIE", "SERIES", "MUSIC"];
 
-// A server reporting no types keeps every link, as the fetch always did.
+// A server reporting no types keeps every link.
 const typesOrAll = (types: string[] | undefined) =>
   types && types.length > 0 ? (types as LibraryType[]) : ALL_LIBRARY_TYPES;
 
@@ -121,13 +121,13 @@ export function useSidebarData(initialCollapsed = false) {
   const router = useRouter();
   // The server layout read the user and the library types for the first
   // paint; only outside it (or when that read failed) are they fetched on
-  // mount. Fetched after hydration, the sidebar drew all three library links
-  // and then dropped the ones the admin has no library for.
+  // mount. Fetched after hydration, the sidebar would draw all three library
+  // links and then drop the ones the admin has no library for.
   const shell = useShellSnapshot();
   // Seeded from the layout's read, kept current by `server:changed` and
-  // `sync:completed` (this was a one-shot mount fetch, so adding a server,
-  // enabling a library or finishing a first sync never added the group until a
-  // full reload), and shared with every page that reads the types.
+  // `sync:completed` (with a one-shot mount fetch, adding a server, enabling a
+  // library or finishing a first sync would not add the group until a full
+  // reload), and shared with every page that reads the types.
   const libraryTypes = useLibraryTypes();
   const availableTypes = typesOrAll(libraryTypes?.types);
   const allKnownTypes = typesOrAll(libraryTypes?.allTypes);
@@ -135,8 +135,8 @@ export function useSidebarData(initialCollapsed = false) {
   const user = shell?.user ?? fetchedUser;
   const shellKnown = useRef(shell !== null);
   // Persisted in a cookie (not localStorage) so the server layout can read
-  // it and SSR the correct state — a client-only read here rendered the
-  // collapsed sidebar against expanded server HTML and tripped hydration.
+  // it and SSR the correct state — a client-only read here renders the
+  // collapsed sidebar against expanded server HTML and trips hydration.
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [activeSessionCount, setActiveSessionCount] = useState(0);
   const [updateAvailable, setUpdateAvailable] = useState(false);
@@ -148,7 +148,7 @@ export function useSidebarData(initialCollapsed = false) {
 
   // Low priority, like the session count below: it only feeds a dot, and the
   // browser serves a handful of same-origin requests at a time, so at default
-  // priority it took a slot from the page's own data on every page load.
+  // priority it would take a slot from the page's own data on every page load.
   useEffect(() => {
     // Shared with any page that reads it on the same mount (the dashboard's
     // status strip, Settings).
@@ -254,8 +254,8 @@ export function useSidebarData(initialCollapsed = false) {
   // Fallback only, and deliberately slow. This is the most expensive poll in
   // the app: it runs in the sidebar, which is mounted on every page for the
   // life of the tab, and each tick calls getSessions() against every media
-  // server — a live outbound HTTP request per server. At 30s that cost was
-  // paid ~2,880 times a day per open tab to render a badge. The pushes above
+  // server — a live outbound HTTP request per server. At 30s that cost would
+  // be paid ~2,880 times a day per open tab to render a badge. The pushes above
   // are the primary path; this runs only while they are not arriving.
   useFallbackPoll(fetchSessionCount, 300000);
 

@@ -76,11 +76,9 @@ const OPEN_CHAIN_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
  * Defensive bound on the paging loop — a runaway-cursor backstop, nothing else.
  *
  * It must sit far above any REAL first import, because tripping it silently
- * truncates history. The original 2,000 was sized on a guess and was badly
- * wrong: a real library with 160k plays is ~1,600 pages at `MAX_PAGE_SIZE`,
- * leaving 25% headroom before an ordinary install started losing data. At 20k
- * pages this is 2M plays, which no single media server plausibly reaches, while
- * still stopping a non-terminating cursor long before it runs forever.
+ * truncates history. At 20k pages this is 2M plays, which no single media
+ * server plausibly reaches, while still stopping a non-terminating cursor long
+ * before it runs forever.
  *
  * The cursor-repeat guard below is the real protection against a stuck keyset;
  * this is only the backstop for a cursor that keeps changing without advancing.
@@ -178,12 +176,8 @@ const MUTABLE_COLUMNS = [
  * Columns whose re-delivered value may be *smaller* than the one we already
  * stored, and which must therefore only ever move forward.
  *
- * The spec is explicit that `since` scopes the aggregation as well as the
- * selection: "the window also scopes the aggregation: duration_ms,
- * segment_count and percent_complete cover only in-window segments", and
- * `duration_ms` is "watch time summed across all **in-window** segments".
- *
- * So a chain that *started* before the window but has one segment inside it
+ * `since` scopes the aggregation as well as the selection (see `OVERLAP_MS`),
+ * so a chain that *started* before the window but has one segment inside it
  * comes back describing only that segment. A film watched end-to-end on Monday
  * and dipped into again on Thursday is re-delivered on Thursday as
  * `percent_complete ≈ 12, duration_ms ≈ 5min, segment_count 1` — and a blind
@@ -192,11 +186,8 @@ const MUTABLE_COLUMNS = [
  * `watch-reconcile.ts` would stop counting a play that really happened.
  *
  * `OPEN_CHAIN_LOOKBACK_MS` guarantees this eventually happens to any long-lived
- * chain, so `GREATEST` here is not belt-and-braces — it is the correctness
- * boundary. It is also the same monotonic rule the reconcile already applies to
- * `playCount`/`lastPlayedAt`: never let a narrower view of history make an item
- * look less watched than we already know it to be.
- *
+ * chain, so `GREATEST` here is the correctness boundary, not belt-and-braces —
+ * the same monotonic rule the reconcile applies to `playCount`/`lastPlayedAt`.
  * (`GREATEST` ignores NULLs in Postgres, so a null in either side keeps the
  * other value rather than erasing it.)
  */
@@ -383,9 +374,8 @@ interface ImportCounters {
 /**
  * The `since` for the next pull, from the two watermark aggregates.
  *
- * Exported for direct unit coverage of the formula — it is the piece where an
- * off-by-one silently costs plays (too late a `since` skips them) or costs a
- * full re-pull every run (too early).
+ * An off-by-one here silently costs plays (too late a `since` skips them) or
+ * costs a full re-pull every run (too early).
  */
 function resolveSince(
   maxWatchedAt: Date | null,
@@ -442,9 +432,8 @@ interface TracearrImportOptions {
    * The split exists because the two passes have opposite cost profiles. The
    * FORWARD pass is small and bounded — an hour of overlap — and belongs in the
    * foreground, where a user pressing Refresh expects an answer in seconds. The
-   * BACKFILL pass walks a server's entire retained history (160k plays is
-   * ~1,600 pages) and belongs on the job queue, where it can outlive the
-   * request, the tab, and the container.
+   * BACKFILL pass walks a server's entire retained history and belongs on the
+   * job queue, where it can outlive the request, the tab, and the container.
    */
   passes?: TracearrImportPass;
   /**
@@ -507,7 +496,7 @@ interface TracearrImportResult {
  * the first page of every slice through unthrottled. Pinned to globalThis
  * because the History page's Refresh imports from a route bundle while the
  * backfill imports from the job worker, and a production build gives each its
- * own copy of this module — one throttle per side let both through.
+ * own copy of this module — one throttle per side would let both through.
  */
 const lastImportProgressEmit = ((
   globalThis as unknown as { tracearrImportProgressEmit?: Map<string, number> }
@@ -609,8 +598,6 @@ async function runTracearrImport(
   //   `MAX(watchedAt)` is the newest play in the library. Resuming from
   //   `MAX - overlap` then asks for the last hour, gets `nextCursor: null`
   //   immediately, and declares success — silently abandoning every older play.
-  //   Verified against a live instance: the resume window returned 3 records
-  //   and terminated, with years of history sitting below it.
   //
   // So the import runs up to two passes over two independent boundaries:
   //
@@ -647,13 +634,13 @@ async function runTracearrImport(
   let cursorAtStart = server.tracearrBackfillCursorAt;
 
   // Stored backfill state whose rows were removed out from under it — a
-  // restore by an earlier version, which brought the server row back verbatim
-  // without the history (see `resolveImportWindow` for exactly when). Reset it
-  // here, in the database and not only for this run. Only clearing it locally
-  // restarted the walk for ONE slice: that slice's rows made the next slice
-  // read the stale "complete" flag as true again, so the archive walk stopped
-  // after five minutes, reported itself finished, and re-established the
-  // evidence marker over a history that was mostly missing.
+  // restore that brought the server row back verbatim without the history
+  // (see `resolveImportWindow` for exactly when). Reset it
+  // here, in the database and not only for this run. Clearing it only locally
+  // would restart the walk for ONE slice: that slice's rows make the next slice
+  // read the stale "complete" flag as true again, so the archive walk would
+  // stop after five minutes, report itself finished, and re-establish the
+  // evidence marker over a history that is mostly missing.
   if (window.staleBackfillState) {
     logger.warn(
       "WatchHistory",
@@ -678,8 +665,8 @@ async function runTracearrImport(
 
   // Which passes can run at all, decided before anything expensive. The
   // backfill task is queued after every forward sync and, once the archive is
-  // walked, has nothing to walk — it used to build the join index (every item
-  // on the server, with its provider ids) and load the account map anyway.
+  // walked, has nothing to walk — and must then not pay for the join index
+  // (every item on the server, with its provider ids).
   const wantsForward = passes === "forward" || passes === "both";
   const wantsBackfill = passes === "backfill" || passes === "both";
   // A stale "complete" is treated as never-backfilled, so the pass below
@@ -741,15 +728,15 @@ async function runTracearrImport(
   // watched by usernamea" matches an item usernamea did watch, the play filed
   // under a name the rule does not recognise.
   //
-  // The forward pass used to run anyway, on the argument that its rows are
-  // re-delivered by the next healthy run and re-labelled there. That holds only
-  // inside the next run's window, `MAX(watchedAt) - OVERLAP_MS`, and the
-  // forward window itself has no upper bound: after downtime it walks days of
-  // plays, and every one of them older than an hour before the newest stayed
-  // mislabelled for good — while the next healthy run re-established the
-  // evidence marker over them, so play-activity rules resumed against the
-  // wrong names. Not writing costs only freshness: the watermark does not move,
-  // so the next run with a usable map imports exactly these plays, correctly.
+  // The forward pass refuses too, although its rows are re-delivered by the
+  // next healthy run and re-labelled there. That holds only inside the next
+  // run's window, `MAX(watchedAt) - OVERLAP_MS`, and the forward window itself
+  // has no upper bound: after downtime it walks days of plays, and every one
+  // of them older than an hour before the newest would stay mislabelled for
+  // good — while the next healthy run re-establishes the evidence marker over
+  // them, so play-activity rules would resume against the wrong names. Not
+  // writing costs only freshness: the watermark does not move, so the next run
+  // with a usable map imports exactly these plays, correctly.
   //
   // An EMPTY map counts as unusable (see the archive-walk gate below for why),
   // and the condition is the MAP, not any single fallback name: a user Tracearr
@@ -819,8 +806,9 @@ async function runTracearrImport(
    * (`nextCursor === null`). Cancelled, page cap, a stalled cursor, the
    * deadline, a yield and a mid-run mapping change return `"stopped"`; a
    * fetch/write error returns `"errored"`. The distinction is load-bearing: it
-   * is what decides whether a backfill may be marked complete. Treating a cancelled walk as exhausted would permanently strand
-   * the unread older history.
+   * is what decides whether a backfill may be marked complete. Treating a
+   * cancelled walk as exhausted would permanently strand the unread older
+   * history.
    */
   async function walk(
     pass: ImportPass,
@@ -839,9 +827,9 @@ async function runTracearrImport(
     /** Pages fetched by THIS walk — see the deadline guard below. */
     let pagesThisWalk = 0;
     // Per WALK, like `seenCursors`: the passes travel in opposite directions,
-    // and a backfill whose first fetch failed used to inherit the FORWARD pass's
-    // oldest record (~`MAX - 1h`) as its resume cursor, so the next slice
-    // re-walked the whole already-imported archive. `sawAnyRecord` stays
+    // and a backfill whose first fetch fails would otherwise inherit the FORWARD
+    // pass's oldest record (~`MAX - 1h`) as its resume cursor, so the next slice
+    // would re-walk the whole already-imported archive. `sawAnyRecord` stays
     // run-scoped — a forward page answers "does this mapping have history" too.
     walked.oldestSeenAt = null;
     // Per-walk, NOT per-run. The two passes are independent walks whose windows
@@ -1007,11 +995,11 @@ async function runTracearrImport(
         // affect row a second time" aborts the whole statement), and a page's
         // rows go out in one statement — so statement scope is all this needs.
         //
-        // It used to be run-scoped, which quietly made memory grow with the size
-        // of the history: a 160k-play first import held 160k uuid strings for the
-        // whole walk. A chain re-delivered on a LATER page lands in a different
-        // statement, where ON CONFLICT DO UPDATE handles it correctly anyway —
-        // that is the merge path, not a duplicate.
+        // Not run-scoped: that would make memory grow with the size of the
+        // history, one uuid string per play held for the whole walk. A chain
+        // re-delivered on a LATER page lands in a different statement, where
+        // ON CONFLICT DO UPDATE handles it correctly anyway — that is the merge
+        // path, not a duplicate.
         const seenEventIds = new Set<string>();
 
         for (const record of page.records) {
@@ -1262,8 +1250,8 @@ async function runTracearrImport(
   // a repeated cursor cuts the user walk short — and every history record
   // carries a `server_user_id` belonging to *some* account, so a server with
   // plays can never legitimately have zero of them. Testing truthiness alone
-  // let exactly the outcome this gate exists to prevent through: an empty map
-  // is truthy, so the whole archive would land under identity labels.
+  // is not enough: an empty map is truthy, so the whole archive would land
+  // under identity labels.
   if (backfillDue && (!accountNames || accountNames.size === 0)) {
     logger.warn(
       "WatchHistory",
@@ -1283,7 +1271,7 @@ async function runTracearrImport(
   if (backfillDue && accountNames && accountNames.size > 0) {
     // Measure the far end of the history once, so the UI can show how far
     // through the walk we are instead of an indeterminate spinner. Bisecting
-    // `until` costs ~16 calls against the ~1,600 the walk itself takes, and the
+    // `until` costs ~16 calls, a small fraction of the walk itself, and the
     // answer only moves if Tracearr prunes, so it is measured once and stored.
     // Best-effort: a failure here must not stop the import that actually
     // matters — the bar just stays indeterminate for this run.
@@ -1417,30 +1405,25 @@ async function runTracearrImport(
 
   // RELEASE the evidence marker on a healthy run of an archive already walked.
   //
-  // Without this the ONLY place the Tracearr path wrote `watchHistorySyncedAt`
-  // is the `finished` branch above, which fires exactly once in a server's
-  // life: the run that walks the archive to its far end. Every run after that
-  // is forward-only (`backfillDue` is false once the flag is set), so a marker
-  // withdrawn afterwards (an earlier version of this importer withdrew it on
-  // every run that could not load the account map) had nothing left in the
-  // system able to put it back. `checkWatchHistoryCompleteness` then
-  // refused every play-activity rule set, preview, test-item and query action
-  // scoped to that server — permanently — while Settings → Servers went on
-  // reporting the import as complete, because it reads
-  // `tracearrBackfillComplete`, which is still true. The user is told to wait
-  // for an import that has already finished. A guard that never releases is its
-  // own outage.
+  // The only other writer of `watchHistorySyncedAt` on the Tracearr path is the
+  // `finished` branch above, which fires exactly once in a server's life: the
+  // run that walks the archive to its far end. Every run after that is
+  // forward-only (`backfillDue` is false once the flag is set), so without
+  // this nothing could put back a marker withdrawn afterwards.
+  // `checkWatchHistoryCompleteness` would refuse every play-activity rule set,
+  // preview, test-item and query action scoped to that server — permanently —
+  // while Settings → Servers went on reporting the import as complete, because
+  // it reads `tracearrBackfillComplete`, which is still true.
   //
   // Conditioned on a USABLE account map — a run that could not load one
   // imported nothing and has verified nothing about the vocabulary the rows
-  // carry, which is what `watchedByUser` matches against — plus the
-  // archive having been walked, which is the other half of what "established"
-  // means for a Tracearr-sourced server — plus no unfinished forward window.
-  // A forward pass that stops early is not harmless to the stored history: it
-  // reads newest first, so it has stored the newest plays of its window and
-  // left a stretch of older ones unread below them (`forwardGapOpen`). Those
-  // plays are still owed, so the marker waits for the run that walks that
-  // window to its end.
+  // carry, which is what `watchedByUser` matches against — plus the archive
+  // having been walked, which is the other half of what "established" means
+  // for a Tracearr-sourced server — plus no unfinished forward window. A
+  // forward pass that stops early reads newest first, so it has stored the
+  // newest plays of its window and left a stretch of older ones unread below
+  // them (`forwardGapOpen`). Those plays are still owed, so the marker waits
+  // for the run that walks that window to its end.
   //
   // Written on every healthy run rather than only when currently withdrawn, so
   // the timestamp keeps meaning what the column says: when a sync last
@@ -1466,7 +1449,7 @@ async function runTracearrImport(
     // The server PUT already wipes a server's rows when the mapping changes, so
     // in the normal flow there is nothing here to delete. This exists for the
     // paths that bypass it — a mapping written directly, a restored backup, or
-    // a fallback that ran before this branch was tightened — because a leftover
+    // rows a native fallback left on a mapped server — because a leftover
     // NATIVE stratum describes the SAME plays as the rows we just imported, and
     // `reconcileWatchStateFromHistory` counts both. `MediaItem.playCount` is
     // monotonic and arms destructive lifecycle rules, so a double count is not
@@ -1506,7 +1489,7 @@ async function runTracearrImport(
     // than worth failing this one over. Scoped to the items this run wrote:
     // every other item's rows are as the last reconcile left them (the purge
     // above only removes rows, and the reconcile never lowers anything), and a
-    // whole-server aggregate per forward pass or backfill slice was the
+    // whole-server aggregate per forward pass or backfill slice would be the
     // dominant cost of a small import.
     try {
       await reconcileWatchStateFromHistory(serverId, { mediaItemIds: [...writtenItemIds] });
@@ -1523,10 +1506,9 @@ async function runTracearrImport(
 
   // Unthrottled: the last page's emit may have been swallowed by the throttle,
   // and this is the one that carries the terminal state — the final count, and
-  // whether the backfill just finished. A readout stuck one page short of done
-  // is exactly the "it never updates" complaint, arriving at the end instead of
-  // throughout. The activity entry is cleared first, so the refetch this
-  // triggers no longer reports the run as live.
+  // whether the backfill just finished. Throttled, the readout could stay one
+  // page short of done. The activity entry is cleared first, so the refetch
+  // this triggers no longer reports the run as live.
   endTracearrImport(importRun);
   emitImportProgress(ownerUserId, serverId, true);
 
@@ -1650,9 +1632,9 @@ export async function resolveInstanceForServer(
 
   if (instances.length === 1) return instances[0];
 
-  // Every instance is asked at once — a slow or dead one used to delay the
-  // probe of each instance after it — and the pick is the same as before: the
-  // oldest instance that answers and monitors the server.
+  // Every instance is asked at once, so a slow or dead one does not delay the
+  // probe of the others. The pick is the oldest instance that answers and
+  // monitors the server.
   const probes = await Promise.allSettled(
     instances.map((candidate) =>
       new TracearrClient(candidate.url, candidate.apiKey).listServers(),
@@ -1714,9 +1696,9 @@ interface ImportWindow {
   /**
    * The stored backfill state says "complete" (and carries a resume cursor)
    * while the server holds no Tracearr rows, and nothing says that is how the
-   * walk left it — the rows were removed out from under it (a restore by an
-   * earlier version). The caller resets that state, and this window already
-   * ignores it.
+   * walk left it — the rows were removed out from under it (a restore that
+   * brought the server row back without its history). The caller resets that
+   * state, and this window already ignores it.
    */
   staleBackfillState: boolean;
 }
@@ -1753,10 +1735,10 @@ async function resolveImportWindow(
   >(
     // Three subqueries rather than one aggregate with a FILTER: a FILTER clause
     // keeps Postgres from answering MIN/MAX off the end of an index, so the one
-    // statement read every one of the server's imported plays (27 ms at 80k
-    // rows). Split, each is a walk of `(mediaServerId, source, watchedAt)` that
-    // stops at its first row (0.8 ms). Same answers: MIN/MAX ignore NULLs either
-    // way, and a FILTER is exactly a WHERE on that one aggregate's input.
+    // statement would read every one of the server's imported plays. Split,
+    // each is a walk of `(mediaServerId, source, watchedAt)` that stops at its
+    // first row. Same answers: MIN/MAX ignore NULLs either way, and a FILTER is
+    // exactly a WHERE on that one aggregate's input.
     `SELECT (SELECT MAX("watchedAt") FROM "WatchHistory"
               WHERE "mediaServerId"=$1 AND "source"='TRACEARR') AS "maxWatchedAt",
             (SELECT MIN("watchedAt") FROM "WatchHistory"
@@ -1780,22 +1762,21 @@ async function resolveImportWindow(
   //    server is unjoinable (media long gone, a rebuilt library). That walk
   //    marked the history established and recorded a forward watermark, and
   //    walking the archive again would store nothing again. Resetting it here
-  //    used to do exactly that on every forward sync: a full archive walk in
+  //    would do exactly that on every forward sync: a full archive walk in
   //    five-minute MAIN_QUEUE slices, complete, reset, repeat — with
   //    play-activity rules refused for the server the whole time.
   //  - The rows were removed out from under the flag. The bulk paths that do
   //    that (purge, disable with delete data, a source change, a restore —
   //    `restartTracearrBackfillWithoutPlays`) reset the flag themselves; this
-  //    is the backstop for a restore by an earlier version, which brought the
-  //    server row back verbatim without its history and withdrew
-  //    `watchHistorySyncedAt` from every server left without plays. Neither
-  //    the flag nor the cursor (the archive's far end) may steer this run
-  //    then, so the walk starts again from the newest play.
+  //    is the backstop for a restore that brought the server row back verbatim
+  //    without its history and withdrew `watchHistorySyncedAt` from every
+  //    server left without plays. Neither the flag nor the cursor (the
+  //    archive's far end) may steer this run then, so the walk starts again
+  //    from the newest play.
   //
   // So it is stale when the evidence marker has been withdrawn, or when no
-  // forward watermark exists to catch up from (a walk completed by a version
-  // that did not record one) — either way the walk starts again once, and
-  // ends recording both.
+  // forward watermark exists to catch up from (a completed walk that recorded
+  // none) — either way the walk starts again once, and ends recording both.
   const staleBackfillState =
     backfillComplete && !hasRows && (!watchHistorySyncedAt || !forwardResumeAt);
   const complete = backfillComplete && !staleBackfillState;
@@ -2224,26 +2205,23 @@ async function insertRows(
  * last page is written. Anything that deletes an item in between (a full sync's
  * stale purge, the incremental sync's removal path, the manual purge route)
  * leaves a batch pointing at a row that no longer exists, and a single such row
- * aborts the whole INSERT on a foreign-key violation. That is reachable in
- * practice rather than theoretical: the History page's Refresh runs inside a
- * request, outside the serial `MAIN_QUEUE` that otherwise keeps the heavy jobs
- * from overlapping a sync.
+ * aborts the whole INSERT on a foreign-key violation. The History page's
+ * Refresh makes that reachable: it runs inside a request, outside the serial
+ * `MAIN_QUEUE` that otherwise keeps the heavy jobs from overlapping a sync.
  *
- * **This narrows the race; it does not close it.** An item deleted in the
- * microseconds between this SELECT and the INSERT still violates the FK. What
- * changes is the size of the window — from "any moment in the whole run" down to
- * "one query" — and therefore how often the failure is hit at all. The residual
- * case stays self-healing exactly as it was: `walk()`'s catch keeps every page
- * already committed and returns `"errored"` (a write error, not a
- * `TracearrMappingChangedError`, which is the only catch that returns
- * `"stopped"`), the backfill task throws so graphile-worker retries the slice
- * with backoff, and the next run rebuilds the index and skips the now-absent
- * item as `unresolved`. The cost that pre-checking avoids is that recovery
- * burning the rest of a five-minute backfill slice.
+ * **This narrows the race; it does not close it.** An item deleted between
+ * this SELECT and the INSERT still violates the FK; the window shrinks from
+ * "any moment in the whole run" to "one query". The residual case heals
+ * itself: `walk()`'s catch keeps every page already committed and returns
+ * `"errored"` (a write error, not a `TracearrMappingChangedError`, which is
+ * the only catch that returns `"stopped"`), the backfill task throws so
+ * graphile-worker retries the slice with backoff, and the next run rebuilds
+ * the index and skips the now-absent item as `unresolved`. The pre-check
+ * keeps that recovery from burning the rest of a five-minute backfill slice.
  *
  * Cheap enough to run per batch: the distinct ids of ~180 rows probed against
- * the primary key in one round-trip. The overwhelmingly common answer is "all of
- * them still exist", which hands back the caller's own array untouched.
+ * the primary key in one round-trip. The common answer is "all of them still
+ * exist", which hands back the caller's own array untouched.
  */
 async function rowsWithLiveMediaItems(
   db: RawDb,
@@ -2367,25 +2345,15 @@ function toJsonParam(value: unknown): string | null {
 }
 
 /**
- * Guard the `Int` columns. The spec types these as integers, but an upstream
- * change that started sending a fractional value would abort the whole INSERT —
- * and take the rest of the batch with it — so round rather than trust.
- */
-/**
  * Coerce one of Tracearr's numeric fields, which arrive in TWO JSON shapes.
  *
  * Most are JSON numbers, but the int64 ones — `progress_ms` and
  * `total_duration_ms` — are serialized as JSON **strings** (`"110500"`), the
  * usual way to keep a 64-bit integer safe from a float64 parser. Accepting only
- * numbers silently discarded both, on 2,998 of 3,000 sampled records: every row
- * in a 106,133-row import had `progressMs` and `totalDurationMs` NULL while the
- * source carried a value for essentially all of them, which left the History
- * page's "3m 40s of 42m" line permanently unrenderable.
- *
- * Nothing about the failure was visible from inside: `Number.isFinite("110500")`
- * is false so the value was dropped rather than erroring, the client's types
- * declared these `number` so TypeScript was satisfied, and every test fixture
- * passed numbers — the exact shape the API never sends for these two fields.
+ * numbers would store `progressMs` and `totalDurationMs` as NULL on nearly
+ * every row, and the History page's "3m 40s of 42m" line could never render.
+ * The loss is silent: `Number.isFinite("110500")` is false, so the value is
+ * dropped rather than erroring.
  */
 function toNumber(value: number | string | null | undefined): number | null {
   if (value == null) return null;
@@ -2395,6 +2363,11 @@ function toNumber(value: number | string | null | undefined): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/**
+ * Guard the `Int` columns. The spec types these as integers, but an upstream
+ * change that started sending a fractional value would abort the whole INSERT —
+ * and take the rest of the batch with it — so round rather than trust.
+ */
 function asInt(value: number | string | null | undefined): number | null {
   const n = toNumber(value);
   return n === null ? null : Math.round(n);
@@ -2415,17 +2388,16 @@ function parseDate(value: string | null | undefined): Date | null {
  * The username to store for a play — the media server's OWN account name, not
  * Tracearr's friendly label.
  *
- * A history record's `user.username` is Tracearr's cross-server identity name.
- * On a real Plex server it disagrees with the server's account name for most
- * users: the same person is "User A" in a record and "usernamea" in Plex's
- * `/accounts`, and `/accounts` is exactly what the NATIVE watch-history path
- * stores. Keeping the identity name would make one human two different people
- * depending on which source a server uses, which is not cosmetic:
+ * A history record's `user.username` is Tracearr's cross-server identity name,
+ * which disagrees with the server's account name for most users: the same
+ * person is "User A" in a record and "usernamea" in Plex's `/accounts`, and
+ * `/accounts` is exactly what the NATIVE watch-history path stores. Keeping
+ * the identity name would make one human two different people depending on
+ * which source a server uses:
  *
  *  - `watchedByUser` lifecycle rules match on this string. Switch a server's
- *    source and every rule naming a user silently stops matching — no error,
- *    just a rule that quietly does nothing, including a rule that was
- *    PROTECTING content from a DELETE.
+ *    source and every rule naming a user silently stops matching, including a
+ *    rule that was PROTECTING content from a DELETE.
  *  - On a mixed setup (one server native, one Tracearr) the same person appears
  *    twice in the History page's user filter and splits the watch leaderboards.
  *
@@ -2435,11 +2407,10 @@ function parseDate(value: string | null | undefined): Date | null {
  * and finally to "Unknown" — which is what the native Plex path stores for a
  * nameless account, so the two still group together.
  *
- * Returns HOW the name was resolved as well as the name itself, because a
- * fallback and a bridged name are worth different amounts on a re-delivered
- * chain and only the caller-side flag can tell them apart — the two strings can
- * be identical for accounts whose identity label matches their account name.
- * See `upsertAssignment`.
+ * Returns HOW the name was resolved as well as the name: a fallback and a
+ * bridged name merge differently on a re-delivered chain (`upsertAssignment`),
+ * and the two strings can be identical for accounts whose identity label
+ * matches their account name.
  */
 function resolveUsername(
   record: TracearrHistoryRecord,

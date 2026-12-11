@@ -173,7 +173,10 @@ describe("restoreBackup file formats and failures", () => {
   it("restarts the Tracearr walks of servers left without plays inside the restore's transaction", async () => {
     writeBackup("librariarr-backup-walk.json", backupJson({ mediaServer: [{ id: "s1" }] }));
     restartTracearr.mockImplementationOnce(async () => {
-      expect(model("mediaServer").createMany).toHaveBeenCalled();
+      expect(model("mediaServer").createMany).toHaveBeenCalledExactlyOnceWith({
+        data: [{ id: "s1" }],
+        skipDuplicates: true,
+      });
       return 1;
     });
 

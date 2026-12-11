@@ -8,14 +8,13 @@ import { DashboardPage } from "./dashboard-page";
 
 /**
  * On a full page load the dashboard's figures are read here and rendered into
- * the HTML (`loadDashboardSeed`). The page used to render skeletons and ask
- * for every figure only once its script had run and hydrated, which on a phone
- * was over a second after the HTML arrived.
+ * the HTML (`loadDashboardSeed`), so they do not wait for the page's script to
+ * run and hydrate, which on a phone is over a second after the HTML arrives.
  *
  * A client-side navigation or a prefetch fetches the page's RSC payload
- * (`isDocumentRequest` tells the two apart): the page there renders as before
- * and fetches its own data, so a prefetched copy, which the router may show
- * minutes later, holds no figures to go stale.
+ * (`isDocumentRequest` tells the two apart): the page there renders without a
+ * seed and fetches its own data, so a prefetched copy, which the router may
+ * show minutes later, holds no figures to go stale.
  */
 export default async function Dashboard() {
   const seed = isDocumentRequest(await headers()) ? await readSeed() : null;

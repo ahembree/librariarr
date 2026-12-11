@@ -84,7 +84,7 @@ export default function SeriesDetailPage() {
     };
   }, [id]);
 
-  // The page renders with its seasons, as it did when it waited for both in turn.
+  // The page renders with its seasons, not ahead of them.
   const pending = loading || (item !== null && !seasonList.loaded);
   if (pending || !item) return <DetailPageStates loading={pending} notFoundLabel="Series not found" />;
 

@@ -1,6 +1,6 @@
 import type { CustomCardConfig, CustomDimension } from "./card-registry";
 
-export type DimensionCategory =
+type DimensionCategory =
   | "direct"
   | "value_map"
   | "json_unnest"

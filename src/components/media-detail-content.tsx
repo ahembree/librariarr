@@ -214,8 +214,8 @@ interface MediaDetailContentProps {
   /**
    * `item` is the full record from `/api/media/[id]` (streams included), so
    * the detail fetch is skipped. The movie, episode and track pages load that
-   * record themselves and used to have it fetched a second time here, one
-   * round trip after the first, before the streams and credits appeared.
+   * record themselves; fetched a second time here, it would put the streams
+   * and credits one round trip later.
    */
   detailLoaded?: boolean;
   /**

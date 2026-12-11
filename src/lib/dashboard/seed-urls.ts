@@ -2,7 +2,7 @@
  * The dashboard's opening reads, named once for both sides: the server render
  * answers them (`loadDashboardSeed`) under these URLs, and each zone looks its
  * answer up under the URL it would otherwise fetch. A URL built differently on
- * one side simply misses the seed and is fetched as before, so keep every
+ * one side simply misses the seed and is fetched by the browser, so keep every
  * builder here. Client-safe.
  */
 

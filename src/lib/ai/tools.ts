@@ -48,10 +48,10 @@ type BreakdownRow = { value: string | null; type: string; _count: number };
 /**
  * The library stats' raw per-(value, type) rows labelled as `get_breakdown`
  * labels the same dimension: through its value map (stored "4k" and "2160"
- * are both "4K", which the overview listed as two resolutions) and without
- * the types it excludes (every music track counted as an "Unknown"
- * resolution). The dashboard normalizes these rows itself, so the stats keep
- * their raw values and the overview applies the dimension here.
+ * are both "4K", not two resolutions) and without the types it excludes (a
+ * music track is not an "Unknown" resolution). The dashboard normalizes these
+ * rows itself, so the stats keep their raw values and the overview applies the
+ * dimension here.
  */
 function asDimensionRows(dimensionId: string, rows: BreakdownRow[]): BreakdownRow[] {
   const meta = getDimensionMeta(dimensionId);
@@ -123,7 +123,7 @@ const getLibraryOverview: AiTool = {
       ),
       // Per media type, each counted in its own unit. The stats count a genre
       // once per movie, per show (series identity) and per artist, one row
-      // per (genre, type); listed together without the type, a genre came up
+      // per (genre, type); listed together without the type, a genre comes up
       // two or three times with counts in units that cannot be compared.
       topGenres: {
         movies: aggregateByValue(stats.genreBreakdown, "MOVIE", 10),
@@ -203,7 +203,7 @@ const getCrossTab: AiTool = {
     for (const r of raw) {
       const dim1 = r.dim1 ?? "Unknown";
       const dim2 = r.dim2 ?? "Unknown";
-      const key = `${dim1} ${dim2}`;
+      const key = `${dim1}\0${dim2}`;
       const cur = totals.get(key);
       if (cur) cur.count += r._count;
       else totals.set(key, { dim1, dim2, count: r._count });
@@ -380,7 +380,7 @@ const searchMedia: AiTool = {
     // rows. A show row has no dedupKey (it stands for the show on every
     // server), so its figures are asked of one copy per episode instead
     // (`oneCopyPerEpisode`): summed over every server's copy, a show on two
-    // servers reported about twice its size and plays, against the overview's
+    // servers reports about twice its size and plays, against the overview's
     // `seriesSize` and the system prompt's "unique titles". Items without a
     // dedupKey (null) are always kept.
     const fetchLimit = s.dedupEnabled ? Math.min(limit * 3, 150) : limit;

@@ -88,8 +88,8 @@ export function turnsPlexSignInOn(
  * Each takes this lock inside its transaction, re-reads the state through the
  * transaction, applies its recent-sign-in check to that, and writes; the lock
  * is released at commit. Checked against a snapshot read outside it, two such
- * writes each passed on the other's old state — local login on while SSO hid
- * it, SSO off while local login was off — and together turned password
+ * writes could each pass on the other's old state — local login on while SSO
+ * hides it, SSO off while local login is off — and together turn password
  * sign-in on without a recent sign-in.
  */
 export async function lockSignInSettings(tx: Prisma.TransactionClient): Promise<void> {

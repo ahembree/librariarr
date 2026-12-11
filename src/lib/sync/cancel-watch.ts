@@ -17,12 +17,11 @@ interface CancelWatch {
 /**
  * Turn a polled cancel flag into an `AbortSignal`.
  *
- * `syncMediaServer` only honoured Stop at its own checkpoints, between items
- * and between phases, so a Stop pressed during the watch-history phase was
- * never seen at all: the run finished as COMPLETED and the button had done
- * nothing. The watch-history importers already take an `AbortSignal` (the
- * History page's streaming route passes `request.signal`), so the cheapest
- * correct bridge is to poll the flag and abort.
+ * `syncMediaServer` reads the flag itself only at its own checkpoints, between
+ * items and between phases, so without this a Stop pressed during the
+ * watch-history phase is never seen: the run finishes as COMPLETED. The
+ * watch-history importers take an `AbortSignal` (the History page's streaming
+ * route passes `request.signal`), so the bridge is to poll the flag and abort.
  *
  * A check that throws is simply retried on the next tick: a transient DB error
  * must not read as a cancel, and a missed tick costs one interval of latency.

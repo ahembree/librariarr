@@ -17,7 +17,6 @@ export const POST = withSession(async (session, request: NextRequest) => {
   if (error) return error;
   const { name, scheduleType, startDate, endDate, daysOfWeek, startTime, endTime, action, message, delay, enabled, excludedUsers } = data;
 
-  // Validate based on scheduleType
   if (scheduleType === "one_time") {
     if (!startDate || !endDate) {
       return NextResponse.json({ error: "startDate and endDate are required for one_time schedules" }, { status: 400 });

@@ -33,7 +33,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
   const includeUpdate = request.nextUrl.searchParams.get("updateCheck") !== "false";
 
   // Every read at once: the migration lookup, the database size and the counts
-  // are independent, and ran one after another before the counts.
+  // are independent.
   const [latestMigration, databaseSize, mediaItems, enabledLibraries, totalLibraries, servers, updateInfo] =
     await Promise.all([
       readLatestMigration(),

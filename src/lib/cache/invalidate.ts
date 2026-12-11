@@ -20,7 +20,7 @@ const MEDIA_CACHE_PREFIXES = [
   // matches with, `distinct-values:genres`).
   "distinct-values",
   // The Query page's own dropdowns: a different key, which no prefix above
-  // covers — they stayed stale for their whole TTL after every sync.
+  // covers.
   "query-distinct-values",
   "stats:",
   "group-summary:",

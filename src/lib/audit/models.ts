@@ -16,7 +16,7 @@ import type { Prisma } from "@/generated/prisma/client";
  * - `never`: derived or synced data (match snapshots, media rows, play
  *   history, the log itself). The subsystem that writes it logs what it did.
  */
-export type AuditMode = "always" | "actor" | "never";
+type AuditMode = "always" | "actor" | "never";
 
 export interface AuditPolicy {
   mode: AuditMode;

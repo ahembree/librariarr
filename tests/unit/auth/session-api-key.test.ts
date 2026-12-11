@@ -87,7 +87,7 @@ describe("getSession under an API key (real module)", () => {
       delete: (name: string) => jar.delete(name),
     });
     const result = await session.getSession();
-    expect(cookies).toHaveBeenCalled();
+    expect(cookies).toHaveBeenCalledOnce();
     // An empty cookie jar: nobody is signed in.
     expect(result.isLoggedIn).toBeFalsy();
     expect(result.userId).toBeUndefined();

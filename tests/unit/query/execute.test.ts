@@ -1,8 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 
-// ---------------------------------------------------------------------------
 // Mock heavy deps so we can import the types module + arr/seerr filters
-// ---------------------------------------------------------------------------
 
 vi.mock("@/lib/db", () => ({
   prisma: {},
@@ -21,13 +19,13 @@ import {
 } from "@/lib/query/types";
 import type { QueryGroup } from "@/lib/query/types";
 
-import { evaluateQueryArrRule } from "@/lib/query/arr-filter";
-import { evaluateQuerySeerrRule } from "@/lib/query/seerr-filter";
+import {
+  evaluateArrRule as evaluateQueryArrRule,
+  evaluateSeerrRule as evaluateQuerySeerrRule,
+} from "@/lib/rules/lifecycle-engine";
 import type { ArrMetadata, SeerrMetadata } from "@/lib/rules/lifecycle-engine";
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 function makeGroup(overrides: Partial<QueryGroup>): QueryGroup {
   return {
@@ -61,9 +59,7 @@ function makeSeerrMeta(overrides?: Partial<SeerrMetadata>): SeerrMetadata {
   };
 }
 
-// ---------------------------------------------------------------------------
 // Field classification helpers
-// ---------------------------------------------------------------------------
 
 describe("isExternalQueryField", () => {
   it("returns true for Arr fields", () => {
@@ -96,9 +92,7 @@ describe("isCrossSystemQueryField", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Group tree walkers
-// ---------------------------------------------------------------------------
 
 describe("hasArrRules", () => {
   it("returns false for empty groups", () => {
@@ -198,9 +192,7 @@ describe("hasCrossSystemRules", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // evaluateQueryArrRule
-// ---------------------------------------------------------------------------
 
 describe("evaluateQueryArrRule", () => {
   describe("foundInArr", () => {
@@ -457,9 +449,7 @@ describe("evaluateQueryArrRule", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // evaluateQuerySeerrRule
-// ---------------------------------------------------------------------------
 
 describe("evaluateQuerySeerrRule", () => {
   describe("seerrRequested", () => {

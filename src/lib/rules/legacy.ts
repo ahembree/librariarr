@@ -14,9 +14,8 @@ import type { Condition, ConditionGroup, ConditionLogic } from "@/lib/conditions
  * ignored), the rest OR.
  *
  * Only ENABLED rules place bucket boundaries. A disabled rule's connective
- * never splits a bucket — the old in-memory evaluator filtered disabled rules
- * out before reading connectives, and the old Phase 1 did not, so the phases
- * disagreed; the group path ends that.
+ * never splits a bucket, so both phases, which evaluate this one group tree,
+ * read the same buckets.
  */
 function bucketLegacyRules(rules: Condition[], keepDisabled: boolean): Condition[][] {
   const enabled = rules.filter((r) => r.enabled !== false);

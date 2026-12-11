@@ -183,6 +183,20 @@ export function isOperatorVisible(operator: string, field: string): boolean {
 
 const VALUELESS_OPERATORS = new Set(["isNull", "isNotNull"]);
 
+/** Strict numeric-string parser. Rejects "", "  ", "5abc" etc. — JS's
+ * `Number("")` coerces to 0 and `Number.isFinite(0)` is true, which would
+ * leak an empty `between` half (e.g. `"5,"`) past a naive check and produce
+ * an always-false `between(5, 0)` clause that negate=true would flip to
+ * match-all. */
+function isStrictFiniteNumeric(input: string): boolean {
+  if (input.trim() === "") return false;
+  const n = Number(input);
+  // Magnitude cap: unit conversions multiply user input (MB→bytes ×2^20),
+  // and a finite-but-huge value like 1.7e308 overflows to Infinity, which
+  // BigInt() then throws on — crashing the whole evaluation run.
+  return Number.isFinite(n) && Math.abs(n) <= Number.MAX_SAFE_INTEGER;
+}
+
 /**
  * Whether the rule's value is well-formed for the given field/operator combo.
  * Returns false when the value cannot be meaningfully compared — e.g.
@@ -198,20 +212,6 @@ const VALUELESS_OPERATORS = new Set(["isNull", "isNotNull"]);
  *  - Boolean fields require the literal `"true"`/`"false"`.
  *  - Text fields accept any string — text comparisons can't go vacuous.
  */
-/** Strict numeric-string parser. Rejects "", "  ", "5abc" etc. — JS's
- * `Number("")` coerces to 0 and `Number.isFinite(0)` is true, which would
- * leak an empty `between` half (e.g. `"5,"`) past a naive check and produce
- * an always-false `between(5, 0)` clause that negate=true would flip to
- * match-all. */
-function isStrictFiniteNumeric(input: string): boolean {
-  if (input.trim() === "") return false;
-  const n = Number(input);
-  // Magnitude cap: unit conversions multiply user input (MB→bytes ×2^20),
-  // and a finite-but-huge value like 1.7e308 overflows to Infinity, which
-  // BigInt() then throws on — crashing the whole evaluation run.
-  return Number.isFinite(n) && Math.abs(n) <= Number.MAX_SAFE_INTEGER;
-}
-
 export function isValueValidForRule(
   operator: string,
   value: string | number,
@@ -419,7 +419,7 @@ export function hasUserLastPlayedRules(groups: ConditionGroup[]): boolean {
  * denormalized from it by `watch-reconcile.ts`, and the four series aggregates
  * computed from those two.
  */
-export const PLAY_ACTIVITY_FIELDS = new Set(
+const PLAY_ACTIVITY_FIELDS = new Set(
   CONDITION_FIELDS.filter((f) => f.readsPlayActivity).map((f) => f.value),
 );
 
@@ -432,7 +432,7 @@ export const PLAY_ACTIVITY_FIELDS = new Set(
  * `lastPlayedAt is null` go vacuous the same way whenever the denormalized
  * columns were never established — a server whose history has never been
  * synced, or whose items were recreated after a purge or restore with nothing
- * left to reconcile them from. Gating only the first left the other six
+ * left to reconcile them from. Gating only the first would leave the other six
  * answering "never watched" for an entire library on no evidence at all.
  */
 export function hasPlayActivityRules(groups: ConditionGroup[]): boolean {

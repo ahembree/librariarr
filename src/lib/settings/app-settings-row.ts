@@ -6,7 +6,7 @@ import { prisma } from "@/lib/db";
 /**
  * Makes the user's settings row if it is missing, safe to run side by side.
  * Prisma runs an upsert whose `update` is empty as a read then a create, so two
- * at once both saw no row and the second create failed on the unique userId;
+ * at once both see no row and the second create fails on the unique userId;
  * ON CONFLICT DO NOTHING lets the database settle it.
  */
 export async function ensureAppSettingsRow(

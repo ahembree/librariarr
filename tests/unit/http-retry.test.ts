@@ -72,7 +72,7 @@ describe("configureRetry", () => {
     vi.useRealTimers();
   });
 
-  // ── Retryable network errors ──────────────────────────────────────
+  // Retryable network errors
 
   describe("retryable network errors (no response)", () => {
     const retryableCodes = [
@@ -104,7 +104,7 @@ describe("configureRetry", () => {
     }
   });
 
-  // ── Transport errors on non-idempotent methods ───────────────────
+  // Transport errors on non-idempotent methods
   //
   // A timeout, reset, broken pipe or TLS failure mid-exchange may land after the
   // server has already applied the request, so retrying a write could apply it
@@ -150,7 +150,7 @@ describe("configureRetry", () => {
     });
   });
 
-  // ── SSL/TLS errors ────────────────────────────────────────────────
+  // SSL/TLS errors
 
   describe("retryable SSL/TLS errors", () => {
     const sslMessages = [
@@ -174,7 +174,7 @@ describe("configureRetry", () => {
     }
   });
 
-  // ── Server errors (5xx) ───────────────────────────────────────────
+  // Server errors (5xx)
 
   describe("retryable server errors on idempotent methods", () => {
     const retryableStatuses = [502, 503, 504];
@@ -212,7 +212,7 @@ describe("configureRetry", () => {
     }
   });
 
-  // ── Non-retryable errors ──────────────────────────────────────────
+  // Non-retryable errors
 
   describe("non-retryable errors throw immediately", () => {
     it("does not retry a request that opted out with NO_RETRY", async () => {
@@ -299,7 +299,7 @@ describe("configureRetry", () => {
     });
   });
 
-  // ── Max retries ───────────────────────────────────────────────────
+  // Max retries
 
   describe("max retries behavior", () => {
     it("retries up to 3 times then throws", async () => {
@@ -378,7 +378,7 @@ describe("configureRetry", () => {
     });
   });
 
-  // ── Linear backoff delays ─────────────────────────────────────────
+  // Linear backoff delays
 
   describe("linear backoff", () => {
     it("uses linear backoff delays (1s, 2s, 3s)", async () => {
@@ -430,7 +430,7 @@ describe("configureRetry", () => {
     });
   });
 
-  // ── Log prefix ────────────────────────────────────────────────────
+  // Log prefix
 
   describe("log prefix", () => {
     it("uses string log prefix in warning messages", async () => {
@@ -481,7 +481,7 @@ describe("configureRetry", () => {
     });
   });
 
-  // ── Retry count tracking ──────────────────────────────────────────
+  // Retry count tracking
 
   describe("retry count in log messages", () => {
     it("logs correct attempt numbers across retries", async () => {

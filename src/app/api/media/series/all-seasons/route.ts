@@ -73,8 +73,8 @@ const first = (col: string) => firstNonNullSql(col, `"episodeNumber", id`);
 const listGet = withSession(async (session, request: NextRequest) => {
   const { searchParams } = new URL(request.url);
   // Paged like the other listings, so the All Seasons tab reads it a page at a
-  // time as it scrolls. Without a `limit` the whole listing is answered, as
-  // before this route was paged (`limit=0` says the same).
+  // time as it scrolls. Without a `limit` the whole listing is answered
+  // (`limit=0` says the same).
   const { page, limit, skip } = searchParams.has("limit")
     ? parseListPagination(searchParams, { maxLimit: MAX_GROUPED_LIST_LIMIT })
     : { page: 1, limit: 0, skip: 0 };
@@ -125,8 +125,7 @@ async function loadSortedSeasons(sf: ServerFilter, searchParams: URLSearchParams
   const sortOrder = searchParams.get("sortOrder") || "asc";
 
   // Aggregated in SQL rather than by loading every episode row (with its
-  // `summary` text) into Node and folding in JS: measured on a 28k-episode
-  // library that path took ~310 ms per request and shipped a paragraph per
+  // `summary` text) into Node and folding in JS, which ships a paragraph per
   // episode across the wire to keep one per season. Same shape as the series
   // listing: a NARROW aggregate and a DISTINCT ON representative row, run in
   // parallel — see /api/media/series/grouped for why they are not one query.
@@ -142,11 +141,10 @@ async function loadSortedSeasons(sf: ServerFilter, searchParams: URLSearchParams
   }
 
   // The library filters the All Seasons tab sends (resolution, genre, year,
-  // codec, …) were ignored entirely: the page forwarded every one and this
-  // route read only the search. They are per-episode facts, so — as on the
-  // series listing — a season qualifies when ANY of its episodes matches and
-  // keeps its whole-season figures. `applyCommonFilters` builds a Prisma where
-  // with no SQL form here, so Prisma resolves the qualifying seasons first.
+  // codec, …) are per-episode facts, so — as on the series listing — a season
+  // qualifies when ANY of its episodes matches and keeps its whole-season
+  // figures. `applyCommonFilters` builds a Prisma where with no SQL form here,
+  // so Prisma resolves the qualifying seasons first.
   // The last-played and added-at filters are answered on the season's own
   // figures (below), not ANDed into the episode match, where beside any other
   // filter they demanded ONE episode that is, say, both 4K and played recently.
@@ -329,8 +327,8 @@ async function loadSortedSeasons(sf: ServerFilter, searchParams: URLSearchParams
           return (a.episodeCount - b.episodeCount) * dir;
         case "totalSize":
           return (Number(a.totalSize) - Number(b.totalSize)) * dir;
-        // The All Seasons table's Plays column, sorted here now that the table
-        // shows the server's order (it sorted its own copy of the whole list).
+        // The All Seasons table's Plays column, sorted here because the table
+        // shows the server's order.
         case "totalPlayCount":
           return (a.totalPlayCount - b.totalPlayCount) * dir;
         case "lastPlayed": {

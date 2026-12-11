@@ -2,9 +2,7 @@ import { describe, it, expect } from "vitest";
 import { getMatchedCriteriaForItems } from "@/lib/rules/lifecycle-engine";
 import type { LifecycleRule, LifecycleRuleGroup } from "@/lib/rules/types";
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 function makeRule(overrides: Partial<LifecycleRule> & Pick<LifecycleRule, "field" | "operator" | "value">): LifecycleRule {
   return { id: "r1", condition: "AND", ...overrides };
@@ -22,9 +20,7 @@ function matched(
   return getMatchedCriteriaForItems(items, rules, type);
 }
 
-// ---------------------------------------------------------------------------
 // 1. Text fields
-// ---------------------------------------------------------------------------
 
 describe("Text fields (title as representative)", () => {
   const items = [
@@ -224,7 +220,7 @@ describe("Text fields spot-check (other text fields)", () => {
     expect(result.get("1")).toHaveLength(1);
   });
 
-  // --- parentTitle: additional operators ---
+  // parentTitle: additional operators
 
   it("parentTitle notEquals", () => {
     const items = [{ id: "1", parentTitle: "Breaking Bad" }];
@@ -240,7 +236,7 @@ describe("Text fields spot-check (other text fields)", () => {
     expect(result.get("1")).toHaveLength(1);
   });
 
-  // --- albumTitle: additional operators ---
+  // albumTitle: additional operators
 
   it("albumTitle notEquals", () => {
     const items = [{ id: "1", albumTitle: "Dark Side of the Moon" }];
@@ -256,7 +252,7 @@ describe("Text fields spot-check (other text fields)", () => {
     expect(result.get("1")).toHaveLength(1);
   });
 
-  // --- contentRating: additional operators ---
+  // contentRating: additional operators
 
   it("contentRating notEquals", () => {
     const items = [{ id: "1", contentRating: "PG-13" }];
@@ -272,7 +268,7 @@ describe("Text fields spot-check (other text fields)", () => {
     expect(result.get("1")).toHaveLength(1);
   });
 
-  // --- studio: additional operators ---
+  // studio: additional operators
 
   it("studio notEquals", () => {
     const items = [{ id: "1", studio: "Warner Bros" }];
@@ -288,7 +284,7 @@ describe("Text fields spot-check (other text fields)", () => {
     expect(result.get("1")).toHaveLength(1);
   });
 
-  // --- resolution: additional operators ---
+  // resolution: additional operators
 
   it("resolution notEquals", () => {
     const items = [{ id: "1", resolution: "4K" }];
@@ -304,7 +300,7 @@ describe("Text fields spot-check (other text fields)", () => {
     expect(result.get("1")).toHaveLength(1);
   });
 
-  // --- videoCodec: additional operators ---
+  // videoCodec: additional operators
 
   it("videoCodec notEquals", () => {
     const items = [{ id: "1", videoCodec: "hevc" }];
@@ -320,7 +316,7 @@ describe("Text fields spot-check (other text fields)", () => {
     expect(result.get("1")).toHaveLength(1);
   });
 
-  // --- audioCodec: additional operators ---
+  // audioCodec: additional operators
 
   it("audioCodec notEquals does not match the item's own codec", () => {
     const items = [{ id: "1", audioCodec: "aac" }];
@@ -336,7 +332,7 @@ describe("Text fields spot-check (other text fields)", () => {
     expect(result.get("1")).toHaveLength(1);
   });
 
-  // --- dynamicRange: additional operators ---
+  // dynamicRange: additional operators
 
   it("dynamicRange notEquals", () => {
     const items = [{ id: "1", dynamicRange: "Dolby Vision" }];
@@ -352,7 +348,7 @@ describe("Text fields spot-check (other text fields)", () => {
     expect(result.get("1")).toHaveLength(1);
   });
 
-  // --- audioProfile: additional operators ---
+  // audioProfile: additional operators
 
   it("audioProfile notEquals", () => {
     const items = [{ id: "1", audioProfile: "Dolby Atmos" }];
@@ -368,7 +364,7 @@ describe("Text fields spot-check (other text fields)", () => {
     expect(result.get("1")).toHaveLength(1);
   });
 
-  // --- videoProfile: additional operators ---
+  // videoProfile: additional operators
 
   it("videoProfile notEquals", () => {
     const items = [{ id: "1", videoProfile: "main 10" }];
@@ -384,7 +380,7 @@ describe("Text fields spot-check (other text fields)", () => {
     expect(result.get("1")).toHaveLength(1);
   });
 
-  // --- videoFrameRate: additional operators ---
+  // videoFrameRate: additional operators
 
   it("videoFrameRate notEquals", () => {
     const items = [{ id: "1", videoFrameRate: "24p" }];
@@ -400,7 +396,7 @@ describe("Text fields spot-check (other text fields)", () => {
     expect(result.get("1")).toHaveLength(1);
   });
 
-  // --- aspectRatio: additional operators ---
+  // aspectRatio: additional operators
 
   it("aspectRatio notEquals", () => {
     const items = [{ id: "1", aspectRatio: "2.39:1" }];
@@ -416,7 +412,7 @@ describe("Text fields spot-check (other text fields)", () => {
     expect(result.get("1")).toHaveLength(1);
   });
 
-  // --- scanType: additional operators ---
+  // scanType: additional operators
 
   it("scanType notEquals", () => {
     const items = [{ id: "1", scanType: "progressive" }];
@@ -432,7 +428,7 @@ describe("Text fields spot-check (other text fields)", () => {
     expect(result.get("1")).toHaveLength(1);
   });
 
-  // --- container: additional operators ---
+  // container: additional operators
 
   it("container notEquals", () => {
     const items = [{ id: "1", container: "mkv" }];
@@ -449,9 +445,7 @@ describe("Text fields spot-check (other text fields)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 2. Numeric fields
-// ---------------------------------------------------------------------------
 
 describe("Numeric fields (playCount as representative)", () => {
   const items = [
@@ -568,7 +562,7 @@ describe("Numeric fields spot-check (other numeric fields)", () => {
     expect(result.get("1")).toHaveLength(1);
   });
 
-  // --- year: additional operators ---
+  // year: additional operators
 
   it("year greaterThan non-match", () => {
     const items = [{ id: "1", year: 2023 }];
@@ -584,7 +578,7 @@ describe("Numeric fields spot-check (other numeric fields)", () => {
     expect(result.get("1")).toHaveLength(1);
   });
 
-  // --- rating: additional operators ---
+  // rating: additional operators
 
   it("rating greaterThan", () => {
     const items = [{ id: "1", rating: 7.5 }];
@@ -600,7 +594,7 @@ describe("Numeric fields spot-check (other numeric fields)", () => {
     expect(result.get("1")).toHaveLength(1);
   });
 
-  // --- audienceRating: additional operators ---
+  // audienceRating: additional operators
 
   it("audienceRating greaterThan", () => {
     const items = [{ id: "1", audienceRating: 85 }];
@@ -616,7 +610,7 @@ describe("Numeric fields spot-check (other numeric fields)", () => {
     expect(result.get("1")).toHaveLength(1);
   });
 
-  // --- videoBitDepth: additional operators ---
+  // videoBitDepth: additional operators
 
   it("videoBitDepth greaterThan", () => {
     const items = [{ id: "1", videoBitDepth: 10 }];
@@ -632,7 +626,7 @@ describe("Numeric fields spot-check (other numeric fields)", () => {
     expect(result.get("1")).toHaveLength(1);
   });
 
-  // --- videoBitrate: additional operators ---
+  // videoBitrate: additional operators
 
   it("videoBitrate greaterThan", () => {
     const items = [{ id: "1", videoBitrate: 20000 }];
@@ -648,7 +642,7 @@ describe("Numeric fields spot-check (other numeric fields)", () => {
     expect(result.get("1")).toHaveLength(1);
   });
 
-  // --- audioChannels: additional operators ---
+  // audioChannels: additional operators
 
   it("audioChannels greaterThan", () => {
     const items = [{ id: "1", audioChannels: 2 }];
@@ -664,7 +658,7 @@ describe("Numeric fields spot-check (other numeric fields)", () => {
     expect(result.get("1")).toHaveLength(0);
   });
 
-  // --- audioSamplingRate: additional operators ---
+  // audioSamplingRate: additional operators
 
   it("audioSamplingRate greaterThan", () => {
     const items = [{ id: "1", audioSamplingRate: 48000 }];
@@ -680,7 +674,7 @@ describe("Numeric fields spot-check (other numeric fields)", () => {
     expect(result.get("1")).toHaveLength(1);
   });
 
-  // --- audioBitrate: additional operators ---
+  // audioBitrate: additional operators
 
   it("audioBitrate greaterThan non-match", () => {
     const items = [{ id: "1", audioBitrate: 640 }];
@@ -697,9 +691,7 @@ describe("Numeric fields spot-check (other numeric fields)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 3. Date fields
-// ---------------------------------------------------------------------------
 
 describe("Date fields (lastPlayedAt as representative)", () => {
   const items = [
@@ -806,9 +798,7 @@ describe("Date fields spot-check (other date fields)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 4. Genre (JSON array)
-// ---------------------------------------------------------------------------
 
 describe("Genre field (JSON array)", () => {
   const items = [
@@ -949,9 +939,7 @@ describe("Country field (JSON array, movies)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 5. hasExternalId
-// ---------------------------------------------------------------------------
 
 describe("hasExternalId field", () => {
   const items = [
@@ -1035,9 +1023,7 @@ describe("hasExternalId field", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 6. isWatchlisted (boolean)
-// ---------------------------------------------------------------------------
 
 describe("isWatchlisted field (boolean)", () => {
   const items = [
@@ -1080,9 +1066,7 @@ describe("isWatchlisted field (boolean)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 7. fileSize (BigInt conversion)
-// ---------------------------------------------------------------------------
 
 describe("fileSize field (MB to bytes conversion)", () => {
   // 1000 MB = 1000 * 1024 * 1024 = 1048576000 bytes
@@ -1144,9 +1128,7 @@ describe("fileSize field (MB to bytes conversion)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 8. duration (minutes to milliseconds)
-// ---------------------------------------------------------------------------
 
 describe("duration field (minutes to milliseconds conversion)", () => {
   // 90 minutes = 90 * 60000 = 5400000 ms
@@ -1201,9 +1183,7 @@ describe("duration field (minutes to milliseconds conversion)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 9. Negate flag
-// ---------------------------------------------------------------------------
 
 describe("Negate flag", () => {
   it("negate on text equals inverts the result", () => {

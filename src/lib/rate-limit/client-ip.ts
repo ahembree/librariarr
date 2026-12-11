@@ -8,8 +8,8 @@
  * `X-Forwarded-For` is read from the RIGHT: a proxy appends the address it
  * saw to whatever the client sent, so the last entry is the one hop the
  * client could not forge and the first entry is whatever the client typed.
- * Taking the first entry let a client behind a perfectly configured proxy
- * pick its own bucket on every request.
+ * Taking the first entry would let a client behind a perfectly configured
+ * proxy pick its own bucket on every request.
  *
  * For deployments exposed *directly* to the internet (no proxy between
  * Librariarr and the client), even the last entry is client-supplied. Set

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { compareDate, compareNumber } from "@/lib/conditions/compare";
 import { compareIds } from "@/lib/conditions/compare-ids";
 import type { LifecycleRule, LifecycleRuleGroup, LifecycleRuleCondition } from "./types";
 import {
@@ -166,8 +167,7 @@ export function lookupSeerrMeta(
 }
 
 // Phase 1 rule → WHERE conversion is shared with the query builder via
-// `ruleToWhere` in where-builder.ts (the two engines' dispatchers were
-// equivalent). It's passed to buildGroupConditions below.
+// `ruleToWhere` in where-builder.ts. It's passed to buildGroupConditions below.
 
 function isRuleGroups(input: LifecycleRule[] | LifecycleRuleGroup[]): input is LifecycleRuleGroup[] {
   return input.length > 0 && "rules" in input[0];
@@ -197,8 +197,8 @@ export function hasAnyActiveRules(rules: LifecycleRule[] | LifecycleRuleGroup[])
 // counts) produce EXTERNAL_RULE instead of being silently dropped. Legacy
 // sets route through the group path (`legacyRulesToGroups`, `./legacy.ts`),
 // which also gives them that EXTERNAL-aware pre-filter: an Arr/wildcard rule
-// in an OR bucket no longer narrows the Phase 1 fetch below what Phase 2
-// would match.
+// in an OR bucket does not narrow the Phase 1 fetch below what Phase 2 would
+// match.
 
 /** Check if any rule in the tree uses arr fields */
 function hasArrRules(rules: LifecycleRule[] | LifecycleRuleGroup[]): boolean {
@@ -378,10 +378,8 @@ export function evaluateGroupThroughMembers<M extends { id: string }>(
 }
 
 /**
- * Evaluate a single Arr rule against Arr metadata for an item (Phase 2).
- * Shared with the query builder (exported as `evaluateQueryArrRule`) — typed on
- * the engine-neutral `Condition` so both callers use this one canonical
- * implementation rather than drifting copies.
+ * Evaluate a single Arr rule against Arr metadata for an item (Phase 2), for
+ * both the lifecycle and the query engine.
  */
 export function evaluateArrRule(rule: Condition, meta: ArrMetadata | undefined): boolean {
   // Safety: unconfigured contains/notContains matches nothing. Negate is
@@ -401,7 +399,8 @@ export function evaluateArrRule(rule: Condition, meta: ArrMetadata | undefined):
     // isNull / isNotNull carry no value, so they must be read as presence
     // checks on the Arr record itself rather than falling into the
     // equals/notEquals path below — there an empty value coerces to
-    // `boolVal = false`, which made BOTH operators mean "not found in Arr".
+    // `boolVal = false`, which would make BOTH operators mean "not found in
+    // Arr".
     if (rule.operator === "isNull") return rule.negate ? found : !found;
     if (rule.operator === "isNotNull") return rule.negate ? !found : found;
     const boolVal = String(rule.value).toLowerCase() === "true";
@@ -434,7 +433,7 @@ export function evaluateArrRule(rule: Condition, meta: ArrMetadata | undefined):
     case "arrQualityProfile": {
       // Non-nullable text: "no value" is the empty string, matching how the
       // engine treats non-nullable String columns (see field-metadata.ts).
-      // Handled before the operator switch, whose `default` returned false
+      // Handled before the operator switch, whose `default` returns false
       // for both operators. The Arr mappers fall back to "Unknown", so in
       // practice isNull matches nothing and isNotNull matches every item
       // that resolved to an Arr record.
@@ -481,8 +480,8 @@ export function evaluateArrRule(rule: Condition, meta: ArrMetadata | undefined):
       // record, so isNull matches nothing and isNotNull matches every such
       // item — mirroring the UNSATISFIABLE / MATCH_ALL shapes Phase 1 builds
       // for non-nullable columns. Stated explicitly instead of falling into
-      // `default: return false`, which made the two operators disagree under
-      // negate. The builder hides both for this field (isOperatorVisible).
+      // `default: return false`, which would make the two operators disagree
+      // under negate. The builder hides both for this field (isOperatorVisible).
       if (operator === "isNull") { result = false; break; }
       if (operator === "isNotNull") { result = true; break; }
       const boolVal = String(value).toLowerCase() === "true";
@@ -498,67 +497,34 @@ export function evaluateArrRule(rule: Condition, meta: ArrMetadata | undefined):
       }
       break;
     }
-    case "arrRating": {
-      if (operator === "isNull") { result = meta.rating === null; break; }
-      if (operator === "isNotNull") { result = meta.rating !== null; break; }
-      if (meta.rating === null) return false;
-      const numVal = Number(value);
-      switch (operator) {
-        case "equals": result = meta.rating === numVal; break;
-        case "notEquals": result = meta.rating !== numVal; break;
-        case "greaterThan": result = meta.rating > numVal; break;
-        case "greaterThanOrEqual": result = meta.rating >= numVal; break;
-        case "lessThan": result = meta.rating < numVal; break;
-        case "lessThanOrEqual": result = meta.rating <= numVal; break;
-        case "between": {
-          const [minStr, maxStr] = String(value).split(",");
-          result = meta.rating >= Number(minStr) && meta.rating <= Number(maxStr);
-          break;
-        }
-        default: return false;
-      }
-      break;
-    }
-    case "arrTmdbRating": {
-      if (operator === "isNull") { result = meta.tmdbRating === null; break; }
-      if (operator === "isNotNull") { result = meta.tmdbRating !== null; break; }
-      if (meta.tmdbRating === null) return false;
-      const numVal = Number(value);
-      switch (operator) {
-        case "equals": result = meta.tmdbRating === numVal; break;
-        case "notEquals": result = meta.tmdbRating !== numVal; break;
-        case "greaterThan": result = meta.tmdbRating > numVal; break;
-        case "greaterThanOrEqual": result = meta.tmdbRating >= numVal; break;
-        case "lessThan": result = meta.tmdbRating < numVal; break;
-        case "lessThanOrEqual": result = meta.tmdbRating <= numVal; break;
-        case "between": {
-          const [minStr, maxStr] = String(value).split(",");
-          result = meta.tmdbRating >= Number(minStr) && meta.tmdbRating <= Number(maxStr);
-          break;
-        }
-        default: return false;
-      }
-      break;
-    }
-    case "arrRtCriticRating": {
-      if (operator === "isNull") { result = meta.rtCriticRating === null; break; }
-      if (operator === "isNotNull") { result = meta.rtCriticRating !== null; break; }
-      if (meta.rtCriticRating === null) return false;
-      const numVal = Number(value);
-      switch (operator) {
-        case "equals": result = meta.rtCriticRating === numVal; break;
-        case "notEquals": result = meta.rtCriticRating !== numVal; break;
-        case "greaterThan": result = meta.rtCriticRating > numVal; break;
-        case "greaterThanOrEqual": result = meta.rtCriticRating >= numVal; break;
-        case "lessThan": result = meta.rtCriticRating < numVal; break;
-        case "lessThanOrEqual": result = meta.rtCriticRating <= numVal; break;
-        case "between": {
-          const [minStr, maxStr] = String(value).split(",");
-          result = meta.rtCriticRating >= Number(minStr) && meta.rtCriticRating <= Number(maxStr);
-          break;
-        }
-        default: return false;
-      }
+    case "arrRating":
+    case "arrTmdbRating":
+    case "arrRtCriticRating":
+    case "arrRuntime":
+    case "arrSeasonCount":
+    case "arrEpisodeCount":
+    case "arrCustomFormatScore":
+    case "arrMonitoredSeasonCount":
+    case "arrMonitoredEpisodeCount":
+    // Stored in bytes, compared in MB.
+    case "arrSizeOnDisk": {
+      const metaVal =
+        field === "arrRating" ? meta.rating :
+        field === "arrTmdbRating" ? meta.tmdbRating :
+        field === "arrRtCriticRating" ? meta.rtCriticRating :
+        field === "arrRuntime" ? meta.runtime :
+        field === "arrSeasonCount" ? meta.seasonCount :
+        field === "arrEpisodeCount" ? meta.episodeCount :
+        field === "arrCustomFormatScore" ? meta.customFormatScore :
+        field === "arrMonitoredSeasonCount" ? meta.monitoredSeasonCount :
+        field === "arrMonitoredEpisodeCount" ? meta.monitoredEpisodeCount :
+        meta.sizeOnDisk === null ? null : meta.sizeOnDisk / (1024 * 1024);
+      if (operator === "isNull") { result = metaVal === null; break; }
+      if (operator === "isNotNull") { result = metaVal !== null; break; }
+      if (metaVal === null) return false;
+      const compared = compareNumber(metaVal, operator, value);
+      if (compared === null) return false; // unknown operator: bypass negate
+      result = compared;
       break;
     }
     // --- Date fields ---
@@ -577,104 +543,9 @@ export function evaluateArrRule(rule: Condition, meta: ArrMetadata | undefined):
       if (operator === "isNull") { result = !itemDate || isNaN(itemDate.getTime()); break; }
       if (operator === "isNotNull") { result = !!itemDate && !isNaN(itemDate.getTime()); break; }
       if (!itemDate || isNaN(itemDate.getTime())) return false;
-      switch (operator) {
-        case "before":
-          result = itemDate < new Date(String(value));
-          break;
-        case "after":
-          result = itemDate > new Date(String(value));
-          break;
-        case "inLastDays": {
-          const daysAgo = new Date();
-          daysAgo.setDate(daysAgo.getDate() - Number(value));
-          result = itemDate >= daysAgo;
-          break;
-        }
-        case "notInLastDays": {
-          const daysAgo = new Date();
-          daysAgo.setDate(daysAgo.getDate() - Number(value));
-          result = itemDate < daysAgo;
-          break;
-        }
-        case "equals":
-          result =
-            itemDate.toISOString().split("T")[0] ===
-            new Date(String(value)).toISOString().split("T")[0];
-          break;
-        case "notEquals":
-          result =
-            itemDate.toISOString().split("T")[0] !==
-            new Date(String(value)).toISOString().split("T")[0];
-          break;
-        case "between": {
-          const [fromStr, toStr] = String(value).split(",");
-          const itemDay = itemDate.toISOString().split("T")[0];
-          // Normalize bounds through Date so non-padded inputs ("2024-1-1")
-          // compare correctly — the raw strings were compared lexically.
-          const fromDay = new Date(fromStr).toISOString().split("T")[0];
-          const toDay = new Date(toStr).toISOString().split("T")[0];
-          result = itemDay >= fromDay && itemDay <= toDay;
-          break;
-        }
-        default:
-          return false;
-      }
-      break;
-    }
-    // --- Numeric fields (sizeOnDisk stored as bytes, user inputs MB) ---
-    case "arrSizeOnDisk": {
-      if (operator === "isNull") { result = meta.sizeOnDisk === null; break; }
-      if (operator === "isNotNull") { result = meta.sizeOnDisk !== null; break; }
-      if (meta.sizeOnDisk === null) return false;
-      const sizeMB = meta.sizeOnDisk / (1024 * 1024);
-      const numVal = Number(value);
-      switch (operator) {
-        case "equals": result = sizeMB === numVal; break;
-        case "notEquals": result = sizeMB !== numVal; break;
-        case "greaterThan": result = sizeMB > numVal; break;
-        case "greaterThanOrEqual": result = sizeMB >= numVal; break;
-        case "lessThan": result = sizeMB < numVal; break;
-        case "lessThanOrEqual": result = sizeMB <= numVal; break;
-        case "between": {
-          const [minStr, maxStr] = String(value).split(",");
-          result = sizeMB >= Number(minStr) && sizeMB <= Number(maxStr);
-          break;
-        }
-        default: return false;
-      }
-      break;
-    }
-    case "arrRuntime":
-    case "arrSeasonCount":
-    case "arrEpisodeCount":
-    case "arrCustomFormatScore":
-    case "arrMonitoredSeasonCount":
-    case "arrMonitoredEpisodeCount": {
-      const metaVal =
-        field === "arrRuntime" ? meta.runtime :
-        field === "arrSeasonCount" ? meta.seasonCount :
-        field === "arrEpisodeCount" ? meta.episodeCount :
-        field === "arrCustomFormatScore" ? meta.customFormatScore :
-        field === "arrMonitoredSeasonCount" ? meta.monitoredSeasonCount :
-        meta.monitoredEpisodeCount;
-      if (operator === "isNull") { result = metaVal === null; break; }
-      if (operator === "isNotNull") { result = metaVal !== null; break; }
-      if (metaVal === null) return false;
-      const numVal = Number(value);
-      switch (operator) {
-        case "equals": result = metaVal === numVal; break;
-        case "notEquals": result = metaVal !== numVal; break;
-        case "greaterThan": result = metaVal > numVal; break;
-        case "greaterThanOrEqual": result = metaVal >= numVal; break;
-        case "lessThan": result = metaVal < numVal; break;
-        case "lessThanOrEqual": result = metaVal <= numVal; break;
-        case "between": {
-          const [minStr, maxStr] = String(value).split(",");
-          result = metaVal >= Number(minStr) && metaVal <= Number(maxStr);
-          break;
-        }
-        default: return false;
-      }
+      const compared = compareDate(itemDate, operator, value);
+      if (compared === null) return false; // unknown operator: bypass negate
+      result = compared;
       break;
     }
     // --- Boolean fields ---
@@ -774,10 +645,9 @@ const SEERR_DATE_OPERATORS = new Set([
   "between",
 ]);
 
-/** Evaluate a single seerr rule against seerr metadata for an item */
 /**
- * Evaluate a single Seerr rule against Seerr metadata (Phase 2). Shared with
- * the query builder (exported as `evaluateQuerySeerrRule`).
+ * Evaluate a single Seerr rule against Seerr metadata (Phase 2), for both the
+ * lifecycle and the query engine.
  */
 export function evaluateSeerrRule(rule: Condition, meta: SeerrMetadata | undefined): boolean {
   // Safety: unconfigured contains/notContains matches nothing (ignoring negate).
@@ -805,8 +675,8 @@ export function evaluateSeerrRule(rule: Condition, meta: SeerrMetadata | undefin
       // which still sets it), so isNull matches nothing and isNotNull matches
       // everything — the UNSATISFIABLE / MATCH_ALL pair Phase 1 builds for
       // non-nullable columns. Explicit rather than falling into
-      // `default: return false`, which made both operators match nothing.
-      // The builder hides both for this field (isOperatorVisible).
+      // `default: return false`, which would make both operators match
+      // nothing. The builder hides both for this field (isOperatorVisible).
       if (operator === "isNull") { result = false; break; }
       if (operator === "isNotNull") { result = true; break; }
       const boolVal = String(value).toLowerCase() === "true";
@@ -827,34 +697,9 @@ export function evaluateSeerrRule(rule: Condition, meta: SeerrMetadata | undefin
       // isNull / isNotNull pair as seerrRequested above.
       if (operator === "isNull") { result = false; break; }
       if (operator === "isNotNull") { result = true; break; }
-      const numVal = Number(value);
-      switch (operator) {
-        case "equals":
-          result = m.requestCount === numVal;
-          break;
-        case "notEquals":
-          result = m.requestCount !== numVal;
-          break;
-        case "greaterThan":
-          result = m.requestCount > numVal;
-          break;
-        case "greaterThanOrEqual":
-          result = m.requestCount >= numVal;
-          break;
-        case "lessThan":
-          result = m.requestCount < numVal;
-          break;
-        case "lessThanOrEqual":
-          result = m.requestCount <= numVal;
-          break;
-        case "between": {
-          const [minStr, maxStr] = String(value).split(",");
-          result = m.requestCount >= Number(minStr) && m.requestCount <= Number(maxStr);
-          break;
-        }
-        default:
-          return false;
-      }
+      const compared = compareNumber(m.requestCount, operator, value);
+      if (compared === null) return false; // unknown operator: bypass negate
+      result = compared;
       break;
     }
     case "seerrRequestDate":
@@ -879,56 +724,15 @@ export function evaluateSeerrRule(rule: Condition, meta: SeerrMetadata | undefin
         result = operator === "notEquals";
         break;
       }
-      switch (operator) {
-        case "before":
-          result = itemDate < new Date(String(value));
-          break;
-        case "after":
-          result = itemDate > new Date(String(value));
-          break;
-        case "inLastDays": {
-          const daysAgo = new Date();
-          daysAgo.setDate(daysAgo.getDate() - Number(value));
-          result = itemDate >= daysAgo;
-          break;
-        }
-        case "notInLastDays": {
-          const daysAgo = new Date();
-          daysAgo.setDate(daysAgo.getDate() - Number(value));
-          result = itemDate < daysAgo;
-          break;
-        }
-        case "equals":
-          result =
-            itemDate.toISOString().split("T")[0] ===
-            new Date(String(value)).toISOString().split("T")[0];
-          break;
-        case "notEquals":
-          result =
-            itemDate.toISOString().split("T")[0] !==
-            new Date(String(value)).toISOString().split("T")[0];
-          break;
-        case "between": {
-          const [fromStr, toStr] = String(value).split(",");
-          const itemDay = itemDate.toISOString().split("T")[0];
-          // Normalize bounds through Date so non-padded inputs ("2024-1-1")
-          // compare correctly — the raw strings were compared lexically.
-          const fromDay = new Date(fromStr).toISOString().split("T")[0];
-          const toDay = new Date(toStr).toISOString().split("T")[0];
-          result = itemDay >= fromDay && itemDay <= toDay;
-          break;
-        }
-        default:
-          return false;
-      }
+      const compared = compareDate(itemDate, operator, value);
+      if (compared === null) return false; // unknown operator: bypass negate
+      result = compared;
       break;
     }
     case "seerrRequestedBy": {
       // Requesters are an always-present list — same shared semantics as
-      // arrTag / watchedByUser / matchedByRuleSet. This branch previously had
-      // no wildcard cases and fell through to `default`, so a "Requested By
-      // matches …" rule (an operator the builder offers on every text field)
-      // silently matched nothing in both directions.
+      // arrTag / watchedByUser / matchedByRuleSet, the wildcard operators
+      // included (the builder offers them on every text field).
       const requesterResult = matchNameListField(m.requestedBy, operator, value);
       if (requesterResult === null) return false; // unknown operator: bypass negate
       result = requesterResult;
@@ -951,7 +755,40 @@ interface MatchedCriterion {
   actualValue?: string;
 }
 
-/** Evaluate a single rule against an item's in-memory data (mirrors DB logic) */
+/** The item's own date fields, the series aggregates' dates included. */
+const ITEM_DATE_FIELDS = new Set([
+  "lastPlayedAt", "addedAt", "originallyAvailableAt",
+  "latestEpisodeViewDate", "lastEpisodeAddedAt", "lastEpisodeAiredAt", "seriesLastPlayedAt",
+  USER_LAST_PLAYED_FIELD,
+]);
+
+/**
+ * The item's own numeric fields compared as plain numbers (file size and
+ * duration convert units and are handled apart).
+ */
+const ITEM_NUMERIC_FIELDS = new Set([
+  "playCount", "videoBitrate", "audioChannels", "year",
+  "videoBitDepth", "audioSamplingRate", "audioBitrate",
+  "rating", "audienceRating", "ratingCount",
+  "imdbRating", "tmdbRating", "rtCriticRating", "rtAudienceRating",
+  // Series aggregates, attached to the record before Phase 2.
+  "availableEpisodeCount", "watchedEpisodeCount", "watchedEpisodePercentage",
+  // Per-episode fields: NULL on anything but an episode (`episodeLevelValue`).
+  "seasonNumber", "episodeNumber", "seasonsBehindLatest",
+]);
+
+/** A stored date value as a Date, or `null` when it is missing or does not parse. */
+function validDateOf(value: unknown): Date | null {
+  if (!value) return null;
+  const date = new Date(value as string | Date);
+  return isNaN(date.getTime()) ? null : date;
+}
+
+/**
+ * Evaluate one rule against an item's in-memory data (Phase 2). The lifecycle
+ * and query engines both evaluate through this function, so a rule matches the
+ * same items whichever of them runs it.
+ */
 function evaluateRuleAgainstItem(
   rule: LifecycleRule,
   item: Record<string, unknown>,
@@ -991,7 +828,10 @@ function evaluateRuleAgainstItem(
     const isLangField = STREAM_LANGUAGE_FIELDS.has(field);
     const streamValues = streams
       .filter((s) => s.streamType === streamType)
-      .map((s) => (s[streamField] ?? "").toLowerCase())
+      // A stream with no value for the field has nothing to compare: Phase 1's
+      // SQL never matches a NULL codec, whatever the operator.
+      .filter((s) => s[streamField] != null)
+      .map((s) => (s[streamField] as string).toLowerCase())
       // For language fields, exclude unknown/empty values so they don't produce false matches
       .filter((sv) => !isLangField || (sv !== "" && sv !== "unknown"));
 
@@ -1018,9 +858,9 @@ function evaluateRuleAgainstItem(
     // rule under ANY operator — "Unknown" != "English" must not read as true
     // (see the "unknown language filtering" tests). Bypasses `negate`, like
     // every other dead-rule guard. Phase 1 enforces the same thing by ANDing a
-    // "has a known language" conjunct onto the negated operators; without it
-    // the two phases disagreed and the same rule matched a different set
-    // depending on whether something else in the rule set forced Phase 2.
+    // "has a known language" conjunct onto the finished clause; without it
+    // the two phases would disagree and the same rule would match a different
+    // set depending on whether something else in the rule set forces Phase 2.
     if (isLangField && streamValues.length === 0) return false;
 
     const strValue = String(value).toLowerCase();
@@ -1063,31 +903,18 @@ function evaluateRuleAgainstItem(
     const streams = (item.streams as Array<{ streamType: number }>) ?? [];
     const streamType = field === "audioStreamCount" ? 2 : 3;
     const count = streams.filter((s) => s.streamType === streamType).length;
-    const numValue = Number(value);
-    let result: boolean;
-    switch (operator) {
-      case "equals": result = count === numValue; break;
-      case "notEquals": result = count !== numValue; break;
-      case "greaterThan": result = count > numValue; break;
-      case "greaterThanOrEqual": result = count >= numValue; break;
-      case "lessThan": result = count < numValue; break;
-      case "lessThanOrEqual": result = count <= numValue; break;
-      case "between": {
-        const [minStr, maxStr] = String(value).split(",");
-        result = count >= Number(minStr) && count <= Number(maxStr);
-        break;
-      }
-      // Computed counts are never NULL — "is empty" reads as "has none".
-      case "isNull": result = count === 0; break;
-      case "isNotNull": result = count > 0; break;
-      default: return false;
-    }
+    // Computed counts are never NULL — "is empty" reads as "has none".
+    const result =
+      operator === "isNull" ? count === 0 :
+      operator === "isNotNull" ? count > 0 :
+      compareNumber(count, operator, value);
+    if (result === null) return false; // unknown operator: bypass negate
     return negate ? !result : result;
   }
 
   // Genre / Labels / Country (JSON array fields) — evaluated via the shared
-  // `matchArrayField` (case-insensitive; see Bug 5 regression) so this
-  // post-filter is identical to the query engine's and can't drift.
+  // `matchArrayField` (case-insensitive) so this post-filter is identical to
+  // the query engine's and can't drift.
   if (field === "genre" || field === "labels" || field === "country") {
     const sourceCol = field === "labels" ? "labels" : field === "country" ? "countries" : "genres";
     const result = matchArrayField(item[sourceCol], operator, String(value));
@@ -1097,8 +924,7 @@ function evaluateRuleAgainstItem(
   }
 
   // Has External ID — via the shared `matchExternalIdField` so this and the
-  // query engine can't drift (they previously carried identical inline copies,
-  // which is how the isNull/isNotNull sweep existed in both).
+  // query engine can't drift.
   if (field === "hasExternalId") {
     const result = matchExternalIdField(item.externalIds, operator, String(value));
     // Unknown operator (null) → match nothing, bypassing negate (never fail open).
@@ -1110,8 +936,8 @@ function evaluateRuleAgainstItem(
   if (field === "isWatchlisted") {
     // Non-nullable Boolean: isNotNull is the always-true tautology, isNull
     // the always-false one (mirrors Phase 1's MATCH_ALL/UNSATISFIABLE — see
-    // isWatchlistedHandler). Without these, Phase 2's default:false diverged
-    // from a Phase 1 that matched the whole library.
+    // isWatchlistedHandler). Without these, Phase 2's default:false would
+    // diverge from a Phase 1 that matches the whole library.
     if (operator === "isNotNull") return negate ? false : true;
     if (operator === "isNull") return negate ? true : false;
     const boolVal = String(value).toLowerCase() === "true";
@@ -1154,32 +980,16 @@ function evaluateRuleAgainstItem(
   if (isCrossSystemField(field)) {
     if (field === "serverCount") {
       const count = Number(item.serverCount ?? 1);
-      const ruleNum = Number(value);
       if (operator === "isNull") return negate ? true : false;
       if (operator === "isNotNull") return negate ? false : true;
-      let result: boolean;
-      switch (operator) {
-        case "equals": result = count === ruleNum; break;
-        case "notEquals": result = count !== ruleNum; break;
-        case "greaterThan": result = count > ruleNum; break;
-        case "greaterThanOrEqual": result = count >= ruleNum; break;
-        case "lessThan": result = count < ruleNum; break;
-        case "lessThanOrEqual": result = count <= ruleNum; break;
-        case "between": {
-          const [minStr, maxStr] = String(value).split(",");
-          result = count >= Number(minStr) && count <= Number(maxStr);
-          break;
-        }
-        default: return false;
-      }
+      const result = compareNumber(count, operator, value);
+      if (result === null) return false; // unknown operator: bypass negate
       return negate ? !result : result;
     }
     if (field === "matchedByRuleSet") {
       // Rule-set names are an always-present list — same shared semantics as
-      // arrTag / seerrRequestedBy / watchedByUser. This branch previously had
-      // no wildcard cases (and was duplicated byte-for-byte in the query
-      // engine), so a "Matched By Rule Set matches …" rule silently matched
-      // nothing in both directions.
+      // arrTag / seerrRequestedBy / watchedByUser, the wildcard operators
+      // included.
       const setResult = matchNameListField(item.matchedRuleSets, operator, value);
       if (setResult === null) return false; // unknown operator: bypass negate
       return negate ? !setResult : setResult;
@@ -1189,9 +999,9 @@ function evaluateRuleAgainstItem(
       // Always-present boolean (coalesced from the enrichment), so isNull
       // matches nothing and isNotNull matches everything — the same trivial
       // pair serverCount uses just above, and what Phase 1 builds for a
-      // non-nullable column. Without these the valueless operators fell into
-      // `default: return false` and matched nothing in either polarity, even
-      // though the builder offered them. The builder now hides both here.
+      // non-nullable column. Without these the valueless operators would fall
+      // into `default: return false` and match nothing in either polarity.
+      // The builder hides both here.
       if (operator === "isNull") return negate ? true : false;
       if (operator === "isNotNull") return negate ? false : true;
       const boolVal = String(value).toLowerCase() === "true";
@@ -1213,20 +1023,19 @@ function evaluateRuleAgainstItem(
     ? userLastPlayedOf(item, ruleUserOf(rule))
     : isEpisodeLevelField(field) ? episodeLevelValue(item, field) : item[field];
 
-  // isNull/isNotNull — universal check for all remaining fields
+  // isNull / isNotNull for every remaining field: NULL and "" are empty, and so
+  // is a date that does not parse, which the comparisons below also read as
+  // missing. The branches below therefore only see comparison operators.
   if (operator === "isNull" || operator === "isNotNull") {
-    const isEmpty = itemValue === null || itemValue === undefined || itemValue === "";
+    const isEmpty = ITEM_DATE_FIELDS.has(field)
+      ? validDateOf(itemValue) === null
+      : itemValue === null || itemValue === undefined || itemValue === "";
     const result = operator === "isNull" ? isEmpty : !isEmpty;
     return negate ? !result : result;
   }
 
   // File size: rule value is in MB, item.fileSize is serialized bytes string
   if (field === "fileSize") {
-    if (operator === "isNull" || operator === "isNotNull") {
-      const present = item.fileSize != null;
-      const r = operator === "isNull" ? !present : present;
-      return negate ? !r : r;
-    }
     if (item.fileSize == null) {
       // NULL semantics mirror the Phase 1 clause shapes — see nullValueResult
       const r = nullValueResult(operator);
@@ -1259,109 +1068,35 @@ function evaluateRuleAgainstItem(
 
   // Duration: rule value is in minutes, item.duration is in milliseconds
   if (field === "duration") {
-    if (operator === "isNull" || operator === "isNotNull") {
-      const present = itemValue != null;
-      const r = operator === "isNull" ? !present : present;
-      return negate ? !r : r;
-    }
     if (itemValue == null) {
       // NULL semantics mirror the Phase 1 clause shapes — see nullValueResult
       const r = nullValueResult(operator);
       return negate ? !r : r;
     }
-    const msValue = Number(value) * DURATION_MS_PER_MIN;
     const itemMs = Number(itemValue);
-    let result: boolean;
-    switch (operator) {
-      case "greaterThan": result = itemMs > msValue; break;
-      case "greaterThanOrEqual": result = itemMs >= msValue; break;
-      case "lessThan": result = itemMs < msValue; break;
-      case "lessThanOrEqual": result = itemMs <= msValue; break;
-      case "equals": result = Math.round(itemMs) === Math.round(msValue); break;
-      case "notEquals": result = Math.round(itemMs) !== Math.round(msValue); break;
-      case "between": {
-        const [minStr, maxStr] = String(value).split(",");
-        result = itemMs >= Number(minStr) * DURATION_MS_PER_MIN && itemMs <= Number(maxStr) * DURATION_MS_PER_MIN;
-        break;
-      }
-      default: return false;
-    }
+    // Equality is to the whole millisecond, as Phase 1 compares it.
+    const msValue = Math.round(Number(value) * DURATION_MS_PER_MIN);
+    const result =
+      operator === "equals" ? Math.round(itemMs) === msValue :
+      operator === "notEquals" ? Math.round(itemMs) !== msValue :
+      compareNumber(itemMs, operator, value, DURATION_MS_PER_MIN);
+    if (result === null) return false; // unknown operator: bypass negate
     return negate ? !result : result;
   }
 
-  // Date fields
-  const dateFields = new Set([
-    "lastPlayedAt", "addedAt", "originallyAvailableAt",
-    "latestEpisodeViewDate", "lastEpisodeAddedAt", "lastEpisodeAiredAt", "seriesLastPlayedAt",
-    USER_LAST_PLAYED_FIELD,
-  ]);
-  if (dateFields.has(field)) {
-    const itemDate = itemValue ? new Date(itemValue as string) : null;
-    const validDate = itemDate !== null && !isNaN(itemDate.getTime());
-    if (operator === "isNull" || operator === "isNotNull") {
-      const present = validDate;
-      const r = operator === "isNull" ? !present : present;
-      return negate ? !r : r;
-    }
-    if (!validDate) {
+  if (ITEM_DATE_FIELDS.has(field)) {
+    const itemDate = validDateOf(itemValue);
+    if (itemDate === null) {
       // NULL semantics mirror the Phase 1 clause shapes — see nullValueResult
       const r = nullValueResult(operator);
       return negate ? !r : r;
     }
-    let result: boolean;
-    {
-      switch (operator) {
-        case "before": result = itemDate < new Date(String(value)); break;
-        case "after": result = itemDate > new Date(String(value)); break;
-        case "inLastDays": {
-          const daysAgo = new Date();
-          daysAgo.setDate(daysAgo.getDate() - Number(value));
-          result = itemDate >= daysAgo;
-          break;
-        }
-        case "notInLastDays": {
-          const daysAgo = new Date();
-          daysAgo.setDate(daysAgo.getDate() - Number(value));
-          result = itemDate < daysAgo;
-          break;
-        }
-        case "equals":
-          result = itemDate.toISOString().split("T")[0] === new Date(String(value)).toISOString().split("T")[0];
-          break;
-        case "notEquals":
-          result = itemDate.toISOString().split("T")[0] !== new Date(String(value)).toISOString().split("T")[0];
-          break;
-        case "between": {
-          const [fromStr, toStr] = String(value).split(",");
-          const itemDay = itemDate.toISOString().split("T")[0];
-          // Normalize bounds through Date so non-padded inputs ("2024-1-1")
-          // compare correctly — the raw strings were compared lexically.
-          const fromDay = new Date(fromStr).toISOString().split("T")[0];
-          const toDay = new Date(toStr).toISOString().split("T")[0];
-          result = itemDay >= fromDay && itemDay <= toDay;
-          break;
-        }
-        default: return false;
-      }
-    }
+    const result = compareDate(itemDate, operator, value);
+    if (result === null) return false; // unknown operator: bypass negate
     return negate ? !result : result;
   }
 
-  // Numeric fields
-  const numericFields = new Set([
-    "playCount", "videoBitrate", "audioChannels", "year",
-    "videoBitDepth", "audioSamplingRate", "audioBitrate",
-    "rating", "audienceRating", "ratingCount",
-    "imdbRating", "tmdbRating", "rtCriticRating", "rtAudienceRating",
-    "availableEpisodeCount", "watchedEpisodeCount", "watchedEpisodePercentage",
-    "seasonNumber", "episodeNumber", "seasonsBehindLatest",
-  ]);
-  if (numericFields.has(field)) {
-    if (operator === "isNull" || operator === "isNotNull") {
-      const present = itemValue != null;
-      const r = operator === "isNull" ? !present : present;
-      return negate ? !r : r;
-    }
+  if (ITEM_NUMERIC_FIELDS.has(field)) {
     if (itemValue == null) {
       // A missing Plex rating matches no comparison, and negate does not flip
       // that (`failsClosedOnEmpty`; Phase 1 ANDs "has a score").
@@ -1370,34 +1105,14 @@ function evaluateRuleAgainstItem(
       const r = nullValueResult(operator);
       return negate ? !r : r;
     }
-    const numValue = Number(value);
-    const itemNum = Number(itemValue);
-    let result: boolean;
-    switch (operator) {
-      case "equals": result = itemNum === numValue; break;
-      case "notEquals": result = itemNum !== numValue; break;
-      case "greaterThan": result = itemNum > numValue; break;
-      case "greaterThanOrEqual": result = itemNum >= numValue; break;
-      case "lessThan": result = itemNum < numValue; break;
-      case "lessThanOrEqual": result = itemNum <= numValue; break;
-      case "between": {
-        const [minStr, maxStr] = String(value).split(",");
-        result = itemNum >= Number(minStr) && itemNum <= Number(maxStr);
-        break;
-      }
-      default: return false;
-    }
+    const result = compareNumber(Number(itemValue), operator, value);
+    if (result === null) return false; // unknown operator: bypass negate
     return negate ? !result : result;
   }
 
   // Resolution field — normalize DB value to display label before comparing
   if (field === "resolution") {
     const rawRes = itemValue != null ? String(itemValue) : null;
-    if (operator === "isNull" || operator === "isNotNull") {
-      const present = rawRes !== null && rawRes !== "";
-      const r = operator === "isNull" ? !present : present;
-      return negate ? !r : r;
-    }
     if (rawRes === null || rawRes === "") {
       // NULL semantics mirror the Phase 1 clause shapes — see nullValueResult
       const r = nullValueResult(operator);
@@ -1428,7 +1143,7 @@ function evaluateRuleAgainstItem(
         // must not be normalized away)
         case "matchesWildcard": resResult = wildcardToRegex(String(value).toLowerCase()).test(labelLower); break;
         case "notMatchesWildcard": resResult = !wildcardToRegex(String(value).toLowerCase()).test(labelLower); break;
-        default: resResult = false;
+        default: return false; // unknown operator: bypass negate
       }
     }
     return negate ? !resResult : resResult;
@@ -1437,11 +1152,6 @@ function evaluateRuleAgainstItem(
   // Text fields (case-insensitive to match Prisma behavior).
   // Enumerable fields use list-membership semantics for contains/notContains
   // (mirrors the multi-select UI), free-text fields use substring search.
-  if (operator === "isNull" || operator === "isNotNull") {
-    const present = itemValue != null && itemValue !== "";
-    const r = operator === "isNull" ? !present : present;
-    return negate ? !r : r;
-  }
   if (itemValue == null) {
     // NULL semantics mirror the Phase 1 clause shapes — see nullValueResult
     const r = nullValueResult(operator);
@@ -1478,7 +1188,7 @@ function evaluateRuleAgainstItem(
       textResult = !re.test(itemStr);
       break;
     }
-    default: textResult = false;
+    default: return false; // unknown operator: bypass negate
   }
   return negate ? !textResult : textResult;
 }
@@ -1582,7 +1292,8 @@ function getActualValueForField(
   // Helper to format dates nicely. A date-only field (release, premiere, air
   // date) is a calendar day stored as UTC midnight, and the date operators
   // compare UTC days, so it is shown in UTC: in the server's local time a
-  // matched "In Cinemas Date equals 2023-01-01" read "Dec 31, 2022" west of UTC.
+  // matched "In Cinemas Date equals 2023-01-01" would read "Dec 31, 2022" west
+  // of UTC.
   const fmtDate = (v: unknown): string | null => {
     if (!v) return null;
     const d = new Date(v as string);
@@ -1997,6 +1708,29 @@ function evaluateRuleGroupInMemory(
   return combined;
 }
 
+/**
+ * Evaluate rule groups in memory against one item: the Phase 2 entry point of
+ * both engines. `null` when no enabled rule remains, which the lifecycle engine
+ * reads as "matches nothing" and the query engine as "no filter".
+ */
+export function evaluateRuleGroupsInMemory(
+  rules: LifecycleRuleGroup[],
+  item: Record<string, unknown>,
+  arrMeta?: ArrMetadata,
+  seerrMeta?: SeerrMetadata
+): boolean | null {
+  // Same normalization as Phase 1 — the two phases must agree (negation.ts)
+  const groups = pushDownGroupNegation(rules);
+  let combined: boolean | null = null;
+  for (const group of groups) {
+    const result = evaluateRuleGroupInMemory(group, item, arrMeta, seerrMeta);
+    if (result === null) continue; // disabled or empty group
+    if (combined === null) combined = result;
+    else combined = group.condition === "OR" ? combined || result : combined && result;
+  }
+  return combined;
+}
+
 /** Evaluate an entire rule set (grouped or legacy) in-memory against a single item */
 export function evaluateAllRulesInMemory(
   rules: LifecycleRule[] | LifecycleRuleGroup[],
@@ -2005,39 +1739,12 @@ export function evaluateAllRulesInMemory(
   seerrMeta?: SeerrMetadata
 ): boolean {
   if (rules.length === 0) return false;
-
-  if (isRuleGroups(rules)) {
-    // Same normalization as Phase 1 — the two phases must agree (negation.ts)
-    const groups = pushDownGroupNegation(rules as LifecycleRuleGroup[]);
-    const results: Array<{ condition: LifecycleRuleCondition; result: boolean }> = [];
-
-    for (let i = 0; i < groups.length; i++) {
-      const groupResult = evaluateRuleGroupInMemory(groups[i], item, arrMeta, seerrMeta);
-      if (groupResult !== null) {
-        results.push({ condition: groups[i].condition, result: groupResult });
-      }
-    }
-
-    if (results.length === 0) return false; // All groups disabled/empty → safe default
-    if (results.length === 1) return results[0].result;
-
-    let combined = results[0].result;
-    for (let i = 1; i < results.length; i++) {
-      if (results[i].condition === "OR") {
-        combined = combined || results[i].result;
-      } else {
-        combined = combined && results[i].result;
-      }
-    }
-    return combined;
-  }
-
-  // Legacy flat rules: convert to the equivalent group tree and evaluate
-  // through the same path as grouped rule sets (identical bucket semantics —
-  // OR within buckets, AND between them — see legacyRulesToGroups).
-  const converted = legacyRulesToGroups(rules as LifecycleRule[]);
-  if (converted.length === 0) return false;
-  return evaluateAllRulesInMemory(converted, item, arrMeta, seerrMeta);
+  // Legacy flat rules are evaluated as the equivalent group tree (identical
+  // bucket semantics — OR within buckets, AND between them — see
+  // legacyRulesToGroups).
+  const groups = isRuleGroups(rules) ? rules : legacyRulesToGroups(rules as LifecycleRule[]);
+  // No enabled rule → match nothing: the safe default for a rule set.
+  return evaluateRuleGroupsInMemory(groups, item, arrMeta, seerrMeta) ?? false;
 }
 
 export { hasArrRules, hasSeerrRules, hasStreamRules, hasExternalIdFieldRules, hasSeriesAggregateRules, hasEpisodeLevelRules, hasSeasonsBehindLatestRules };
@@ -2380,7 +2087,7 @@ export async function evaluateSeriesScope(
       // with the series aggregates carried over as series-level constants —
       // the selection the query engine's aggregate path shares — and its
       // members are exactly those episodes. The show's own record is no gate:
-      // it read every per-episode field off the representative. Same arr/seerr
+      // it reads every per-episode field off the representative. Same arr/seerr
       // meta: correlation is series-level.
       const first: { episode?: EpisodeRow; record?: Record<string, unknown> } = {};
       const memberIds = episodesMatchingIndividually(
@@ -2412,9 +2119,9 @@ export async function evaluateSeriesScope(
         perMember,
       );
       // Passing only as a whole (a summed file size, say) is not a match when
-      // the rule is per episode: with no member an episode-scoped action fell
-      // back to the representative, which never matched, and its settled
-      // empty member list then read as covering the whole show.
+      // the rule is per episode: with no member an episode-scoped action would
+      // fall back to the representative, which never matched, and its settled
+      // empty member list would read as covering the whole show.
       if (memberIds.length === 0 || !first.episode || !first.record) continue;
       // The match stands for its member episodes from here on, as the Pending
       // page and the diff total it (`aggregateGroupMembers`): its episode count
@@ -2486,7 +2193,6 @@ export async function evaluateMusicScope(
   const needsStreams = hasStreamRules(rules);
   const needsWatchHistory = hasWatchedByUserRules(rules);
 
-  // Fetch ALL tracks across the user's MUSIC libraries
   const allTracks = await prisma.mediaItem.findMany({
     where: {
       type: "MUSIC",
@@ -2819,8 +2525,8 @@ export async function evaluateLifecycleRules(
   // The cross-system values ride on the returned rows, as the series- and
   // artist-scope engines carry theirs: detection, the preview and the diff
   // explain a match from these records, and without them a match made on
-  // "Matched By Rule Set" or "Has Pending Action" recorded neither among the
-  // criteria it matched on.
+  // "Matched By Rule Set" or "Has Pending Action" would record neither among
+  // the criteria it matched on.
   return filteredItems.map((item) => ({
     ...item,
     ...(crossSystemData?.get(item.id) ?? {}),
@@ -2829,7 +2535,7 @@ export async function evaluateLifecycleRules(
 }
 
 /**
- * Group series-level results by parentTitle+libraryId so that each series
+ * Group series-level results by `libraryId::seriesKey` so that each series
  * appears once instead of once per episode.  Keeps the first matched
  * episode as a representative (for external IDs, etc.) and adds a
  * `matchedEpisodes` count.

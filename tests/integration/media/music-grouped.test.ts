@@ -55,7 +55,7 @@ describe("GET /api/media/music/grouped", () => {
     await disconnectTestDb();
   });
 
-  // ─── Auth ───
+  // Auth
 
   describe("authentication", () => {
     it("returns 401 without auth", async () => {
@@ -67,7 +67,7 @@ describe("GET /api/media/music/grouped", () => {
     });
   });
 
-  // ─── Empty state ───
+  // Empty state
 
   describe("empty state", () => {
     it("returns empty artists with no data, includes pagination", async () => {
@@ -88,7 +88,7 @@ describe("GET /api/media/music/grouped", () => {
     });
   });
 
-  // ─── Grouping ───
+  // Grouping
 
   describe("grouping", () => {
     it("groups tracks by artist (parentTitle) with correct counts", async () => {
@@ -264,7 +264,7 @@ describe("GET /api/media/music/grouped", () => {
     });
   });
 
-  // ─── Pagination ───
+  // Pagination
 
   describe("pagination", () => {
     it("paginates grouped artists correctly", async () => {
@@ -416,7 +416,7 @@ describe("GET /api/media/music/grouped", () => {
     });
   });
 
-  // ─── Filtering ───
+  // Filtering
 
   describe("filtering", () => {
     it("filters by startsWith letter", async () => {
@@ -579,7 +579,7 @@ describe("GET /api/media/music/grouped", () => {
     });
   });
 
-  // ─── Sorting ───
+  // Sorting
 
   describe("sorting", () => {
     it("sorts by parentTitle ascending by default", async () => {
@@ -798,7 +798,7 @@ describe("GET /api/media/music/grouped", () => {
     });
   });
 
-  // ─── Audio codec counts ───
+  // Audio codec counts
 
   describe("audio codec counts", () => {
     it("includes audio codec counts per artist group", async () => {
@@ -845,7 +845,7 @@ describe("GET /api/media/music/grouped", () => {
     });
   });
 
-  // ─── Server info ───
+  // Server info
 
   describe("server info", () => {
     it("includes server presence for each artist group", async () => {
@@ -878,7 +878,7 @@ describe("GET /api/media/music/grouped", () => {
     });
   });
 
-  // ─── SQL aggregation ───
+  // SQL aggregation
   //
   // The listing is a GROUP BY over the track rows (it used to fold every track
   // in JS); these pin the fold's semantics the SQL has to keep.

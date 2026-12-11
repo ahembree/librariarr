@@ -30,9 +30,9 @@ function recordKey(type: MediaType, item: CollapsibleItem): string {
  *
  * The query engine returns every server's copy of a title (it does not filter
  * on `dedupCanonical`), and a music query returns tracks while every Lidarr
- * action acts on the artist. Acting per row sent the same Arr record one call
- * per copy or per track: the first deleted it and the rest were recorded
- * FAILED ("not found"), and each counted against the deletion ceiling.
+ * action acts on the artist. Acting per row would send the same Arr record one
+ * call per copy or per track: the first deletes it, the rest are recorded
+ * FAILED ("not found"), and each counts against the deletion ceiling.
  * Detection collapses copies by Arr id for the same reason
  * (`cross-server-copies.ts`).
  *

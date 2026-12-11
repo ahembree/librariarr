@@ -22,8 +22,8 @@ const FILTER_VALUES_TTL_MS = 10 * 60_000;
  * transcode (any re-encode — the flag, or a video or audio decision of
  * "transcode"), 1 for a remux (a "copy" decision), 0 for direct play, NULL
  * when the play records none of the three — every native row, which the
- * History page shows without a chip. Sorting on `isTranscode` alone put an
- * audio-only transcode, labelled Transcode, among the direct plays.
+ * History page shows without a chip. Sorting on `isTranscode` alone would put
+ * an audio-only transcode, labelled Transcode, among the direct plays.
  */
 const STREAM_DECISION_SORT_SQL = `CASE
     WHEN wh."isTranscode" IS NULL AND COALESCE(wh."videoDecision", '') = '' AND COALESCE(wh."audioDecision", '') = '' THEN NULL
@@ -36,10 +36,10 @@ export const GET = withSession(async (session, request: NextRequest) => {
   const { searchParams } = new URL(request.url);
   const page = parsePage(searchParams);
   const rawLimit = parseInt(searchParams.get("limit") ?? "50");
-  // Floor at 1 and cap at 200 — a negative/zero limit produced LIMIT 0 or a
-  // negative OFFSET (Postgres rejects negative OFFSET → 500). The OFFSET below
-  // goes through `clampSkip` for the other end: `page=99999999999999999999`
-  // was a 500 (`ValueOutOfRange`) where it should be an empty page.
+  // Floor at 1 and cap at 200 — a negative/zero limit would produce LIMIT 0 or
+  // a negative OFFSET (Postgres rejects negative OFFSET → 500). The OFFSET
+  // below goes through `clampSkip` for the other end: without it
+  // `page=99999999999999999999` is a 500 (`ValueOutOfRange`), not an empty page.
   const limit = Math.max(1, Math.min(Number.isNaN(rawLimit) ? 50 : rawLimit, 200));
   const search = searchParams.get("search");
   const sortBy = searchParams.get("sortBy") ?? "watchedAt";
@@ -210,8 +210,8 @@ export const GET = withSession(async (session, request: NextRequest) => {
     year: 'mi."year"',
     resolution: 'mi."resolution"',
     // The History page's HDR, codec and Server columns. All are sortable
-    // headers, and without a key here they silently fell back to `watchedAt`
-    // (HDR kept its own sort arrow while doing so), and Server sent
+    // headers, and without a key here they would silently fall back to
+    // `watchedAt` while keeping their sort arrow. Server is `serverName`, not
     // `serverUsername` — the User column.
     dynamicRange: 'mi."dynamicRange"',
     videoCodec: 'mi."videoCodec"',
@@ -236,8 +236,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
   // not catch it and the function's source text would be interpolated into the
   // ORDER BY. Not exploitable (the attacker controls no part of that text, and
   // Postgres just rejects it) but it turns a bogus `sortBy` into a 500 instead
-  // of the documented fallback. Now that the map is user-extensible via the new
-  // Tracearr columns, pin the lookup to own properties.
+  // of the documented fallback. Pin the lookup to own properties.
   const orderCol = Object.hasOwn(SORT_MAP, sortBy)
     ? SORT_MAP[sortBy]
     : 'wh."watchedAt"';
@@ -267,7 +266,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
   // Cached filter dropdown values — only change when watch history syncs, and
   // every write of watch history ends in `invalidateMediaCaches()`, which drops
   // this prefix; the TTL is only an upper bound. At the 60 s default nearly
-  // every visit re-read every play for them (~35 ms at 150k plays).
+  // every visit would re-read every play for them.
   const filterCacheKey = `watch-history-filters:${session.userId}`;
   const filterValuesP = appCache.getOrSet(filterCacheKey, async () => {
     const distinctRows = await prisma.$queryRawUnsafe<Array<{
@@ -304,8 +303,8 @@ export const GET = withSession(async (session, request: NextRequest) => {
 
   // The count only needs the MediaItem join when a condition reads `mi.`;
   // the join is one index probe per play, and without it the count is an
-  // index-only scan. Measured at 141k plays: 65 ms → 9 ms for the unfiltered
-  // page every History visit starts on.
+  // index-only scan — the case for the unfiltered page every History visit
+  // starts on.
   const needsItemJoin = itemConditions.length > 0;
   const countP = prisma.$queryRawUnsafe<[{ count: bigint }]>(
     `SELECT COUNT(*) AS "count" FROM "WatchHistory" wh
@@ -341,13 +340,12 @@ export const GET = withSession(async (session, request: NextRequest) => {
 
   // Newest first — the order every visit opens on — is a walk of the
   // `watchedAt` index, not a sort of every play. `DESC NULLS LAST` matches no
-  // B-tree index (a backward scan yields NULLS FIRST), so the query used to sort
-  // every play to return 100 of them: ~45 ms at 150k plays, on every page and
-  // every filter change. It is split instead: the non-null rows, which the
-  // index serves in order, then the null ones — read only when the page reaches
-  // past every non-null row, since walking for them is what the planner gets
-  // wrong (on rows whose nulls cluster at the end of the primary key it walked
-  // the whole key). Same rows, same order. The same holds for every other
+  // B-tree index (a backward scan yields NULLS FIRST), so one query would sort
+  // every play to return 100 of them, on every page and every filter change.
+  // It is split instead: the non-null rows, which the index serves in order,
+  // then the null ones — read only when the page reaches past every non-null
+  // row, since walking for them is what the planner gets wrong (on rows whose
+  // nulls cluster at the end of the primary key it walks the whole key). Same rows, same order. The same holds for every other
   // descending sort on a column of the play itself; ascending sorts (NULLS
   // LAST is the default there) already match an index. Past `SPLIT_MAX_REACH`
   // rows the walk costs more than the sort, so deep pages keep the plain query.

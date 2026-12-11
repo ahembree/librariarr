@@ -81,9 +81,9 @@ export class RealtimeManager {
   // Accumulated changed/removed ratingKeys per server, applied on the sync
   // debounce fire. An event carrying no ids contributes nothing: "something
   // changed but we don't know what" is not actionable, and treating it as
-  // "resync everything" is what made a single library event cost a full
-  // full server sync. Reconciliation for anything the push channel never reports
-  // belongs to the scheduled full sync.
+  // "resync everything" would make a single library event cost a full server
+  // sync. Reconciliation for anything the push channel never reports belongs
+  // to the scheduled full sync.
   private readonly pendingChanges = new Map<string, { changed: Set<string>; removed: Set<string> }>();
   // Per-server count of library changes dropped as the echo of librariarr's
   // own collection writes, and the debouncer that logs it once per burst —
@@ -127,12 +127,12 @@ export class RealtimeManager {
 
   private async runReconcile(): Promise<void> {
     // What the DB wants. A read that fails says nothing about it, so this pass
-    // changes nothing: tearing down on an unreadable setting stopped every
-    // connection and disposed every debouncer with its pending work —
+    // changes nothing: tearing down on an unreadable setting would stop every
+    // connection and dispose every debouncer with its pending work —
     // including library changes just handed back after a refused enqueue — so
-    // a database outage longer than one 60 s tick lost them for good. Only an
-    // explicit `realtimeSync: false`, or a server the list no longer holds
-    // enabled, tears anything down. The next pass reads again.
+    // a database outage longer than one 60 s tick would lose them for good.
+    // Only an explicit `realtimeSync: false`, or a server the list no longer
+    // holds enabled, tears anything down. The next pass reads again.
     let servers: RealtimeServerConfig[];
     try {
       servers = (await this.isRealtimeEnabled()) ? await this.loadServers() : [];
@@ -294,9 +294,9 @@ export class RealtimeManager {
     const removed = detail?.removedIds ?? [];
     // Drop the echo of librariarr's own writes. Plex reports a collection write
     // back as a metadata change on the collection AND on every member it
-    // tagged, so a detection run that synced a 150-item collection used to
-    // arrive here as 150 changed movies — and past the incremental limit that
-    // is a whole-server sync caused by nothing but the app's own bookkeeping.
+    // tagged, so a detection run that syncs a 150-item collection arrives
+    // here as 150 changed movies — and past the incremental limit that would
+    // be a whole-server sync caused by nothing but the app's own bookkeeping.
     // A deletion is never dropped, marked or not: nothing librariarr writes
     // deletes media, and a row left alive for media that is gone is the worse
     // failure. `removedIds` (Jellyfin's `ItemsRemoved`) are kept for the same
@@ -334,8 +334,8 @@ export class RealtimeManager {
    * Hand a library sync the queue did not take back to the debouncer.
    *
    * `enqueueJob` never throws: a queue or database error comes back as
-   * `false` so the caller can retry, and dropping the batch there lost every
-   * add and delete it named. The ids go back into the accumulator, merged
+   * `false` so the caller can retry, and dropping the batch there would lose
+   * every add and delete it named. The ids go back into the accumulator, merged
    * with any that arrived meanwhile, and the debouncer is re-armed, so the
    * retry waits a quiet window rather than looping hot. A server removed or
    * disabled meanwhile is no longer managed and has nothing left to sync.

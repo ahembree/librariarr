@@ -132,10 +132,9 @@ const RULE_SET_SELECT = {
 type LibraryServers = ReadonlyMap<string, { id: string; name: string; type: string }>;
 
 /**
- * The user's rule sets and each library's server, read once. They used to come
+ * The user's rule sets and each library's server, read once rather than
  * through Prisma's per-row relation includes (`ruleSet`, `library.mediaServer`),
- * which stitched the same handful of rows onto every action — measured at
- * ~150 ms of a 10.8k-action listing. Each rule set's holds
+ * which stitch the same handful of rows onto every action. Each rule set's holds
  * (`actionsHeldSince`, `scopeHoldReason`) come with it, so the listing reports
  * them without a read per row.
  */
@@ -343,8 +342,8 @@ async function handlePendingGrouped(request: NextRequest, userId: string) {
     // 2. The matches of action-enabled rule sets — their keys only. Once the
     // scheduler has run nearly every match already has a PENDING action, and
     // loading every match's `itemData` snapshot and media row just to drop it
-    // was the slowest part of this route: measured on 10.8k matches, 640–900 ms
-    // against ~35 ms for the keys. The full rows are read for those left.
+    // would be the slowest part of this route by far. The full rows are read
+    // for those left.
     prisma.ruleMatch.findMany({
       where: { ruleSet: { userId, enabled: true, actionEnabled: true, actionType: { not: null } } },
       select: { id: true, ruleSetId: true, mediaItemId: true },
@@ -542,7 +541,6 @@ async function handlePendingGrouped(request: NextRequest, userId: string) {
     group.count++;
   }
 
-  // Sort items within each group by scheduledFor
   for (const group of groupMap.values()) {
     group.items.sort(
       (a, b) => new Date(a.scheduledFor).getTime() - new Date(b.scheduledFor).getTime()

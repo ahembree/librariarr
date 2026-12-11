@@ -34,9 +34,7 @@ afterAll(async () => {
   await disconnectTestDb();
 });
 
-// ---------------------------------------------------------------------------
 // GET /api/settings/auth
-// ---------------------------------------------------------------------------
 describe("GET /api/settings/auth", () => {
   it("returns 401 without auth", async () => {
     const res = await callRoute(GET);
@@ -96,9 +94,7 @@ describe("GET /api/settings/auth", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // PUT /api/settings/auth
-// ---------------------------------------------------------------------------
 describe("PUT /api/settings/auth", () => {
   it("returns 401 without auth", async () => {
     const res = await callRoute(PUT, {
@@ -121,7 +117,7 @@ describe("PUT /api/settings/auth", () => {
     expect(await prisma.appSettings.count()).toBe(0);
   });
 
-  // ── SSO branches ───────────────────────────────────────────────────
+  // SSO branches
   //
   // The PUT route also gates on SSO. Three relevant cases:
   //   1. Local form is hidden while SSO is usable, so localAuthEnabled alone

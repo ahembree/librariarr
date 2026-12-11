@@ -3,11 +3,10 @@
  *
  * The ONE definition, shared by the enforcer (which acts on it) and the Preroll
  * page (whose "Active" badge reports it). Client-safe — no server imports — so
- * both read the same rules. The page used to keep its own copy, which compared
- * a seasonal schedule's dates including the year (the enforcer repeats it
- * every year) and checked an overnight window against today's weekday only
- * (the enforcer counts the hours after midnight towards the day it started),
- * so the badge and what actually played disagreed.
+ * both read the same rules: a seasonal schedule repeats every year (the year
+ * in its dates is ignored), and an overnight window's hours after midnight
+ * count towards the day it started. A second copy differing on either would
+ * make the badge disagree with what actually plays.
  *
  * Times are compared in the local timezone of whoever calls it: the server's
  * for the enforcer, the browser's for the page.
@@ -48,8 +47,8 @@ export function isBlackoutWindowActive(schedule: ScheduleWindow, now: Date = new
 
     // Overnight spans (e.g. 22:00 to 06:00) run past midnight into the NEXT
     // calendar day, so the selected day identifies when the window *starts*.
-    // Testing the day against `now` alone both truncated the window at
-    // midnight and made it spuriously active in the small hours of the
+    // Testing the day against `now` alone would both truncate the window at
+    // midnight and make it spuriously active in the small hours of the
     // start day itself.
     if (endMin <= startMin) {
       const yesterday = (today + 6) % 7;
@@ -69,11 +68,11 @@ export function isBlackoutWindowActive(schedule: ScheduleWindow, now: Date = new
  * A seasonal schedule's date as the calendar day it names, `YYYY-MM-DD`.
  *
  * The page saves a seasonal date as a calendar day: `YYYY-MM-DD`, which is
- * stored as UTC midnight, and read back here in UTC. It used to send the
- * browser's local midnight as an instant, which was then read in the server's
- * timezone, so a browser and a server in different timezones put the season a
- * day early or a day late. An older row (any instant other than UTC midnight)
- * is still read in local time, as it always was, until it is saved again.
+ * stored as UTC midnight, and read back here in UTC. The browser's local
+ * midnight sent as an instant would be read in the server's timezone, so a
+ * browser and a server in different timezones would put the season a day
+ * early or a day late. An older row (any instant other than UTC midnight) is
+ * read in local time until it is saved again.
  */
 export function seasonalDateString(value: Date | string): string {
   const date = toDate(value);
@@ -89,12 +88,12 @@ export function seasonalDateString(value: Date | string): string {
 }
 
 /** A seasonal date's month and day as one comparable number (Dec 25 → 1225). */
-export function seasonalMonthDay(value: Date | string): number {
+function seasonalMonthDay(value: Date | string): number {
   const [, m, d] = seasonalDateString(value).split("-").map(Number);
   return m * 100 + d;
 }
 
-export function isLeapYear(year: number): boolean {
+function isLeapYear(year: number): boolean {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
@@ -102,8 +101,8 @@ export function isLeapYear(year: number): boolean {
  * A seasonal schedule's month/days as inclusive ranges for a year: the year
  * it was saved in is ignored, and a range whose end comes before its start
  * wraps the new year. In a year without Feb 29, an end or start on Feb 29
- * counts as Feb 28 — a season starting or ending on it used to vanish (or,
- * Feb 29 alone, never play) three years in four.
+ * counts as Feb 28 — otherwise a season starting or ending on it would vanish
+ * (or, Feb 29 alone, never play) three years in four.
  */
 export function seasonalRanges(
   startDate: Date | string,
@@ -125,7 +124,8 @@ export function seasonalIncludes(startDate: Date | string, endDate: Date | strin
 /**
  * Preroll windows: the blackout types plus seasonal — an annually-recurring
  * date range (month/day compared, year ignored). Seasonal is not a blackout
- * type, so without this branch it fell through to `false` and never activated.
+ * type, so without this branch it would fall through to `false` and never
+ * activate.
  */
 export function isPrerollWindowActive(schedule: ScheduleWindow, now: Date = new Date()): boolean {
   if (schedule.scheduleType === "seasonal") {

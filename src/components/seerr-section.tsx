@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { QualityChip } from "@/components/quality-chips";
 import { INTEGRATION_APP_STYLES } from "@/lib/theme/integration-colors";
 
-export interface SeerrRequestSummary {
+interface SeerrRequestSummary {
   id: number;
   status: number;
   is4k: boolean;

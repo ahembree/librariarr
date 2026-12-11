@@ -143,7 +143,7 @@ export const authLoginSchema = z.object({
  * value of every field is about 530 characters; the validator expands each
  * range it reads, so an unbounded one costs memory far beyond its own size.
  */
-export const MAX_SCHEDULE_LENGTH = 1000;
+const MAX_SCHEDULE_LENGTH = 1000;
 
 export const syncScheduleSchema = z.object({
   syncSchedule: z.string().min(1, "Schedule is required").max(MAX_SCHEDULE_LENGTH),
@@ -353,8 +353,8 @@ export const transcodeManagerSchema = z.object({
   enabled: z.boolean().optional(),
   message: z.string().max(500, "Message must be 500 characters or fewer").optional(),
   delay: z.number().int().min(0).max(MAX_TERMINATION_DELAY_SECONDS).optional(),
-  // Every criterion, and nothing else: a partial object was stored as sent,
-  // leaving the form's switches with no value for the missing ones.
+  // Every criterion, and nothing else: a partial object would be stored as
+  // sent, leaving the form's switches with no value for the missing ones.
   criteria: z.strictObject({
     anyTranscoding: z.boolean(),
     videoTranscoding: z.boolean(),
@@ -388,7 +388,7 @@ export const terminateSessionSchema = z.object({
 // specific user-facing messages. Keep this schema permissive so those messages
 // surface instead of a generic "Validation failed".
 export const blackoutCreateSchema = z.object({
-  // Trimmed first: "   " passed `min(1)` and was stored as "".
+  // Trimmed first: untrimmed, "   " passes `min(1)` and is stored as "".
   name: z.string().trim().min(1, "Name is required"),
   scheduleType: z.enum(["one_time", "recurring"]),
   startDate: z.string().nullable().optional(),
@@ -417,7 +417,7 @@ export const prerollValidatePathSchema = z.object({
 });
 
 export const prerollPresetCreateSchema = z.object({
-  // Trimmed first: "   " passed `min(1)` and was stored as "".
+  // Trimmed first: untrimmed, "   " passes `min(1)` and is stored as "".
   name: z.string().trim().min(1, "Name is required"),
   path: z.string().trim().min(1, "Path is required"),
 });
@@ -452,7 +452,6 @@ function validateRuleStructure(rules: Record<string, unknown>[]): boolean {
       // ConditionGroup format: must have condition and rules array
       if (!Array.isArray(item.rules)) return false;
       if (item.condition !== "AND" && item.condition !== "OR") return false;
-      // Validate streamQuery property if present
       if ("streamQuery" in item && item.streamQuery != null) {
         const sq = item.streamQuery as Record<string, unknown>;
         if (typeof sq !== "object" || !("streamType" in sq)) return false;
@@ -995,8 +994,8 @@ export const arrTestConnectionSchema = z.object({
 
 // ─── Server schemas ───
 
-// The media servers `createMediaServerClient` can build. A free string let an
-// unknown type through validation and the factory threw, answering 500.
+// The media servers `createMediaServerClient` can build. A free string lets an
+// unknown type through validation and the factory throws, answering 500.
 const mediaServerTypeSchema = z.enum(["PLEX", "JELLYFIN", "EMBY"], {
   error: (issue) =>
     issue.input === undefined || issue.input === ""
@@ -1347,13 +1346,13 @@ export const aiChatSchema = z.object({
     .max(40, "Conversation is too long"),
 });
 
-// ─── API routes (perf sweep, area C) ───
+// ─── API routes ───
 
 /**
  * HH:mm, 00:00–23:59, as the blackout and preroll schedule routes accept it.
- * The looser \d{2}:\d{2} accepted e.g. "27:99", which stored a schedule whose
- * window never activates and gave the enforcer wrong minute math. One copy
- * here: each of the four routes carried its own.
+ * The looser \d{2}:\d{2} accepts e.g. "27:99", which stores a schedule whose
+ * window never activates and gives the enforcer wrong minute math. One copy
+ * here, shared by the four routes.
  */
 export const TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 

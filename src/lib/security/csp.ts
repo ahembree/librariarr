@@ -15,8 +15,8 @@
  * no nonce and does not run.
  *
  * A nonce has to be in the HTML, so every page renders per request — the root
- * layout opts in with `connection()`. Every signed-in page already did (the
- * layout reads the session cookie); only the login pages were static.
+ * layout opts in with `connection()`. Every signed-in page is dynamic anyway
+ * (the layout reads the session cookie); the login pages are not without it.
  */
 
 export interface PageCspOptions {

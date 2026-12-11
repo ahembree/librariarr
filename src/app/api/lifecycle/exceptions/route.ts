@@ -49,7 +49,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
           title: true,
           parentTitle: true,
           // The Exceptions page groups a show's exceptions by series identity;
-          // by title, two same-titled shows were one row (and one Remove).
+          // by title, two same-titled shows would be one row (and one Remove).
           seriesKey: true,
           albumTitle: true,
           type: true,
@@ -147,7 +147,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
     return NextResponse.json({ error: "Media item not found" }, { status: 404 });
   }
 
-  // Individual scope: original single-item behavior
+  // Individual scope: the one item
   if (scope === "individual") {
     return handleIndividualException(session.userId, mediaItem, reason ?? null);
   }

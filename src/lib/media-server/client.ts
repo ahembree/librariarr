@@ -15,11 +15,6 @@ export interface MediaServerClientOptions {
 }
 
 /**
- * Shared interface for all media server clients (Plex, Jellyfin, Emby).
- * Required methods must be implemented by all server types.
- * Optional methods are Plex-only features.
- */
-/**
  * The server answered successfully and said this item does not exist.
  *
  * Distinct from a transport/parse failure ON PURPOSE: the incremental sync
@@ -50,6 +45,11 @@ export function isMediaItemNotFound(error: unknown): boolean {
   );
 }
 
+/**
+ * Shared interface for all media server clients (Plex, Jellyfin, Emby).
+ * Required methods must be implemented by all server types.
+ * Optional methods are features only some server types have.
+ */
 export interface MediaServerClient {
   /** Whether the bulk listing endpoint may return incomplete metadata requiring per-item enrichment */
   readonly bulkListingIncomplete?: boolean;
@@ -72,8 +72,8 @@ export interface MediaServerClient {
 
   // Paginated library fetching for memory-efficient sync.
   // `total` is the library-wide item count, or `null` when the server doesn't
-  // report it — callers must NOT treat null as a number (it used to be a large
-  // sentinel, which overflowed the Int SyncJob.totalItems column). When total is
+  // report it — callers must NOT treat null as a number (a large sentinel in
+  // its place would overflow the Int SyncJob.totalItems column). When total is
   // null the caller relies on the short-page check to terminate paging.
   getLibraryItemsPage(
     sectionKey: string,
@@ -89,7 +89,7 @@ export interface MediaServerClient {
    * or null when it cannot be determined. Optional: Plex carries the section
    * on the item itself (`librarySectionID`), Jellyfin/Emby need a lookup. The
    * incremental sync uses it to place an item it has never stored — without
-   * it every new Jellyfin/Emby item escalated to a whole-server sync.
+   * it every new Jellyfin/Emby item would escalate to a whole-server sync.
    */
   resolveLibraryKey?(ratingKey: string): Promise<string | null>;
   /**
@@ -153,7 +153,7 @@ export interface MediaServerClient {
    */
   fetchImage(path: string, options?: { width?: number }): Promise<{ data: Buffer; contentType: string }>;
 
-  // Optional: Plex-only methods
+  // Optional: only some server types implement these
   getAccounts?(): Promise<Map<number, string>>;
   /**
    * Per-version source resolution (Media id → raw resolution string) for a

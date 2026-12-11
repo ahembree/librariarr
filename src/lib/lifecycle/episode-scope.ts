@@ -22,8 +22,8 @@ export interface EpisodeScopeRuleSet {
  * is one episode's own (`hasEnabledPerMemberCriteria`). On criteria every
  * episode answers alike (the show's name, the series aggregates, the Sonarr
  * fields) the whole show matches or none of it, and it keeps unmonitoring the
- * series, as it did before it could act per episode — so a rule set saved for
- * that does not start leaving the series monitored.
+ * series, so a rule set saved for that does not start leaving the series
+ * monitored.
  */
 export function ruleSetActsOnEpisodes(actionType: string, ruleSet: EpisodeScopeRuleSet): boolean {
   if (ruleSet.type !== "SERIES" || ruleSet.seriesScope || !actionCanScopeToEpisodes(actionType)) return false;

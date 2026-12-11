@@ -58,8 +58,8 @@ export const GET = withSession(async (
   _request: NextRequest,
   { params }: { params: Promise<{ userKey: string }> }
 ) => {
-  // Next.js has already URL-decoded dynamic params. Decoding again threw on a
-  // key containing a literal '%' ("100%Dad" → 500) and rewrote a literal
+  // Next.js has already URL-decoded dynamic params. Decoding again throws on a
+  // key containing a literal '%' ("100%Dad" → 500) and rewrites a literal
   // "%41" to "A", resolving a different user.
   const { userKey } = await params;
 

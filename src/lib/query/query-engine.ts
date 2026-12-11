@@ -1,25 +1,15 @@
 import { prisma } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
-import type { QueryRule, QueryGroup, QueryDefinition, LifecycleRuleCondition } from "./types";
-import { GENRE_FIELD, LABELS_FIELD, COUNTRY_FIELD, EXTERNAL_ID_FIELD, ARR_QUERY_FIELDS, SEERR_QUERY_FIELDS, isCrossSystemQueryField, hasArrRules, hasSeerrRules, hasCrossSystemRules, hasSeriesAggregateRules, hasWatchedByUserRules, hasResolutionRules, hasArrayFieldRules, hasStreamCountRules } from "./types";
-import { USER_LAST_PLAYED_FIELD, isUserLastPlayedField, ruleUserOf, userLastPlayedOf, hasUserLastPlayedRules } from "@/lib/conditions";
-import { isStreamQueryField, isStreamQueryGroup } from "@/lib/rules/types";
-import { normalizeResolutionLabel } from "@/lib/resolution";
+import type { QueryGroup, QueryDefinition } from "./types";
+import { hasArrRules, hasSeerrRules, hasCrossSystemRules, hasSeriesAggregateRules, hasWatchedByUserRules, hasResolutionRules, hasArrayFieldRules, hasStreamCountRules } from "./types";
+import { hasUserLastPlayedRules } from "@/lib/conditions";
 import { resolveServerFilter } from "@/lib/dedup/server-filter";
-import { evaluateQueryArrRule } from "./arr-filter";
-import { evaluateQuerySeerrRule } from "./seerr-filter";
 import { fetchArrDataForQuery, resolveQueryArrScope } from "./fetch-arr-data";
 import { fetchSeerrDataForQuery } from "./fetch-seerr-data";
 import type { ProgressEmit, ProgressPhase } from "@/lib/progress/types";
 import type { ArrDataMap, ArrMetadata, SeerrDataMap, SeerrMetadata } from "@/lib/rules/lifecycle-engine";
-import { lookupSeerrMeta } from "@/lib/rules/lifecycle-engine";
+import { evaluateRuleGroupsInMemory, lookupSeerrMeta } from "@/lib/rules/lifecycle-engine";
 import {
-  MB_IN_BYTES,
-  DURATION_MS_PER_MIN,
-  wildcardToRegex,
-  matchArrayField,
-  matchExternalIdField,
-  matchNameListField,
   aggregateEpisodesIntoSeries,
   serializeSeriesAggregateForEval,
   episodesMatchingIndividually,
@@ -27,27 +17,20 @@ import {
   type AggregableEpisode,
 } from "@/lib/conditions";
 import {
-  isEnumerableField, isOperatorApplicable, isValueValidForRule, hasWildcardRules, hasCustomFormatScoreRules, hasStreamRules,
-  hasSeasonsBehindLatestRules, isEpisodeLevelField, episodeLevelValue,
+  hasWildcardRules, hasCustomFormatScoreRules, hasStreamRules,
+  hasSeasonsBehindLatestRules,
 } from "@/lib/conditions/helpers";
 import { attachSeasonsBehindLatest } from "@/lib/conditions/episode-fields";
-import {
-  isUnconfiguredContainsRule,
-  ruleToWhere,
-} from "@/lib/conditions/where-builder";
+import { ruleToWhere } from "@/lib/conditions/where-builder";
 import { fetchCrossSystemData } from "@/lib/conditions/cross-system-data";
 import { hasStreamQueryInMemoryRules } from "@/lib/conditions/stream-query-where";
-import { evaluateStreamQueryGroupInMemory } from "@/lib/conditions/stream-query-eval";
 import { buildGroupConditions, buildGroupConditionsPreFilter } from "@/lib/conditions/group-composition";
-import { pushDownGroupNegation } from "@/lib/conditions/negation";
-import { nullValueResult, failsClosedOnEmpty } from "@/lib/conditions/helpers";
 import { COMPLETED_PLAY_FILTER } from "@/lib/media/watch-completion";
 
 // Phase 1 rule → WHERE conversion is shared with the lifecycle rule engine via
-// `ruleToWhere` in where-builder.ts (the query and lifecycle dispatchers were
-// equivalent — their field classifiers resolve to the same sets). So are the
-// `has*Rules` gates (`conditions/helpers.ts`, `hasStreamQueryInMemoryRules` in
-// stream-query-where.ts).
+// `ruleToWhere` in where-builder.ts (the two engines' field classifiers resolve
+// to the same sets). So are the `has*Rules` gates (`conditions/helpers.ts`,
+// `hasStreamQueryInMemoryRules` in stream-query-where.ts).
 
 export interface QueryResult {
   items: Array<Record<string, unknown>>;
@@ -120,9 +103,9 @@ const ITEM_SELECT_FULL = {
   ratingCount: true,
   libraryId: true,
   parentSummary: true,
-  // Condition fields that previously fell to `undefined` in Phase 2 — an
-  // unselected column read as null diverged from Phase 1 (e.g.
-  // `videoProfile notMatchesWildcard` matched every item).
+  // Condition fields Phase 2 reads: an unselected column reads as null and
+  // diverges from Phase 1 (e.g. `videoProfile notMatchesWildcard` would match
+  // every item).
   albumTitle: true,
   videoProfile: true,
   scanType: true,
@@ -270,7 +253,7 @@ interface SeriesGroupRow {
 }
 
 /**
- * Group matching SERIES episodes by show (parentTitle).
+ * Group matching SERIES episodes by show (`seriesKey`).
  * Returns one row per show with aggregate data.
  * If preFilteredIds is provided, uses those directly instead of querying.
  */
@@ -307,7 +290,7 @@ async function groupSeriesEpisodes(
   // deduplicated stats do; `servers` is still read over every matched copy.
   const countedIds = options.oneCopyPerEpisode ? await oneCopyOfEachEpisode(ids) : ids;
 
-  // Step 2: Group by parentTitle via raw SQL
+  // Step 2: Group by seriesKey via raw SQL
   const rows = await prisma.$queryRaw<SeriesGroupRow[]>`
     SELECT
       mi."seriesKey" as group_key,
@@ -437,13 +420,13 @@ export interface ExecuteQueryOptions {
   oneCopyPerEpisode?: boolean;
 }
 
-/**
- * Execute a query definition and return paginated results.
- */
 // How often (in items) the in-memory evaluation loop reports sub-progress.
 // Coarse enough to avoid flooding the stream, fine enough to feel live.
 const EVAL_PROGRESS_INTERVAL = 250;
 
+/**
+ * Execute a query definition and return paginated results.
+ */
 export async function executeQuery(
   definition: QueryDefinition,
   userId: string,
@@ -569,7 +552,6 @@ async function runQueryDefinition(
   // Phase 2 runs.
   const where = buildBaseWhere(definition, effectiveServerIds, needsFullInMemoryEval);
 
-  // Check if we need to group series
   const seriesInScope = mediaTypes.length === 0 || mediaTypes.includes("SERIES");
   const groupSeries = seriesInScope && !definition.includeEpisodes;
 
@@ -684,7 +666,7 @@ async function runQueryDefinition(
  * `evaluateSeriesScope` makes with series scope off), and only those episodes
  * survive. The show's aggregate record is no gate — it reads episode-level
  * fields (resolution, fileSize, …) off its representative episode, so a show
- * whose first episode is 1080p and the rest 4K never passed "Resolution =
+ * whose first episode is 1080p and the rest 4K would never pass "Resolution =
  * 4K". Both views list the episodes that matched — the episode view as rows,
  * the grouped view as each show's matched episodes — and the query-actions
  * route acts on those. Whole shows are acted on where the action itself is
@@ -885,7 +867,7 @@ async function filterAndGroupSeriesEpisodes(
   if (hasSeasonsBehindLatestRules(groups)) await attachSeasonsBehindLatest(episodes);
 
   // Each episode carries its own cross-system values, as on the ungrouped path
-  // — never enriched here, every episode read "matched by no rule set".
+  // — without them, every episode would read "matched by no rule set".
   const crossSystem = hasCrossSystemRules(groups)
     ? await fetchCrossSystemData(episodes.map((ep) => ep.id))
     : undefined;
@@ -997,7 +979,7 @@ async function executeUngrouped(
     return { items: paged, pagination: { page, limit, hasMore, total } };
   }
 
-  // DB-level pagination (original path)
+  // DB-level pagination
   const total = await prisma.mediaItem.count({ where });
   const hasMore = limit > 0 && total > page * limit;
 
@@ -1007,585 +989,18 @@ async function executeUngrouped(
   };
 }
 
-// ---------------------------------------------------------------------------
-// Unified in-memory evaluation for query builder
-// ---------------------------------------------------------------------------
-
-/** Compare two numbers using a query operator */
-function compareNumeric(itemVal: number, operator: string, ruleVal: number): boolean {
-  switch (operator) {
-    case "equals": return itemVal === ruleVal;
-    case "notEquals": return itemVal !== ruleVal;
-    case "greaterThan": return itemVal > ruleVal;
-    case "greaterThanOrEqual": return itemVal >= ruleVal;
-    case "lessThan": return itemVal < ruleVal;
-    case "lessThanOrEqual": return itemVal <= ruleVal;
-    // Unknown operator → match nothing; a vacuous `true` here let negate
-    // and quantifier logic sweep the library.
-    default: return false;
-  }
-}
-
-/** Evaluate a stream field rule (audioLanguage, subtitleLanguage, streamAudioCodec) in memory */
-function evaluateStreamRuleInMemory(
-  field: string,
-  operator: string,
-  value: string,
-  negate: boolean | undefined,
-  item: Record<string, unknown>,
-): boolean {
-  const streams = (item.streams ?? []) as Array<{ streamType: number; language: string | null; codec: string | null }>;
-
-  let streamType: number;
-  let columnName: "language" | "codec";
-  if (field === "audioLanguage") { streamType = 2; columnName = "language"; }
-  else if (field === "streamAudioCodec") { streamType = 2; columnName = "codec"; }
-  else { streamType = 3; columnName = "language"; }
-
-  const isLangField = columnName === "language";
-  const typeStreams = streams.filter(s => s.streamType === streamType);
-
-  const isKnownValue = (val: string | null) =>
-    val !== null && val !== "" && val.toLowerCase() !== "unknown";
-
-  const knownStreams = isLangField
-    ? typeStreams.filter(s => isKnownValue(s[columnName]))
-    : typeStreams.filter(s => s[columnName] !== null);
-
-  // An item with NO KNOWN language of this type must not match a language rule
-  // under ANY operator — "Unknown" != "English" must not read as true. The
-  // lifecycle engine has enforced this all along (its "unknown language
-  // filtering" tests pin it) and Phase 1 now does too; without it here, the two
-  // engines disagreed on every negated language operator, so converting a query
-  // into a lifecycle rule silently changed which items it covered.
-  // isNull / isNotNull are the questions ABOUT emptiness, so they run below.
-  if (isLangField && knownStreams.length === 0
-      && operator !== "isNull" && operator !== "isNotNull") {
-    return false; // bypasses negate, like every other dead-rule guard
-  }
-
-  let result: boolean;
-  switch (operator) {
-    case "equals":
-      result = knownStreams.some(s => s[columnName]!.toLowerCase() === value.toLowerCase());
-      break;
-    case "notEquals":
-      result = !knownStreams.some(s => s[columnName]!.toLowerCase() === value.toLowerCase());
-      break;
-    case "contains": {
-      // Enumerable multi-select — exact list membership against stream values.
-      const parts = value.toLowerCase().split("|").filter(Boolean);
-      result = parts.some(v => knownStreams.some(s => s[columnName]!.toLowerCase() === v));
-      break;
-    }
-    case "notContains": {
-      const parts = value.toLowerCase().split("|").filter(Boolean);
-      result = !parts.some(v => knownStreams.some(s => s[columnName]!.toLowerCase() === v));
-      break;
-    }
-    case "matchesWildcard": {
-      const re = wildcardToRegex(value.toLowerCase());
-      result = knownStreams.some(s => re.test(s[columnName]!.toLowerCase()));
-      break;
-    }
-    case "notMatchesWildcard": {
-      const re = wildcardToRegex(value.toLowerCase());
-      result = !knownStreams.some(s => re.test(s[columnName]!.toLowerCase()));
-      break;
-    }
-    case "isNull":
-      result = knownStreams.length === 0;
-      break;
-    case "isNotNull":
-      result = knownStreams.length > 0;
-      break;
-    default:
-      // Unknown operator → match nothing (bypass negate), never fail open
-      return false;
-  }
-  return negate ? !result : result;
-}
-
-/** Evaluate a stream count rule (audioStreamCount, subtitleStreamCount) in memory */
-function evaluateStreamCountInMemory(
-  field: string,
-  operator: string,
-  value: number,
-  negate: boolean | undefined,
-  item: Record<string, unknown>,
-  rawValue?: string | number | boolean,
-): boolean {
-  const streams = (item.streams ?? []) as Array<{ streamType: number }>;
-  const streamType = field === "audioStreamCount" ? 2 : 3;
-  const count = streams.filter(s => s.streamType === streamType).length;
-  let result: boolean;
-  // Computed counts are never NULL — "is empty" reads as "has none".
-  if (operator === "isNull") { result = count === 0; }
-  else if (operator === "isNotNull") { result = count > 0; }
-  else if (operator === "between") {
-    const [minStr, maxStr] = String(rawValue ?? value).split(",");
-    result = count >= Number(minStr) && count <= Number(maxStr);
-  } else {
-    result = compareNumeric(count, operator, value);
-  }
-  return negate ? !result : result;
-}
-
-/** Evaluate a JSON array field (genre, labels, country) in memory via the
- * shared `matchArrayField` — the single source of truth both engines use so
- * their in-memory results (and case-sensitivity) can't drift. */
-function evaluateArrayFieldInMemory(
-  column: string,
-  operator: string,
-  value: string,
-  negate: boolean | undefined,
-  item: Record<string, unknown>,
-): boolean {
-  const result = matchArrayField(item[column], operator, value);
-  // Unknown operator (null) → match nothing, bypassing negate (never fail open).
-  if (result === null) return false;
-  return negate ? !result : result;
-}
-
-/** Evaluate an external ID presence rule in memory, via the shared
- *  `matchExternalIdField` — the single source of truth both engines use so
- *  their results (and the isNull/isNotNull semantics) can't drift. */
-function evaluateExternalIdInMemory(
-  operator: string,
-  value: string,
-  negate: boolean | undefined,
-  item: Record<string, unknown>,
-): boolean {
-  const result = matchExternalIdField(item.externalIds, operator, value);
-  // Unknown operator (null) → match nothing, bypassing negate (never fail open).
-  if (result === null) return false;
-  return negate ? !result : result;
-}
-
-/** Evaluate a single query rule against an in-memory item with full metadata */
-function evaluateQueryRuleInMemory(
-  rule: QueryRule,
-  item: Record<string, unknown>,
-  arrMeta: ArrMetadata | undefined,
-  seerrMeta: SeerrMetadata | undefined,
-): boolean {
-  // Safety: unconfigured contains/notContains matches nothing (ignoring negate).
-  // Mirrors `ruleToWhere`'s UNSATISFIABLE_WHERE so Phase 1 and Phase 2 agree.
-  if (isUnconfiguredContainsRule(rule.operator, rule.value)) return false;
-  // Safety: unknown operator or wrong-type combo → match nothing (bypass negate).
-  if (!isOperatorApplicable(rule.operator, rule.field)) return false;
-  // Safety: malformed value → match nothing.
-  if (!isValueValidForRule(rule.operator, rule.value, rule.field)) return false;
-
-  const { field, operator, value, negate } = rule;
-
-  // Misplaced stream-query field → dead rule (stream-query groups evaluate
-  // through evaluateStreamQueryGroupInMemory, not here).
-  if (isStreamQueryField(field)) return false;
-
-
-  // Arr fields — delegate to existing evaluator
-  if (ARR_QUERY_FIELDS.has(field)) {
-    return evaluateQueryArrRule(rule, arrMeta);
-  }
-  // Seerr fields — delegate to existing evaluator
-  if (SEERR_QUERY_FIELDS.has(field)) {
-    return evaluateQuerySeerrRule(rule, seerrMeta);
-  }
-
-  // Cross-system fields — enriched by fetchCrossSystemData
-  if (isCrossSystemQueryField(field)) {
-    if (field === "serverCount") {
-      const count = Number(item.serverCount ?? 1);
-      const ruleNum = Number(value);
-      if (operator === "isNull") return negate ? true : false;
-      if (operator === "isNotNull") return negate ? false : true;
-      let result: boolean;
-      switch (operator) {
-        case "equals": result = count === ruleNum; break;
-        case "notEquals": result = count !== ruleNum; break;
-        case "greaterThan": result = count > ruleNum; break;
-        case "greaterThanOrEqual": result = count >= ruleNum; break;
-        case "lessThan": result = count < ruleNum; break;
-        case "lessThanOrEqual": result = count <= ruleNum; break;
-        case "between": {
-          const [minStr, maxStr] = String(value).split(",");
-          result = count >= Number(minStr) && count <= Number(maxStr);
-          break;
-        }
-        default: return false;
-      }
-      return negate ? !result : result;
-    }
-    if (field === "matchedByRuleSet") {
-      // Rule-set names are an always-present list — same shared semantics as
-      // arrTag / seerrRequestedBy / watchedByUser. This branch previously had
-      // no wildcard cases (and was duplicated byte-for-byte in the query
-      // engine), so a "Matched By Rule Set matches …" rule silently matched
-      // nothing in both directions.
-      const setResult = matchNameListField(item.matchedRuleSets, operator, value);
-      if (setResult === null) return false; // unknown operator: bypass negate
-      return negate ? !setResult : setResult;
-    }
-    if (field === "hasPendingAction") {
-      const hasPending = !!item.hasPendingAction;
-      // Always-present boolean (coalesced from the enrichment), so isNull
-      // matches nothing and isNotNull matches everything — the same trivial
-      // pair serverCount uses just above, and what Phase 1 builds for a
-      // non-nullable column. Without these the valueless operators fell into
-      // `default: return false` and matched nothing in either polarity, even
-      // though the builder offered them. The builder now hides both here.
-      if (operator === "isNull") return negate ? true : false;
-      if (operator === "isNotNull") return negate ? false : true;
-      const boolVal = String(value).toLowerCase() === "true";
-      let result: boolean;
-      switch (operator) {
-        case "equals": result = hasPending === boolVal; break;
-        case "notEquals": result = hasPending !== boolVal; break;
-        default: return false;
-      }
-      return negate ? !result : result;
-    }
-    return false;
-  }
-
-  // Stream relation fields
-  if (field === "audioLanguage" || field === "subtitleLanguage" || field === "streamAudioCodec") {
-    return evaluateStreamRuleInMemory(field, operator, String(value), negate, item);
-  }
-  // Stream count fields
-  if (field === "audioStreamCount" || field === "subtitleStreamCount") {
-    return evaluateStreamCountInMemory(field, operator, Number(value), negate, item, value);
-  }
-
-  // Genre / Labels / Country (JSON arrays)
-  if (field === GENRE_FIELD || field === LABELS_FIELD || field === COUNTRY_FIELD) {
-    const column = field === LABELS_FIELD ? "labels" : field === COUNTRY_FIELD ? "countries" : "genres";
-    return evaluateArrayFieldInMemory(column, operator, String(value), negate, item);
-  }
-
-  // External ID presence
-  if (field === EXTERNAL_ID_FIELD) {
-    return evaluateExternalIdInMemory(operator, String(value), negate, item);
-  }
-
-  // File size (user inputs MB, DB stores bytes as BigInt)
-  if (field === "fileSize") {
-    const raw = item.fileSize;
-    const itemBytes = raw != null ? Number(raw) : null;
-    const userMB = Number(value);
-    let result: boolean;
-    if (operator === "isNull") { result = itemBytes === null; }
-    else if (operator === "isNotNull") { result = itemBytes !== null; }
-    // NULL semantics mirror the Phase 1 clause shapes — see nullValueResult
-    else if (itemBytes === null) { result = nullValueResult(operator); }
-    else if (operator === "between") {
-      const [minStr, maxStr] = String(value).split(",");
-      const itemMB = itemBytes / MB_IN_BYTES;
-      result = itemMB >= Number(minStr) && itemMB <= Number(maxStr);
-    } else {
-      const itemMB = itemBytes / MB_IN_BYTES;
-      result = compareNumeric(itemMB, operator, userMB);
-    }
-    return negate ? !result : result;
-  }
-
-  // Duration (user inputs minutes, DB stores ms)
-  if (field === "duration") {
-    const itemMs = item.duration != null ? Number(item.duration) : null;
-    let result: boolean;
-    if (operator === "isNull") { result = itemMs === null; }
-    else if (operator === "isNotNull") { result = itemMs !== null; }
-    else if (itemMs === null) { result = nullValueResult(operator); }
-    else if (operator === "between") {
-      const [minStr, maxStr] = String(value).split(",");
-      result = itemMs >= Number(minStr) * DURATION_MS_PER_MIN && itemMs <= Number(maxStr) * DURATION_MS_PER_MIN;
-    } else {
-      const userMs = Number(value) * DURATION_MS_PER_MIN;
-      result = compareNumeric(itemMs, operator, userMs);
-    }
-    return negate ? !result : result;
-  }
-
-  // Boolean
-  if (field === "isWatchlisted") {
-    // Non-nullable Boolean tautology — mirrors Phase 1 MATCH_ALL/UNSATISFIABLE.
-    if (operator === "isNotNull") return negate ? false : true;
-    if (operator === "isNull") return negate ? true : false;
-    const boolVal = String(value).toLowerCase() === "true";
-    let result: boolean;
-    switch (operator) {
-      case "equals": result = item[field] === boolVal; break;
-      case "notEquals": result = item[field] !== boolVal; break;
-      default: return false;
-    }
-    return negate ? !result : result;
-  }
-
-  // Watched By User — series aggregates flatten episode history into
-  // `watchedByUsers: string[]`; individual items expose `watchHistory` directly.
-  // Operator semantics are shared with arrTag / seerrRequestedBy /
-  // matchedByRuleSet via `matchNameListField`.
-  if (field === "watchedByUser") {
-    const aggregated = Array.isArray(item.watchedByUsers)
-      ? (item.watchedByUsers as string[])
-      : null;
-    const users = aggregated ?? (
-      Array.isArray(item.watchHistory)
-        ? (item.watchHistory as Array<{ serverUsername: string | null }>)
-            .map((h) => h.serverUsername ?? "")
-            .filter(Boolean)
-        : []
-    );
-    const userResult = matchNameListField(users, operator, value);
-    if (userResult === null) return false; // unknown operator: bypass negate
-    return negate ? !userResult : userResult;
-  }
-
-  // Date fields
-  const dateFields = new Set(["lastPlayedAt", "addedAt", "originallyAvailableAt",
-    // Series-aggregate date fields (attached by serializeSeriesAggregateForEval).
-    // Without these, aggregate date comparisons fell through to the text
-    // default and every comparison operator returned false.
-    "latestEpisodeViewDate", "lastEpisodeAddedAt", "lastEpisodeAiredAt", "seriesLastPlayedAt",
-    USER_LAST_PLAYED_FIELD]);
-  if (dateFields.has(field)) {
-    // User Last Played: the rule's user's latest counted play (user-last-played.ts);
-    // no user → dead rule, bypassing negate, as Phase 1.
-    if (isUserLastPlayedField(field) && !ruleUserOf(rule)) return false;
-    const raw = isUserLastPlayedField(field) ? userLastPlayedOf(item, ruleUserOf(rule)) : item[field];
-    const itemDate = raw ? new Date(String(raw)) : null;
-    let result: boolean;
-    if (operator === "isNull") {
-      result = !itemDate || isNaN(itemDate.getTime());
-    } else if (operator === "isNotNull") {
-      result = !!itemDate && !isNaN(itemDate.getTime());
-    } else if (!itemDate || isNaN(itemDate.getTime())) {
-      result = nullValueResult(operator);
-    } else {
-      switch (operator) {
-        case "before": result = itemDate < new Date(String(value)); break;
-        case "after": result = itemDate > new Date(String(value)); break;
-        case "inLastDays": {
-          const daysAgo = new Date();
-          daysAgo.setDate(daysAgo.getDate() - Number(value));
-          result = itemDate >= daysAgo;
-          break;
-        }
-        case "notInLastDays": {
-          const daysAgo = new Date();
-          daysAgo.setDate(daysAgo.getDate() - Number(value));
-          result = itemDate < daysAgo;
-          break;
-        }
-        case "equals":
-          result = itemDate.toISOString().split("T")[0] === new Date(String(value)).toISOString().split("T")[0];
-          break;
-        case "notEquals":
-          result = itemDate.toISOString().split("T")[0] !== new Date(String(value)).toISOString().split("T")[0];
-          break;
-        case "between": {
-          const [fromStr, toStr] = String(value).split(",");
-          const itemDay = itemDate.toISOString().split("T")[0];
-          // Normalize bounds through Date so non-padded inputs ("2024-1-1")
-          // compare correctly — the raw strings were compared lexically.
-          const fromDay = new Date(fromStr).toISOString().split("T")[0];
-          const toDay = new Date(toStr).toISOString().split("T")[0];
-          result = itemDay >= fromDay && itemDay <= toDay;
-          break;
-        }
-        default: return false;
-      }
-    }
-    return negate ? !result : result;
-  }
-
-  // Numeric fields
-  const numericFields = new Set([
-    "playCount", "videoBitrate", "audioChannels", "year",
-    "videoBitDepth", "audioSamplingRate", "audioBitrate",
-    "rating", "audienceRating", "ratingCount",
-    "imdbRating", "tmdbRating", "rtCriticRating", "rtAudienceRating",
-    // Series-aggregate numeric fields (attached by serializeSeriesAggregateForEval).
-    "availableEpisodeCount", "watchedEpisodeCount", "watchedEpisodePercentage",
-    // Per-episode fields: NULL on anything but an episode (episodeLevelValue);
-    // seasonsBehindLatest is attached before Phase 2 (episode-fields.ts).
-    "seasonNumber", "episodeNumber", "seasonsBehindLatest",
-  ]);
-  if (numericFields.has(field)) {
-    const raw = isEpisodeLevelField(field) ? episodeLevelValue(item, field) : item[field];
-    const itemVal = raw != null ? Number(raw) : null;
-    const numVal = Number(value);
-    // A missing Plex rating matches no comparison, and negate does not flip
-    // that (`failsClosedOnEmpty`; Phase 1 ANDs "has a score").
-    if (itemVal === null && failsClosedOnEmpty(field, operator)) return false;
-    let result: boolean;
-    if (operator === "isNull") { result = itemVal === null; }
-    else if (operator === "isNotNull") { result = itemVal !== null; }
-    else if (itemVal === null) { result = nullValueResult(operator); }
-    else if (operator === "between") { const [minStr, maxStr] = String(value).split(","); result = itemVal >= Number(minStr) && itemVal <= Number(maxStr); }
-    else { result = compareNumeric(itemVal, operator, numVal); }
-    return negate ? !result : result;
-  }
-
-  // Resolution field — normalize DB value to display label before comparing
-  if (field === "resolution") {
-    const itemStr = item[field] != null ? String(item[field]) : null;
-    const normalizedLabel = normalizeResolutionLabel(itemStr);
-    const strVal = String(value);
-    let result: boolean;
-    if (operator === "isNull") {
-      result = itemStr === null || itemStr === "";
-    } else if (operator === "isNotNull") {
-      result = itemStr !== null && itemStr !== "";
-    } else if (itemStr === null || itemStr === "") {
-      result = nullValueResult(operator);
-    } else {
-      const labelLower = normalizedLabel.toLowerCase();
-      // Normalize the rule value too: stored rules may carry raw forms
-      // ("720", "4k") while the UI writes labels ("720P", "4K")
-      const valLower = normalizeResolutionLabel(strVal).toLowerCase();
-      switch (operator) {
-        case "equals": result = labelLower === valLower; break;
-        case "notEquals": result = labelLower !== valLower; break;
-        case "contains": {
-          // Resolution is enumerable — `contains` is multi-select list membership.
-          const parts = strVal.split("|").filter(Boolean).map((pp) => normalizeResolutionLabel(pp).toLowerCase());
-          result = parts.some((p) => labelLower === p);
-          break;
-        }
-        case "notContains": {
-          const parts = strVal.split("|").filter(Boolean).map((pp) => normalizeResolutionLabel(pp).toLowerCase());
-          result = !parts.some((p) => labelLower === p);
-          break;
-        }
-        // Wildcards match against the raw value (patterns like "1080*"
-        // must not be normalized away)
-        case "matchesWildcard": result = wildcardToRegex(String(value).toLowerCase()).test(labelLower); break;
-        case "notMatchesWildcard": result = !wildcardToRegex(String(value).toLowerCase()).test(labelLower); break;
-        default: return false;
-      }
-    }
-    return negate ? !result : result;
-  }
-
-  // Text fields (default)
-  const itemStr = item[field] != null ? String(item[field]) : null;
-  let result: boolean;
-  if (operator === "isNull") {
-    result = itemStr === null || itemStr === "";
-  } else if (operator === "isNotNull") {
-    result = itemStr !== null && itemStr !== "";
-  } else if (operator === "matchesWildcard") {
-    if (itemStr === null) { result = false; }
-    else {
-      const re = wildcardToRegex(String(value).toLowerCase());
-      result = re.test(itemStr.toLowerCase());
-    }
-  } else if (operator === "notMatchesWildcard") {
-    if (itemStr === null) { result = true; }
-    else {
-      const re = wildcardToRegex(String(value).toLowerCase());
-      result = !re.test(itemStr.toLowerCase());
-    }
-  } else if (itemStr === null) {
-    // NULL semantics mirror the Phase 1 clause shapes — see nullValueResult
-    result = nullValueResult(operator);
-  } else {
-    const strVal = String(value).toLowerCase();
-    const lower = itemStr.toLowerCase();
-    const textEnumerable = isEnumerableField(field);
-    switch (operator) {
-      case "equals": result = lower === strVal; break;
-      case "notEquals": result = lower !== strVal; break;
-      case "contains": {
-        const values = strVal.split("|").filter(Boolean);
-        result = textEnumerable
-          ? values.some((v) => lower === v)
-          : values.some((v) => lower.includes(v));
-        break;
-      }
-      case "notContains": {
-        const values = strVal.split("|").filter(Boolean);
-        result = textEnumerable
-          ? !values.some((v) => lower === v)
-          : !values.some((v) => lower.includes(v));
-        break;
-      }
-      default: return false;
-    }
-  }
-  return negate ? !result : result;
-}
-
-/** Recursively evaluate a query group in memory */
-function evaluateQueryGroupInMemory(
-  group: QueryGroup,
-  item: Record<string, unknown>,
-  arrMeta: ArrMetadata | undefined,
-  seerrMeta: SeerrMetadata | undefined,
-): boolean | null {
-  if (group.enabled === false) return null;
-
-  // Stream query groups: evaluate per-stream
-  if (isStreamQueryGroup(group)) {
-    return evaluateStreamQueryGroupInMemory(group, item);
-  }
-
-  const items: Array<{ condition: LifecycleRuleCondition; result: boolean }> = [];
-
-  for (const rule of group.rules) {
-    if (rule.enabled === false) continue;
-    items.push({
-      condition: rule.condition,
-      result: evaluateQueryRuleInMemory(rule, item, arrMeta, seerrMeta),
-    });
-  }
-
-  for (const sub of group.groups ?? []) {
-    const subResult = evaluateQueryGroupInMemory(sub, item, arrMeta, seerrMeta);
-    if (subResult !== null) {
-      items.push({ condition: sub.condition, result: subResult });
-    }
-  }
-
-  if (items.length === 0) return null;
-  if (items.length === 1) return items[0].result;
-
-  let combined = items[0].result;
-  for (let i = 1; i < items.length; i++) {
-    const { condition, result: r } = items[i];
-    combined = condition === "OR" ? (combined || r) : (combined && r);
-  }
-  return combined;
-}
-
-/** Top-level in-memory evaluation of all query rule groups */
+/**
+ * Evaluate a query's rule groups in memory against one item, through the
+ * evaluator the lifecycle engine uses (`evaluateRuleGroupsInMemory`). A query
+ * with no enabled rule filters nothing, so it matches.
+ */
 export function evaluateAllQueryRulesInMemory(
   groups: QueryGroup[],
   item: Record<string, unknown>,
   arrMeta: ArrMetadata | undefined,
   seerrMeta: SeerrMetadata | undefined,
 ): boolean {
-  // Rewrite group-level NOT into per-rule negation first (negation.ts) so
-  // this phase agrees with the Phase 1 WHERE built by buildGroupConditions.
-  const normalizedGroups = pushDownGroupNegation(groups);
-  const results: Array<{ condition: LifecycleRuleCondition; passed: boolean }> = [];
-
-  for (const group of normalizedGroups) {
-    const result = evaluateQueryGroupInMemory(group, item, arrMeta, seerrMeta);
-    if (result === null) continue;
-    results.push({ condition: group.condition, passed: result });
-  }
-
-  if (results.length === 0) return true;
-
-  let combined = results[0].passed;
-  for (let i = 1; i < results.length; i++) {
-    const { condition, passed } = results[i];
-    combined = condition === "OR" ? (combined || passed) : (combined && passed);
-  }
-  return combined;
+  return evaluateRuleGroupsInMemory(groups, item, arrMeta, seerrMeta) ?? true;
 }
 
 /** Look up Arr and Seerr metadata for an item from pre-fetched data maps */

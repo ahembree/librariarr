@@ -90,7 +90,7 @@ export default function MoviesPage() {
     params: listParams,
     select: selectListItems<MediaListItem>,
     syncScope: { types: "MOVIE", serverId: selectedServerId },
-    // No debounce on changes: this page has always refetched at once.
+    // No debounce on changes: this page refetches at once.
     debounceMs: 0,
   });
 

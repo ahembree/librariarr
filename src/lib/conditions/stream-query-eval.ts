@@ -1,8 +1,8 @@
 /**
  * Phase 2 of a stream query group: the in-memory evaluation of its rules
  * against an item's individual stream records. Shared by the lifecycle rule
- * engine and the query builder, which carried two copies of it — keep any
- * operator or NULL semantics change here, once.
+ * engine and the query builder — make any operator or NULL semantics change
+ * here, once.
  */
 import { isEnumerableField, isOperatorApplicable, isValueValidForRule } from "@/lib/conditions/helpers";
 import {
@@ -40,8 +40,8 @@ const NUMERIC_FIELDS = new Set([
  * field does not take, a malformed value, a field with no stream column — or
  * an operator this does not know matches nothing, and `negate` is not applied
  * to that: a negated "nothing" would match every stream. A numeric comparison
- * on a stream whose value is missing is false, true when negated (both engines'
- * behaviour, kept as it was).
+ * on a stream whose value is missing is false, true when negated (in both
+ * engines).
  */
 export function evaluateStreamQueryRuleAgainstStream(
   rule: StreamQueryRule,

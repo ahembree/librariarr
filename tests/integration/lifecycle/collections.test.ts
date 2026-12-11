@@ -52,7 +52,7 @@ describe("Lifecycle Collections CRUD", () => {
     await disconnectTestDb();
   });
 
-  // ---- GET /api/lifecycle/collections ----
+  // GET /api/lifecycle/collections
   describe("GET /api/lifecycle/collections", () => {
     it("returns 401 without auth", async () => {
       const response = await callRoute(listGet, { url: "/api/lifecycle/collections" });
@@ -90,7 +90,7 @@ describe("Lifecycle Collections CRUD", () => {
     });
   });
 
-  // ---- POST /api/lifecycle/collections ----
+  // POST /api/lifecycle/collections
   describe("POST /api/lifecycle/collections", () => {
     it("returns 401 without auth", async () => {
       const response = await callRoute(createPost, {
@@ -194,7 +194,7 @@ describe("Lifecycle Collections CRUD", () => {
     });
   });
 
-  // ---- PUT /api/lifecycle/collections/[id] ----
+  // PUT /api/lifecycle/collections/[id]
   describe("PUT /api/lifecycle/collections/[id]", () => {
     it("returns 401 without auth", async () => {
       const response = await callRouteWithParams(updatePut, { id: "x" }, {
@@ -301,7 +301,7 @@ describe("Lifecycle Collections CRUD", () => {
     });
   });
 
-  // ---- DELETE /api/lifecycle/collections/[id] ----
+  // DELETE /api/lifecycle/collections/[id]
   describe("DELETE /api/lifecycle/collections/[id]", () => {
     it("returns 401 without auth", async () => {
       const response = await callRouteWithParams(deleteDelete, { id: "x" }, {
@@ -399,7 +399,7 @@ describe("Lifecycle Collections CRUD", () => {
     });
   });
 
-  // ---- POST /api/lifecycle/collections/sync ----
+  // POST /api/lifecycle/collections/sync
   describe("POST /api/lifecycle/collections/sync", () => {
     it("returns 401 without auth", async () => {
       const response = await callRoute(syncPost, {

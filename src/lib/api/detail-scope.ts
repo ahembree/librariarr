@@ -3,11 +3,11 @@ import { prisma } from "@/lib/db";
 /**
  * The record a detail page shows, read for its child list.
  *
- * A show, season, album or artist page fetched its record and only then the
- * child list (the seasons, the episodes, the tracks, the albums), because the
- * list is scoped by the record's series key, title, season or album. Given
- * the record's id instead (`?itemId=`), the list route reads those fields
- * itself, so the page can send both requests at once.
+ * A show, season, album or artist page's child list (the seasons, the
+ * episodes, the tracks, the albums) is scoped by the record's series key,
+ * title, season or album. Given the record's id (`?itemId=`), the list route
+ * reads those fields itself, so the page can send both requests at once
+ * instead of waiting for the record first.
  *
  * Owned items only — the same guard the record route applies — and only of
  * the type the list holds; `null` otherwise, which the routes answer with 404.
@@ -33,7 +33,7 @@ export interface DetailScope {
 
 /**
  * The series a show page names: its identity key, or — for a legacy row with
- * none — its title, as the page built `seriesKey=` / `parentTitle=` itself.
+ * none — its title: the `seriesKey=` / `parentTitle=` a page would send.
  */
 export function seriesOfScope(scope: DetailScope): { seriesKey: string } | { parentTitle: string } {
   return scope.seriesKey ? { seriesKey: scope.seriesKey } : { parentTitle: scope.parentTitle || scope.title };

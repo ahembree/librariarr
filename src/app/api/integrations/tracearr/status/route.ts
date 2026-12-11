@@ -12,18 +12,17 @@ import { getTracearrImportActivity } from "@/lib/sync/tracearr-import-activity";
  * span it covers, and whether the one-time backwards walk is finished.
  *
  * The backfill runs on the job queue in 5-minute slices that re-enqueue
- * themselves (`TASK_TRACEARR_BACKFILL`), so the only way the UI can show a
- * 160k-play archive filling in is to poll something. This is that something —
- * which is exactly why the aggregate below is ONE grouped query rather than one
- * per server: `WatchHistory` reaches hundreds of thousands of rows on the very
- * servers whose status is worth watching, and a poll loop that fans out a
+ * themselves (`TASK_TRACEARR_BACKFILL`), and the UI reads this route again and
+ * again to show the archive filling in. That is why the aggregate below is ONE
+ * grouped query rather than one per server: `WatchHistory` reaches hundreds of
+ * thousands of rows on the very servers whose status is worth watching, and a
  * COUNT/MIN/MAX per mapped server multiplies that scan by the server count on
- * every tick.
+ * every read.
  *
  * `backfillFraction` turns that state into a determinate 0..1 bar; it is `null`
  * when progress cannot be known yet, which the UI must render as indeterminate
- * rather than as 0. See `./backfill-fraction` for the arithmetic and, more
- * importantly, for why it measures time coverage instead of imported records.
+ * rather than as 0. See `./backfill-fraction` for the arithmetic and for why
+ * it measures time coverage instead of imported records.
  */
 export const GET = withSession(async (session) => {
   // Only mapped servers have an import to report on; an unmapped server uses
@@ -41,7 +40,7 @@ export const GET = withSession(async (session) => {
       tracearrOldestPlayAt: true,
       tracearrBackfillCursorAt: true,
     },
-    // Total order: the UI polls this repeatedly and re-renders the list, so ties
+    // Total order: the UI reads this again and again and re-renders the list, so ties
     // on `name` must not permute between requests.
     orderBy: [{ name: "asc" }, { id: "asc" }],
   });

@@ -9,7 +9,7 @@ interface InstanceHealth {
   error: string | null;
 }
 
-export interface IntegrationTypeHealth {
+interface IntegrationTypeHealth {
   configured: number;
   reachable: number;
   instances: InstanceHealth[];

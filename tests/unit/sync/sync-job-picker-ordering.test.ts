@@ -1,4 +1,4 @@
-/** Ordering edge cases of the two pure job pickers the sync indicators share. */
+/** How the two pure job pickers the sync indicators share order rows with a missing completion time, or queued beside a running one. */
 import { describe, it, expect } from "vitest";
 import { latestSyncOutcome } from "@/lib/sync/latest-outcome";
 import { activeSyncPerServer } from "@/lib/sync/active-sync";

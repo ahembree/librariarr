@@ -34,8 +34,7 @@ export const COLLECTION_SORT_DIRECTIONS = ["asc", "desc"] as const;
 
 export type CollectionSortDirection = (typeof COLLECTION_SORT_DIRECTIONS)[number];
 
-export const DEFAULT_COLLECTION_SORT: CollectionSortField = "ALPHABETICAL";
-export const DEFAULT_COLLECTION_SORT_DIRECTION: CollectionSortDirection = "asc";
+const DEFAULT_COLLECTION_SORT: CollectionSortField = "ALPHABETICAL";
 
 export const COLLECTION_SORT_OPTIONS: ReadonlyArray<{ value: CollectionSortField; label: string }> = [
   { value: "ALPHABETICAL", label: "Title" },

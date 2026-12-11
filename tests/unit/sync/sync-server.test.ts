@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
-// --- Mocks ---
+// Mocks
 
 const { mockPrisma, mockClient, mockEmit, cancelWatch } = vi.hoisted(() => ({
   mockEmit: vi.fn(),
@@ -473,7 +473,7 @@ describe("syncMediaServer", () => {
     });
 
     await expect(syncMediaServer("server-1")).rejects.toThrow();
-    expect(releaseSyncSlot).toHaveBeenCalled();
+    expect(releaseSyncSlot).toHaveBeenCalledOnce();
   });
 
   it("updates server name if changed", async () => {
@@ -1176,7 +1176,7 @@ describe("syncMediaServer library and watchlist reconciliation", () => {
     vi.mocked(createMediaServerClient).mockImplementation(() => mockClient as never);
   });
 
-  // ── Libraries the server no longer lists ─────────────────────────────
+  // Libraries the server no longer lists
 
   it("removes a library the server no longer reports, with its items", async () => {
     // Nothing else ever removed it: the stale-item purge only visits libraries
@@ -1228,7 +1228,7 @@ describe("syncMediaServer library and watchlist reconciliation", () => {
     expect(findDbCalls('DELETE FROM "Library"')).toHaveLength(0);
   });
 
-  // ── Plex watchlist ────────────────────────────────────────────────────
+  // Plex watchlist
 
   it("reconciles the watchlist flag across the whole library from the fetched watchlist", async () => {
     // Adding a movie to the plex.tv watchlist changes nothing on the item, so
@@ -1516,7 +1516,7 @@ describe("syncMediaServer job lifecycle events", () => {
     // Gating on processedItems alone skipped both, leaving listings showing the
     // deleted items and, across servers, the surviving copies non-canonical.
     expect(recomputeCanonical).toHaveBeenCalledWith("user-1");
-    expect(appCache.invalidatePrefix).toHaveBeenCalled();
+    expect(appCache.invalidatePrefix).toHaveBeenCalledWith("media-list:");
   });
 
   it("marks the job FAILED when the PENDING → RUNNING update fails, instead of stranding it PENDING", async () => {

@@ -25,7 +25,7 @@ import { DeferredPrefetchLink, usePrefetchReady } from "@/components/deferred-pr
 
 // The search palette (its dialog and cmdk) loads once the page is idle, when
 // the pointer or focus reaches the search button, or when it is first opened:
-// it was ~20 KB of the script every page had to run before it was
+// it is ~20 KB of script that no page should have to run before it is
 // interactive. Loaded by the time it is opened, it mounts in the tap's own
 // update, so a phone's keyboard comes up for its input.
 const SearchPalette = lazyComponent(

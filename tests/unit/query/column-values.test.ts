@@ -28,7 +28,7 @@ describe("query criterion columns", () => {
       expect(QUERY_COLUMN_FIELDS.has(f.value) || BUILTIN_COLUMN_FIELDS.has(f.value), f.value).toBe(true);
     }
     for (const f of BUILTIN_COLUMN_FIELDS) {
-      expect(getConditionField(f), f).toBeDefined();
+      expect(getConditionField(f)?.value, f).toBe(f);
     }
   });
 

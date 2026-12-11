@@ -128,7 +128,7 @@ function getHolidayDates(holiday: typeof HOLIDAYS[number], year: number) {
 /**
  * A seasonal (or holiday) schedule is a range of whole calendar days, edited
  * and sent as `YYYY-MM-DD` — never as an instant from the browser's clock,
- * which the server read in its own timezone and could move by a day. A
+ * which the server reads in its own timezone and can move by a day. A
  * one-time schedule is a span of time, edited as a local date and time.
  */
 function isCalendarDayType(scheduleType: string): boolean {

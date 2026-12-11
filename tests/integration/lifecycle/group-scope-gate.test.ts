@@ -516,7 +516,7 @@ describe("per-episode and per-track criteria at series and artist scope", () => 
     });
   });
 
-  // ─── Genre at artist scope: a track keeps its own genres ─────────────
+  // Genre at artist scope: a track keeps its own genres
 
   describe("a track's genre at artist scope", () => {
     const BAND = { field: "parentTitle", operator: "equals", value: "The Band" };
@@ -572,7 +572,7 @@ describe("per-episode and per-track criteria at series and artist scope", () => 
     });
   });
 
-  // ─── An action on the whole show or artist, scope off ────────────────
+  // An action on the whole show or artist, scope off
 
   describe("an action on the whole show or artist with the scope off", () => {
     const MIXED = { field: "parentTitle", operator: "equals", value: "Mixed Show" };

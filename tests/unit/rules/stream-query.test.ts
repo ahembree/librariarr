@@ -4,9 +4,7 @@ import type { LifecycleRule, LifecycleRuleGroup } from "@/lib/rules/types";
 import { buildStreamQueryClause } from "@/lib/conditions/stream-query-where";
 import { UNSATISFIABLE_WHERE } from "@/lib/conditions/where-builder";
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 function makeRule(overrides: Partial<LifecycleRule> & Pick<LifecycleRule, "field" | "operator" | "value">): LifecycleRule {
   return { id: "r1", condition: "AND", ...overrides };
@@ -31,9 +29,7 @@ function matched(items: Array<Record<string, unknown>>, groups: LifecycleRuleGro
   return getMatchedCriteriaForItems(items, groups, "MOVIE");
 }
 
-// ---------------------------------------------------------------------------
 // Shared test items
-// ---------------------------------------------------------------------------
 
 /** Item with English Atmos + Japanese stereo audio */
 const atmosItem = {
@@ -100,9 +96,7 @@ const japaneseAtmosItem = {
 /** Item with no streams */
 const noStreamsItem = { id: "empty1", streams: [] };
 
-// ---------------------------------------------------------------------------
 // 1. Basic stream query — single condition
-// ---------------------------------------------------------------------------
 
 describe("stream query groups - single condition", () => {
   it("matches when an audio stream has matching codec", () => {
@@ -130,9 +124,7 @@ describe("stream query groups - single condition", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 2. Compound conditions on the SAME stream (the key use case)
-// ---------------------------------------------------------------------------
 
 describe("stream query groups - compound conditions on same stream", () => {
   it("matches when a SINGLE stream satisfies ALL conditions (Japanese Atmos item)", () => {
@@ -175,9 +167,7 @@ describe("stream query groups - compound conditions on same stream", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 3. Computed fields
-// ---------------------------------------------------------------------------
 
 describe("stream query groups - computed fields", () => {
   it("sqAudioProfile detects Dolby Atmos from extendedDisplayTitle", () => {
@@ -213,9 +203,7 @@ describe("stream query groups - computed fields", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 4. Stream type filtering
-// ---------------------------------------------------------------------------
 
 describe("stream query groups - stream type filtering", () => {
   it("audio query ignores video and subtitle streams", () => {
@@ -253,9 +241,7 @@ describe("stream query groups - stream type filtering", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 5. Boolean and numeric fields
-// ---------------------------------------------------------------------------
 
 describe("stream query groups - boolean and numeric fields", () => {
   it("sqIsDefault matches default track", () => {
@@ -293,9 +279,7 @@ describe("stream query groups - boolean and numeric fields", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 6. Disabled rules and groups
-// ---------------------------------------------------------------------------
 
 describe("stream query groups - disabled rules/groups", () => {
   it("disabled stream query group is skipped", () => {
@@ -319,9 +303,7 @@ describe("stream query groups - disabled rules/groups", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 7. Wildcard operators (in-memory only)
-// ---------------------------------------------------------------------------
 
 describe("stream query groups - wildcard operators", () => {
   it("matchesWildcard on language", () => {
@@ -342,9 +324,7 @@ describe("stream query groups - wildcard operators", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 8. Negate on rules
-// ---------------------------------------------------------------------------
 
 describe("stream query groups - negate", () => {
   it("negate on a rule inverts match", () => {
@@ -358,9 +338,7 @@ describe("stream query groups - negate", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Audit regressions — Phase 1/Phase 2 parity for stream queries
-// ---------------------------------------------------------------------------
 
 describe("audit regressions: stream-query parity", () => {
 

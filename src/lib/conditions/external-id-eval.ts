@@ -2,9 +2,7 @@ import { wildcardToRegex } from "./wildcard";
 
 /**
  * Phase-2 (in-memory) evaluation for `hasExternalId`. SHARED by the lifecycle
- * rule engine and the query engine so their results can't drift — the two
- * previously carried byte-identical inline copies, which is how the
- * isNull/isNotNull defect below came to exist in duplicate.
+ * rule engine and the query engine so their results can't drift.
  *
  * Returns the PRE-negate result for a known operator, or `null` for an
  * unknown one (the caller must then match nothing WITHOUT applying `negate` —
@@ -22,12 +20,11 @@ import { wildcardToRegex } from "./wildcard";
  *   isNotNull → the item has at least one
  *
  * This matches every other list-shaped field (`arrTag`, `seerrRequestedBy`,
- * `watchedByUser`, `matchedByRuleSet`). They were previously aliased onto
- * `notEquals` / `equals`, which compared against the cleared value: `isNull`
- * became `no row has source ""` — true for EVERY item, so "Has External ID Is
- * Empty" matched the entire library (a destructive rule set would arm on all
- * of it), and `isNotNull` matched nothing. Phase 1 built the mirror-image
- * vacuous clause, so the two phases agreed and nothing detected the sweep.
+ * `watchedByUser`, `matchedByRuleSet`). Aliasing them onto `notEquals` /
+ * `equals` would compare against the cleared value: `isNull` would read
+ * `no row has source ""` — true for EVERY item, so "Has External ID Is Empty"
+ * would match the entire library (a destructive rule set would arm on all of
+ * it), and `isNotNull` would match nothing.
  */
 export function matchExternalIdField(
   externalIds: unknown,

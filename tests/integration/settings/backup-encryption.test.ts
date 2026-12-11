@@ -34,9 +34,7 @@ afterAll(async () => {
   await disconnectTestDb();
 });
 
-// ---------------------------------------------------------------------------
 // GET /api/settings/backup-encryption-password
-// ---------------------------------------------------------------------------
 describe("GET /api/settings/backup-encryption-password", () => {
   it("returns 401 without auth", async () => {
     const res = await callRoute(GET);
@@ -66,9 +64,7 @@ describe("GET /api/settings/backup-encryption-password", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // PUT /api/settings/backup-encryption-password
-// ---------------------------------------------------------------------------
 describe("PUT /api/settings/backup-encryption-password", () => {
   it("returns 401 without auth", async () => {
     const res = await callRoute(PUT, {

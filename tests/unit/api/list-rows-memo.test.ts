@@ -90,6 +90,6 @@ describe("memoListRows", () => {
       await memoListRows("sized", new URLSearchParams(`q=${i}`), async () => rows("a"));
     }
     expect(appCache.get(listRowsKey("sized", new URLSearchParams("q=0")))).toBeUndefined();
-    expect(appCache.get(listRowsKey("sized", new URLSearchParams(`q=${count - 1}`)))).toBeDefined();
+    expect(appCache.get(listRowsKey("sized", new URLSearchParams(`q=${count - 1}`)))).toEqual(rows("a"));
   });
 });

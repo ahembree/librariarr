@@ -10,12 +10,12 @@ import type { AxiosRequestConfig } from "axios";
  *
  *  - **An absolute URL as the request path replaces `baseURL`** and is sent
  *    with the instance's headers. Plex stores cast photos as absolute URLs
- *    (`https://metadata-static.plex.tv/…`), so the artwork fallback handed the
- *    server's token to whatever host a metadata field named.
+ *    (`https://metadata-static.plex.tv/…`), so the artwork fallback would
+ *    hand the server's token to whatever host a metadata field names.
  *  - **A redirect to another origin keeps custom headers.** Only
  *    `Authorization` and `Cookie` are dropped on a host change; an instance
- *    behind a sign-in portal that answers 302 to its login page sent the key
- *    there.
+ *    behind a sign-in portal that answers 302 to its login page would send
+ *    the key there.
  *
  * Spread the result into `axios.create`.
  */

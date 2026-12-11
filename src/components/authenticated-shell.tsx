@@ -41,7 +41,7 @@ beforeRealtimeEvents(
 
 
 // Loaded only when the layout says release notes are owed (or could not say):
-// it renders nothing otherwise, and its code was part of every page's script.
+// it renders nothing otherwise, so its code stays out of every page's script.
 const WhatsNewDialog = lazyComponent(
   () => import("@/components/whats-new-dialog").then((m) => m.WhatsNewDialog),
   () => null,
@@ -93,15 +93,15 @@ export function AuthenticatedShell({
   // toggle, and the enforcer emits it when it flips maintenance itself. This
   // subscription is also what keeps the shared EventSource alive — it lives in
   // the shell, which never unmounts, so refCount never hits zero on a
-  // navigation and the connection is no longer torn down and rebuilt on every
+  // navigation and the connection is not torn down and rebuilt on every
   // route change. Do not remove it.
   const { connected: realtimeConnected, authExpired } = useRealtime("settings:changed", checkMaintenance);
 
   // The banner waits out a short drop. The stream ends routinely — the route
   // closes it after an hour, a proxy closes one it thinks idle — and the
   // browser reconnects within a few seconds, so shown at once the banner
-  // flashed during normal use with nothing actually wrong. It also kept the
-  // banner out of the first paint, before the stream had opened at all.
+  // would flash during normal use with nothing actually wrong. The delay also
+  // keeps the banner out of the first paint, before the stream has opened.
   const [realtimeDown, setRealtimeDown] = useState(false);
   useEffect(() => {
     if (realtimeConnected) return;
@@ -121,9 +121,9 @@ export function AuthenticatedShell({
   // The unreachable-server banner follows the sidebar's session check, which
   // re-reads `/api/tools/sessions` on `server-status` (a media server's socket
   // dropping or recovering, bridged from realtimeBus) and announces the answer
-  // as `server-health-changed` below. The shell used to fetch the same route on
-  // the same event itself — a second request that asks every media server for
-  // its sessions.
+  // as `server-health-changed` below. The shell does not fetch that route on
+  // the event itself: a second request would ask every media server for its
+  // sessions again.
   useEffect(() => {
     if (!maintenanceKnown.current) checkMaintenance();
 

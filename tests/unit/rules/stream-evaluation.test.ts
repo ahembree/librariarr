@@ -2,9 +2,7 @@ import { describe, it, expect } from "vitest";
 import { getMatchedCriteriaForItems } from "@/lib/rules/lifecycle-engine";
 import type { LifecycleRule, LifecycleRuleGroup } from "@/lib/rules/types";
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 function makeRule(overrides: Partial<LifecycleRule> & Pick<LifecycleRule, "field" | "operator" | "value">): LifecycleRule {
   return { id: "r1", condition: "AND", ...overrides };
@@ -18,9 +16,7 @@ function matched(items: Array<Record<string, unknown>>, rules: LifecycleRule[] |
   return getMatchedCriteriaForItems(items, rules, "MOVIE");
 }
 
-// ---------------------------------------------------------------------------
 // Shared test items
-// ---------------------------------------------------------------------------
 
 const multiStreamItem = {
   id: "1",
@@ -42,9 +38,7 @@ const audioOnlyItem = {
   ],
 };
 
-// ---------------------------------------------------------------------------
 // 1. audioLanguage (streamType 2, language field)
-// ---------------------------------------------------------------------------
 
 describe("audioLanguage stream evaluation", () => {
   it("equals matches audio stream language (case-insensitive)", () => {
@@ -159,9 +153,7 @@ describe("audioLanguage stream evaluation", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 2. subtitleLanguage (streamType 3, language field)
-// ---------------------------------------------------------------------------
 
 describe("subtitleLanguage stream evaluation", () => {
   it("equals matches subtitle stream language", () => {
@@ -242,9 +234,7 @@ describe("subtitleLanguage stream evaluation", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 3. streamAudioCodec (streamType 2, codec field)
-// ---------------------------------------------------------------------------
 
 describe("streamAudioCodec stream evaluation", () => {
   it("equals matches audio stream codec", () => {
@@ -332,9 +322,7 @@ describe("streamAudioCodec stream evaluation", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 4. audioStreamCount (streamType 2, count)
-// ---------------------------------------------------------------------------
 
 describe("audioStreamCount stream evaluation", () => {
   it("equals matches correct audio stream count", () => {
@@ -417,9 +405,7 @@ describe("audioStreamCount stream evaluation", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 5. subtitleStreamCount (streamType 3, count)
-// ---------------------------------------------------------------------------
 
 describe("subtitleStreamCount stream evaluation", () => {
   it("equals matches correct subtitle stream count", () => {
@@ -494,9 +480,7 @@ describe("subtitleStreamCount stream evaluation", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 6. Negate flag
-// ---------------------------------------------------------------------------
 
 describe("negate flag on stream rules", () => {
   it("negate on audioLanguage equals inverts the result (match becomes no match)", () => {
@@ -528,9 +512,7 @@ describe("negate flag on stream rules", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 7. Unknown language filtering
-// ---------------------------------------------------------------------------
 
 describe("unknown language filtering", () => {
   const unknownAudioItem = {
@@ -569,7 +551,7 @@ describe("unknown language filtering", () => {
     ],
   };
 
-  // --- audioLanguage: items with ONLY unknown language should not match ---
+  // audioLanguage: items with ONLY unknown language should not match
 
   it("audioLanguage equals does not match item with only 'Unknown' language", () => {
     // "Unknown" is a placeholder, not a language: even naming it does not match.
@@ -609,7 +591,7 @@ describe("unknown language filtering", () => {
     expect(result.get("u1")).toHaveLength(0);
   });
 
-  // --- null and empty language also excluded ---
+  // null and empty language also excluded
 
   it("audioLanguage equals does not match item with null language", () => {
     const rules: LifecycleRuleGroup[] = [makeGroup([makeRule({ field: "audioLanguage", operator: "equals", value: "English" })])];
@@ -629,7 +611,7 @@ describe("unknown language filtering", () => {
     expect(result.get("u3")).toHaveLength(0);
   });
 
-  // --- Mixed: known + unknown streams should still match on the known stream ---
+  // Mixed: known + unknown streams should still match on the known stream
 
   it("audioLanguage equals still matches when known language exists alongside Unknown", () => {
     const rules: LifecycleRuleGroup[] = [makeGroup([makeRule({ field: "audioLanguage", operator: "equals", value: "English" })])];
@@ -644,7 +626,7 @@ describe("unknown language filtering", () => {
     expect(result.get("u4")).toHaveLength(0);
   });
 
-  // --- subtitleLanguage also filters unknown ---
+  // subtitleLanguage also filters unknown
 
   it("subtitleLanguage equals does not match item with only 'Unknown' subtitle language", () => {
     const rules: LifecycleRuleGroup[] = [makeGroup([makeRule({ field: "subtitleLanguage", operator: "equals", value: "Unknown" })])];
@@ -658,7 +640,7 @@ describe("unknown language filtering", () => {
     expect(result.get("u5")).toHaveLength(0);
   });
 
-  // --- streamAudioCodec is NOT affected by unknown language filtering ---
+  // streamAudioCodec is NOT affected by unknown language filtering
 
   it("streamAudioCodec still evaluates normally (no unknown filtering)", () => {
     // The unknown language item has codec "aac" — streamAudioCodec rules should still match it
@@ -667,7 +649,7 @@ describe("unknown language filtering", () => {
     expect(result.get("u1")).toHaveLength(1);
   });
 
-  // --- Case insensitive: "unknown" and "UNKNOWN" should also be filtered ---
+  // Case insensitive: "unknown" and "UNKNOWN" should also be filtered
 
   it("audioLanguage filters 'unknown' case-insensitively", () => {
     const lowerCaseUnknown = { id: "u6", streams: [{ streamType: 2, language: "unknown", codec: "aac" }] };
@@ -677,9 +659,7 @@ describe("unknown language filtering", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 8. isNull / isNotNull on stream language fields
-// ---------------------------------------------------------------------------
 
 describe("isNull / isNotNull on stream fields", () => {
   const knownLanguageItem = {
@@ -713,7 +693,7 @@ describe("isNull / isNotNull on stream fields", () => {
     ],
   };
 
-  // --- audioLanguage isNull ---
+  // audioLanguage isNull
 
   it("audioLanguage isNull matches item with no audio streams", () => {
     const rules: LifecycleRuleGroup[] = [makeGroup([makeRule({ field: "audioLanguage", operator: "isNull", value: "" })])];
@@ -745,7 +725,7 @@ describe("isNull / isNotNull on stream fields", () => {
     expect(result.get("n5")).toHaveLength(0);
   });
 
-  // --- audioLanguage isNotNull ---
+  // audioLanguage isNotNull
 
   it("audioLanguage isNotNull matches item with known language", () => {
     const rules: LifecycleRuleGroup[] = [makeGroup([makeRule({ field: "audioLanguage", operator: "isNotNull", value: "" })])];
@@ -771,7 +751,7 @@ describe("isNull / isNotNull on stream fields", () => {
     expect(result.get("n4")).toHaveLength(0);
   });
 
-  // --- subtitleLanguage isNull ---
+  // subtitleLanguage isNull
 
   it("subtitleLanguage isNull matches item with no subtitle streams", () => {
     // knownLanguageItem only has audio streams, no subtitles
@@ -780,7 +760,7 @@ describe("isNull / isNotNull on stream fields", () => {
     expect(result.get("n1")).toHaveLength(1);
   });
 
-  // --- streamAudioCodec isNull/isNotNull ---
+  // streamAudioCodec isNull/isNotNull
 
   it("streamAudioCodec isNotNull matches item with codec", () => {
     const rules: LifecycleRuleGroup[] = [makeGroup([makeRule({ field: "streamAudioCodec", operator: "isNotNull", value: "" })])];
@@ -794,7 +774,7 @@ describe("isNull / isNotNull on stream fields", () => {
     expect(result.get("n4")).toHaveLength(1);
   });
 
-  // --- negate with isNull ---
+  // negate with isNull
 
   it("negate on audioLanguage isNull inverts the result", () => {
     const rules: LifecycleRuleGroup[] = [makeGroup([makeRule({ field: "audioLanguage", operator: "isNull", value: "", negate: true })])];

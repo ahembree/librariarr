@@ -2,10 +2,10 @@
  * What every `MediaHoverPopover` is given, built one way per kind of row.
  *
  * The style guide's rule — every popover passes the same universal field set,
- * and a table and a card view of one page pass identical fields — was kept by
- * some thirty-five hand-written `data={{ … }}` objects, which is how a grouped
- * music row in the Query results came to say "episodes". These helpers are the
- * one mapping per row shape. Client-safe.
+ * and a table and a card view of one page pass identical fields — holds
+ * because these helpers are the one mapping per row shape. Hand-written
+ * `data={{ … }}` objects drift (a grouped music row in the Query results
+ * saying "episodes"). Client-safe.
  */
 
 import { mediaRecordUrl } from "@/lib/media/detail-prefetch";

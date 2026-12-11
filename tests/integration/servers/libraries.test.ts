@@ -52,7 +52,7 @@ describe("Server Libraries endpoints", () => {
     await disconnectTestDb();
   });
 
-  // ----- GET /api/servers/[id]/libraries -----
+  // GET /api/servers/[id]/libraries
 
   describe("GET /api/servers/[id]/libraries", () => {
     it("returns 401 without auth", async () => {
@@ -140,7 +140,7 @@ describe("Server Libraries endpoints", () => {
     });
   });
 
-  // ----- PUT /api/servers/[id]/libraries -----
+  // PUT /api/servers/[id]/libraries
 
   describe("PUT /api/servers/[id]/libraries", () => {
     it("returns 401 without auth", async () => {

@@ -59,10 +59,10 @@ const notReady = () => false;
  * loaded and the browser is idle, then true for the life of the tab.
  *
  * Every link in view prefetches as soon as it mounts, and on a page load that
- * is while the page is still hydrating. A phone spent the start of the
+ * is while the page is still hydrating. A phone would spend the start of the
  * dashboard's load rendering four other pages on the server and parsing their
- * payloads beside its own hydration, twice. A client-side navigation after
- * that prefetches at once, as before.
+ * payloads beside its own hydration. A client-side navigation after that
+ * prefetches at once.
  */
 export function usePrefetchReady(): boolean {
   const value = useSyncExternalStore(subscribe, isReady, notReady);

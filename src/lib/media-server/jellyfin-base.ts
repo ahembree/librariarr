@@ -121,10 +121,11 @@ function mapStreamType(type: string): number {
  * Session ids reach here from a request body (the terminate route, which a
  * `streams:write` API key can call), and the request goes out with the
  * server's admin token. Interpolated raw, an id of `../System/Shutdown?x=`
- * turned "stop this stream" into any admin POST on the server: the URL parser
- * resolves `..` before the request is sent and `?` pushes the rest of the path
- * into the query string. Encoding keeps `/`, `?`, `#` and `%` inside the
- * segment; `.` and `..` are refused because encoding leaves them dot segments.
+ * would turn "stop this stream" into any admin POST on the server: the URL
+ * parser resolves `..` before the request is sent and `?` pushes the rest of
+ * the path into the query string. Encoding keeps `/`, `?`, `#` and `%` inside
+ * the segment; `.` and `..` are refused because encoding leaves them dot
+ * segments.
  */
 function sessionPath(sessionId: string, endpoint: "Message" | "Playing/Stop"): string {
   if (sessionId === "" || sessionId === "." || sessionId === "..") {
@@ -451,8 +452,8 @@ export abstract class JellyfinCompatClient implements MediaServerClient {
       const pageSize = 1000;
       // A few users at a time rather than one after another: each user is a
       // separate walk of the server's played items, and a household of ten
-      // waited for ten in turn. Fails fast like the sequential loop did — the
-      // first transient error stops new users starting and propagates.
+      // would wait for ten in turn. Fails fast — the first transient error
+      // stops new users starting and propagates.
       const perUser = await mapWithConcurrency(users, USER_HISTORY_CONCURRENCY, async (user) => {
         const userEntries: typeof entries = [];
         try {
@@ -472,8 +473,8 @@ export abstract class JellyfinCompatClient implements MediaServerClient {
                 Recursive: true,
                 Fields: "UserData",
                 // Only the types a library stores. Without the filter the scan
-                // also walked every played Series, Season and BoxSet, which can
-                // never map to a MediaItem and were dropped on arrival.
+                // would also walk every played Series, Season and BoxSet, which
+                // can never map to a MediaItem and are dropped on arrival.
                 IncludeItemTypes: "Movie,Episode,Audio",
                 // Only `Id` and `UserData` are read below. No image tags or
                 // blurhashes, and no total count — the paging ends on a short
@@ -514,8 +515,8 @@ export abstract class JellyfinCompatClient implements MediaServerClient {
           // is skipped: that is a permanent condition, and failing the whole
           // scan for it would block every history sync on the server. Anything
           // else — a timeout, a 5xx, a dropped connection mid-page — is
-          // transient and must propagate: swallowing it handed the caller a
-          // PARTIAL history that it then committed with a destructive full
+          // transient and must propagate: swallowing it would hand the caller a
+          // PARTIAL history that it then commits with a destructive full
           // replace, deleting every play this user's pages never delivered.
           const status = axios.isAxiosError(error) ? error.response?.status : undefined;
           if (status === 401 || status === 403 || status === 404) {
@@ -549,11 +550,11 @@ export abstract class JellyfinCompatClient implements MediaServerClient {
    * for it, or null when no ancestor is a library.
    *
    * Jellyfin/Emby items do not name their library — `BaseItemDto` has no
-   * section field, unlike Plex's `librarySectionID` — so the incremental sync
-   * had no way to place an item it had never stored, and escalated EVERY new
-   * item on these servers to a whole-server sync. `/Items/{id}/Ancestors`
-   * walks the parent chain (season → series → library → root); the
-   * `CollectionFolder` in it IS the library, and its id is the id
+   * section field, unlike Plex's `librarySectionID` — so without this the
+   * incremental sync has no way to place an item it has never stored, and would
+   * escalate EVERY new item on these servers to a whole-server sync.
+   * `/Items/{id}/Ancestors` walks the parent chain (season → series → library
+   * → root); the `CollectionFolder` in it IS the library, and its id is the id
    * `/Library/VirtualFolders` reports as `ItemId`.
    */
   async resolveLibraryKey(ratingKey: string): Promise<string | null> {
@@ -973,8 +974,8 @@ export abstract class JellyfinCompatClient implements MediaServerClient {
         address: s.RemoteEndPoint ?? "",
         // Jellyfin/Emby have no `local` flag, so infer it from the client's
         // address. RemoteEndPoint is populated for LAN clients too, so its
-        // mere presence says nothing — testing for truthiness marked every
-        // session as WAN and made "Remote Transcoding" match all of them.
+        // mere presence says nothing — testing for truthiness would mark every
+        // session as WAN and make "Remote Transcoding" match all of them.
         local: isLocal,
       },
       session: {
@@ -985,10 +986,10 @@ export abstract class JellyfinCompatClient implements MediaServerClient {
         transcoding: {
           // IsVideoDirect = IsCopyCodec(OutputVideoCodec), and for an
           // audio-only job (music) OutputVideoCodec is null → IsVideoDirect is
-          // false. Mapping that straight to "transcode" reported every music
-          // transcode as a VIDEO transcode, so "Video Transcoding" terminated
-          // audio-only streams. There is no video to transcode when the item
-          // carries none, so force "copy" for audio items.
+          // false. Mapping that straight to "transcode" would report every music
+          // transcode as a VIDEO transcode, so "Video Transcoding" would
+          // terminate audio-only streams. There is no video to transcode when
+          // the item carries none, so force "copy" for audio items.
           videoDecision:
             !hasVideoContent || transcoding.IsVideoDirect ? "copy" : "transcode",
           audioDecision: transcoding.IsAudioDirect ? "copy" : "transcode",

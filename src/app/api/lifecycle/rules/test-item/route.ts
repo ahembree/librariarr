@@ -50,8 +50,8 @@ export const POST = withSession(async (session, request: NextRequest) => {
   // `watchedByUser` is answered from the WatchHistory relation, exactly as the
   // engines load it: completed plays only (`COMPLETED_PLAY_FILTER`), so a
   // partial Tracearr play counts here exactly as little as it does in detection.
-  // Without it the evaluator saw an item watched by nobody, and the preview
-  // gave the opposite answer to detection for every `watchedByUser` rule.
+  // Without it the evaluator sees an item watched by nobody, and the preview
+  // gives the opposite answer to detection for every `watchedByUser` rule.
   const watchHistoryInclude = hasWatchedByUserRules(typedRules)
     ? {
         watchHistory: {
@@ -61,7 +61,6 @@ export const POST = withSession(async (session, request: NextRequest) => {
       }
     : {};
 
-  // Fetch the item with full relations
   const item = await prisma.mediaItem.findFirst({
     where: {
       id: mediaItemId,
@@ -332,7 +331,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
   const arrMeta =
     arrData && arrExtId ? arrData[arrExtId.externalId] : undefined;
   // Use the shared namespaced lookup — fetchSeerrMetadata keys entries as
-  // "TMDB:<id>" / "TVDB:<id>", so a bare externalId lookup always missed,
+  // "TMDB:<id>" / "TVDB:<id>", so a bare externalId lookup always misses,
   // making the `matches` result disagree with matchedCriteria for Seerr rules.
   const seerrMeta = lookupSeerrMeta(externalIds, seerrData, type);
 
@@ -361,7 +360,6 @@ export const POST = withSession(async (session, request: NextRequest) => {
     matches = evaluateAllRulesInMemory(typedRules, evaluated, arrMeta, seerrMeta);
   }
 
-  // Get matched criteria and actual values
   const criteriaMap = getMatchedCriteriaForItems(
     [serialized],
     typedRules,

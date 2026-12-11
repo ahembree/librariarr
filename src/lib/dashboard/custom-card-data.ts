@@ -8,7 +8,7 @@ export type CustomCardRequest = CustomStatsCardRequest;
 
 export type BreakdownRow = { value: string | null; type: string; _count: number };
 export type CrossTabRow = { dim1: string | null; dim2: string | null; type: string; _count: number };
-export type TimelinePoint = { date: string; total: number; breakdown?: Record<string, number> };
+type TimelinePoint = { date: string; total: number; breakdown?: Record<string, number> };
 export type TimelineData = { points: TimelinePoint[]; series: string[] };
 
 /** A card's data, by the route that answered it. */
@@ -40,7 +40,7 @@ export const CUSTOM_CARD_BATCH_URL = "/api/media/stats/custom-batch";
  * the same parameters its own route was sent. Only a timeline is filtered by
  * type on the server; breakdowns and cross-tabs return every type and the card
  * filters them, so a type change on one of those asks for nothing new. A
- * heatmap with no second dimension asks for its breakdown, as it always did.
+ * heatmap with no second dimension asks for its breakdown.
  */
 export function customCardRequest(
   config: CustomCardConfig,
@@ -135,8 +135,8 @@ export interface CustomCardBatcher {
  * Collects the custom cards' requests made in one synchronous turn — every
  * card's effect of one render runs in one — and sends them as one batch
  * (`POST /api/media/stats/custom-batch`), so a dashboard load, a server pick
- * or a type change costs one request however many custom cards there are; it
- * cost one per card. A request asked twice in the turn is sent once. Every
+ * or a type change costs one request however many custom cards there are,
+ * not one per card. A request asked twice in the turn is sent once. Every
  * card still gets its own answer: one card's 4xx/500 fails only that card,
  * and a batch that fails as a whole fails each of its cards — none is ever
  * left without an answer, and none is handed another's.

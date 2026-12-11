@@ -15,7 +15,7 @@
  * (`music:<artist>:<title>`); `runBackfillIfNeeded` re-keys a row still
  * carrying that shape, which this prefix tells apart from the current one.
  */
-export const TRACK_DEDUP_KEY_PREFIX = "track:";
+const TRACK_DEDUP_KEY_PREFIX = "track:";
 export const LEGACY_TRACK_DEDUP_KEY_PREFIX = "music:";
 
 export function normalizeTitle(title: string): string {
@@ -64,7 +64,7 @@ export function computeDedupKey(
   if (type === "MUSIC") {
     // The album is part of a track's identity: without it a song's studio,
     // live and compilation versions — or two "Intro" tracks by one artist on
-    // different albums — shared one key, and every deduplicated listing showed
+    // different albums — share one key, and every deduplicated listing shows
     // only the canonical one of them, even on a single server.
     const parent = opts.parentTitle
       ? normalizeTitle(opts.parentTitle)

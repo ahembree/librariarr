@@ -3,7 +3,7 @@
  * results in input order.
  *
  * A real pool rather than fixed waves: with `Promise.all` over slices of
- * `limit`, one slow request held up the whole wave while the other slots sat
+ * `limit`, one slow request holds up the whole wave while the other slots sit
  * idle. Here a slot that finishes takes the next item straight away.
  *
  * Fails fast: the first rejection is rethrown once the calls already running

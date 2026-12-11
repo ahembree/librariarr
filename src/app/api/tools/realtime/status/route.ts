@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
  * Live state of each enabled server's realtime WebSocket, for the indicator
  * under Settings → General → Real-time server sync. A proxy that drops the
  * WebSocket upgrade breaks real-time updates while every HTTP call (and so
- * every sync) still works, so without this nothing showed it.
+ * every sync) still works, so without this nothing shows it.
  *
  * Every enabled server is listed, not only those the manager holds: one it has
  * not opened yet (the toggle was just switched on, or the server just added)

@@ -3,7 +3,7 @@
  * another order give the same string. Repeated values of one name keep their
  * order: every handler reads the first (`searchParams.get`), so
  * `limit=100&limit=0` and `limit=0&limit=100` are different requests and
- * sorting by value gave them one cache key. The one rule the
+ * sorting by value would give them one cache key. The one rule the
  * library listings' cache keys use on both sides: the browser's list cache
  * (`src/lib/media/list-cache.ts`) and the server's response cache
  * (`src/lib/api/cached-list-response.ts`). Client-safe.

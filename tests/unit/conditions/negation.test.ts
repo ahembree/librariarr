@@ -5,9 +5,7 @@ import { ruleToWhere } from "@/lib/conditions/where-builder";
 import { evaluateAllRulesInMemory } from "@/lib/rules/lifecycle-engine";
 import type { Condition, ConditionGroup } from "@/lib/conditions/types";
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 let idSeq = 0;
 function makeRule(
@@ -20,9 +18,7 @@ function makeGroup(rules: Condition[], overrides?: Partial<ConditionGroup>): Con
   return { id: `g${++idSeq}`, condition: "AND", rules, groups: [], ...overrides };
 }
 
-// ---------------------------------------------------------------------------
 // Transform — structure
-// ---------------------------------------------------------------------------
 
 describe("pushDownGroupNegation — structure", () => {
   it("returns the tree unchanged when no group carries negate", () => {
@@ -221,9 +217,7 @@ describe("pushDownGroupNegation — structure", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Phase 2 behavior — group NOT end-to-end through the in-memory evaluator
-// ---------------------------------------------------------------------------
 
 describe("group-level NOT — in-memory evaluation", () => {
   const watchedHd = { playCount: 5, resolution: "1080" };
@@ -302,10 +296,8 @@ describe("group-level NOT — in-memory evaluation", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Phase 1 / Phase 2 agreement — the WHERE built for a negated group equals
 // the WHERE built for its hand-flipped De Morgan equivalent
-// ---------------------------------------------------------------------------
 
 describe("group-level NOT — Phase 1 WHERE equivalence", () => {
   // Stub rule builder that encodes (field, operator, value, negate) — enough

@@ -10,7 +10,13 @@ The Stream Manager provides real-time monitoring of active media streams and too
 
 ## Active Sessions
 
-The sessions view shows all currently active streams across your connected servers. It polls every 5 seconds as a baseline, and — when [Real-Time Sync](/docs/features/real-time-sync/) is enabled — pushes updates within ~2 seconds of a play, pause, or stop via the server's WebSocket. Real-time events also run the maintenance, blackout and transcode enforcers as soon as a stream changes — immediately on the first change, then at most once every 2 seconds while a server keeps sending session updates — instead of on their 30-second poll. A change that arrives while a check is still running is checked again as soon as that check finishes.
+The sessions view shows all currently active streams across your connected servers. It polls every 5 seconds as a baseline.
+
+When [Real-Time Sync](/docs/features/real-time-sync/) is enabled:
+
+- Updates are pushed within ~2 seconds of a play, pause, or stop via the server's WebSocket.
+- Real-time events also run the maintenance, blackout and transcode enforcers as soon as a stream changes, instead of on their 30-second poll: immediately on the first change, then at most once every 2 seconds while a server keeps sending session updates.
+- A change that arrives while a check is still running is checked again as soon as that check finishes.
 
 ### Information Displayed
 
@@ -115,12 +121,21 @@ Only the **encode** counts. A hardware *decode* feeding a software encode is sti
 </Aside>
 
 <Aside type="caution">
-  **Hardware detection — and therefore this exemption — is Plex-only.** Plex reports the acceleration API actually in use per job (`transcodeHwDecoding`/`transcodeHwEncoding`), so librariarr shows the real encoder (`VAAPI`, `NVENC`, `QSV`, …) in the session detail. Jellyfin and Emby only report their *configured* accelerator — the same value whether or not a given job actually used hardware — so it can't prove a stream is GPU-accelerated and is not used for the exemption. On Jellyfin/Emby this option therefore has no effect and no HW badge is shown. (Neither server reports which physical device is used, only the API, so an Intel iGPU and a discrete Arc card both show `QSV`/`VAAPI` on Plex.)
+  **Hardware detection — and therefore this exemption — is Plex-only.**
+
+  - Plex reports the acceleration API actually in use per job (`transcodeHwDecoding`/`transcodeHwEncoding`), so librariarr shows the real encoder (`VAAPI`, `NVENC`, `QSV`, …) in the session detail.
+  - Jellyfin and Emby only report their *configured* accelerator — the same value whether or not a given job actually used hardware — so it can't prove a stream is GPU-accelerated and is not used for the exemption. On Jellyfin/Emby this option therefore has no effect and no HW badge is shown.
+  - Neither server reports which physical device is used, only the API, so an Intel iGPU and a discrete Arc card both show `QSV`/`VAAPI` on Plex.
 </Aside>
 
 ### Enforcement
 
-The enforcer checks active streams every 30 seconds. Sessions matching any enabled criterion are terminated after the configured delay. Maintenance mode and the transcode manager each time a stream separately, from when that feature first matched it: a stream caught by both is stopped when the first of the two delays runs out, with that feature's message, and a stream that only starts matching one of them (maintenance turned off while it was transcoding, say) gets that feature's full delay.
+The enforcer checks active streams every 30 seconds. Sessions matching any enabled criterion are terminated after the configured delay.
+
+Maintenance mode and the transcode manager each time a stream separately, from when that feature first matched it:
+
+- A stream caught by both is stopped when the first of the two delays runs out, with that feature's message.
+- A stream that only starts matching one of them (maintenance turned off while it was transcoding, say) gets that feature's full delay.
 
 <Aside type="caution">
   Enforcement depends on what your media server reports about each stream. Some player apps may not accurately report their status.

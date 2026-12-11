@@ -10,9 +10,7 @@ import {
 } from "@/lib/maintenance/enforcer";
 import type { MediaSession } from "@/lib/media-server/types";
 
-// ---------------------------------------------------------------------------
 // Hoisted mocks — stable, no vi.resetModules / vi.doMock needed
-// ---------------------------------------------------------------------------
 
 vi.mock("@/lib/db", () => ({
   prisma: {
@@ -32,10 +30,8 @@ vi.mock("@/lib/media-server/factory", () => ({
   createMediaServerClient: vi.fn(),
 }));
 
-// ---------------------------------------------------------------------------
 // Tests call runEnforcerTick() directly — no timer mocking needed.
 // _resetForTesting() clears module-level state between tests.
-// ---------------------------------------------------------------------------
 
 describe("maintenance mode (runEnforcerTick)", () => {
   beforeEach(() => {
@@ -148,9 +144,7 @@ describe("maintenance mode (runEnforcerTick)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Test sessionMatchesCriteria logic via transcode manager path
-// ---------------------------------------------------------------------------
 
 describe("transcode manager criteria (via enforcer)", () => {
   beforeEach(() => {
@@ -365,9 +359,7 @@ describe("transcode manager criteria (via enforcer)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // sessionMatchesCriteria — direct unit coverage of the criteria matrix
-// ---------------------------------------------------------------------------
 
 describe("sessionMatchesCriteria", () => {
   const NO_CRITERIA = {
@@ -525,9 +517,7 @@ describe("sessionMatchesCriteria", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // isBlackoutActive — recurring windows, including overnight spans
-// ---------------------------------------------------------------------------
 
 describe("isBlackoutActive (recurring)", () => {
   afterEach(() => {
@@ -641,9 +631,7 @@ describe("isBlackoutActive (recurring)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Blackout: block_new_only must grandfather sessions on EVERY server
-// ---------------------------------------------------------------------------
 
 describe("blackout block_new_only", () => {
   beforeEach(() => {
@@ -741,9 +729,7 @@ describe("blackout block_new_only", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Pending-termination bookkeeping across unreachable servers
-// ---------------------------------------------------------------------------
 
 describe("pending terminations vs. server availability", () => {
   beforeEach(() => {
@@ -869,9 +855,7 @@ describe("pending terminations vs. server availability", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Hardware-transcode exemption
-// ---------------------------------------------------------------------------
 
 describe("transcode manager hardware exemption", () => {
   beforeEach(() => {
@@ -1005,9 +989,7 @@ describe("transcode manager hardware exemption", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 4K criterion uses the SOURCE resolution, not what the session reports
-// ---------------------------------------------------------------------------
 
 describe("4K criterion against a downscaled transcode", () => {
   beforeEach(() => {
@@ -1160,10 +1142,8 @@ describe("4K criterion against a downscaled transcode", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Bug-hunt fixes: audio-only, block_new_only device identity, stale timers,
 // multi-version 4K, unreachable-server snapshots, warn message, preroll cache
-// ---------------------------------------------------------------------------
 
 function transcodeOnlySettings(criteria: Record<string, boolean>, overrides: Record<string, unknown> = {}) {
   return [

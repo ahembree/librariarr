@@ -60,7 +60,7 @@ const preHandlers = new Map<string, Set<() => void>>();
 // `fetchJsonShared`): every subscriber's callback for one event runs in the
 // same scope, so the components that refetch one route on it share one
 // request. The browser runs microtasks between listeners, so without the scope
-// each listener was its own turn and asked separately.
+// each listener is its own turn and asks separately.
 const eventScopes = new WeakMap<Event, number>();
 
 /**
@@ -137,10 +137,9 @@ function runPreHandlers(fns: Iterable<() => void>) {
 
 // A page-level subscriber unmounts before the next page's mounts on every
 // client-side navigation, so refCount transiently hits 0 on every route
-// change. Closing immediately tore the shared connection down and rebuilt it
-// each time — measured against the dev instance, 13 connections in 180s with
-// lifetimes of 1–17s against a 1h design — and every event emitted in those
-// gaps was lost. Hold the connection open briefly instead.
+// change. Closing immediately would tear the shared connection down and
+// rebuild it each time, and every event emitted in those gaps would be lost.
+// Hold the connection open briefly instead.
 const IDLE_CLOSE_DELAY_MS = 10000;
 let idleCloseTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -214,8 +213,8 @@ function clearIdleCloseTimer() {
  */
 function fireResync() {
   // The cache drops run on every reopen, throttled or not: they cost no
-  // request, and skipped they left lists loaded before the drop reading as
-  // fresh once the stream was live again, past any event missed meanwhile.
+  // request, and skipped they would leave lists loaded before the drop reading
+  // as fresh once the stream is live again, past any event missed meanwhile.
   runPreHandlers(new Set([...preHandlers.values()].flatMap((set) => [...set])));
   const now = Date.now();
   if (now - lastResyncAt < MIN_RESYNC_INTERVAL_MS) return;
@@ -282,8 +281,8 @@ let pendingSnapshotAt: number | null = null;
  * emitted between the two reached nobody. The stream's first `connected` event
  * names when each event type last went out; the subscribers of every type
  * emitted that late or later refetch once, as on a reconnect. Only those: a
- * playback in progress emits `session-changed` every few seconds, and a
- * resync of every subscriber then re-read everything the render had just read.
+ * playback in progress emits `session-changed` every few seconds, and a resync
+ * of every subscriber would then re-read everything the render has just read.
  * A page that fetched its own data on mount never needs this — the stream
  * opens before its answers arrive.
  */

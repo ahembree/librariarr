@@ -40,7 +40,7 @@ function addLibrary(map: LibrariesByServer, serverId: string, libraryKey: string
  * deletion and removes the row exactly as the full sync's stale purge does
  * (`confirmGoneFromLibrary` asks the same question); an item the server still
  * has (it may not have scanned yet) is refreshed. A server falls back to the
- * targeted full library sync it always had — same trigger, watch history
+ * targeted full library sync — same trigger, watch history
  * skipped — when its set names more than `POST_DELETE_INCREMENTAL_LIMIT`
  * items, when a whole show or artist is too large to name, or when the
  * incremental sync falls back or throws.
@@ -82,7 +82,7 @@ export class PostDeleteResync {
           take: POST_DELETE_INCREMENTAL_LIMIT + 1,
         });
       } catch (error) {
-        // Not knowing the group's rows, list the library as before.
+        // Not knowing the group's rows, list the library.
         logger.warn("Lifecycle", `Could not read the rows a ${actionType} removed; the library will be synced in full`, {
           error: String(error),
         });
@@ -181,7 +181,8 @@ export class PostDeleteResync {
           trigger: POST_DELETE_SYNC_TRIGGER,
           // A deletion changes no play, and the native watch-history refresh
           // is a SERVER-WIDE scan — with several libraries touched in one run
-          // it ran once per library. The stored history is reconciled instead.
+          // it would run once per library. The stored history is reconciled
+          // instead.
           skipWatchHistory: true,
         });
       } catch (error) {

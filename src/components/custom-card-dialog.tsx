@@ -171,9 +171,9 @@ function CustomCardDialogContent({
   const isTimeline = chartType === "timeline";
   const dimensionMeta = dimension ? getDimensionMeta(dimension) : undefined;
   // A second dimension picked for another chart type, or before the first
-  // dimension changed, may be one this chart cannot use: its select no longer
-  // offers it (so it showed blank) and the card could not be added. Read it as
-  // unset, so the select shows its placeholder and the card can be added.
+  // dimension changed, may be one this chart cannot use: its select does not
+  // offer it. Read it as unset, so the select shows its placeholder (not a
+  // blank) and the card can be added.
   const dimension2Meta = dimension2 ? getDimensionMeta(dimension2) : undefined;
   const usableDimension2: CustomDimension | "" = !dimension2Meta
     ? ""
@@ -244,8 +244,8 @@ function CustomCardDialogContent({
             value={dimension}
             onValueChange={(val) => {
               // A count card's selected values belong to the dimension they
-              // were picked from; kept, the card counted values the new
-              // dimension never has and showed 0.
+              // were picked from; kept, the card would count values the new
+              // dimension never has and show 0.
               if (val !== dimension) setCountValues(new Set());
               setDimension(val as CustomDimension);
             }}

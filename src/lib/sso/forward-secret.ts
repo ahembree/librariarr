@@ -31,7 +31,7 @@ export const FORWARD_AUTH_PROXY_HEADER = "x-librariarr-proxy-secret";
  * sign-ins and confirmations against a directly reachable port. Lower-case, as
  * `Headers` compares names.
  */
-export const FORWARD_AUTH_CREDENTIAL_HEADERS: readonly string[] = [
+const FORWARD_AUTH_CREDENTIAL_HEADERS: readonly string[] = [
   FORWARD_AUTH_PROXY_HEADER,
   "authorization",
   "proxy-authorization",

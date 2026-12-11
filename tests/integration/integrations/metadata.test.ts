@@ -23,7 +23,7 @@ vi.mock("@/lib/logger", () => ({
   dbLogger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-// ---- Lidarr mocks ----
+// Lidarr mocks
 const mockLidarrGetArtists = vi.fn();
 const mockLidarrGetQualityProfiles = vi.fn();
 const mockLidarrGetTags = vi.fn();
@@ -38,7 +38,7 @@ vi.mock("@/lib/arr/lidarr-client", () => ({
   }),
 }));
 
-// ---- Radarr mocks ----
+// Radarr mocks
 const mockRadarrGetMovies = vi.fn();
 const mockRadarrGetQualityProfiles = vi.fn();
 const mockRadarrGetTags = vi.fn();
@@ -55,7 +55,7 @@ vi.mock("@/lib/arr/radarr-client", () => ({
   }),
 }));
 
-// ---- Sonarr mocks ----
+// Sonarr mocks
 const mockSonarrGetSeries = vi.fn();
 const mockSonarrGetQualityProfiles = vi.fn();
 const mockSonarrGetTags = vi.fn();
@@ -72,7 +72,7 @@ vi.mock("@/lib/arr/sonarr-client", () => ({
   }),
 }));
 
-// ---- Seerr mocks ----
+// Seerr mocks
 const mockSeerrGetUsers = vi.fn();
 
 vi.mock("@/lib/seerr/seerr-client", async (importOriginal) => ({
@@ -121,7 +121,7 @@ describe("Integration metadata endpoints", () => {
     await disconnectTestDb();
   });
 
-  // ===== Lidarr metadata =====
+  // Lidarr metadata
 
   describe("GET /api/integrations/lidarr/[id]/metadata", () => {
     it("returns 401 without auth", async () => {
@@ -226,7 +226,7 @@ describe("Integration metadata endpoints", () => {
     });
   });
 
-  // ===== Radarr metadata =====
+  // Radarr metadata
 
   describe("GET /api/integrations/radarr/[id]/metadata", () => {
     it("returns 401 without auth", async () => {
@@ -389,7 +389,7 @@ describe("Integration metadata endpoints", () => {
     });
   });
 
-  // ===== Sonarr metadata =====
+  // Sonarr metadata
 
   describe("GET /api/integrations/sonarr/[id]/metadata", () => {
     it("returns 401 without auth", async () => {
@@ -524,7 +524,7 @@ describe("Integration metadata endpoints", () => {
     });
   });
 
-  // ===== Seerr metadata =====
+  // Seerr metadata
 
   describe("GET /api/integrations/seerr/[id]/metadata", () => {
     it("returns 401 without auth", async () => {

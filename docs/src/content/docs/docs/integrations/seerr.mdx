@@ -87,7 +87,10 @@ Watch history is correlated by matching the requester's media-server account in 
 
 Users without a linked account appear in the card with an icon indicating that watch history can't be correlated. They are left out of the header's overall watched percentage and sort below everyone else in the percentage columns.
 
-**Movie %** counts requests: two requests for the same watched film (an HD and a 4K request, say) are both counted as watched. For series, the watched count is computed per-episode: the numerator is the number of episodes the user has played, the denominator is the total number of episodes available in your library for that series. A series is matched to your library by TVDB ID, or by TMDB ID when either side has no TVDB ID, and counts once however many requests point at it (Seerr creates a separate request for each later batch of seasons).
+- **Movie %** counts requests: two requests for the same watched film (an HD and a 4K request, say) are both counted as watched.
+- For series, the watched count is computed per-episode: the numerator is the number of episodes the user has played, the denominator is the total number of episodes available in your library for that series.
+  - A series is matched to your library by TVDB ID, or by TMDB ID when either side has no TVDB ID.
+  - A series counts once however many requests point at it (Seerr creates a separate request for each later batch of seasons).
 
 If a Seerr instance can't be read in full (unreachable, or its request list changed faster than it could be paged), the card and the drill-down show what the other instances returned and are not cached, so the next load tries again.
 

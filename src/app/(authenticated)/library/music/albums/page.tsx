@@ -58,7 +58,7 @@ const SORT_OPTIONS = [
   { value: "totalSize", label: "Size" },
 ];
 
-// Module-level: built inline, the columns were new on every render. Each
+// Module-level: built inline, the columns would be new on every render. Each
 // sortable column's id is a sort the route answers: the table shows the
 // server's order, since the page holds only the pages read.
 const ALBUM_TABLE_COLUMNS: DataTableColumn<AlbumEntry>[] = [

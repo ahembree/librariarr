@@ -3,14 +3,13 @@
  * for and hands the pages. Client-safe and free of React, so the paging rules
  * are tested on their own.
  *
- * The library pages used to load whole libraries (`limit=0`): a first
- * screenful, then everything after it — tens of MB on a large library, every
- * byte of it queried, serialised, compressed, sent and parsed whether or not
- * anyone scrolled to it. Now the first page carries the listing's `index`
- * (`src/lib/media/list-index.ts`: the row count, the A–Z offsets, the header's
- * sums), the virtualizers render that many rows, and each page of
- * `LIST_PAGE_SIZE` rows is asked for when the rows on screen reach it. Every
- * response is one page, however large the library.
+ * A library page never loads a whole library (`limit=0`): that is tens of MB
+ * on a large library, every byte of it queried, serialised, compressed, sent
+ * and parsed whether or not anyone scrolls to it. The first page carries the
+ * listing's `index` (`src/lib/media/list-index.ts`: the row count, the A–Z
+ * offsets, the header's sums), the virtualizers render that many rows, and
+ * each page of `LIST_PAGE_SIZE` rows is asked for when the rows on screen
+ * reach it. Every response is one page, however large the library.
  */
 
 import type { ListIndex } from "@/lib/media/list-index";

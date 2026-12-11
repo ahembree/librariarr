@@ -94,7 +94,7 @@ describe("restoring a full backup with track keys that predate the album", () =>
       dedupCanonical: true,
     });
     expect(await prisma.mediaItem.count({ where: { dedupKey: { startsWith: "music:" } } })).toBe(0);
-    expect(invalidateMediaCaches).toHaveBeenCalled();
+    expect(invalidateMediaCaches).toHaveBeenCalledOnce();
   });
 
   it("restores a file whose keys are current without rewriting them", async () => {

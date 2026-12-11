@@ -53,7 +53,7 @@ export interface DriftServer {
   libraries: DriftLibrary[];
 }
 
-export interface DriftItem {
+interface DriftItem {
   serverId: string;
   serverName: string;
   libraryTitle: string;

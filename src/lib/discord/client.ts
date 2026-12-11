@@ -23,7 +23,7 @@ interface DiscordWebhookPayload {
 const MAX_LIST_ITEM_LENGTH = 200;
 /**
  * A failed action's line is its title and the reason it failed, cut
- * separately: cut together, a long title left none of the reason.
+ * separately: cut together, a long title leaves none of the reason.
  */
 const MAX_FAILURE_TITLE_LENGTH = 120;
 const MAX_FAILURE_ERROR_LENGTH = 600;
@@ -34,7 +34,7 @@ const MAX_FAILURE_ERROR_LENGTH = 600;
  * Embed text is Markdown, and what goes into it — a media title, an Arr
  * instance's error message — comes from the media server, a metadata agent or
  * another application. An item titled `[Librariarr: sign in again](https://…)`
- * arrived in the admin's channel as a link reading "Librariarr: sign in
+ * would arrive in the admin's channel as a link reading "Librariarr: sign in
  * again". Every character Markdown gives a meaning is escaped, a bare URL is
  * broken so it is not turned into a link, and line breaks are flattened so one
  * item cannot pose as several lines.
@@ -104,8 +104,9 @@ function buildTruncatedList(titles: string[], limit = 1024, itemLimit = MAX_LIST
  * Longest rate-limit wait (a 429's `retry_after`) honoured before the one
  * retry. Discord limits a webhook to about five requests every two seconds,
  * and the scheduled executor posts a success and a failure summary per rule
- * set back to back, so the later ones were refused and lost. A longer wait (a
- * global or sustained limit) is not worth holding the caller for.
+ * set back to back, so without it the later ones are refused and lost. A
+ * longer wait (a global or sustained limit) is not worth holding the caller
+ * for.
  */
 const MAX_RATE_LIMIT_WAIT_MS = 5_000;
 
@@ -174,7 +175,7 @@ export async function sendDiscordNotification(
   }
   if (result.ok) return { ok: true };
   // Every lifecycle and API-key caller discards the result, so without this a
-  // rate-limited, deleted (404) or refused (400) webhook dropped notifications
+  // rate-limited, deleted (404) or refused (400) webhook drops notifications
   // with no trace at all. Never the URL: it is the webhook's credential.
   if (result.status !== undefined) {
     logger.warn("Discord", `Notification not delivered: ${result.error.slice(0, 300)}`);
@@ -194,7 +195,7 @@ export function buildSuccessSummaryEmbed(
     { name: "Completed", value: String(titles.length), inline: true },
   ];
 
-  // Plain titles: `buildTruncatedList` adds the bullet (a "• " here made every line "• • title").
+  // Plain titles: `buildTruncatedList` adds the bullet (a "• " here makes every line "• • title").
   fields.push({ name: "Items", value: buildTruncatedList([...new Set(titles)]) });
 
   return {

@@ -51,6 +51,7 @@ pnpm test                    # Full test suite
 ## Code Style
 
 - **Linting:** ESLint is configured and runs automatically via a Husky pre-commit hook.
+- **No real data:** never commit anything taken from a real install: names, account names, email addresses, server names, hostnames, IP addresses, tokens, ids or library titles. Use invented values (`alice`, `example.com`, `192.0.2.1`) in code, comments, tests, commit messages and pull requests.
 - **Commit messages:** Follow [Conventional Commits](https://www.conventionalcommits.org/) — enforced by commitlint.
   - Format: `type(scope): description` (e.g., `feat: add stream manager`, `fix(auth): handle expired tokens`)
 - **Styling:** Tailwind CSS v4 with OKLCH color model. Dark mode only.

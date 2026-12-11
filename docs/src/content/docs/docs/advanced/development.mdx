@@ -169,6 +169,7 @@ Exact versions live in `package.json`.
 ## Git Conventions
 
 - **Pre-commit hook**: Runs `pnpm exec eslint --quiet` via Husky
+- **No real data**: never commit anything taken from a real install, such as names, account names, email addresses, hostnames, IP addresses, tokens or library titles. Use invented values (`alice`, `example.com`, `192.0.2.1`).
 - **Commit format**: [Conventional Commits](https://www.conventionalcommits.org/) enforced by commitlint
   - `feat: add new feature`
   - `fix(auth): handle expired tokens`

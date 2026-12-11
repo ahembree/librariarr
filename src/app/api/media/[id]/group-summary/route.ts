@@ -51,7 +51,7 @@ export const GET = withSession(async (
   }
 
   // SERIES groups by identity (`seriesKey`) so two same-titled shows don't blend;
-  // MUSIC groups by the artist name (`parentTitle`) as before.
+  // MUSIC groups by the artist name (`parentTitle`).
   const groupKey = type === "SERIES" ? repItem.seriesKey : null;
   const cacheDiscriminator =
     groupKey ?? repItem.parentTitle.toLowerCase().trim();
@@ -135,9 +135,9 @@ async function loadGroupItems(
       },
     },
     // The fold below keeps the FIRST row carrying each descriptive field, so
-    // the rows need a fixed order — unordered, Postgres returned them in heap
-    // order and an UPDATE could change which episode's year or rating the
-    // summary showed. The grouped listings' order: episode order for a show,
+    // the rows need a fixed order — unordered, Postgres returns them in heap
+    // order and an UPDATE can change which episode's year or rating the
+    // summary shows. The grouped listings' order: episode order for a show,
     // album then track order for an artist (discs in seasonNumber), then id.
     orderBy: [
       ...(type === "MUSIC" ? [{ albumTitle: { sort: "asc" as const, nulls: "last" as const } }] : []),
@@ -157,8 +157,7 @@ async function computeGroupSummary(
 ) {
   // Server presence for this one group (keyed as the listings key it:
   // seriesKey for SERIES, the normalized artist title for MUSIC) is read
-  // beside the items — it used to be computed for every group of the library,
-  // after the items had loaded, and then looked up for this one.
+  // beside the items, not computed for every group of the library.
   const [servers, items] = await Promise.all([
     getServerPresenceForGroup(type, serverIds, seriesKey ? { seriesKey } : { parentTitle }),
     loadGroupItems(type, parentTitle, seriesKey, serverIds, isSingleServer),

@@ -69,7 +69,7 @@ export function mapSonarrSeries(
   seriesWithUpcomingEpisodes?: Set<number>,
 ): ArrMetadata {
   // Specials (season 0) are left out of every count, as Sonarr's own
-  // `seasonCount` leaves them out: otherwise a monitored specials season read
+  // `seasonCount` leaves them out: otherwise a monitored specials season reads
   // as one of a show's monitored seasons.
   const regularSeasons = s.seasons?.filter((sn) => sn.seasonNumber > 0);
   const monitoredSeasons = regularSeasons?.filter((sn) => sn.monitored) ?? [];
@@ -77,7 +77,7 @@ export function mapSonarrSeries(
     sn.statistics?.totalEpisodeCount ?? sn.statistics?.episodeCount ?? 0;
   // Sonarr's `statistics.episodeCount` counts only episodes that are
   // (monitored AND aired) OR have a file, so an unmonitored show without files
-  // read as having none. The total is every regular episode Sonarr knows of.
+  // reads as having none. The total is every regular episode Sonarr knows of.
   const episodeCount =
     regularSeasons && regularSeasons.some((sn) => sn.statistics)
       ? regularSeasons.reduce((sum, sn) => sum + seasonTotal(sn), 0)

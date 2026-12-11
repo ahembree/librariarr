@@ -21,8 +21,8 @@ interface IntegrationHttpOptions {
  * The retry is registered BEFORE the conversion, and that order is the reason
  * this lives in one place: axios runs response interceptors in registration
  * order and the retry needs the raw AxiosError (`config`/`response`).
- * Registered after the converter, the retry only ever saw an IntegrationError
- * and rethrew every failure — which is how all six clients once shipped
+ * Registered after the converter, the retry only ever sees an IntegrationError
+ * and rethrows every failure
  * (`tests/unit/integration-clients-retry.test.ts` drives the real chain).
  */
 export function createIntegrationHttp(

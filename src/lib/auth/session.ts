@@ -15,10 +15,10 @@ import { markAuditSignedIn } from "@/lib/audit/context";
 
 /**
  * What the sealed cookie carries: WHO is signed in and whether that sign-in is
- * still honoured — never a credential. The Plex account token used to ride in
- * here too, sealed but sent on every request and sitting in every browser's
- * cookie jar; a copy of `SESSION_SECRET` (the env var, or
- * `/config/.session-secret` on the host volume) then unsealed a token that
+ * still honoured — never a credential. The Plex account token stays out of
+ * it: sealed in here it would be sent on every request and sit in every
+ * browser's cookie jar, and a copy of `SESSION_SECRET` (the env var, or
+ * `/config/.session-secret` on the host volume) would unseal a token that
  * signs in to Librariarr by itself (`POST /api/auth/plex/token`). It lives in
  * `User.plexToken` only, read through `getStoredPlexToken` where needed.
  */
@@ -134,9 +134,8 @@ function getSessionOptions(): SessionOptions {
       cookieName: "librariarr_session",
       // The seal's own lifetime. iron-session defaults this to 14 days
       // regardless of the cookie's Max-Age, so without it a 30-day cookie
-      // carried a seal that stopped unsealing after two weeks — the docs
-      // promised 30 days and the cookie said 30 days, but the session died
-      // at 14. Keep `ttl` and `maxAge` in lockstep.
+      // would carry a seal that stops unsealing after two weeks. Keep `ttl`
+      // and `maxAge` in lockstep.
       ttl: SESSION_LIFETIME_SECONDS,
       cookieOptions: {
         secure: resolveCookieSecure() ?? false,
@@ -157,8 +156,8 @@ export const SESSION_LIFETIME_SECONDS = 60 * 60 * 24 * 30;
  * that follows the request when `COOKIE_SECURE` is not set explicitly. A
  * request that arrived over HTTPS (directly, or via a proxy that sets
  * `x-forwarded-proto: https`) gets a Secure cookie, so an HTTPS-fronted
- * deployment no longer leaks its session cookie over a stray plain-HTTP
- * request just because the operator never found the env var.
+ * deployment does not leak its session cookie over a stray plain-HTTP
+ * request just because the operator never set the env var.
  */
 async function getRequestSessionOptions(): Promise<SessionOptions> {
   const base = getSessionOptions();
@@ -186,8 +185,8 @@ async function requestIsHttps(): Promise<boolean> {
  * other value → false, unset → `null` (infer from the request, see
  * `getRequestSessionOptions`).
  *
- * The inferred default exists because a hard `false` left every HTTPS
- * deployment whose operator never found the env var sending its session
+ * The inferred default exists because a hard `false` would leave every HTTPS
+ * deployment whose operator never set the env var sending its session
  * cookie without `Secure`, while a hard `true` would silently break direct
  * plain-HTTP setups (LAN, http://host:3000 with no proxy) — the browser would
  * refuse to store the cookie and users would never stay logged in. Following
@@ -223,30 +222,28 @@ export async function getRawSession(): Promise<IronSession<SessionData>> {
  * checks `isLoggedIn` inline, refuses it with a 401.
  *
  * This lives in `getSession` itself, rather than in a second helper the
- * routes would have to remember to call, because the check was previously
- * only made by the page layout — and the 170-odd API routes each checked
- * `isLoggedIn` alone. A password change therefore logged the stale cookie out
- * of the HTML pages while it kept full read/write access to every `/api/*`
- * route, including the backup download that carries the Plex token in
- * plaintext. Revocation that only covers the UI is not revocation.
+ * routes would have to remember to call: a route that checked `isLoggedIn`
+ * alone would leave a stale cookie full read/write access after a password
+ * change, the backup download included, while the HTML pages logged it out.
+ * Revocation that only covers the UI is not revocation.
  *
  * The downgrade is in-memory only — nothing is saved — so a route that goes
  * on to `save()` the session (the OIDC login handshake writes its `state`
  * into whatever session the visitor carries) persists the logged-out state,
  * never resurrects the stale one. A session with NO `sessionVersion` is
- * treated as stale too: every login path has stamped one for a long time,
- * and a cookie without one could otherwise never be revoked at all.
+ * treated as stale too: every login path stamps one, and a cookie without
+ * one could otherwise never be revoked at all.
  *
  * The DB lookup is a single primary-key read; a DB error is treated as
- * "not valid" (fail closed), matching what `isSessionValid` always did.
+ * "not valid" (fail closed).
  *
  * A cookie sealed by a release that still stored the Plex token in it (see
  * `SessionData`) is not honoured either: the field is dropped from the unsealed
  * object, so no later `save()` re-seals it, and the login is downgraded like a
  * revoked one, so the admin signs in once and the cookie in every browser is
- * re-sealed without the token. Stripping alone would have left the token in
- * every cookie jar for up to 30 days, since a cookie is only rewritten by a
- * route that saves.
+ * re-sealed without the token. Stripping alone would leave the token in every
+ * cookie jar for up to 30 days, since a cookie is only rewritten by a route
+ * that saves.
  *
  * Under an API key (a `/api/v1` handler, run by `withApiKey` after it has
  * authenticated the key and checked its scope) the cookie is never read: the

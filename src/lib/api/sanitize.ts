@@ -58,8 +58,8 @@ export function sanitizeErrorDetail(
     "[internal]"
   );
   // IPv6 loopback (::1), unique-local (fc00::/7 → fc../fd..) and link-local
-  // (fe80::/10). Each segment requires 1-4 hex digits (the old `{0,4}` allowed
-  // empty groups, which matched a bare `fc00:` prefix or unrelated hex-colon
+  // (fe80::/10). Each segment requires 1-4 hex digits (`{0,4}` would allow
+  // empty groups, which match a bare `fc00:` prefix or unrelated hex-colon
   // text), and at least one segment must follow the prefix.
   cleaned = cleaned.replace(
     /(?:::1\b|\b(?:f[cd][0-9a-f]{2}|fe[89ab][0-9a-f])(?:::?[0-9a-f]{1,4})+\b)/gi,
@@ -91,7 +91,7 @@ const CONNECT_ERROR_CODES = "ECONNREFUSED|ETIMEDOUT|EHOSTUNREACH|EHOSTDOWN|ENETU
  * reading the same row through the public API does not: the public API strips
  * a media server's `url` and `machineId` from every response
  * (`src/lib/api-keys/trim-internals.ts`), and a failed sync's error text
- * handed the same address back — the server's public IP, DNS name and port.
+ * would hand the same address back: the server's public IP, DNS name and port.
  * Applied on top of `sanitizeErrorDetail`, for the public API only.
  */
 export function redactNetworkAddresses(text: string): string {

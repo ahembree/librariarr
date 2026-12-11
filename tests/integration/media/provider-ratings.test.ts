@@ -237,7 +237,8 @@ describe("Phase 1 against the database", () => {
       .toEqual([unrated.id]);
     expect(await ids(ruleToWhere({ id: "r", field: "imdbRating", operator: "isNotNull", value: "", negate: true, condition: "AND" })))
       .toEqual([unrated.id]);
-    expect(high.id).toBeDefined();
+    // The item rated 8 is in the library and in none of the answers above.
+    expect(await ids({ libraryId: lib.id })).toEqual([low.id, high.id, unrated.id].sort());
   });
 });
 

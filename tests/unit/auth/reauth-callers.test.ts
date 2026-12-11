@@ -30,7 +30,7 @@ function walk(dir: string, keep: (file: string) => boolean): string[] {
   });
 }
 
-// ─── Routes ───
+// Routes
 
 const GUARD_CALL = /\b(?:reauthRequired|refuseStoredKeyToNewUrl)\(/;
 // `export async function POST(…)` or `export const POST = withSession(…)`.
@@ -91,7 +91,7 @@ function guardedRoutes(): GuardedRoute[] {
     });
 }
 
-// ─── Client calls ───
+// Client calls
 
 interface Body {
   /** Top-level keys of the `JSON.stringify({ … })` object literal. */
@@ -227,7 +227,7 @@ function routesFor(url: string, routes: GuardedRoute[], allRoutes: string[][]): 
   return routes.filter((r) => best.some((b) => b.join("/") === r.segments.join("/")));
 }
 
-// ─── Which plain-fetch calls cannot reach a check ───
+// Which plain-fetch calls cannot reach a check
 
 /**
  * For a route whose check depends on what the request changes: whether a body

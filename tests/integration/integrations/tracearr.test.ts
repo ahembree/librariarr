@@ -66,7 +66,7 @@ describe("Tracearr integration endpoints", () => {
     await disconnectTestDb();
   });
 
-  // ----- GET /api/integrations/tracearr -----
+  // GET /api/integrations/tracearr
 
   describe("GET /api/integrations/tracearr", () => {
     it("returns 401 without auth", async () => {
@@ -100,7 +100,7 @@ describe("Tracearr integration endpoints", () => {
     });
   });
 
-  // ----- POST /api/integrations/tracearr -----
+  // POST /api/integrations/tracearr
 
   describe("POST /api/integrations/tracearr", () => {
     it("returns 401 without auth", async () => {
@@ -217,7 +217,7 @@ describe("Tracearr integration endpoints", () => {
     });
   });
 
-  // ----- PUT /api/integrations/tracearr/[id] -----
+  // PUT /api/integrations/tracearr/[id]
 
   describe("PUT /api/integrations/tracearr/[id]", () => {
     it("returns 401 without auth", async () => {
@@ -426,7 +426,7 @@ describe("Tracearr integration endpoints", () => {
     });
   });
 
-  // ----- DELETE /api/integrations/tracearr/[id] -----
+  // DELETE /api/integrations/tracearr/[id]
 
   describe("DELETE /api/integrations/tracearr/[id]", () => {
     it("returns 401 without auth", async () => {
@@ -475,7 +475,7 @@ describe("Tracearr integration endpoints", () => {
     });
   });
 
-  // ----- POST /api/integrations/tracearr/[id]/test-connection -----
+  // POST /api/integrations/tracearr/[id]/test-connection
 
   describe("POST /api/integrations/tracearr/[id]/test-connection", () => {
     it("returns 401 without auth", async () => {
@@ -626,7 +626,7 @@ describe("Tracearr integration endpoints", () => {
     });
   });
 
-  // ----- GET /api/integrations/tracearr/[id]/servers -----
+  // GET /api/integrations/tracearr/[id]/servers
 
   describe("GET /api/integrations/tracearr/[id]/servers", () => {
     it("returns 401 without auth", async () => {

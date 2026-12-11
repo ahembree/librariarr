@@ -46,9 +46,10 @@ export class ServerRealtimeConnection {
   private lastSessionsSignature: string | null = null;
 
   /**
-   * An error as text for the log, with the server's token taken out: `ws`
-   * puts the whole socket URL — `?X-Plex-Token=` / `?api_key=` — in the error
-   * it throws for a URL it cannot parse.
+   * An error as text for the log, with the server's token taken out. `ws`
+   * puts the whole socket URL in the error it throws for a URL it cannot
+   * parse; that URL carries no token (`buildRealtimeUrl`), so this is a
+   * backstop.
    */
   private safeError(err: unknown): string {
     return redactRealtimeToken(String(err), this.config.accessToken);
@@ -183,7 +184,7 @@ export class ServerRealtimeConnection {
     // `ForceKeepAlive` prompt is answered: an inbound `KeepAlive` is the
     // server's reply to one of ours (Jellyfin's WebSocketConnection answers
     // every `KeepAlive` it receives with a `KeepAlive`), so answering it too
-    // started a ping-pong at network speed from the first prompt. The
+    // would start a ping-pong at network speed from the first prompt. The
     // interval in `startKeepalive` keeps the socket alive on its own.
     if (this.config.type === "JELLYFIN" || this.config.type === "EMBY") {
       if (isRecord(parsed) && parsed.MessageType === "ForceKeepAlive") {

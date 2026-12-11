@@ -17,7 +17,7 @@ import { completedPlaySql } from "@/lib/media/watch-completion";
 
 const TOP_LIMIT = 10;
 
-export interface WindowTopMovie {
+interface WindowTopMovie {
   id: string;
   title: string;
   year: number | null;
@@ -25,7 +25,7 @@ export interface WindowTopMovie {
   thumbUrl: string | null;
 }
 
-export interface WindowTopGroup {
+interface WindowTopGroup {
   parentTitle: string;
   totalPlays: number;
   thumbUrl: string | null;

@@ -7,8 +7,8 @@ export type SyncLibraryType = "MOVIE" | "SERIES" | "MUSIC";
  * `libraryTypes` names the library types whose rows the run wrote or removed,
  * so a page that shows only another type can skip refetching its whole list.
  * It is a scope, not a figure: it says WHAT may have changed, never how much.
- * Absent means unknown — the run could not say (it touched no library, or it
- * predates the field) — and a receiver then refetches exactly as it always did.
+ * Absent means unknown — the run could not say (it touched no library) — and a
+ * receiver then refetches whatever type it shows.
  */
 // A type alias rather than an interface so it is assignable to the event's
 // `Record<string, unknown>` meta.

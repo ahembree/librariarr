@@ -122,19 +122,35 @@ The **Profile Formats** tab (the first tab) lets you attach guide custom formats
 Profiles you already manage are **always listed** as quick-select chips, so you can jump straight to one without opening the dropdown.
 
 1. Pick a target quality profile (from the dropdown, or a managed-profile chip). The editor splits horizontally: **assigned formats on the left, the add-from list on the right**.
-2. On the left, for a profile you don't manage yet, every guide custom format already scored on that profile is **listed with its current score, highest score first**, so you can see and **override** any of them. For a profile you already manage, the list is exactly your saved assignment — so a format you removed stays removed.
-3. On the right, add more from the guide's custom formats — they're grouped into the guide's own **categories**; expand a category to drill down and click a format to add it. Each is added with the guide's **recommended score** (dropping into its score position), and every score is editable inline.
-4. **Save** to record the assignment, then **Sync** to apply the scores to the profile. Unsaved edits survive switching tabs, and picking another profile asks before discarding them. A saved format the guide has since removed is marked **removed from guide** and dropped on the next save. **Sync is disabled until your edits are saved** (a "Unsaved changes — Save to sync" note appears, with a **Discard** button that reloads the saved assignment), because a sync always applies the last-saved assignment — this prevents Preview showing one thing while Sync applies another.
+2. On the left, review the assigned formats:
+   - For a profile you don't manage yet, every guide custom format already scored on that profile is **listed with its current score, highest score first**, so you can see and **override** any of them.
+   - For a profile you already manage, the list is exactly your saved assignment, so a format you removed stays removed.
+3. On the right, add more from the guide's custom formats.
+   - They're grouped into the guide's own **categories**. Expand a category to drill down and click a format to add it.
+   - Each is added with the guide's **recommended score** (dropping into its score position), and every score is editable inline.
+4. **Save** to record the assignment, then **Sync** to apply the scores to the profile.
+   - Unsaved edits survive switching tabs, and picking another profile asks before discarding them.
+   - A saved format the guide has since removed is marked **removed from guide** and dropped on the next save.
+   - **Sync is disabled until your edits are saved**, because a sync always applies the last-saved assignment. This prevents Preview showing one thing while Sync applies another. A "Unsaved changes — Save to sync" note appears, with a **Discard** button that reloads the saved assignment.
 
 This is an **overlay**: only the scores for the custom formats you attach are changed. Every other part of the profile — its qualities, cutoff, and any other format scores — is left untouched. **Stop managing** removes the assignment; it does not reset any scores already written.
 
 If you rename the profile in the app, the overlay follows it while the profile still carries the overlay's scores (or after a sync has recorded the new name). Otherwise the sync skips the overlay with *"Quality profile … was not found on this instance"* rather than scoring whichever profile now has the old id.
 
-A custom format only scores if it **actually exists in the app**. An assigned format that isn't in the app yet is flagged **not in app** in the list, and both **Preview diff** and the sync report explain it (*"…is not present in this instance — add & sync it to apply its score"*) rather than silently showing no change. To fix it in one step, click **Add** on the flagged row (or **Add all & apply** in the banner): Librariarr creates the missing custom format in the app and then applies the profile's scores — no need to visit the Custom Formats tab first. **Add** is unavailable while you have unsaved changes (save or discard them first), so it never applies edits you haven't saved. Format names are compared case-insensitively, so a format already in the app under a differently-cased name is not "not in app" — take it over from the Custom Formats tab, which asks for confirmation. A format left at score **0** is flagged **no effect**, since a zero score does nothing.
+A custom format only scores if it **actually exists in the app**.
+
+- An assigned format that isn't in the app yet is flagged **not in app** in the list. Both **Preview diff** and the sync report explain it (*"…is not present in this instance — add & sync it to apply its score"*) rather than silently showing no change.
+- To fix it in one step, click **Add** on the flagged row (or **Add all & apply** in the banner). Librariarr creates the missing custom format in the app and then applies the profile's scores, with no need to visit the Custom Formats tab first.
+  - **Add** is unavailable while you have unsaved changes (save or discard them first), so it never applies edits you haven't saved.
+- Format names are compared case-insensitively, so a format already in the app under a differently-cased name is not "not in app". Take it over from the Custom Formats tab, which asks for confirmation.
+- A format left at score **0** is flagged **no effect**, since a zero score does nothing.
 
 ### Quality definitions (sizes)
 
-The per-quality minimum / preferred / maximum file sizes for the app are updated in bulk from the guide's recommended values. Where the guide sets a size to the top of the app's slider (2000 / 1999 MB per minute on Radarr, 1000 / 995 on Sonarr), it is written as **unlimited**, as the app itself stores it, rather than as a hard cap. Because an app always has a quality-definition table, this resource is treated as **Exists — unmanaged** until you opt in.
+The per-quality minimum / preferred / maximum file sizes for the app are updated in bulk from the guide's recommended values.
+
+- Where the guide sets a size to the top of the app's slider (2000 / 1999 MB per minute on Radarr, 1000 / 995 on Sonarr), it is written as **unlimited**, as the app itself stores it, rather than as a hard cap.
+- Because an app always has a quality-definition table, this resource is treated as **Exists — unmanaged** until you opt in.
 
 ### Naming schemes
 
@@ -143,13 +159,25 @@ Naming schemes let you choose recommended file and folder formats:
 - **Radarr** — movie file format and movie folder format.
 - **Sonarr** — series folder, season folder, and standard / daily / anime episode formats.
 
-Pick the variants you want (for example, a Plex- or Jellyfin-flavored layout), then assign and sync. The selection is remembered, and the **Update available** status will flag if the guide changes the chosen variant later. Because every app already has a naming configuration, managing it asks for the same overwrite confirmation as any other existing item. Only variants the guide offers for that app are accepted.
+Pick the variants you want (for example, a Plex- or Jellyfin-flavored layout), then assign and sync.
+
+- The selection is remembered, and the **Update available** status will flag if the guide changes the chosen variant later.
+- Because every app already has a naming configuration, managing it asks for the same overwrite confirmation as any other existing item.
+- Only variants the guide offers for that app are accepted.
 
 ## Renamed items
 
 Managed custom formats and quality profiles are tracked by the app id and name recorded at their last sync as well as by the guide's name. When TRaSH renames one upstream (the guide keeps its id stable), or you rename it in the app, the next sync updates that same item — renaming it to the guide's name — instead of creating a second copy beside it.
 
-An app id on its own is never trusted: the item at that id is only treated as yours while it still has the name Librariarr last gave it, or, if you renamed it in the app, while its contents are still what the sync would write. This matters when the id now belongs to something else — after you point the instance at a different Sonarr/Radarr, or restore the app from an older backup — where trusting the id alone would overwrite and rename one of your own custom formats or profiles. Such an item shows as **Missing in app**, and the next sync creates the guide's copy instead. Changing an instance's URL in **Settings → Integrations** also forgets the recorded ids, so until the next sync each managed item is found by its guide name only.
+An app id on its own is never trusted. The item at that id is only treated as yours in one of two cases:
+
+- It still has the name Librariarr last gave it.
+- You renamed it in the app, and its contents are still what the sync would write.
+
+This matters when the id now belongs to something else: after you point the instance at a different Sonarr/Radarr, or restore the app from an older backup. Trusting the id alone there would overwrite and rename one of your own custom formats or profiles.
+
+- Such an item shows as **Missing in app**, and the next sync creates the guide's copy instead.
+- Changing an instance's URL in **Settings → Integrations** also forgets the recorded ids, so until the next sync each managed item is found by its guide name only.
 
 The trade-off: an item you renamed in the app **and** changed (or whose guide definition changed since the last sync) is no longer recognised, and the sync creates the guide's copy beside it. Rename it back to the guide's name to keep managing the original.
 
@@ -168,7 +196,11 @@ The guide catalog is cached for 6 hours. Click **Refresh** to fetch the latest d
 
 If the guide can't be reached (a GitHub outage, or blocked outbound access), the page keeps your app selected and shows a **guide catalog unavailable** notice with a **Retry** button, rather than a partial or empty list. A failed fetch is never cached, so a later retry loads the complete catalog once the source is reachable again.
 
-The source repository and branch can be overridden with the `TRASH_GUIDES_REPO` (default `TRaSH-Guides/Guides`) and `TRASH_GUIDES_REF` (default `master`) environment variables — useful if you maintain a fork or an internal mirror. Each time the guide is loaded, the branch is resolved to the commit it names at that moment and every file is read from that one commit, so a guide update landing midway can never produce a mix of two revisions; the commit is recorded in System Logs. To stay on a revision you have reviewed, set `TRASH_GUIDES_REF` to a full commit id.
+The source repository and branch can be overridden with the `TRASH_GUIDES_REPO` (default `TRaSH-Guides/Guides`) and `TRASH_GUIDES_REF` (default `master`) environment variables. This is useful if you maintain a fork or an internal mirror.
+
+- Each time the guide is loaded, the branch is resolved to the commit it names at that moment and every file is read from that one commit. A guide update landing midway can never produce a mix of two revisions.
+- The commit is recorded in System Logs.
+- To stay on a revision you have reviewed, set `TRASH_GUIDES_REF` to a full commit id.
 
 <Aside type="tip">
   Librariarr fetches guide files over HTTPS from the public guides repository. If your deployment restricts outbound network access, allow access to `raw.githubusercontent.com` and `api.github.com` (or point the environment variables at a reachable mirror).

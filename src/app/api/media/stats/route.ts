@@ -7,8 +7,8 @@ import { computeLibraryStats } from "@/lib/media/library-stats";
 /**
  * Upper bound only. Every sync, purge and watch-history import that can move
  * these figures calls `invalidateMediaCaches()`, which drops `stats:` outright;
- * at 60 s the dashboard recomputed them (~0.5 s on a large library) on nearly
- * every visit regardless.
+ * at 60 s the dashboard would recompute them on nearly every visit
+ * regardless.
  */
 const STATS_TTL_MS = 10 * 60_000;
 

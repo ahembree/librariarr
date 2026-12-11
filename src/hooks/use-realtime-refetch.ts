@@ -13,7 +13,7 @@ type EventData = Record<string, unknown>;
  */
 export const OWN_EVENT_GRACE_MS = 1500;
 
-export interface SettleOptions {
+interface SettleOptions {
   /**
    * The server announces this request's outcome with one of the events (an
    * Execute that ran something, a detection run that answered). False — a

@@ -9,14 +9,14 @@ import type { Prisma } from "@/generated/prisma/client";
  * Two routes do: the series-scoped one (a show, season or single episode) and
  * the item-scoped one (a movie, a track, or any single item). They differ only
  * in how they resolve WHICH `MediaItem`s are in scope; what a play looks like
- * once resolved is identical, and had to stop being written twice — a column
- * added to one and not the other shows the enriched detail on series pages and
- * silently omits it on movies.
+ * once resolved is identical, so it is written once — a column added to one
+ * and not the other would show the enriched detail on series pages and
+ * silently omit it on movies.
  *
  * Not to be confused with `/api/media/[id]/history`, which answers a different
  * question: a per-user AGGREGATE for one item (username, play count, last
  * played), fetched live from the media server, with no per-play timestamps and
- * none of the Tracearr detail. It is the older view and cannot be reused here.
+ * none of the Tracearr detail. It cannot be reused here.
  */
 
 /** Page size bounds — mirrors /api/media/history so every play list behaves alike. */
@@ -196,8 +196,8 @@ export async function fetchPlayHistory(options: {
 export function parsePlayHistoryPaging(searchParams: URLSearchParams) {
   const page = parsePage(searchParams);
   const rawLimit = parseInt(searchParams.get("limit") ?? String(DEFAULT_PLAY_LIMIT));
-  // Floor at 1 and cap — a negative/zero limit produced LIMIT 0 or a negative
-  // OFFSET (Postgres rejects a negative OFFSET → 500).
+  // Floor at 1 and cap — a negative/zero limit would produce LIMIT 0 or a
+  // negative OFFSET (Postgres rejects a negative OFFSET → 500).
   const limit = Math.max(
     1,
     Math.min(Number.isNaN(rawLimit) ? DEFAULT_PLAY_LIMIT : rawLimit, MAX_PLAY_LIMIT),

@@ -58,7 +58,7 @@ describe("Server enable/disable toggle", () => {
     await disconnectTestDb();
   });
 
-  // ----- PUT /api/servers/[id] with enabled -----
+  // PUT /api/servers/[id] with enabled
 
   describe("PUT /api/servers/[id] — toggle enabled", () => {
     it("disables a server", async () => {
@@ -150,7 +150,7 @@ describe("Server enable/disable toggle", () => {
     });
   });
 
-  // ----- GET /api/servers -----
+  // GET /api/servers
 
   describe("GET /api/servers — includes disabled servers", () => {
     it("returns both enabled and disabled servers", async () => {
@@ -170,7 +170,7 @@ describe("Server enable/disable toggle", () => {
     });
   });
 
-  // ----- POST /api/servers/[id]/sync -----
+  // POST /api/servers/[id]/sync
 
   describe("POST /api/servers/[id]/sync — disabled server", () => {
     it("returns 400 when trying to sync a disabled server", async () => {
@@ -190,7 +190,7 @@ describe("Server enable/disable toggle", () => {
     });
   });
 
-  // ----- GET /api/media/library-types -----
+  // GET /api/media/library-types
 
   describe("GET /api/media/library-types — excludes disabled servers", () => {
     it("excludes library types from disabled servers", async () => {

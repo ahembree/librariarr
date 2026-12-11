@@ -58,9 +58,9 @@ const listGet = withSession(async (session, request: NextRequest) => {
   const { searchParams } = new URL(request.url);
   const serverId = searchParams.get("serverId");
   const withIndex = wantsListIndex(searchParams);
-  // The shared parser, as on the artist listing beside it: this route read
-  // `limit` with a bare parseInt, so `limit=-1` sliced to nothing and answered
-  // `hasMore: true` forever, nothing capped a page, and `offset` was ignored.
+  // The shared parser, as on the artist listing beside it: with a bare
+  // parseInt of `limit`, `limit=-1` slices to nothing and answers
+  // `hasMore: true` forever, nothing caps a page, and `offset` is ignored.
   const { page, limit, skip } = parseListPagination(searchParams, { maxLimit: MAX_GROUPED_LIST_LIMIT });
 
   const sf = await resolveServerFilter(session.userId, serverId, "MUSIC");
@@ -107,25 +107,23 @@ async function loadSortedAlbums(sf: ServerFilter, searchParams: URLSearchParams)
   const sortBy = searchParams.get("sortBy") || "albumTitle";
   const sortOrder = searchParams.get("sortOrder") || "asc";
 
-  // Aggregated in SQL, like the artist and series listings: this loaded every
-  // track — 18 columns and its server through a relation — into Node and
-  // folded them in JS, ~550 ms on a 40k-track library for a listing that keeps
-  // one row per album. The key is the fold's: artist and album, each
-  // lower-cased and trimmed, with the same placeholders for a missing title.
+  // Aggregated in SQL, like the artist and series listings, rather than
+  // loading every track into Node and folding them in JS for a listing that
+  // keeps one row per album. The key is artist and album, each lower-cased
+  // and trimmed, with the same placeholders for a missing title.
   const params: unknown[] = [sf.serverIds];
   const conditions = [`mi.type = 'MUSIC'::"LibraryType"`, `l."mediaServerId" = ANY($1::text[])`];
   if (!sf.isSingleServer) conditions.push(`mi."dedupCanonical" = true`);
   // `escapeLike`: `search` becomes a LIKE pattern, and nothing else escapes
-  // `%` / `_` / `\` — live, `?search=1_ Things` matched "10 Things I Hate
-  // About You" and `?search=%` matched everything (see escape-like.ts).
+  // `%` / `_` / `\` — unescaped, `?search=1_ Things` matches "10 Things I Hate
+  // About You" and `?search=%` matches everything (see escape-like.ts).
   if (search) {
     params.push(escapeLike(search));
     conditions.push(`(mi."albumTitle" ILIKE '%' || $${params.length} || '%' OR mi."parentTitle" ILIKE '%' || $${params.length} || '%')`);
   }
-  // The library filters the Albums tab sends (genre, codec, year, …) were
-  // ignored entirely: the page forwarded every one and this route read only
-  // the search. Applied as the artist listing applies them — the same tab
-  // strip, so the two must agree: Prisma resolves the matching tracks
+  // The library filters the Albums tab sends (genre, codec, year, …), applied
+  // as the artist listing applies them — the same tab strip, so the two must
+  // agree: Prisma resolves the matching tracks
   // (`applyCommonFilters` builds a where with no SQL form here) and every
   // album aggregate runs over those.
   const narrowing: Prisma.MediaItemWhereInput = {};
@@ -158,11 +156,10 @@ async function loadSortedAlbums(sf: ServerFilter, searchParams: URLSearchParams)
       WHERE ${conditions.join("\n        AND ")}`;
   // The album page lists an album by the same key (`albumTitleKeySql`): a
   // blank album title joins the tracks with none under "Unknown Album" there
-  // and on the artist page, where it used to be a card of its own, untitled.
+  // and on the artist page, rather than making an untitled card of its own.
   const albumKey = `${albumArtistKeySql(`mi."parentTitle"`)} || '::' || ${albumTitleKeySql(`mi."albumTitle"`)}`;
   const albumTitleCol = albumTitleDisplaySql(`mi."albumTitle"`);
-  // "First" in track order — album-level fields are the same on every track;
-  // the fold took whichever arrived first, from a query with no ORDER BY.
+  // "First" in track order — album-level fields are the same on every track.
   const trackOrder = `"seasonNumber", "episodeNumber", id`;
   const first = (col: string) => firstNonNullSql(col, trackOrder);
 

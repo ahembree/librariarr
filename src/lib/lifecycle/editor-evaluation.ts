@@ -6,8 +6,8 @@
  * artist scope on (the default) evaluates whole shows or artists; a
  * series-aggregate field forces the series path even with series scope off,
  * members restricted to the matching episodes (evaluated per episode the
- * aggregate reads absent, and the editor showed a different set from the one
- * stored); otherwise items are evaluated one by one, episodes grouped by show.
+ * aggregate reads absent, and the editor would show a different set from the
+ * one stored); otherwise items are evaluated one by one, episodes grouped by show.
  */
 import {
   evaluateLifecycleRules,

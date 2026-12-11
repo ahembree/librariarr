@@ -5,9 +5,7 @@ import { COMPLETED_PLAY_FILTER } from "@/lib/media/watch-completion";
 import { getConditionField } from "@/lib/conditions/fields";
 import type { LifecycleRule, LifecycleRuleGroup } from "@/lib/rules/types";
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 function makeRule(overrides: Partial<LifecycleRule> & Pick<LifecycleRule, "field" | "operator" | "value">): LifecycleRule {
   return { id: "r1", condition: "AND", ...overrides };
@@ -40,9 +38,7 @@ function matched(
   return getMatchedCriteriaForItems(items, rules, "MOVIE");
 }
 
-// ---------------------------------------------------------------------------
 // Field registration
-// ---------------------------------------------------------------------------
 
 describe("watchedByUser field registration", () => {
   it("is registered in CONDITION_FIELDS as enumerable text in 'activity'", () => {
@@ -60,13 +56,11 @@ describe("watchedByUser field registration", () => {
   });
 
   it("has a Phase 1 handler registered in FIELD_HANDLERS", () => {
-    expect(FIELD_HANDLERS.watchedByUser).toBeDefined();
+    expect(FIELD_HANDLERS.watchedByUser).toBeTypeOf("function");
   });
 });
 
-// ---------------------------------------------------------------------------
 // Phase 1 (Prisma WHERE) — handler output shape
-// ---------------------------------------------------------------------------
 
 describe("watchedByUser Phase 1 WHERE clauses", () => {
   const handler = FIELD_HANDLERS.watchedByUser!;
@@ -122,9 +116,7 @@ describe("watchedByUser Phase 1 WHERE clauses", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Phase 2 (in-memory) — evaluation on individual items via watchHistory[]
-// ---------------------------------------------------------------------------
 
 describe("watchedByUser Phase 2 evaluation (individual items)", () => {
   const items = [
@@ -193,9 +185,7 @@ describe("watchedByUser Phase 2 evaluation (individual items)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Phase 2 (in-memory) — series/music aggregate via watchedByUsers[]
-// ---------------------------------------------------------------------------
 
 describe("watchedByUser Phase 2 evaluation (series/music aggregate)", () => {
   const items = [
@@ -242,9 +232,7 @@ describe("watchedByUser Phase 2 evaluation (series/music aggregate)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Safety net — unconfigured / malformed rules must not sweep the library
-// ---------------------------------------------------------------------------
 
 describe("watchedByUser safety guards", () => {
   const items = [withHistory("1", ["alice"]), withHistory("2", [])];

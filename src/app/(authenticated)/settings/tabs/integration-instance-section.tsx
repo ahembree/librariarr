@@ -25,7 +25,7 @@ import { changesConnection, type IntegrationBehavior, type IntegrationInstance }
 import type { IntegrationInstancesState } from "../use-integration-instances";
 
 /** Colours matching the dots on the media-detail Arr cards. */
-export interface IntegrationTypeStyle {
+interface IntegrationTypeStyle {
   text: string;
   dot: string;
   tile: string;

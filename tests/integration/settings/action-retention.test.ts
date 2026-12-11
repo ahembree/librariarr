@@ -31,9 +31,7 @@ afterAll(async () => {
   await disconnectTestDb();
 });
 
-// ---------------------------------------------------------------------------
 // GET /api/settings/action-retention
-// ---------------------------------------------------------------------------
 describe("GET /api/settings/action-retention", () => {
   it("returns 401 when not authenticated", async () => {
     const res = await callRoute(GET);
@@ -60,9 +58,7 @@ describe("GET /api/settings/action-retention", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // PUT /api/settings/action-retention
-// ---------------------------------------------------------------------------
 describe("PUT /api/settings/action-retention", () => {
   it("returns 401 when not authenticated", async () => {
     const res = await callRoute(PUT, {

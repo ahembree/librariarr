@@ -3,9 +3,7 @@ import { getMatchedCriteriaForItems } from "@/lib/rules/lifecycle-engine";
 import type { ArrMetadata, ArrDataMap } from "@/lib/rules/lifecycle-engine";
 import type { LifecycleRule, LifecycleRuleGroup } from "@/lib/rules/types";
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 function makeRule(overrides: Partial<LifecycleRule> & Pick<LifecycleRule, "field" | "operator" | "value">): LifecycleRule {
   return { id: "r1", condition: "AND", ...overrides };
@@ -38,9 +36,7 @@ function makeArrMeta(overrides?: Partial<ArrMetadata>): ArrMetadata {
   };
 }
 
-// ---------------------------------------------------------------------------
 // Series aggregate date fields
-// ---------------------------------------------------------------------------
 
 describe("latestEpisodeViewDate", () => {
   const items = [
@@ -190,9 +186,7 @@ describe("lastEpisodeAiredAt", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Series aggregate numeric fields
-// ---------------------------------------------------------------------------
 
 describe("availableEpisodeCount", () => {
   const items = [
@@ -295,9 +289,7 @@ describe("watchedEpisodePercentage", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // SERIES type uses TVDB for Arr lookup
-// ---------------------------------------------------------------------------
 
 describe("SERIES type Arr lookup uses TVDB", () => {
   it("looks up arr data by TVDB ID for SERIES", () => {
@@ -320,9 +312,7 @@ describe("SERIES type Arr lookup uses TVDB", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // MUSIC type uses MUSICBRAINZ for Arr lookup
-// ---------------------------------------------------------------------------
 
 describe("MUSIC type Arr lookup uses MUSICBRAINZ", () => {
   it("looks up arr data by MUSICBRAINZ ID for MUSIC", () => {
@@ -343,9 +333,7 @@ describe("MUSIC type Arr lookup uses MUSICBRAINZ", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // Negate flag on series aggregate fields
-// ---------------------------------------------------------------------------
 
 describe("Negate flag on series aggregate fields", () => {
   it("negate inverts watchedEpisodePercentage greaterThan", () => {

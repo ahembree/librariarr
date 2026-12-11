@@ -8,13 +8,14 @@ import { loadSeerrMetadata } from "@/lib/integrations/instance-metadata";
  * Every integration type's instances in one request:
  * `{ sonarr, radarr, lidarr, seerr, tracearr }`, each list exactly what
  * `GET /api/integrations/<type>` answers (`instances`, sanitized, newest
- * first). The Query page and the rule editor fetched the lists one route each.
+ * first), so the Query page and the rule editor need not fetch the lists one
+ * route each.
  *
  * `?withMetadata=1` adds `seerrUsers`: every requester name across the ENABLED
- * Seerr instances — the "Requested By" values, which those pages then fetched
- * from each instance's metadata route one after another. Read through the
- * same per-instance cache that route uses; an instance that cannot be read
- * adds no names, as the pages treated a failed fetch.
+ * Seerr instances — the "Requested By" values, which those pages would
+ * otherwise fetch from each instance's metadata route one after another. Read
+ * through the same per-instance cache that route uses; an instance that cannot
+ * be read adds no names.
  */
 export const GET = withSession(async (session, request: NextRequest) => {
   const userId = session.userId;

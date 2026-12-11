@@ -400,7 +400,7 @@ describe("GET /api/auth/sso/forward — strict CSRF + manual link", () => {
     expect(getMockSession().isLoggedIn).toBe(false);
   });
 
-  // ── Identity-claim sanitization ─────────────────────────────────────
+  // Identity-claim sanitization
   //
   // The reverse proxy is an external trust boundary. The route runs
   // Remote-Email and Remote-Name through the shared sanitizer. Control

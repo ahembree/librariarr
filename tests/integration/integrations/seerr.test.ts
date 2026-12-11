@@ -53,7 +53,7 @@ describe("Seerr integration endpoints", () => {
     await disconnectTestDb();
   });
 
-  // ----- GET /api/integrations/seerr -----
+  // GET /api/integrations/seerr
 
   describe("GET /api/integrations/seerr", () => {
     it("returns 401 without auth", async () => {
@@ -83,7 +83,7 @@ describe("Seerr integration endpoints", () => {
     });
   });
 
-  // ----- POST /api/integrations/seerr -----
+  // POST /api/integrations/seerr
 
   describe("POST /api/integrations/seerr", () => {
     it("returns 401 without auth", async () => {
@@ -228,7 +228,7 @@ describe("Seerr integration endpoints", () => {
     });
   });
 
-  // ----- PUT /api/integrations/seerr/[id] -----
+  // PUT /api/integrations/seerr/[id]
 
   describe("PUT /api/integrations/seerr/[id]", () => {
     it("returns 401 without auth", async () => {
@@ -372,7 +372,7 @@ describe("Seerr integration endpoints", () => {
     });
   });
 
-  // ----- DELETE /api/integrations/seerr/[id] -----
+  // DELETE /api/integrations/seerr/[id]
 
   describe("DELETE /api/integrations/seerr/[id]", () => {
     it("returns 401 without auth", async () => {
@@ -440,7 +440,7 @@ describe("Seerr integration endpoints", () => {
     });
   });
 
-  // ----- POST /api/integrations/seerr/test -----
+  // POST /api/integrations/seerr/test
 
   describe("POST /api/integrations/seerr/test", () => {
     it("returns 401 without auth", async () => {

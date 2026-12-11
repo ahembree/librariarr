@@ -12,11 +12,10 @@ const MAX_LIST_DEPTH = 3;
  * nested a few levels down, as the lifecycle listings nest theirs
  * (`{ groups: [{ items }] }`, `{ ruleMatches: [{ items }] }`).
  *
- * Serialising a whole library in one call held the process for hundreds of
- * milliseconds — measured against the production build while a 40k-track list
- * was built, a request to `/api/health` waited 0.7–1.1 s, and every poster on
- * the screen that asked for it waited the same. The output is identical to
- * `JSON.stringify(body)`: same keys in the same order, same values.
+ * Serialising a whole library in one call holds the process for hundreds of
+ * milliseconds, and every other request (a health check, each poster on the
+ * screen) waits that long. The output is identical to `JSON.stringify(body)`:
+ * same keys in the same order, same values.
  */
 export async function stringifyYielding(body: unknown): Promise<string> {
   const chunks: string[] = [];
@@ -29,9 +28,9 @@ export async function stringifyYielding(body: unknown): Promise<string> {
  * `stringifyYielding`, handed to `write` a piece at a time instead of joined:
  * the pieces, concatenated, are exactly `JSON.stringify(body)`. For a writer
  * that sends them straight on (the NDJSON progress streams), the whole
- * document never exists as one string — joining a 30 MB preview result held
+ * document never exists as one string — joining a large preview result holds
  * its slices and the joined copy at once, nearly doubling the request's peak
- * memory against a 2 GB heap.
+ * memory.
  */
 export async function writeJsonYielding(body: unknown, write: (chunk: string) => void): Promise<void> {
   const text = leafJson(body, MAX_LIST_DEPTH);
@@ -102,7 +101,7 @@ function yieldToEventLoop(): Promise<void> {
 /**
  * `rows.map(fn)` a slice at a time, letting the event loop through between
  * slices — for shaping a whole library into its response rows, which on a
- * large one holds the process as long as serialising it did.
+ * large one holds the process as long as serialising it does.
  */
 export async function mapInSlices<T, U>(rows: readonly T[], fn: (row: T) => U): Promise<U[]> {
   const out: U[] = new Array(rows.length);
@@ -129,9 +128,9 @@ async function writeList(rows: unknown[], write: (chunk: string) => void): Promi
  * The response is sent uncompressed: Next.js gzips it on the way out. Since
  * 16.4.5 Next.js drops a Route Handler's own `Content-Encoding` and
  * `Content-Length` headers (GHSA-pc58-hwjq-p385) and, since 16.4.6, compresses
- * Route Handler responses itself — a body gzipped here left the server
+ * Route Handler responses itself — a body gzipped here leaves the server
  * gzipped twice under a single `Content-Encoding: gzip`, and the browser's
- * `response.json()` read compressed bytes. `request` is kept for the callers'
+ * `response.json()` reads compressed bytes. `request` is kept for the callers'
  * signature.
  *
  * The serialisation is the same `JSON.stringify`, so a BigInt still has to be

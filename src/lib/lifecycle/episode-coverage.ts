@@ -5,19 +5,19 @@
  * A show's match is stored against one representative episode, and that
  * representative moves: with series scope off it is the lowest-id episode that
  * matches now, so once it stops matching (upgraded, say) the next one stands
- * in. Keyed on the representative, an action settled under the old one no
- * longer counted and the new representative's action repeated it on every
- * episode it had already covered. Coverage is therefore read per episode, from
+ * in. Keyed on the representative, an action settled under the previous one
+ * would not count, and the new representative's action would repeat it on every
+ * episode already covered. Coverage is therefore read per episode, from
  * every settled action of the rule set with the same configuration, wherever
  * it is stored.
  *
  * It is also what decides a whole-series action: one is suppressed only when
  * the settled actions covered every episode the show matches now. Suppressed
  * by any settled action on the same representative, a rule set switched to
- * series scope after an episode-scoped action had run on a few episodes never
- * scheduled the series action at all. The price is that a whole-series action
- * runs once more when an episode it never covered starts matching, which
- * repeats an Unmonitor or Search on a series already in that state.
+ * series scope after an episode-scoped action ran on a few episodes would
+ * never schedule the series action at all. The price is that a whole-series
+ * action runs once more when an episode it never covered starts matching,
+ * which repeats an Unmonitor or Search on a series already in that state.
  */
 export interface EpisodeCoverage {
   /** Every episode a settled action acted on. */
@@ -61,8 +61,8 @@ export function uncoveredEpisodes(
  * Pending row shows. A scheduled action shows the members it was scheduled
  * with, so it acts on those still matching (as the scheduled executor does); an
  * estimated row shows the members no settled action of the same configuration
- * has covered. Acting on every current member instead repeated the action on
- * episodes the row did not list.
+ * has covered. Acting on every current member instead would repeat the action
+ * on episodes the row does not list.
  */
 export function episodesToExecute(
   matchItemId: string,

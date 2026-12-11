@@ -68,7 +68,7 @@ type SeriesAggregate<E extends AggregableEpisode> = Omit<E, "fileSize"> & {
 };
 
 /**
- * Group episodes by `libraryId::parentTitle` and roll each group up into a
+ * Group episodes by `libraryId::seriesKey` and roll each group up into a
  * single representative record with computed series-level fields. Episode
  * lists are sorted by `id` for stable representative selection across syncs.
  */
@@ -202,10 +202,10 @@ export function aggregateEpisodesIntoSeries<E extends AggregableEpisode>(
  * shape (`matchIdentityChange`, `isGroupSnapshot`, the action's title
  * snapshot), so the records the engines return keep it. "Artist / Series"
  * (`parentTitle`) means the series name or the artist, though, so a group
- * answers it with its own name. Read as NULL it made `parentTitle equals "X"`
+ * answers it with its own name. Read as NULL, `parentTitle equals "X"` would
  * match no show, and every negated form (Not Equals, Not Contains, a NOT group)
- * match every show and artist — on a Delete from Sonarr / Lidarr rule set,
- * everything else the rules selected.
+ * would match every show and artist — on a Delete from Sonarr / Lidarr rule
+ * set, everything else the rules selected.
  */
 export function withGroupParentTitle<T extends { title?: unknown }>(
   record: T,
@@ -230,12 +230,12 @@ const SERIES_AGGREGATE_FIELDS = CONDITION_FIELDS.filter((f) => f.isSeriesAggrega
 // A show (its episodes) or an artist (its tracks) evaluated as a whole is ONE
 // record. Some of its fields have a value for the whole group; every other
 // per-item field (resolution, codecs, year, genres, duration, …) has one value
-// per member and none for the group. Reading those off a single representative
-// member (the lowest id) made "Resolution = 4K" match a show only when its
-// first episode was 4K. A group matches a rule when at least ONE member
-// satisfies the whole rule, each member seen as the group record carrying that
-// member's own values for those fields. NOT forms follow: "NOT Genre =
-// Anime" matches a show with at least one episode whose genres leave it out.
+// per member and none for the group. Read off a single representative member
+// (the lowest id), "Resolution = 4K" would match a show only when its first
+// episode is 4K. So a group matches a rule when at least ONE member satisfies
+// the whole rule, each member seen as the group record carrying that member's
+// own values for those fields. NOT forms follow: "NOT Genre = Anime" matches a
+// show with at least one episode whose genres leave it out.
 //
 // Every per-member field is a criterion of one episode or track, which is not
 // allowed at series or artist scope at all (`groupScopeViolation`,
@@ -298,14 +298,15 @@ export function isGroupValueField(field: string): boolean {
  * — Matched By Rule Set, Has Pending Action, Server Count. Each episode or
  * track has its own (a rule set matched it, an action is pending on it, it is
  * on so many servers). Folded into one value for the group — matched if any
- * member was, pending if any was, the highest count — they let one episode
- * decide for the whole show: "Matched By Rule Set = X" with Delete from Sonarr
- * deleted a show one episode of which X matched. A group matches only when the
- * rule holds for every member, each read with its own values for these fields
- * and the group's values for everything else (`matchGroupThroughMembers`). The
- * protective forms read as they did folded: "NOT Matched By Rule Set = Keep"
- * still leaves out a show any episode of which Keep matched, and "Has Pending
- * Action = false" one with any pending episode.
+ * member was, pending if any was, the highest count — they would let one
+ * episode decide for the whole show: "Matched By Rule Set = X" with Delete from
+ * Sonarr would delete a show one episode of which X matched. A group matches
+ * only when the rule holds for every member, each read with its own values for
+ * these fields and the group's values for everything else
+ * (`matchGroupThroughMembers`). The protective forms read as a folded value
+ * would: "NOT Matched By Rule Set = Keep" leaves out a show any episode of
+ * which Keep matched, and "Has Pending Action = false" one with any pending
+ * episode.
  */
 export function isEveryMemberField(field: string): boolean {
   return isCrossSystemField(field);
@@ -472,11 +473,11 @@ export function readsEpisodeValues(groups: ConditionGroup[]): boolean {
  * per episode: the show is a match when at least one episode passes on its
  * own, and its members are exactly those episodes. The aggregate conditions
  * pass or fail alike for every episode and the per-episode conditions filter.
- * The show's own record is no gate: it read every per-episode field off its
- * representative episode, so "Available Episode Count ≥ 20 and Resolution =
- * 4K" missed a show whose first episode is 1080p and the others 4K. A show
- * with no such episode is not a match, even one passing only as a whole (a
- * summed file size, say).
+ * The show's own record is no gate: it reads every per-episode field off its
+ * representative episode, so gating on it would make "Available Episode Count
+ * ≥ 20 and Resolution = 4K" miss a show whose first episode is 1080p and the
+ * others 4K. A show with no such episode is not a match, even one passing only
+ * as a whole (a summed file size, say).
  *
  * `matches(episode, seriesFields)` evaluates one episode with the caller's
  * evaluator, `seriesFields` spread last onto the episode's record. With

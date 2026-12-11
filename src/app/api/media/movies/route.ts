@@ -93,8 +93,8 @@ const listGet = withSession(async (session, request: NextRequest) => {
   };
 
   // `escapeLike`: `search` becomes a LIKE pattern, and nothing else escapes
-  // `%` / `_` / `\` — live, `?search=1_ Things` matched "10 Things I Hate
-  // About You" and `?search=%` matched everything (see escape-like.ts).
+  // `%` / `_` / `\` — unescaped, `?search=1_ Things` matches "10 Things I Hate
+  // About You" and `?search=%` matches everything (see escape-like.ts).
   if (search) where.title = { contains: escapeLike(search), mode: "insensitive" };
   if (startsWith) applyStartsWithFilter(where, "title", startsWith);
   const [genreSpellings, resolutionSpellings] = await Promise.all([

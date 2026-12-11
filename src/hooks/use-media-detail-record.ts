@@ -51,8 +51,8 @@ export interface MediaDetailRecord {
 const DEFAULT_TICK_ON: readonly AppEventType[] = ["sync:completed"];
 
 /**
- * A media detail page's record (`/api/media/[id]`) — what the seven detail
- * pages each loaded the same way: everything else the page needs by id
+ * A media detail page's record (`/api/media/[id]`), loaded the same way by
+ * all seven detail pages: everything else the page needs by id
  * started beside it (`prefetchMediaDetail`, once per id, so a refetch on a
  * sync tick does not start requests the mounted cards will never take), the
  * record read through the prefetch store, and a slower answer for an earlier

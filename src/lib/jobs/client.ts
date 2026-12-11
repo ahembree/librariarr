@@ -85,14 +85,14 @@ export async function enqueueJob(
  * with the new spec's. A sync the user requested from Settings is queued at
  * `REQUESTED_SYNC_PRIORITY` under `sync:<serverId>` — the same key the
  * scheduler, the realtime layer and the incremental-sync fallback use at the
- * default 0 — so any of them firing while it waited demoted it back behind
+ * default 0 — so any of them firing while it waits would demote it back behind
  * every background job already queued. Keeps the queued job's priority when it
  * is the more urgent one.
  *
- * Best-effort: a failed lookup enqueues with the caller's spec unchanged, as
- * before, rather than failing the enqueue. The lookup and the add are not
- * atomic, which only matters if a more urgent job is queued under the same key
- * in between — the same outcome the replace had without this.
+ * Best-effort: a failed lookup enqueues with the caller's spec unchanged
+ * rather than failing the enqueue. The lookup and the add are not atomic,
+ * which only matters if a more urgent job is queued under the same key in
+ * between — the outcome a plain replace has.
  */
 async function keepQueuedPriority(spec: TaskSpec | undefined): Promise<TaskSpec | undefined> {
   if (!spec?.jobKey) return spec;
@@ -117,8 +117,9 @@ async function keepQueuedPriority(spec: TaskSpec | undefined): Promise<TaskSpec 
  * the deferred server-wide refresh for its per-library jobs; the realtime
  * manager queues `incremental: true` under the same key after a finished
  * playback. graphile-worker's default `replace` mode overwrites the queued
- * payload, so a play finishing while the full replace waited turned it into an
- * append, and the plays the server had since deleted were never reconciled.
+ * payload, so a play finishing while the full replace waits would turn it into
+ * an append, and the plays the server has since deleted would never be
+ * reconciled.
  * The full replace re-reads every play, the new one included, so the incoming
  * enqueue keeps it and drops `incremental`.
  *

@@ -2,12 +2,11 @@
  * Whether a `sync:completed` event can have changed what a library view shows.
  * Client-safe.
  *
- * Every library page refetched its whole list on every completed sync — a
- * Movies page re-pulled tens of thousands of rows because a music library on
- * another server synced. The event's meta now names the server and, when the
- * run knows, the library types it wrote (`SyncCompletedMeta`); a view whose
- * type is not among them, or that shows one server other than the one synced,
- * keeps its list.
+ * Refetching on every completed sync would have a Movies page read its list
+ * again because a music library on another server synced. The event's meta
+ * names the server and, when the run knows, the library types it wrote
+ * (`SyncCompletedMeta`); a view whose type is not among them, or that shows
+ * one server other than the one synced, keeps its list.
  *
  * Absent meta always means "refetch": an older server, a run that could not
  * say what it touched, and a reconnect's resync (which calls every subscriber

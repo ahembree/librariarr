@@ -587,7 +587,10 @@ describe("scheduleActionsForRuleSet", () => {
     );
 
     expect(existingActionsWhere().OR).toEqual([{ status: "PENDING" }]);
-    expect(mockPrisma.lifecycleAction.createMany).toHaveBeenCalled();
+    expect(mockPrisma.lifecycleAction.createMany).toHaveBeenCalledExactlyOnceWith({
+      data: [expect.objectContaining({ mediaItemId: "item1", ruleSetId: "rs1", actionType: "DELETE_RADARR" })],
+      skipDuplicates: true,
+    });
   });
 
   it("blocks re-scheduling when a completed action has an identical config", async () => {
@@ -1144,7 +1147,14 @@ describe("processLifecycleRules", () => {
     await processLifecycleRules("u1");
 
     expect(mockFetchArrMetadata).toHaveBeenCalledWith("u1", "MOVIE", undefined, null, { customFormatScores: false });
-    expect(mockDetectAndSaveMatches).toHaveBeenCalled();
+    // Detection evaluates against what was fetched: the Arr data, no Seerr data.
+    expect(mockDetectAndSaveMatches).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: "rs1" }),
+      ["s1"],
+      {},
+      undefined,
+      false,
+    );
   });
 
   it("fetches Seerr metadata once per type across rule sets", async () => {
@@ -2163,7 +2173,11 @@ describe("executeLifecycleActions", () => {
 
     await executeLifecycleActions("u1");
 
-    expect(mockSendDiscordNotification).toHaveBeenCalled();
+    expect(mockSendDiscordNotification).toHaveBeenCalledExactlyOnceWith("https://discord.com/webhook/123", {
+      username: "Bot",
+      avatar_url: undefined,
+      embeds: [{ title: "Success" }],
+    });
     expect(mockBuildSuccessSummaryEmbed).toHaveBeenCalledWith(
       "Test",
       "UNMONITOR_RADARR",

@@ -81,10 +81,9 @@ export const PUT = withSession(async (
 
   // When scheduleType is sent, rewrite the whole date/time definition. When it
   // is NOT sent, apply only the individually-provided fields against the
-  // existing type — so editing just the times of a recurring schedule persists
-  // (previously those fields were silently dropped), while a toggle-only body
-  // ({ enabled }) still changes nothing else. (A blanket unconditional rewrite
-  // was the original bug: it nulled the date/time columns on every partial PUT.)
+  // existing type — so editing just the times of a recurring schedule persists,
+  // while a toggle-only body ({ enabled }) changes nothing else. (A blanket
+  // unconditional rewrite would null the date/time columns on every partial PUT.)
   const scheduleTypeFields =
     scheduleType !== undefined
       ? {

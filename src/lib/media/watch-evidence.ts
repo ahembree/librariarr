@@ -41,9 +41,9 @@ export async function markWatchHistoryEstablished(serverIds: string[]): Promise<
 /**
  * Withdraw that record — the server's history is no longer known.
  *
- * **Every path that destroys watch history in bulk has to call this**, not just
- * the one it was written for. `WatchHistory.mediaItem` is a required FK with
- * `onDelete: Cascade`, so the rows are destroyed by more than the obvious
+ * **Every path that destroys watch history in bulk has to call this.**
+ * `WatchHistory.mediaItem` is a required FK with `onDelete: Cascade`, so the
+ * rows are destroyed by more than the obvious
  * route: changing a server's watch-history source (the `/api/servers/[id]` PUT,
  * which deletes them directly), purging a library or a whole media type,
  * disabling a server with `deleteData`, and restoring a backup (which
@@ -88,7 +88,7 @@ export async function invalidateServersWithoutWatchHistory(): Promise<number> {
  * `restartTracearrBackfillWithoutPlays`). Destroying a server's rows does not
  * touch `tracearrBackfillComplete`, and once that is true only the one-hour
  * forward pass runs — so the purged items' plays, which Tracearr still holds,
- * were never imported again and the items read as never watched.
+ * would never be imported again and the items would read as never watched.
  *
  * Moving the resume cursor to now (rather than clearing it) is what restarts
  * the walk from the top while other rows remain: with no cursor the walk

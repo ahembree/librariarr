@@ -65,13 +65,13 @@ export function parseStreamCountFilters(params: URLSearchParams): StreamCountFil
  * Which of `ids` satisfy every condition — in one statement, with the ids as a
  * single array parameter.
  *
- * This used to collect the id of EVERY item on the install whose streams
- * matched (no scope, episodes and tracks included) and add `id IN (<them>)` to
- * the list query: past ~32k ids that is more bind parameters than the
- * database takes, and `?audioStreamCountConditions=gte:1` answered 500 on any
- * install with that many items carrying an audio track. Counting from the
- * items with a LEFT JOIN also lets an item with no stream rows at all count as
- * 0 tracks, where the old GROUP BY over `MediaStream` never saw it.
+ * Collecting the id of EVERY item whose streams match and adding
+ * `id IN (<them>)` to the list query cannot work: past ~32k ids that is more
+ * bind parameters than the database takes, so
+ * `?audioStreamCountConditions=gte:1` would answer 500 on any install with
+ * that many items carrying an audio track. Counting from the items with a
+ * LEFT JOIN also lets an item with no stream rows at all count as 0 tracks,
+ * where a GROUP BY over `MediaStream` never sees it.
  */
 export async function filterIdsByStreamCounts(
   db: PrismaClient,

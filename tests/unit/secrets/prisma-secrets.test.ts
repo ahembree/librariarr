@@ -17,7 +17,13 @@ const sealed = (field: string, value: string) => encryptStoredSecret(field, valu
 describe("the client's data model", () => {
   it("is exposed the way the extension reads it", () => {
     const dataModel = Reflect.get(client, "_runtimeDataModel") as { models: Record<string, { fields: Obj[] }> };
-    for (const model of Object.keys(ENCRYPTED_FIELDS)) expect(dataModel.models[model], model).toBeDefined();
+    for (const [model, fields] of Object.entries(ENCRYPTED_FIELDS)) {
+      for (const name of fields) {
+        expect(dataModel.models[model]?.fields, `${model}.${name}`).toContainEqual(
+          expect.objectContaining({ name, kind: "scalar", type: "String" }),
+        );
+      }
+    }
     expect(dataModel.models.Library.fields).toContainEqual(
       expect.objectContaining({ name: "mediaServer", kind: "object", type: "MediaServer" }),
     );

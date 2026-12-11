@@ -160,11 +160,11 @@ export function resolveMediaResolution(
  * `expr` is the column expression to label (e.g. `mi.resolution`). It
  * mirrors the TS function step for step — lower-case, drop the FIRST `p`,
  * look the result up, else read the leading digits the way `parseInt` does
- * (`"1080i"` → 1080, `"abc"` → none) — because two hand-copied CASEs used to
- * live in the series routes and drifted from it and from each other (one had
- * 1080/720/480 cut-offs against the helper's 900/600/300, so a show's chips
- * disagreed with its seasons'). `tests/integration/media/resolution-label-sql.test.ts`
- * runs this CASE against the TS function over the same inputs. Like the TS
+ * (`"1080i"` → 1080, `"abc"` → none) — because a hand-copied CASE in a route
+ * drifts from it and from the other copies (1080/720/480 cut-offs against the
+ * helper's 900/600/300 make a show's chips disagree with its seasons').
+ * `tests/integration/media/resolution-label-sql.test.ts` runs this CASE
+ * against the TS function over the same inputs. Like the TS
  * function, its numeric cut-offs differ from the stored-value `DIMENSION_TIERS`.
  */
 export function resolutionLabelSql(expr: string): string {

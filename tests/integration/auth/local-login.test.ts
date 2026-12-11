@@ -361,7 +361,7 @@ describe("POST /api/auth/local/login", () => {
     expect(mockReserve).not.toHaveBeenCalled();
   });
 
-  // ── Auth-bypass-prevention gate ─────────────────────────────────────
+  // Auth-bypass-prevention gate
   //
   // The login page hides the local form when the admin disables local auth
   // OR when SSO is active. Without these server-side checks, a direct POST
@@ -452,7 +452,7 @@ describe("POST /api/auth/local/login", () => {
 
       const body = await expectJson<{ authenticated: boolean }>(response, 200);
       expect(body.authenticated).toBe(true);
-      expect(mockCompare).toHaveBeenCalled();
+      expect(mockCompare).toHaveBeenCalledExactlyOnceWith("correct", "hashed_correct");
     } finally {
       if (originalOverride === undefined) {
         delete process.env.SSO_DISABLE_OVERRIDE;

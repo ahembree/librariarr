@@ -63,8 +63,8 @@ export async function cleanupOldActions(): Promise<void> {
   // completes an action by updating its PENDING row, so `createdAt` is the
   // detection run that scheduled it — `actionDelayDays` (up to 365) earlier.
   // Keyed on it, every action of a rule set whose delay is at least the
-  // retention ("delete 30 days after it matches" against the default 30) was
-  // purged within 15 minutes of running: its history row, the failure the
+  // retention ("delete 30 days after it matches" against the default 30) would
+  // be purged within 15 minutes of running: its history row, the failure the
   // user should see and retry, the bytes the deletion stats count, and the
   // completed row that stops a non-destructive action re-firing. Only a row
   // that never recorded a run time falls back to `createdAt`.
@@ -90,11 +90,11 @@ export const SYNC_JOB_RETENTION_DAYS = 30;
 
 /**
  * Drop finished sync jobs that are both old and beyond each server's newest
- * `SYNC_JOB_KEEP_PER_SERVER`. Nothing pruned them, so every reader of the
- * table — `/api/sync/status` sorts the recent finished jobs, the server list
- * reads each server's newest — worked over a history that only ever grew
- * (a sync per server per scheduled run, plus one per library change that
- * fell back, plus every manual one). A PENDING or RUNNING row is never
+ * `SYNC_JOB_KEEP_PER_SERVER`. Unpruned, every reader of the table —
+ * `/api/sync/status` sorts the recent finished jobs, the server list reads
+ * each server's newest — works over a history that only ever grows (a sync
+ * per server per scheduled run, plus one per library change that falls
+ * back, plus every manual one). A PENDING or RUNNING row is never
  * touched: it is a sync someone is waiting on.
  */
 export async function pruneSyncJobs(now: Date = new Date()): Promise<number> {
@@ -142,9 +142,10 @@ const syncServer: Task = async (payload) => {
   // alongside the queue serialization and the sync engine's own semaphore).
   // RUNNING only: a PENDING row is a queued sync waiting for its job — usually
   // this very job, whose row the sync route created at enqueue time — and the
-  // run below claims it. Counting PENDING here made every such job skip itself.
-  // A RUNNING row whose run has died (its terminal write threw) is closed
-  // first: counted, it skipped every later sync of the server until a restart.
+  // run below claims it. Counting PENDING here would make every such job skip
+  // itself. A RUNNING row whose run has died (its terminal write threw) is
+  // closed first: counted, it would skip every later sync of the server until
+  // a restart.
   await closeDeadSyncJobs(serverId);
   const running = await prisma.syncJob.findFirst({
     where: { mediaServerId: serverId, status: "RUNNING" },
@@ -226,22 +227,6 @@ const syncWatchHistoryTask: Task = async (payload) => {
 };
 
 /**
- * One time-sliced slice of a server's Tracearr history backfill.
- *
- * Tracearr serves history newest-first, so importing a server's archive means
- * walking backwards page by page — ~1,600 pages for a 160k-play library. That
- * cannot live in a request (it dies with the tab, and the progress stream caps
- * at 30 minutes) and it cannot be one long job either, because `MAIN_QUEUE` is
- * serial and an hours-long job would block every sync and lifecycle run behind
- * it.
- *
- * So each run takes a bounded slice and re-enqueues itself if there is more to
- * do. All the resume state lives in the database — the imported rows establish
- * the boundary and `MediaServer.tracearrBackfillComplete` records whether the
- * walk ever reached the end — so a slice that dies to a restart, a deploy or a
- * crash simply picks up from the oldest play it managed to import.
- */
-/**
  * How long a PENDING SyncJob row counts as "a requested sync is waiting".
  * Bounded so a row whose job was lost (nothing claims it) cannot shrink every
  * later backfill slice to one page forever.
@@ -265,6 +250,22 @@ async function requestedSyncWaiting(): Promise<boolean> {
   return waiting !== null;
 }
 
+/**
+ * One time-sliced slice of a server's Tracearr history backfill.
+ *
+ * Tracearr serves history newest-first, so importing a server's archive means
+ * walking backwards page by page — ~1,600 pages for a 160k-play library. That
+ * cannot live in a request (it dies with the tab, and the progress stream caps
+ * at 30 minutes) and it cannot be one long job either, because `MAIN_QUEUE` is
+ * serial and an hours-long job would block every sync and lifecycle run behind
+ * it.
+ *
+ * So each run takes a bounded slice and re-enqueues itself if there is more to
+ * do. All the resume state lives in the database — the imported rows establish
+ * the boundary and `MediaServer.tracearrBackfillComplete` records whether the
+ * walk ever reached the end — so a slice that dies to a restart, a deploy or a
+ * crash simply picks up from the oldest play it managed to import.
+ */
 const tracearrBackfill: Task = async (payload) => {
   const { serverId } = payload as SyncWatchHistoryPayload;
 

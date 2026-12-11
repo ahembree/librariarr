@@ -2,7 +2,7 @@ import type { DashboardLayout } from "@/lib/dashboard/card-registry";
 import type { ChipColorMap } from "@/lib/theme/chip-colors";
 import type { ShellSettings } from "@/lib/settings/shell-settings-types";
 
-export type SaveOutcome = "saved" | "conflict" | "failed";
+type SaveOutcome = "saved" | "conflict" | "failed";
 
 /**
  * The client's copy of the display settings the server layout read.

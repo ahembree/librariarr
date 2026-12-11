@@ -1,5 +1,5 @@
 /** Figures the dashboard's lifecycle pipeline zone renders. */
-export interface PipelineData {
+interface PipelineData {
   ruleTotal: number;
   ruleEnabled: number;
   matchCount: number;
@@ -13,8 +13,8 @@ export interface PipelineData {
 /**
  * The zone's whole state after one load. Each load replaces it entirely, so a
  * load that succeeds after a failed one clears the failure — kept as separate
- * flags, the error was set on failure and never cleared, and the zone went on
- * saying it couldn't load over figures it had since fetched.
+ * flags, an error set on failure can outlive it, and the zone goes on saying
+ * it couldn't load over figures it has since fetched.
  */
 export type PipelineState =
   | { status: "failed" }

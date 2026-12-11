@@ -71,9 +71,7 @@ async function createRecurringSchedule(overrides?: Record<string, unknown>) {
   });
 }
 
-// ---------------------------------------------------------------------------
 // GET /api/tools/blackout
-// ---------------------------------------------------------------------------
 describe("GET /api/tools/blackout", () => {
   it("returns 401 without auth", async () => {
     const res = await callRoute(GET);
@@ -102,9 +100,7 @@ describe("GET /api/tools/blackout", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // POST /api/tools/blackout
-// ---------------------------------------------------------------------------
 describe("POST /api/tools/blackout", () => {
   it("returns 401 without auth", async () => {
     const res = await createOneTimeSchedule();
@@ -329,9 +325,7 @@ describe("POST /api/tools/blackout", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // PUT /api/tools/blackout/[id]
-// ---------------------------------------------------------------------------
 describe("PUT /api/tools/blackout/[id]", () => {
   it("returns 401 without auth", async () => {
     const res = await callRouteWithParams(
@@ -492,9 +486,7 @@ describe("PUT /api/tools/blackout/[id]", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // DELETE /api/tools/blackout/[id]
-// ---------------------------------------------------------------------------
 describe("DELETE /api/tools/blackout/[id]", () => {
   it("returns 401 without auth", async () => {
     const res = await callRouteWithParams(

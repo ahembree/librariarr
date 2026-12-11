@@ -26,10 +26,9 @@ import type { LifecycleRule, LifecycleRuleGroup } from "@/lib/rules/types";
  * a skip PRESERVES the rule set's existing matches (detection logs "preserving
  * N existing matches") while a zero means they are gone.
  *
- * Without this the callers could not tell them apart. The editor read an empty
- * result as success and navigated to Matches, and the Matches page rewrote the
- * skipped rule set's row to "0 matches" on screen — showing the user the exact
- * opposite of what the guard had just done to protect them.
+ * The callers need this to tell them apart: the editor must not read an empty
+ * result as success, and the Matches page must not show a skipped rule set as
+ * "0 matches" — the opposite of what the guard did.
  *
  * Re-derived rather than plumbed out of `runDetection` so this stays a pure
  * reporting path with no say in policy: it calls the same shared helpers the
@@ -108,8 +107,8 @@ export const POST = withSession(async (session, request: NextRequest) => {
   // Rule sets that threw mid-run (an unreachable Arr/Seerr instance). They are
   // missing from the results like a skipped one — their matches are preserved —
   // but the evaluability re-derivation below cannot explain them, since the
-  // instance IS configured; without this "Re-evaluate All" answered as if every
-  // rule set had been evaluated.
+  // instance IS configured; without this "Re-evaluate All" would answer as if
+  // every rule set had been evaluated.
   const failures: DetectionFailure[] = [];
   const results = await runDetection(session.userId, data.ruleSetId, data.fullReEval ?? false, failures);
 
@@ -153,8 +152,8 @@ export const POST = withSession(async (session, request: NextRequest) => {
   await syncCollectionsAfterDetection(session.userId, data.ruleSetId, results);
 
   // Same event the scheduled processor emits. Without it, a detection run the
-  // user triggered by hand updated nothing outside the calling component,
-  // while an identical background run refreshed the Matches page and the
+  // user triggers by hand updates nothing outside the calling component,
+  // while an identical background run refreshes the Matches page and the
   // dashboard — the opposite of what anyone expects from pressing a button.
   eventBus.emit({
     type: "lifecycle:detection-completed",
@@ -181,8 +180,8 @@ export const POST = withSession(async (session, request: NextRequest) => {
   // Each evaluated rule set and how many items it matched — not the matched
   // rows themselves. Nothing reads those (the Matches page and the editor
   // re-read the stored matches, which carry what they render), and for a
-  // library-wide Re-evaluate All they were the whole response: 39.6 MB on
-  // 170k items, serialised on top of the run's own memory.
+  // library-wide Re-evaluate All they would be tens of megabytes, serialised
+  // on top of the run's own memory.
   return NextResponse.json({
     ruleMatches: results.map(({ ruleSet, count }) => ({ ruleSet, count })),
     skipped,

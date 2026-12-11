@@ -1,5 +1,5 @@
 /**
- * Incremental-sync paths the main suite leaves out: the early skips (server
+ * Incremental sync: the early skips (server
  * gone or disabled, empty change set), an item the server answers with no
  * rating key, show genres/summary reaching new episodes, the artist MusicBrainz
  * id in a batch mixing music with another library type, the exception warning

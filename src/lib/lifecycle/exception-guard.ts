@@ -35,7 +35,7 @@ export interface ProtectionTarget {
  *
  * SERIES keys on `seriesKey`, not `parentTitle`: the same show on two servers
  * can carry two titles under one TVDB id, and keyed on the title an exception on
- * one copy did not protect the other from a delete of the whole Sonarr series.
+ * one copy would not protect the other from a delete of the whole Sonarr series.
  * The fallback for a row with no key is `seriesKeyFromTitle`, the same string
  * `computeSeriesKey` derives, so a legacy row still collides with a backfilled
  * one. MUSIC keys on the normalized artist title, namespaced by type so a
@@ -182,11 +182,11 @@ const GROUP_LIST_CHUNK = 15_000;
  * An action resolves its Arr record by external id, so it acts on the one
  * record every copy of a title is backed by, and an exception filed on
  * whichever copy the user happened to be looking at must hold for the others.
- * Keyed on the id alone it did not: the Matches page shows a multi-server
+ * Keyed on the id alone it would not: the Matches page shows a multi-server
  * title as ONE row (detection collapses the copies onto one representative),
- * excluding that row filed the exception on the representative, and the next
- * run matched the other copy, scheduled a fresh action for it, and deleted the
- * title the user had just excluded. `dedupKey` is the same identity the
+ * excluding that row files the exception on the representative, and the next
+ * run would match the other copy, schedule a fresh action for it, and delete
+ * the title the user had just excluded. `dedupKey` is the same identity the
  * library already uses to present those copies as one title. Over-blocking on
  * it only skips an action; under-blocking destroys protected media.
  */
@@ -214,9 +214,9 @@ export async function findExceptedItemIds(
     // episodes are excepted and the caller asks about a handful of items. The
     // keys are intersected here rather than sent as a second list. The ids go
     // as ONE array parameter (`= ANY($1)`), never an IN list: with the owner
-    // filter beside it Prisma did not split the list, and a track-scope music
-    // rule set matching 38k tracks passed Postgres' 32,767 bind-parameter
-    // limit (P2029) and failed the whole run.
+    // filter beside it Prisma does not split the list, and a track-scope music
+    // rule set matching a whole library passes Postgres' 32,767 bind-parameter
+    // limit (P2029) and fails the whole run.
     const rows = await prisma.$queryRawUnsafe<Array<{ id: string; dedupKey: string }>>(
       `SELECT mi."id", mi."dedupKey"
          FROM "MediaItem" mi

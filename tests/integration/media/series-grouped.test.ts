@@ -73,7 +73,7 @@ describe("GET /api/media/series/grouped", () => {
     await disconnectTestDb();
   });
 
-  // ─── Auth ───
+  // Auth
 
   describe("authentication", () => {
     it("returns 401 without auth", async () => {
@@ -85,7 +85,7 @@ describe("GET /api/media/series/grouped", () => {
     });
   });
 
-  // ─── Empty state ───
+  // Empty state
 
   describe("empty state", () => {
     it("returns empty series with no data, includes pagination", async () => {
@@ -106,7 +106,7 @@ describe("GET /api/media/series/grouped", () => {
     });
   });
 
-  // ─── Grouping ───
+  // Grouping
 
   describe("grouping", () => {
     it("groups episodes by show with correct counts", async () => {
@@ -249,7 +249,7 @@ describe("GET /api/media/series/grouped", () => {
     });
   });
 
-  // ─── Pagination ───
+  // Pagination
 
   describe("pagination", () => {
     it("paginates grouped series correctly", async () => {
@@ -406,7 +406,7 @@ describe("GET /api/media/series/grouped", () => {
     });
   });
 
-  // ─── Filtering ───
+  // Filtering
 
   describe("filtering", () => {
     it("filters by startsWith letter", async () => {
@@ -720,7 +720,7 @@ describe("GET /api/media/series/grouped", () => {
     });
   });
 
-  // ─── Sorting ───
+  // Sorting
 
   describe("sorting", () => {
     it("sorts by parentTitle ascending by default", async () => {
@@ -883,7 +883,7 @@ describe("GET /api/media/series/grouped", () => {
     });
   });
 
-  // ─── Quality counts ───
+  // Quality counts
 
   describe("quality counts", () => {
     it("includes resolution quality counts per series group", async () => {
@@ -936,7 +936,7 @@ describe("GET /api/media/series/grouped", () => {
     });
   });
 
-  // ─── Server info ───
+  // Server info
 
   describe("server info", () => {
     it("includes server presence for each series group", async () => {
@@ -970,7 +970,7 @@ describe("GET /api/media/series/grouped", () => {
     });
   });
 
-  // ─── Series identity (seriesKey) ───
+  // Series identity (seriesKey)
 
   describe("series identity", () => {
     it("splits two same-titled shows with different seriesKeys into two rows", async () => {

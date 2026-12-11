@@ -40,7 +40,7 @@ type Row = Record<GroupScopeType, Placement> & { why: string };
 
 const both = (placement: Placement, why: string): Row => ({ SERIES: placement, MUSIC: placement, why });
 
-// ─── Group judgement: the scope on ──────────────────────────────────────
+// Group judgement: the scope on
 
 const ITS_OWN_FILE = "a property of one file, which each episode or track has its own of";
 const ITS_OWN_ITEM = "the episode's or track's own, never copied from the show or artist";
@@ -165,7 +165,7 @@ const AT_GROUP_SCOPE: Record<string, Row> = {
   lastEpisodeAiredAt: both("allowed", AGGREGATE),
 };
 
-// ─── Member judgement: the scope off, an action on the whole record ─────
+// Member judgement: the scope off, an action on the whole record
 
 const MEMBERS_OWN = "each episode or track is judged on its own value";
 

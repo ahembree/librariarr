@@ -24,7 +24,7 @@ export interface PlexShowRow {
 /**
  * A library's shows (for series-scope matches) and its collection listing,
  * each read once per pass. Keyed by library ID — a section key repeats across
- * servers, so keyed by it one server's shows answered for another's.
+ * servers, so keyed by it one server's shows would answer for another's.
  *
  * A collection the pass creates or deletes is reflected in the cached
  * listing, so a later sync in the same pass sees it as Plex now does.

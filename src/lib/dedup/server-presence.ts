@@ -16,11 +16,11 @@ import type { ServerPresence } from "./deduplicate";
  *
  * One statement with the keys as a single array parameter. The keys are every
  * listed row's, so a whole listing (`limit=0`, the public API) passes one per
- * canonical row of the library. As a Prisma `in` list that was
- * a bind parameter per key, and Prisma (7.10) splits an over-long list into
- * several statements only for an unordered, unpaged `findMany` — this one was
- * ordered (oldest copy first) — so past 32,767 a whole Movies, Episodes or
- * Tracks listing answered 500 (P2029).
+ * canonical row of the library. A Prisma `in` list is a bind parameter per
+ * key, and Prisma (7.10) splits an over-long list into several statements only
+ * for an unordered, unpaged `findMany` — this read is ordered (oldest copy
+ * first) — so past 32,767 a whole Movies, Episodes or Tracks listing would
+ * answer 500 (P2029).
  */
 export async function getServerPresenceByDedupKey(
   dedupKeys: string[],
@@ -75,9 +75,8 @@ export interface GroupPresenceScope {
    * Only these groups, keyed as the map is (a `seriesKey` for SERIES, the
    * normalized artist title for MUSIC). A listing that returns a page, or that
    * a filter narrows to a few shows, needs presence for those alone: across a
-   * whole library the scan was the slowest part of the multi-server Series
-   * listing (~150–270 ms on 100k episodes against ~2–6 ms for 50 shows).
-   * Omitted: every group.
+   * whole library the scan is the slowest part of the multi-server Series
+   * listing. Omitted: every group.
    */
   groupKeys?: readonly string[];
 }
@@ -111,16 +110,15 @@ interface PresenceRow {
 
 /**
  * One row per group and server: the server's OLDEST item of the group (ties
- * by id), as a server holding two copies has always been listed.
+ * by id).
  *
  * A GROUP BY taking `MIN(ARRAY[createdAt as fixed-width text, id])[2]`
  * rather than a `DISTINCT ON` ordered by `createdAt, id`: the DISTINCT ON
- * sorted every episode of the library (an external merge sort under the
+ * sorts every episode of the library (an external merge sort under the
  * default `work_mem`), where the aggregate hashes one entry per group and
- * server. Same rows; measured on 100k episodes over 2 servers, 266 ms → 153
- * ms for the whole library, 112 → 80 ms for 40k tracks. The timestamp is
- * written as digits of fixed width (`YYYYMMDDHH24MISSUS`, no locale part), so
- * the text comparison orders it as the timestamp comparison did.
+ * server. Same rows. The timestamp is written as digits of fixed width
+ * (`YYYYMMDDHH24MISSUS`, no locale part), so the text comparison orders it as
+ * a timestamp comparison does.
  */
 function readGroupPresence(
   type: "SERIES" | "MUSIC",

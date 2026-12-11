@@ -37,7 +37,11 @@ Linking needs a sign-in from the last 15 minutes, because a linked Plex account 
 
 ### Allow Plex Login
 
-With a Plex account linked, **Settings → Authentication → Plex Connection** shows an **Allow Plex Login** toggle (on by default; off by default when the first admin was created with a local password). Turning it off hides the **Sign in with Plex** button from the login page but keeps your Plex token attached, so server discovery and library sync keep working. Librariarr refuses a change that would leave no usable sign-in method (Plex, local login or SSO), and turning Plex login back on needs a sign-in from the last 15 minutes.
+With a Plex account linked, **Settings → Authentication → Plex Connection** shows an **Allow Plex Login** toggle (on by default; off by default when the first admin was created with a local password).
+
+- Turning it off hides the **Sign in with Plex** button from the login page but keeps your Plex token attached, so server discovery and library sync keep working.
+- Librariarr refuses a change that would leave no usable sign-in method (Plex, local login or SSO).
+- Turning Plex login back on needs a sign-in from the last 15 minutes.
 
 Linking an account never changes this setting. When you link Plex — under **Settings → Authentication**, from **Add Server → Plex**, or during onboarding — while Plex login is off, Librariarr asks **Allow signing in with Plex?**: **Enable Plex login** turns it on, **Keep it off** leaves it as it is. Keep it off if other people share the Plex account, since anyone who can sign in to it could then sign in to Librariarr.
 
@@ -51,7 +55,12 @@ When signed in via Plex OAuth, Librariarr can automatically discover the Plex se
 - Platform (Linux, Windows, macOS, etc.)
 - Available connections (local and remote URLs)
 
-A discovered server's access token is never sent to your browser: when you add the server, Librariarr looks the token up from your Plex account itself. That lookup, and later changing a Plex server's URL or turning on **Skip TLS Verification** (the stored token stays in place), needs a sign-in from the last 15 minutes, because the token then goes to the address you entered, or to whoever answers there unverified — and a Plex token is enough to sign in to Librariarr. If it has been longer, Librariarr asks you to confirm it's you and then carries on.
+A discovered server's access token is never sent to your browser: when you add the server, Librariarr looks the token up from your Plex account itself.
+
+That lookup, and later changing a Plex server's URL or turning on **Skip TLS Verification** (the stored token stays in place), needs a sign-in from the last 15 minutes:
+
+- The token then goes to the address you entered, or to whoever answers there unverified — and a Plex token is enough to sign in to Librariarr.
+- If it has been longer, Librariarr asks you to confirm it's you and then carries on.
 
 ### Editing a Server
 
@@ -121,7 +130,11 @@ Plex libraries map to Librariarr's types:
 
 ### Removed Libraries
 
-A library that no longer exists on the server is removed from Librariarr on the next full sync, together with its items, their play history, and any rule matches or exceptions attached to them (the removal is logged under **System → Logs**). Before this, a library deleted or re-created in Plex lived on in Librariarr indefinitely: its items were still listed and still evaluated by lifecycle rules, with play dates that could never advance again. As a safeguard, nothing is removed when the server reports no libraries at all, since that is far more likely a bad answer than a genuinely emptied server.
+A library that no longer exists on the server is removed from Librariarr on the next full sync, together with its items, their play history, and any rule matches or exceptions attached to them. The removal is logged under **System → Logs**.
+
+Before this, a library deleted or re-created in Plex lived on in Librariarr indefinitely: its items were still listed and still evaluated by lifecycle rules, with play dates that could never advance again.
+
+As a safeguard, nothing is removed when the server reports no libraries at all, since that is far more likely a bad answer than a genuinely emptied server.
 
 ### Enabling/Disabling Libraries
 

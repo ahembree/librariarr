@@ -5,7 +5,7 @@ import { computeSeriesKey } from "@/lib/media/series-key";
 import { generateApiKey } from "@/lib/api-keys/keys";
 import { normalizeScopes, type ApiScope } from "@/lib/api-keys/scopes";
 
-// ---- Route Handler Invocation ----
+// Route Handler Invocation
 
 function createTestRequest(
   url: string,
@@ -120,7 +120,7 @@ export async function expectStreamResult<T = unknown>(
   return { result: resultEvent.result as T, events };
 }
 
-// ---- Data Factories ----
+// Data Factories
 
 let counter = 0;
 function unique() {

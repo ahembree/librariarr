@@ -9,7 +9,7 @@ interface ActiveSyncJob {
  * One active sync per server, for the views that draw a line per sync. A
  * server can hold several active rows at once — a library page's Sync queues
  * one row per library job, and it can queue them behind a sync already
- * running — and a line per row showed "Syncing Plex" two or three times over.
+ * running — and a line per row would show "Syncing Plex" several times over.
  * The RUNNING row wins (its progress is the one moving); a server with only
  * queued rows shows its oldest, the one that will run first. Servers keep the
  * order they first appear in.

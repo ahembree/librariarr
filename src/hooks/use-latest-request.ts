@@ -26,8 +26,7 @@ export interface LatestRequest {
  * };
  * ```
  *
- * The same `reqToken = useRef(0)` pattern was written out by hand in some
- * twenty-five components. The returned object is stable.
+ * The returned object is stable.
  */
 export function useLatestRequest(): LatestRequest {
   const counter = useRef(0);

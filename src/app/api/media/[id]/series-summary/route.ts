@@ -83,8 +83,7 @@ export const GET = withSession(async (
     });
 
     // The show's key is stored on every episode the sync wrote; the episode's
-    // own metadata was fetched only to read it back. That lookup stays for a
-    // row stored without one.
+    // own metadata is fetched to read it only for a row stored without one.
     const showRatingKey =
       item.grandparentRatingKey ?? (await client.getItemMetadata(item.ratingKey)).grandparentRatingKey;
 

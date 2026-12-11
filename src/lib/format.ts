@@ -219,10 +219,9 @@ export function formatDateTime(date: string | Date | null | undefined, fallback:
  * When a play happened, always with its clock time: "Today 21:04",
  * "Yesterday 08:15", "Mar 3 21:04" (the year added once it is not this one).
  *
- * The History page used to show "3d ago" within a week and a bare date past
- * it; the per-item play lists showed this. This one wins: watch history is
- * about *when* something was played, and a relative "2d ago" alone cannot tell
- * two plays on the same evening apart.
+ * The History page and the per-item play lists both show this: watch history
+ * is about *when* something was played, and a relative "2d ago" alone cannot
+ * tell two plays on the same evening apart.
  */
 export function formatWatchedAt(
   dateStr: string | Date | null | undefined,

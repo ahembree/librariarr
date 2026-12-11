@@ -49,9 +49,9 @@ export async function arrExternalIdsOf(
 /**
  * Whether a track-scope music rule set folds every matched track of an artist
  * into ONE match (its tracks recorded as members). Every Lidarr action but the
- * member-scoped file deletes acts on the ARTIST, so one action per track ran
- * the same artist action once per track — a whole-artist delete succeeded once
- * and failed "not found" for the rest, and the deletion ceiling counted every
+ * member-scoped file deletes acts on the ARTIST, so one action per track would
+ * run the same artist action once per track — a whole-artist delete succeeding
+ * once and failing "not found" for the rest, the deletion ceiling counting every
  * track — on one server as on several. Mirrors `collapseActionItems` on the
  * query page. "Do Nothing" keeps one match per track.
  */
@@ -112,8 +112,8 @@ export async function crossServerCopyKeys(
     // A track's Arr-family id is its ARTIST's MusicBrainz id, shared by every
     // track of the artist. Unless the artist's tracks fold (above), only
     // another server's copy of the SAME track — its `dedupKey` — is the same
-    // title; keyed on the artist alone, distinct tracks collapsed into one
-    // match and a file delete acted on one track per artist per cycle.
+    // title; keyed on the artist alone, distinct tracks would collapse into
+    // one match and a file delete would act on one track per artist per cycle.
     if (trackScope && !byArtist) {
       if (typeof item.dedupKey !== "string") continue;
       key = `${key}:${item.dedupKey}`;

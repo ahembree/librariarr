@@ -609,7 +609,7 @@ const isOwnRun = (ruleSetId: string | null) => (data: Record<string, unknown>) =
 
 // Executing an action cascade-deletes the RuleMatch rows this page renders,
 // and a sync or purge can remove the underlying media — so detection alone
-// was never enough to keep the list honest.
+// is not enough to keep the list honest.
 const MATCH_EVENTS = ["lifecycle:detection-completed", "lifecycle:action-executed", "sync:completed"] as const;
 
 export default function RuleMatchesPage() {

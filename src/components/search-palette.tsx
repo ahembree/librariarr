@@ -195,9 +195,9 @@ function PaletteBody({ onOpenChange }: { onOpenChange: (open: boolean) => void }
     const q = query.trim();
     if (!q) return;
     const timeout = setTimeout(async () => {
-      // One request for the three lists: it was a request per type on every
+      // One request for the three lists, not a request per type on every
       // keystroke. `seriesScope` applies to series only and `musicScope` to
-      // music only, so each list is what its own `type=` request returned.
+      // music only, so each list is what its own `type=` request would return.
       const params = new URLSearchParams({ q, types: "MOVIE,SERIES,MUSIC", seriesScope: "true", musicScope: "true" });
       const results = await fetch(`/api/media/search?${params}`)
         .then((res) => (res.ok ? res.json() : null))

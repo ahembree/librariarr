@@ -4,25 +4,25 @@
  *
  * Two gaps it closes:
  *
- * - A detail page fetched its record, rendered, and only then did the play
- *   history and the Arr/Seerr cards mount and ask for theirs — two round trips
- *   before the page was complete, though every one of those requests needs only
- *   the id in the URL. The page now starts them all at once
- *   (`prefetchMediaDetail`) and each component takes its answer from here.
- * - The hover popover fetched the item's record for its summary and threw the
- *   rest away; a click a moment later fetched the same record again. The
- *   popover now reads through `peek`, which keeps the answer for the click.
+ * - A detail page's play history and Arr/Seerr cards mount only once its
+ *   record has rendered, though every one of their requests needs only the id
+ *   in the URL — asked for on mount, the page is two round trips from
+ *   complete. The page starts them all at once (`prefetchMediaDetail`) and
+ *   each component takes its answer from here.
+ * - The hover popover fetches the item's record for its summary, and a click
+ *   a moment later needs the same record. The popover reads through `peek`,
+ *   which keeps the answer for the click.
  *
  * `take` hands an entry over ONCE and forgets it: the first reader gets the
  * prefetched answer, every later read (a refetch after a sync, a page change)
- * goes to the network as before. Entries expire after `ttlMs` so a stale
+ * goes to the network. Entries expire after `ttlMs` so a stale
  * prefetch is never served, and only successful answers are kept — an error
  * status or a failed request is dropped, so the reader asks again.
  */
 
 import { LIST_PAGE_SIZE } from "@/lib/media/paged-list";
 
-export interface PrefetchedJson<T = unknown> {
+interface PrefetchedJson<T = unknown> {
   ok: boolean;
   status: number;
   body: T | null;
@@ -126,7 +126,7 @@ export function createPrefetchStore(
  * Thirty seconds: long enough for a hover to become a click and for a page's
  * components to mount, short enough that nothing shown is older than a glance.
  */
-export const DETAIL_PREFETCH_TTL_MS = 30_000;
+const DETAIL_PREFETCH_TTL_MS = 30_000;
 
 export const detailPrefetch = createPrefetchStore(DETAIL_PREFETCH_TTL_MS, 100);
 
@@ -160,13 +160,13 @@ export type DetailChildList = "seasons" | "episodes" | "tracks" | "albums";
 /**
  * A detail page's child list, named by the page's own id (`?itemId=`). The
  * routes read the series, season, album or artist from that record
- * themselves, so the list is asked for beside the record instead of after it
- * arrives — the pages built the URL from the record's fields and so waited a
- * whole round trip. A season's episodes and an album's tracks are read in
- * pages of `LIST_PAGE_SIZE`, the first with the list's index (`index=1`, its
- * length) and the rest by `offset` (`useDetailChildren` asks for them
- * together), so no answer is larger than one page however long the season; a
- * show's seasons and an artist's albums are one aggregate answer each.
+ * themselves, so the list is asked for beside the record instead of a whole
+ * round trip later, once it arrives. A season's episodes and an album's
+ * tracks are read in pages of `LIST_PAGE_SIZE`, the first with the list's
+ * index (`index=1`, its length) and the rest by `offset` (`useDetailChildren`
+ * asks for them together), so no answer is larger than one page however long
+ * the season; a show's seasons and an artist's albums are one aggregate
+ * answer each.
  */
 export function detailChildrenUrl(kind: DetailChildList, id: string, offset = 0): string {
   const itemId = encodeURIComponent(id);

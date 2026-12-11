@@ -11,29 +11,23 @@
  * How far the backwards walk has got, as 0..1 — or `null` when that is not yet
  * knowable.
  *
- * ## Why the denominator is a TIME SPAN and not a record count
+ * The denominator is a TIME SPAN, not a record count. A row ratio — imported
+ * rows / rows Tracearr holds — cannot be used:
  *
- * The obvious formula — imported rows / rows Tracearr holds — is not merely
- * unavailable, it is *wrong*, and both halves of that matter:
- *
- * 1. Unavailable: Tracearr's history API is keyset-paginated with no total and
- *    no count endpoint. There is nothing to divide by without paging the entire
+ * 1. Tracearr's history API is keyset-paginated with no total and no count
+ *    endpoint, so there is nothing to divide by without paging the entire
  *    archive first, which is the very work the bar is meant to be measuring.
- * 2. Wrong even if it existed: `WatchHistory.mediaItemId` is a REQUIRED foreign
- *    key, so a play whose media has since been deleted from the library
- *    structurally cannot be stored. Tracearr keeps its own copies of titles and
- *    so retains that history; librariarr cannot. On the reference instance ~41%
- *    of pre-2023 plays resolved to nothing (one slice logged `18144 new … skipped
- *    12625 unresolved`), which is why a 160k-play archive lands as ~106k rows.
- *    A record ratio would therefore stall near 0.6 and never reach 1 on a
- *    backfill that is genuinely, verifiably finished.
+ * 2. `WatchHistory.mediaItemId` is a REQUIRED foreign key, so a play whose
+ *    media has since been deleted from the library cannot be stored, while
+ *    Tracearr keeps its own copies of titles and so retains that history. A
+ *    record ratio would stall well short of 1 on a backfill that is finished.
  *
  * Time coverage has neither problem. `findOldestPlayAt` measures the far edge
- * once (a ~19-call bisection, not a 1,600-page walk), and the walk really does
- * travel from `newestImported` to that edge, so the fraction of the span already
- * covered reaches exactly 1 when the walk lands — skipped-and-unresolvable plays
- * do not move either boundary. If you are here to "fix" this into a row ratio:
- * that is the thing that cannot reach 100%.
+ * once (a bisection, not a walk of the archive), and the walk travels from
+ * `newestImported` to that edge, so the fraction of the span already covered
+ * reaches exactly 1 when the walk lands — skipped-and-unresolvable plays do
+ * not move either boundary. Do not "fix" this into a row ratio: that is the
+ * thing that cannot reach 100%.
  *
  * `null` and `0` are different answers and callers must not conflate them:
  * `null` means "cannot know yet — render an indeterminate bar", `0` means
@@ -53,8 +47,8 @@ export function computeBackfillFraction(input: {
    * reached. Preferred over `oldestImported` when set: it also counts stretches
    * of history that could not be stored, and after a purge restarts the walk
    * (`restartTracearrBackfill` moves it to now) the rows that survived the purge
-   * still reach back to the far end, so measuring by them reported a full bar
-   * for a walk that had only just started again.
+   * still reach back to the far end, so measuring by them would report a full
+   * bar for a walk that has only just started again.
    */
   cursorAt?: Date | null;
 }): number | null {

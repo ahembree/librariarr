@@ -231,8 +231,8 @@ export function SortableCardGrid({ cards, limitsOf, renderCard, onLayoutChange, 
           );
         })}
       </SortableContext>
-      {/* A label, not the card: a whole chart following the pointer hid the
-          cards it was being dropped on. Sized to its text rather than to the
+      {/* A label, not the card: a whole chart following the pointer hides the
+          cards it is being dropped on. Sized to its text rather than to the
           card, and dropped without an animation back to its old place. */}
       <DragOverlay dropAnimation={null} style={{ width: "auto", height: "auto" }}>
         {activeChrome && (

@@ -202,9 +202,9 @@ function applySeriesFilters<T extends SeriesItem>(list: T[], params: URLSearchPa
 const listGet = withSession(async (session, request: NextRequest) => {
   const { searchParams } = new URL(request.url);
   // The shared parser, so `offset` (documented for every paged listing, and
-  // what an offset-based client pages with) is honoured here too: these routes
-  // used to read only `page`, and `?limit=50&offset=50` answered page 1 again
-  // with `hasMore: true` — a client paging by offset looped forever. "All" is
+  // what an offset-based client pages with) is honoured here too: a route that
+  // reads only `page` answers `?limit=50&offset=50` with page 1 again and
+  // `hasMore: true`, and a client paging by offset loops forever. "All" is
   // `isFullListingLimit` inside it, so the API-key guard's charge for a full
   // listing cannot drift from this route.
   const { page, limit, skip } = parseListPagination(searchParams, { maxLimit: MAX_GROUPED_LIST_LIMIT });
@@ -280,13 +280,11 @@ async function loadSortedSeries(
   const sortOrder = searchParams.get("sortOrder") || "asc";
   const startsWith = searchParams.get("startsWith");
 
-  // One SQL GROUP BY for every server count. This was the multi-server path
-  // only; a single-server install loaded every episode row into Node — with
-  // its `summary` and `parentSummary` prose — and aggregated in JS, then kept
-  // one non-null value per show out of hundreds it had transferred. Measured on
-  // a 28k-episode library: ~320 ms per request versus ~40 ms for the aggregate
-  // below, on the page every series view opens with. The only thing the two
-  // server counts differ on is the `dedupCanonical` conjunct.
+  // One SQL GROUP BY for every server count, a single server included: loading
+  // every episode row into Node — with its `summary` and `parentSummary` prose
+  // — and aggregating in JS transfers hundreds of values per show to keep one,
+  // on the page every series view opens with. The only thing the two server
+  // counts differ on is the `dedupCanonical` conjunct.
   const artworkServerId =
     sf.preferredArtworkServerId ?? sf.preferredTitleServerId ?? "";
 
@@ -296,7 +294,7 @@ async function loadSortedSeries(
   if (!sf.isSingleServer) filters.push(`AND mi."dedupCanonical" = true`);
   const params: unknown[] = [sf.serverIds];
   // `escapeLike`: these are LIKE patterns, so a literal `%`, `_` or `\` in
-  // the search must not act as a wildcard (Prisma's `contains` escaped them).
+  // the search must not act as a wildcard.
   if (search) {
     params.push(escapeLike(search));
     filters.push(`AND mi."parentTitle" ILIKE '%' || $${params.length} || '%'`);
@@ -312,16 +310,14 @@ async function loadSortedSeries(
   // The library filters (resolution, genre, year, codec, …) are per-episode
   // facts, so a show qualifies when ANY of its episodes matches — and its
   // figures stay the whole show's: a "4K" filter lists every show with a 4K
-  // episode with its full episode count and quality mix, which is what the
-  // Series page showed when it filtered resolution on the client (it filtered
-  // nothing else, and sent the server no filter at all). `applyCommonFilters`
+  // episode with its full episode count and quality mix. `applyCommonFilters`
   // builds a Prisma where with no SQL form here, so Prisma resolves the
   // qualifying series keys and the aggregate is scoped to them. The date and
   // watchlist filters are facts about the SHOW (its latest play, its newest
   // addition) and are answered on its own figures by `applySeriesFilters`
-  // below — never per episode as well, where they were ANDed into the one
-  // episode that has to match: "4K, last played this month" then demanded a
-  // single episode that is both, and dropped a show whose 4K episodes were
+  // below — never per episode as well, where they would be ANDed into the one
+  // episode that has to match: "4K, last played this month" would demand a
+  // single episode that is both, and drop a show whose 4K episodes were
   // watched years ago and whose latest play was last week.
   const episodeParams = new URLSearchParams(searchParams);
   for (const key of SHOW_LEVEL_FILTER_KEYS) episodeParams.delete(key);
@@ -381,12 +377,11 @@ async function loadSortedSeries(
   // is NARROW — counts, sums, maxes and a handful of scalar firsts — and the
   // representative row (artwork, summary, genres) is picked by a separate
   // DISTINCT ON. Folding the wide text columns into the aggregate as ordered
-  // `array_agg`s made the GroupAggregate carry 800-byte rows through a dozen
-  // per-group sorts: measured on 28k episodes, 150 ms for the single statement
-  // versus ~70 ms wall for the pair. The resolution label is computed once per
-  // row in a subquery pinned with `OFFSET 0`; inlined, the planner substitutes
-  // the regex CASE into each of the six FILTER clauses and evaluates it six
-  // times per row.
+  // `array_agg`s makes the GroupAggregate carry 800-byte rows through a dozen
+  // per-group sorts, which is slower than the pair. The resolution label is
+  // computed once per row in a subquery pinned with `OFFSET 0`; inlined, the
+  // planner substitutes the regex CASE into each of the six FILTER clauses and
+  // evaluates it six times per row.
   //
   // `ORDER BY group_key`: the list is sorted below with a stable sort, so this
   // is the order of ties — shows with equal episode counts, or two same-titled

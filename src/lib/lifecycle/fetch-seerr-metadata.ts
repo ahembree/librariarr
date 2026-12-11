@@ -37,7 +37,7 @@ interface SeerrWalkOptions {
  *
  * Instances are walked in parallel, each into its own builders, and folded in
  * instance order (oldest first), so the merged maps are exactly what walking
- * them one after another produced.
+ * them one after another produces.
  */
 export async function fetchSeerrMetadataByType(
   userId: string,

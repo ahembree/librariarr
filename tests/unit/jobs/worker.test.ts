@@ -69,7 +69,7 @@ describe("worker runner", () => {
   it("stopWorker stops the runner and allows a fresh start", async () => {
     await startWorker();
     await stopWorker();
-    expect(stop).toHaveBeenCalled();
+    expect(stop).toHaveBeenCalledOnce();
 
     await startWorker();
     expect(run).toHaveBeenCalledTimes(2);

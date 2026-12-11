@@ -12,14 +12,14 @@ import type {
 } from "./types";
 
 // Local models (and thinking models) can take minutes to answer one turn on
-// modest hardware; a shorter cap aborted them mid-generation. The chat route
+// modest hardware; a shorter cap aborts them mid-generation. The chat route
 // caps the run's total wall-clock via the progress stream's lifetime.
 export const REQUEST_TIMEOUT_MS = 10 * 60_000;
 // The test may cold-load a local model into memory before it answers.
 export const TEST_TIMEOUT_MS = 3 * 60_000;
 // Output cap per turn. Thinking models (Qwen 3.x, DeepSeek-R1, gpt-oss, …)
 // spend output tokens on reasoning before the answer or tool call; a small cap
-// ended the turn mid-thought with an empty answer.
+// ends the turn mid-thought with an empty answer.
 export const MAX_TOKENS = 8192;
 // Older models cap output lower (Claude 3 Haiku/Opus, GPT-4-Turbo,
 // GPT-3.5: 4096) and refuse a request asking for more; the client retries once

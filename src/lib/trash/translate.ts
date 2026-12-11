@@ -628,8 +628,8 @@ export function profileComparable(profile: ArrQualityProfile, service: ServiceTy
     // do NOT compare each member's `allowed`: within a group every member's
     // allowed mirrors the group's, and Radarr/Sonarr return nested members as
     // `allowed: true` even when the group itself is disabled — so comparing it
-    // produced a permanent phantom diff (`members[x].allowed: true → false`) that
-    // never converged no matter how many times the profile was synced. The
+    // produces a permanent phantom diff (`members[x].allowed: true → false`) that
+    // never converges no matter how many times the profile is synced. The
     // group's own `allowed` (below) is the authoritative enable/disable signal.
     const members = (it.items ?? []).length
       ? it.items.map((child) => {

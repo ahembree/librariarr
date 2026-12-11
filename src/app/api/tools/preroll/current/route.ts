@@ -7,9 +7,9 @@ import { isUnreachable } from "@/lib/media-server/health-cache";
 /**
  * The preroll currently set on Plex. Servers are asked in a fixed order (the
  * oldest first) and the first that answers is reported: a `findFirst` with no
- * order picked whichever row Postgres returned, so with two Plex servers the
- * value could come from either from one load to the next, and one that was
- * down hid the value of one that was up.
+ * order picks whichever row Postgres returns, so with two Plex servers the
+ * value could come from either from one load to the next, and one that is
+ * down would hide the value of one that is up.
  */
 export const GET = withSession(async (session) => {
   const servers = await prisma.mediaServer.findMany({

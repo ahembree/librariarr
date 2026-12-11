@@ -60,19 +60,18 @@ export const GET = withSession(async (session, request?: NextRequest) => {
  * server id.
  *
  * Not a nested `syncJobs: { orderBy, take: 1 }` include: Prisma cannot push a
- * per-parent `take` into SQL, so that loaded every job the server had ever run
- * and dropped all but one, so this route (behind most pages) slowed with every
+ * per-parent `take` into SQL, so that loads every job the server has ever run
+ * and drops all but one, and this route (behind most pages) slows with every
  * job kept (finished jobs are pruned only past 30 days and each server's newest
  * 50).
  *
  * A running sync wins over a newer row: the library pages' Sync queues behind
- * a running sync under a PENDING row of its own, and showing that row hid the
- * running one's progress bar for as long as it ran.
+ * a running sync under a PENDING row of its own, and showing that row would
+ * hide the running one's progress bar for as long as it runs.
  *
  * Two statements whatever the server count: one picks every server's job id
  * (two index lookups per server, through `(mediaServerId, startedAt)`), one
- * reads those rows, so they come back exactly as Prisma returns a SyncJob. It
- * was up to two sequential lookups per server, each a round trip.
+ * reads those rows, so they come back exactly as Prisma returns a SyncJob.
  */
 async function latestSyncJobs(serverIds: string[]): Promise<Map<string, SyncJob>> {
   if (serverIds.length === 0) return new Map();

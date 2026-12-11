@@ -135,7 +135,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
   // artist (a whole-record delete, a quality profile, tags, Lidarr's unmonitor
   // and search, Sonarr's in the grouped view, …) may follow only what every
   // member of a show or artist answers alike — "Resolution = 4K" with Delete
-  // from Sonarr deleted every show with one 4K episode. The predicate and
+  // from Sonarr would delete every show with one 4K episode. The predicate and
   // field list of a rule set with the scope off and this action
   // (`groupScopeViolation`); actions on the matched members only stay free.
   const scopeViolation = queryActionScopeViolation(resolvedType, queryGroups, query.includeEpisodes, {
@@ -261,19 +261,19 @@ export const POST = withSession(async (session, request: NextRequest) => {
   }
 
   // SINGLE-FLIGHT, one key per user. This route runs the Arr calls inline like
-  // the manual execute route, and a live security review of that route found
-  // that nothing stopped N overlapping requests from each sending the same
-  // delete and each recording its own `deletedBytes`. There is no rule set to
-  // key on here, and the query page batches a large selection into SEQUENTIAL
-  // requests, so one key per user refuses only a genuinely concurrent second
-  // run (a double-click, or a second tab) and never a legitimate batch. Held
+  // the manual execute route, and without a claim nothing stops N overlapping
+  // requests from each sending the same delete and each recording its own
+  // `deletedBytes`. There is no rule set to key on here, and the query page
+  // batches a large selection into SEQUENTIAL requests, so one key per user
+  // refuses only a genuinely concurrent second run (a double-click, or a
+  // second tab) and never a legitimate batch. Held
   // until the stream's run finishes, which is when the last Arr call has
   // returned. Rule-set executions (Execute, force-retry, the scheduled
   // executor) are kept apart from it too: they can act on the same Arr records
   // through other rows. See `execute-in-flight.ts`.
   // A lifecycle execution in progress is waited for (bounded), not refused:
   // the page sends a large selection as sequential batches, and refusing one
-  // of them because the scheduled executor was mid-action stopped the run
+  // of them because the scheduled executor is mid-action would stop the run
   // part-way.
   const claim = await beginQueryExecution(userId);
   if (claim !== "claimed") {

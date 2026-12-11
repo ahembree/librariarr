@@ -4,12 +4,13 @@ import { prisma } from "@/lib/db";
  * Revocation for responses that outlive the request that opened them.
  *
  * `getSession()` checks a cookie against the User row once, when the request
- * arrives. An SSE stream then stays open for up to an hour: signing out
- * everywhere or changing the password bumped `sessionVersion`, every later
- * request with the old cookie was refused — and a stream it had already opened
- * kept delivering (playback sessions with usernames, player addresses and file
- * paths; every app event) until its lifetime ran out. A stream re-reads the
- * row on a timer and ends itself once the session it was opened with is gone.
+ * arrives. An SSE stream then stays open for up to an hour. Signing out
+ * everywhere or changing the password bumps `sessionVersion`, and every later
+ * request with the old cookie is refused — but a stream it had already opened
+ * would keep delivering (playback sessions with usernames, player addresses
+ * and file paths; every app event) until its lifetime ran out. So a stream
+ * re-reads the row on a timer and ends itself once the session it was opened
+ * with is gone.
  *
  * That includes the admin's OWN streams after they change the password or
  * unlink SSO in the same browser: the route bumps the version and re-seals

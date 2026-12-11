@@ -29,8 +29,8 @@ import { formatChannels } from "@/lib/format";
  * long as the card is on the grid. A cell — plain, or the layout editor's
  * frame — only holds it, so entering or leaving the editor moves the node
  * into the new cell instead of re-creating the card: the card keeps its own
- * state and its data. (Re-created, every card fetched again and lost what its
- * own controls had set, on every Customize and Done.)
+ * state and its data. (Re-created, every card would fetch again and lose what
+ * its own controls had set, on every Customize and Done.)
  */
 class CardHosts {
   private readonly hosts = new Map<string, HTMLDivElement>();

@@ -37,9 +37,8 @@ interface SyncJob {
 
 /**
  * The Library Sync card: running syncs with their progress, then the recent
- * results for 30 s. It refreshes nothing else — it used to refresh the
- * dashboard's stats on its own 10 s throttle beside the sync indicator's, and
- * again at the end of a sync beside the page's own `sync:completed` refetch.
+ * results for 30 s. It refreshes nothing else: the dashboard page asks for
+ * its own stats, at the end of a sync included (`sync:completed`).
  */
 export function SyncStatus() {
   const [jobs, setJobs] = useState<SyncJob[]>([]);
@@ -96,9 +95,8 @@ export function SyncStatus() {
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // This card had no SSE subscription at all — it duplicated sync-indicator's
-  // 2s poll on the same page while every event it needed was already being
-  // broadcast.
+  // Every change this card shows is broadcast, so it follows the sync events
+  // rather than polling beside sync-indicator on the same page.
   useRealtime("sync:started", fetchStatus);
   useRealtime("sync:progress", fetchStatus);
   useRealtime("sync:completed", fetchStatus);

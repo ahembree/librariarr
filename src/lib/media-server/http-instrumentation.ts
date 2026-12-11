@@ -14,9 +14,9 @@ import { hideTransportDetails } from "@/lib/http-credentials";
 /**
  * A media server's base URL without trailing slashes — the one spelling every
  * client uses for its axios `baseURL`, its circuit-breaker key and the URLs it
- * builds by hand. Plex kept the slash the user typed while Jellyfin/Emby
- * dropped it, so a Plex server saved as `http://plex:32400/` built image URLs
- * with a double slash and named itself differently in breaker errors.
+ * builds by hand. With the slash the user typed kept, a server saved as
+ * `http://plex:32400/` would build image URLs with a double slash and name
+ * itself differently in breaker errors.
  */
 export function normalizeMediaServerUrl(baseURL: string): string {
   return stripTrailingSlashes(baseURL);
@@ -46,8 +46,8 @@ interface InstrumentOptions {
  *  5. `hideTransportDetails`, last: the error a caller receives no longer
  *     prints its request headers.
  *
- * Kept in one place because Plex and Jellyfin/Emby each carried a copy and the
- * two had already drifted (the base-URL normalization, the error detail).
+ * Kept in one place so the Plex and Jellyfin/Emby clients cannot drift (the
+ * base-URL normalization, the error detail).
  */
 export function instrumentMediaServerClient(client: AxiosInstance, options: InstrumentOptions): void {
   const { baseURL, logPrefix, beforeRequest, quiet } = options;

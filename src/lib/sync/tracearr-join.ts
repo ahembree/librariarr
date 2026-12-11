@@ -8,13 +8,12 @@ import type {
 /**
  * Resolving a Tracearr `HistoryRecord` to one of **our** `MediaItem` rows.
  *
- * This is the one genuinely dangerous part of the Tracearr import. A
- * `WatchHistory` row is not a display-only artefact: `watch-reconcile.ts` rolls
- * it up into `MediaItem.playCount` / `lastPlayedAt`, which are exactly the
- * columns `seriesLastPlayedAt`, `watchedEpisodeCount` and
- * `watchedEpisodePercentage` derive from — the fields destructive lifecycle
- * rules are written against. And those writes are monotonic `GREATEST`, so a
- * play attributed to the wrong item can never be walked back by a later sync.
+ * A `WatchHistory` row is not display-only: `watch-reconcile.ts` rolls it up
+ * into `MediaItem.playCount` / `lastPlayedAt`, the columns
+ * `seriesLastPlayedAt`, `watchedEpisodeCount` and `watchedEpisodePercentage`
+ * derive from — the fields destructive lifecycle rules are written against.
+ * Those writes are monotonic `GREATEST`, so a play attributed to the wrong
+ * item can never be walked back by a later sync.
  *
  * The resolver is therefore deliberately biased: **a dropped play is strictly
  * better than a wrong one.** Every ambiguity resolves to a skip, never to a
@@ -24,20 +23,18 @@ import type {
  *
  *  1. `rating_key` → `MediaItem.ratingKey`, scoped to this media server. That
  *     column IS the server's own primary identity for the item and is exactly
- *     what the sync stored for it, so an exact single hit needs no
- *     corroboration. Zero hits fall through to (2); more than one hit is a skip
- *     (the schema does not enforce uniqueness on `(library, ratingKey)`, so two
- *     rows can collide and there is no way to pick).
+ *     what the sync stored for it. A single hit is still corroborated: its
+ *     type, then `contradictsIdentity`. Zero hits fall through to (2); more
+ *     than one hit is a skip (a rating key is unique per library, not per
+ *     server, so rows of two libraries can collide and there is no way to
+ *     pick).
  *
  *  2. Provider-id fallback — `tmdb_id` → `imdb_id`, for movies and tracks
  *     only. This is what rescues a record whose `rating_key` is null (the
  *     server never gave Tracearr one) or stale (the item was re-added and got
- *     a new key). TVDB is not used: the two sides disagree about a film's TVDB
- *     identity. Episodes are never resolved this way: Tracearr sends
- *     episode-level provider ids while the sync stores the SERIES-level ids on
- *     every episode row (see `series-key.ts`), so an episode-level id can only
- *     ever equal a series id by numeric coincidence — a different show. A hit
- *     is corroborated with `contradictsIdentity`, exactly like a rating-key hit.
+ *     a new key). Never TVDB and never an episode; `resolveMediaItemId` says
+ *     why at each check. A hit is corroborated with `contradictsIdentity`,
+ *     exactly like a rating-key hit.
  *
  * The index is built once per sync with two queries. A first import can be tens
  * of thousands of records, so a per-record query is not an option.
@@ -183,7 +180,7 @@ export async function buildTracearrJoinIndex(
   // type before anything is read off them (`narrowCandidates`, and a rating-key
   // hit of the wrong type is refused before `contradictsIdentity`). On a TV
   // library those rows — three series-level ids copied onto every episode —
-  // were most of what this query loaded.
+  // would be most of what this query loads.
   const externalIds = await prisma.$queryRawUnsafe<
     Array<{ mediaItemId: string; source: string; externalId: string }>
   >(
@@ -272,11 +269,9 @@ function narrowCandidates(
  * EPISODE's tvdb/tmdb/imdb (a different value per episode), while Librariarr
  * deliberately stores the SERIES-level ids on every episode row — see "Series
  * identity". Comparing them finds a mismatch for every episode of every show
- * whose records carry ids at all, which is most of them: measured against a live
- * instance, this rejected all 138 episodes of one show whose plays Tracearr held
- * under our own rating keys, while shows whose records happened to carry no ids
- * imported fine. `grandparent_rating_key` is the same server's id for the same
- * show, so it is comparable and it is what a reused episode key would fail.
+ * whose records carry ids at all, which is most of them.
+ * `grandparent_rating_key` is the same server's id for the same show, so it is
+ * comparable and it is what a reused episode key would fail.
  *
  * Season and episode numbers are deliberately NOT compared: the rating key
  * already identifies the exact episode, and Tracearr and the server can
@@ -295,11 +290,9 @@ function contradictsIdentity(
   if (candidate.providerIds.size === 0) return false;
   for (const { source, value } of providerIdsFor(record)) {
     // TVDB is excluded: the two sides populate it from different namespaces
-    // even for a film, so a mismatch there is not evidence of anything.
-    // Measured against a live instance, "Batman: The Dark Knight Returns,
-    // Part 2" is tvdb 2113 in the library and 292129 in Tracearr, and
-    // "Demon Slayer: Infinity Castle" is 357928 against 357931 — same movie,
-    // both times, from two catalogues that disagree about its TVDB identity.
+    // even for a film, so a mismatch there is not evidence of anything (the
+    // same movie can carry one TVDB id in the library and another in
+    // Tracearr, from two catalogues that disagree about its TVDB identity).
     // TMDB and IMDB are single-namespace and mean the same thing to both, so
     // they are the only two worth contradicting on.
     if (source === "TVDB") continue;

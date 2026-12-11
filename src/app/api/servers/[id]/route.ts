@@ -139,9 +139,9 @@ export const PUT = withSession(async (
         tracearrForwardResumeAt: null,
         // The wipe below empties the history, so it is unknown from the same
         // statement that switches the source. Withdrawn only after the wipe,
-        // an unlink (native, no Tracearr flag to pause it) read as established
-        // over an empty history in between — and for good, if the process died
-        // there.
+        // an unlink (native, no Tracearr flag to pause it) would read as
+        // established over an empty history in between — and for good, if the
+        // process died there.
         watchHistorySyncedAt: null,
       }),
     },
@@ -182,10 +182,10 @@ export const PUT = withSession(async (
     // Math.max, and the item upsert itself via `GREATEST_ON_UPDATE` in
     // `sync-server.ts`. That last one is what makes this safe rather than
     // merely intended: without it a full or incremental sync landing between
-    // this wipe and the re-import wrote `playCount = 0` / `lastPlayedAt = null`
-    // over the real values for every item only another household member had
-    // watched, arming exactly the "not played in N months" DELETE rules the
-    // `watchedByUser` guard below does not cover.
+    // this wipe and the re-import would write `playCount = 0` / `lastPlayedAt =
+    // null` over the real values for every item only another household member
+    // had watched, arming exactly the "not played in N months" DELETE rules
+    // the `watchedByUser` guard below does not cover.
 
     apiLogger.info(
       "Auth",
@@ -243,15 +243,15 @@ export const PUT = withSession(async (
   } else if (connectionChanged) {
     // The image proxy caches each item's server URL, token and TLS setting
     // under `image-meta:` for 5 minutes. The edit form never sends `enabled`,
-    // so without this an edited connection kept fetching artwork from the old
-    // address, with the old token, until that cache expired.
+    // so without this an edited connection would keep fetching artwork from the
+    // old address, with the old token, until that cache expires.
     invalidateMediaCaches();
   }
 
   // The image proxy also remembers, for a minute, each thumb it failed to
   // fetch from this server — keyed by the URL stored until now. A new token or
   // certificate setting at the same URL is usually the fix for exactly those
-  // failures, and kept they answered 502 for up to a minute after it.
+  // failures, and kept they would answer 502 for up to a minute after it.
   if (connectionChanged) invalidateImageFailures(server.url);
 
   // Where the stored token is sent, the token itself and whether its
@@ -370,7 +370,7 @@ export const DELETE = withSession(async (
 
   // Recompute canonical flags for remaining items, then invalidate the caches
   // that depend on them. In the other order a listing asked for during the
-  // recompute was cached with the old flags (titles whose shown copy was on
+  // recompute is cached with the old flags (titles whose shown copy was on
   // this server missing) and served to every tab's `server:changed` refetch.
   await recomputeCanonical(userId);
   invalidateMediaCaches();

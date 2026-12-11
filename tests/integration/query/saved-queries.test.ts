@@ -60,7 +60,7 @@ describe("Saved queries API", () => {
     await disconnectTestDb();
   });
 
-  // ===== GET /api/saved-queries =====
+  // GET /api/saved-queries
 
   describe("GET /api/saved-queries", () => {
     it("returns 401 without auth", async () => {
@@ -118,7 +118,7 @@ describe("Saved queries API", () => {
     });
   });
 
-  // ===== POST /api/saved-queries =====
+  // POST /api/saved-queries
 
   describe("POST /api/saved-queries", () => {
     it("returns 401 without auth", async () => {
@@ -265,7 +265,7 @@ describe("Saved queries API", () => {
     });
   });
 
-  // ===== PUT /api/saved-queries/[id] =====
+  // PUT /api/saved-queries/[id]
 
   describe("PUT /api/saved-queries/[id]", () => {
     it("returns 401 without auth", async () => {
@@ -374,7 +374,7 @@ describe("Saved queries API", () => {
     });
   });
 
-  // ===== DELETE /api/saved-queries/[id] =====
+  // DELETE /api/saved-queries/[id]
 
   describe("DELETE /api/saved-queries/[id]", () => {
     it("returns 401 without auth", async () => {

@@ -1,8 +1,9 @@
 /**
- * Extra coverage for the lifecycle action routes:
+ * The lifecycle action routes:
  *   GET  /api/lifecycle/actions            — history grouping of orphaned rows
  *   POST /api/lifecycle/actions/[id]       — force-retry's refusals
- *   POST /api/lifecycle/actions/execute    — API-key and member-exception paths
+ *   POST /api/lifecycle/actions/execute    — API keys, streamed progress, member exceptions, Discord,
+ *                                            and the episode-scoped Sonarr actions
  */
 import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
 import { cleanDatabase, disconnectTestDb, getTestPrisma } from "../../setup/test-db";
@@ -256,7 +257,7 @@ describe("POST /api/lifecycle/actions/[id] — refusals", () => {
   });
 });
 
-describe("POST /api/lifecycle/actions/execute — extra paths", () => {
+describe("POST /api/lifecycle/actions/execute — API keys, streamed progress, exceptions and Discord", () => {
   const exec = (body: unknown) => callRoute(execute, { url: "/api/lifecycle/actions/execute", method: "POST", body });
 
   it("under an API key, refuses a request that names no items (never 'every match')", async () => {

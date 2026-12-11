@@ -286,7 +286,7 @@ describe("POST /api/auth/plex/token", () => {
     expect(getMockSession().isLoggedIn).toBe(false);
   });
 
-  // ── plexLoginEnabled gate ─────────────────────────────────────────
+  // plexLoginEnabled gate
   //
   // The /api/auth/plex/token route refuses logins when the admin has
   // disabled the Plex button (plexLoginEnabled=false). Direct POSTs to

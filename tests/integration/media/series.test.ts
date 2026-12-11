@@ -38,7 +38,7 @@ describe("Series endpoints", () => {
     clearMockSession();
   });
 
-  // ----- GET /api/media/series (episodes) -----
+  // GET /api/media/series (episodes)
 
   describe("GET /api/media/series", () => {
     it("returns 401 without auth", async () => {
@@ -310,7 +310,7 @@ describe("Series endpoints", () => {
     });
   });
 
-  // ----- GET /api/media/series/grouped -----
+  // GET /api/media/series/grouped
 
   describe("GET /api/media/series/grouped", () => {
     it("groups episodes by show with correct counts", async () => {

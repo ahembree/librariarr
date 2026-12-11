@@ -55,7 +55,7 @@ export interface AiProviderClient {
 
 // ─── Tool layer ─────────────────────────────────────────────────────────
 
-export type AiEvidenceKind =
+type AiEvidenceKind =
   | "overview"
   | "breakdown"
   | "cross_tab"
@@ -72,7 +72,7 @@ export interface AiEvidence {
   data: unknown;
 }
 
-export interface AiToolResult {
+interface AiToolResult {
   /** JSON-serializable payload returned to the model as the tool result. */
   data: unknown;
   /** Optional structured evidence for the UI (charts/tables). */

@@ -33,7 +33,7 @@ export type QueryRule = Condition;
 export type QueryGroup = ConditionGroup;
 
 // ─── Field-set sets ──────────────────────────────────────────────────────
-// The query module historically used Sets for these; preserve that shape.
+// Sets, the shape the query module's callers read.
 export const ARR_QUERY_FIELDS = new Set<string>(ARR_FIELDS);
 export const SEERR_QUERY_FIELDS = new Set<string>(SEERR_FIELDS);
 

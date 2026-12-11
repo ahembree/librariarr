@@ -414,7 +414,7 @@ describe("syncTracearrHistory", () => {
 
       await syncTracearrHistory("server-1");
 
-      expect(mockGetHistoryPage).toHaveBeenCalled();
+      expect(mockGetHistoryPage).toHaveBeenCalledWith(TRACEARR_SERVER_ID, expect.any(Object));
       expect(mockListServers).toHaveBeenCalledWith("http://new:8080");
     });
 

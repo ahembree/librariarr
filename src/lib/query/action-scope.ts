@@ -13,9 +13,9 @@
  * after — and, in the grouped series view of a query without a per-episode
  * criterion, Sonarr's Unmonitor Only and Search for New Copy, which act on the
  * whole series there, as does Sonarr's Unmonitor & Delete Files) may then
- * follow only the
- * criteria every member of a show or artist answers alike. "Resolution = 4K"
- * and Delete from Sonarr deleted every show with a single 4K episode.
+ * follow only the criteria every member of a show or artist answers alike:
+ * "Resolution = 4K" and Delete from Sonarr would delete every show with a
+ * single 4K episode.
  *
  * The same predicate and field list as a rule set with the scope off and that
  * action: `POST /api/query/actions` refuses such a run (400, the reason from
