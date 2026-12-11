@@ -12,10 +12,12 @@
  *
  * and for an action that hands over or replaces a credential that signs in:
  *
- * - creating, downloading or restoring a backup (`/api/backup`,
- *   `/api/backup/[filename]`, `/api/backup/restore`) — a backup holds
- *   `User.plexToken` and every Plex server's access token, and the caller may
- *   choose the passphrase it is encrypted with,
+ * - downloading or restoring a backup (`/api/backup/[filename]`,
+ *   `/api/backup/restore`) — a backup holds `User.plexToken` and every Plex
+ *   server's access token — and choosing the password backups are encrypted
+ *   with (`PUT /api/settings/backup-encryption-password`). Creating one needs
+ *   none: the request cannot name a passphrase, so it is the backup the
+ *   schedule makes anyway,
  * - adding a Plex server by machine id, whose access token the server looks up
  *   on plex.tv and sends to the URL in the request (`POST /api/servers`),
  * - pointing a media server at a new URL while its stored token stays

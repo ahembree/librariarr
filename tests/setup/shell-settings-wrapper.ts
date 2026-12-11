@@ -14,6 +14,7 @@ export const SHELL_SETTINGS: ShellSettings = {
   whatsNewDue: false,
   libraryTypes: { types: ["MOVIE"], allTypes: ["MOVIE"] },
   maintenanceActive: false,
+  credentialsUnreadable: false,
 };
 
 /**

@@ -125,6 +125,7 @@ export const POST = withAuditRequest(async function POST(request: NextRequest) {
           ssoEnabled: false,
           sessionVersion: { increment: 1 },
         },
+        select: { id: true },
       });
       return false;
     });

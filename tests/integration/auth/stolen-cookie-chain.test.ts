@@ -12,6 +12,11 @@
  *   3. `POST /api/auth/plex/token` with it — a fresh sign-in,
  *   4. `POST /api/settings/api-keys` — a key that outlives the cookie.
  *
+ * Step 1 no longer exists: a request cannot name the passphrase (a backup is
+ * protected by the saved backup encryption password or, without one, has its
+ * credentials encrypted under the install's key), so creating one needs no
+ * recent sign-in. Reading one — step 2 — and choosing the saved password do.
+ *
  * Three other routes handed a stale cookie the same token: discovery returned
  * each owned server's `accessToken` (which plex.tv can set to the account's
  * own token), a server edit sent the stored token to any new URL, and the
@@ -77,6 +82,7 @@ const { mockCreateClient, mockTestConnection, mockFetchImage } = vi.hoisted(() =
 vi.mock("@/lib/media-server/factory", () => ({ createMediaServerClient: mockCreateClient }));
 
 const { POST: createBackupRoute } = await import("@/app/api/backup/route");
+const { PUT: backupPasswordRoute } = await import("@/app/api/settings/backup-encryption-password/route");
 const { GET: downloadBackupRoute } = await import("@/app/api/backup/[filename]/route");
 const { POST: restoreBackupRoute } = await import("@/app/api/backup/restore/route");
 const { GET: plexServersRoute } = await import("@/app/api/auth/plex/servers/route");
@@ -183,8 +189,8 @@ describe("a stolen session cookie cannot mint a lasting credential", () => {
       return response;
     };
 
-    // 1. A backup under a passphrase the cookie holder picks.
-    const created = await expectJson<{ code: string; methods: string[] }>(
+    // 1. A backup under a passphrase the cookie holder picks: there is no such request.
+    const chosen = await expectJson<{ error: string }>(
       await read(
         await callRoute(createBackupRoute, {
           url: "/api/backup",
@@ -192,12 +198,39 @@ describe("a stolen session cookie cannot mint a lasting credential", () => {
           body: { passphrase: PASSPHRASE },
         }),
       ),
+      400,
+    );
+    expect(chosen.error).toBe("Validation failed");
+    expect((await listBackups()).map((b) => b.filename)).toEqual([scheduledBackup]);
+
+    // Nor can it choose the saved password every backup is encrypted with.
+    const password = await expectJson<{ code: string; methods: string[] }>(
+      await read(
+        await callRoute(backupPasswordRoute, {
+          url: "/api/settings/backup-encryption-password",
+          method: "PUT",
+          body: { backupEncryptionPassword: PASSPHRASE },
+        }),
+      ),
       403,
     );
-    expect(created.code).toBe("reauth_required");
+    expect(password.code).toBe("reauth_required");
     // Offered a way to confirm in place instead of signing out.
-    expect(created.methods).toEqual(["plex"]);
-    expect((await listBackups()).map((b) => b.filename)).toEqual([scheduledBackup]);
+    expect(password.methods).toEqual(["plex"]);
+
+    // It can make the backup the schedule would make — which holds no credential
+    // it could read even with the file: they are encrypted under the install's key.
+    const { filename: madeByStale } = await expectJson<{ filename: string }>(
+      await read(await callRoute(createBackupRoute, { url: "/api/backup", method: "POST", body: {} })),
+      200,
+    );
+    expect(madeByStale.endsWith(".enc")).toBe(false);
+    const onDisk = gunzipSync(await fs.readFile(path.join(backupDir, madeByStale))).toString("utf-8");
+    expect(onDisk).not.toContain(ACCOUNT_TOKEN);
+    const refused = await read(
+      await callRouteWithParams(downloadBackupRoute, { filename: madeByStale }, { url: `/api/backup/${madeByStale}` }),
+    );
+    expect(refused.status).toBe(403);
 
     // 2. Nor a backup already on disk.
     const downloaded = await read(
@@ -324,18 +357,22 @@ describe("a stolen session cookie cannot mint a lasting credential", () => {
     expect(getMockSession().authenticatedAt).toBe(stale);
   });
 
-  // The same requests from a session signed in moments ago: every step
-  // succeeds, which is what makes the backup routes worth gating. (A recent
-  // session could create the key directly anyway.)
-  it("from a recent session the chain works, because a backup holds the Plex token", async () => {
+  // From a session signed in moments ago the chain works — by choosing the
+  // saved backup password first — which is what makes that route and the
+  // download worth gating. (A recent session could create the key directly anyway.)
+  it("from a recent session the chain works, because a password-protected backup holds the Plex token", async () => {
     setMockSession({ isLoggedIn: true, userId, authenticatedAt: Date.now() });
 
-    const { filename } = await expectJson<{ filename: string }>(
-      await callRoute(createBackupRoute, {
-        url: "/api/backup",
-        method: "POST",
-        body: { passphrase: PASSPHRASE },
+    await expectJson(
+      await callRoute(backupPasswordRoute, {
+        url: "/api/settings/backup-encryption-password",
+        method: "PUT",
+        body: { backupEncryptionPassword: PASSPHRASE },
       }),
+      200,
+    );
+    const { filename } = await expectJson<{ filename: string }>(
+      await callRoute(createBackupRoute, { url: "/api/backup", method: "POST", body: {} }),
       200,
     );
     const downloaded = await callRouteWithParams(

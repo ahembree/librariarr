@@ -91,8 +91,10 @@ describe("Backup endpoints", () => {
       setMockSession({ userId: user.id, isLoggedIn: true });
 
       const response = await callRoute(listBackups, { url: "/api/backup" });
-      const body = await expectJson<{ backups: unknown[] }>(response, 200);
+      const body = await expectJson<{ backups: unknown[]; credentialsEncryptedWithoutPassword: boolean }>(response, 200);
       expect(body.backups).toEqual([]);
+      // What protects the credentials of a backup written without a password: this install's key.
+      expect(body.credentialsEncryptedWithoutPassword).toBe(true);
     });
 
     it("returns list of backups", async () => {
@@ -138,35 +140,30 @@ describe("Backup endpoints", () => {
       expect(body.error).toBe("Unauthorized");
     });
 
-    // A backup holds the Plex token, and a Plex token is a sign-in that
-    // passes every recent-login check — so making one needs a recent sign-in.
-    it("asks a session signed in more than 15 minutes ago to confirm it's them", async () => {
+    // The backup made here is the one the schedule makes anyway, and the
+    // request cannot choose what protects it — so no recent sign-in is asked for.
+    it("needs no recent sign-in", async () => {
       const user = await createTestUser();
       setMockSession({ userId: user.id, isLoggedIn: true, authenticatedAt: Date.now() - 16 * 60 * 1000 });
+      mockCreateBackup.mockResolvedValue("librariarr-backup-2024-01-01T03-00-00.json.gz");
 
-      const response = await callRoute(createBackup, {
-        url: "/api/backup",
-        method: "POST",
-        body: { passphrase: "chosen-by-the-caller" },
-      });
-      const body = await expectJson<{ code: string; methods: string[] }>(response, 403);
-      expect(body.code).toBe("reauth_required");
-      expect(body.methods).toEqual(["plex"]);
-      expect(mockCreateBackup).not.toHaveBeenCalled();
+      const response = await callRoute(createBackup, { url: "/api/backup", method: "POST", body: {} });
+      await expectJson(response, 200);
+      expect(mockCreateBackup).toHaveBeenCalledTimes(1);
     });
 
-    it("returns 400 on invalid body (passphrase too short)", async () => {
+    it("refuses a passphrase named in the request instead of ignoring it", async () => {
       const user = await createTestUser();
       setMockSession({ userId: user.id, isLoggedIn: true, authenticatedAt: Date.now() });
 
       const response = await callRoute(createBackup, {
         url: "/api/backup",
         method: "POST",
-        body: { passphrase: "short" },
+        body: { passphrase: "chosen-by-the-caller" },
       });
       const body = await expectJson<{ error: string; details: string[] }>(response, 400);
       expect(body.error).toBe("Validation failed");
-      expect(body.details).toEqual(["passphrase: Passphrase must be at least 8 characters"]);
+      expect(body.details.join(" ")).toContain("passphrase");
       expect(mockCreateBackup).not.toHaveBeenCalled();
     });
 
@@ -183,7 +180,7 @@ describe("Backup endpoints", () => {
       });
       const body = await expectJson<{ success: boolean; filename: string }>(response, 200);
       expect(body).toEqual({ success: true, filename: "librariarr-backup-2024-01-01T03-00-00.json.gz" });
-      // No passphrase given or saved: an unencrypted, config-only backup.
+      // No password saved: a config-only backup without one.
       expect(mockCreateBackup).toHaveBeenCalledWith(undefined, true);
     });
 
@@ -202,7 +199,7 @@ describe("Backup endpoints", () => {
       expect(mockCreateBackup).toHaveBeenCalledWith(undefined, false);
     });
 
-    it("uses saved passphrase as fallback when none provided", async () => {
+    it("uses the saved backup encryption password", async () => {
       const user = await createTestUser();
       setMockSession({ userId: user.id, isLoggedIn: true, authenticatedAt: Date.now() });
 
@@ -217,22 +214,6 @@ describe("Backup endpoints", () => {
       const body = await expectJson<{ success: boolean; filename: string }>(response, 200);
       expect(body).toEqual({ success: true, filename: "librariarr-backup-2024-01-01T03-00-00.json.gz.enc" });
       expect(mockCreateBackup).toHaveBeenCalledWith("saved-secret-passphrase", true);
-    });
-
-    it("uses explicit passphrase over saved one", async () => {
-      const user = await createTestUser();
-      setMockSession({ userId: user.id, isLoggedIn: true, authenticatedAt: Date.now() });
-
-      mockGetBackupPassphrase.mockResolvedValue("saved-passphrase-value");
-      mockCreateBackup.mockResolvedValue("librariarr-backup-2024-01-01T03-00-00.json.gz.enc");
-
-      const response = await callRoute(createBackup, {
-        url: "/api/backup",
-        method: "POST",
-        body: { passphrase: "explicit-passphrase" },
-      });
-      await expectJson<{ success: boolean }>(response, 200);
-      expect(mockCreateBackup).toHaveBeenCalledWith("explicit-passphrase", true);
     });
   });
 

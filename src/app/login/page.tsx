@@ -56,6 +56,14 @@ export default function LoginPage() {
     // an object off the prototype, which React cannot render.
     return Object.hasOwn(SSO_ERROR_MESSAGES, code) ? SSO_ERROR_MESSAGES[code] : "SSO login failed.";
   });
+  // After a restore that left credentials out (a backup whose credentials
+  // another install's key encrypted): how many, from the link the restore sent
+  // the browser to. Only ever a count.
+  const [credentialsNotRestored] = useState<number>(() => {
+    if (typeof window === "undefined") return 0;
+    const count = Number(new URLSearchParams(window.location.search).get("credentials_not_restored"));
+    return Number.isInteger(count) && count > 0 && count < 1000 ? count : 0;
+  });
   const [localUsername, setLocalUsername] = useState("");
   const [localPassword, setLocalPassword] = useState("");
   const [localLoading, setLocalLoading] = useState(false);
@@ -69,7 +77,7 @@ export default function LoginPage() {
   const [setupError, setSetupError] = useState<string | null>(null);
   const [checkingSetup, setCheckingSetup] = useState(true);
   const [showRestoreFlow, setShowRestoreFlow] = useState(false);
-  const [backupFiles, setBackupFiles] = useState<{ filename: string; createdAt: string; size: number; tables?: Record<string, number>; encrypted?: boolean; configOnly?: boolean }[]>([]);
+  const [backupFiles, setBackupFiles] = useState<{ filename: string; createdAt: string; size: number; tables?: Record<string, number>; encrypted?: boolean; configOnly?: boolean; credentialsEncrypted?: boolean; credentialsRestorable?: boolean }[]>([]);
   const [selectedBackup, setSelectedBackup] = useState<string>("");
   const [restorePassphrase, setRestorePassphrase] = useState("");
   const [loadingBackups, setLoadingBackups] = useState(false);
@@ -226,7 +234,11 @@ export default function LoginPage() {
     }
   };
 
-  const selectedBackupEncrypted = backupFiles.find((b) => b.filename === selectedBackup)?.encrypted;
+  const selectedBackupFile = backupFiles.find((b) => b.filename === selectedBackup);
+  const selectedBackupEncrypted = selectedBackupFile?.encrypted;
+  // Written without a password on an install with another encryption key: its credentials cannot be read here.
+  const selectedBackupCredentialsLost =
+    selectedBackupFile?.credentialsEncrypted === true && selectedBackupFile.credentialsRestorable === false;
 
   const handleRestore = async () => {
     if (!selectedBackup) return;
@@ -267,6 +279,7 @@ export default function LoginPage() {
       let buffer = "";
       let lastError: string | null = null;
       let completed = false;
+      let notRestored = 0;
 
       while (true) {
         const { done, value } = await reader.read();
@@ -282,6 +295,7 @@ export default function LoginPage() {
               setRestoreProgress(event.message);
             } else if (event.type === "complete") {
               completed = true;
+              if (typeof event.credentialsNotRestored === "number") notRestored = event.credentialsNotRestored;
             } else if (event.type === "error") {
               lastError = event.message;
             }
@@ -290,7 +304,8 @@ export default function LoginPage() {
       }
 
       if (completed) {
-        window.location.href = "/login";
+        // The login page says so when the backup's credentials could not be restored.
+        window.location.href = notRestored > 0 ? `/login?credentials_not_restored=${notRestored}` : "/login";
       } else {
         setRestoreError(lastError || "Restore failed");
         setRestoreLoading(false);
@@ -414,6 +429,13 @@ export default function LoginPage() {
           {ssoError && (
             <InlineError>{ssoError}</InlineError>
           )}
+          {credentialsNotRestored > 0 && (
+            <p role="status" className="rounded-md border border-amber/25 bg-amber-dim p-3 text-sm text-amber">
+              The backup was restored, except for {credentialsNotRestored} stored credential
+              {credentialsNotRestored === 1 ? "" : "s"} that another install&apos;s encryption key encrypted. Sign in and
+              enter them again in Settings.
+            </p>
+          )}
           {ssoUnavailable && !setupRequired && (
             <InlineError multiline>SSO login is turned on but cannot be offered: {ssoUnavailable}</InlineError>
           )}
@@ -535,6 +557,14 @@ export default function LoginPage() {
                           </SelectContent>
                         </Select>
                       </div>
+                      {selectedBackupCredentialsLost && (
+                        <p className="text-xs text-amber">
+                          The credentials in this backup were encrypted with a different encryption key. Everything
+                          else will be restored; tokens, API keys and the SSO client secret will be empty and must be
+                          entered again in Settings. To restore them too — needed if SSO is your only way to sign
+                          in — start Librariarr with the original ENCRYPTION_KEY (or /config/.encryption-key) first.
+                        </p>
+                      )}
                       {selectedBackupEncrypted && (
                         <div className="space-y-2">
                           <Label htmlFor="restore-passphrase">Encryption Passphrase</Label>
