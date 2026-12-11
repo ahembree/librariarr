@@ -1123,7 +1123,7 @@ export default function TrashSyncPage() {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-card/60 px-3 py-2.5">
           <Server className="h-4 w-4 shrink-0 text-muted-foreground" />
           <Select value={selectedKey} onValueChange={setSelectedKey}>
-            <SelectTrigger className="h-9 w-64">
+            <SelectTrigger className="h-9 min-w-0 flex-1 sm:w-64 sm:flex-none">
               <SelectValue placeholder="Select an app" />
             </SelectTrigger>
             <SelectContent>
@@ -1145,7 +1145,7 @@ export default function TrashSyncPage() {
             <Button
               variant="ghost"
               size="sm"
-              className="ml-auto"
+              className="ml-auto shrink-0"
               onClick={refreshGuides}
               disabled={refreshing || loadingStatus}
             >
@@ -1243,15 +1243,17 @@ export default function TrashSyncPage() {
           </div>
 
           <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-            <TabsList className="w-full justify-start overflow-x-auto">
-              <TabsTrigger value="profilecf">Profile Formats</TabsTrigger>
-              <TabsTrigger value="cf">Custom Formats ({cfItems.length})</TabsTrigger>
-              <TabsTrigger value="qp">Quality Profiles ({qpItems.length})</TabsTrigger>
-              <TabsTrigger value="misc">Sizes &amp; Naming</TabsTrigger>
-              <TabsTrigger value="stale" className={cn(staleCount > 0 && "text-amber")}>
-                Stale ({staleCount})
-              </TabsTrigger>
-            </TabsList>
+            <div className="max-w-full overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <TabsList className="w-max justify-start">
+                <TabsTrigger value="profilecf">Profile Formats</TabsTrigger>
+                <TabsTrigger value="cf">Custom Formats ({cfItems.length})</TabsTrigger>
+                <TabsTrigger value="qp">Quality Profiles ({qpItems.length})</TabsTrigger>
+                <TabsTrigger value="misc">Sizes &amp; Naming</TabsTrigger>
+                <TabsTrigger value="stale" className={cn(staleCount > 0 && "text-amber")}>
+                  Stale ({staleCount})
+                </TabsTrigger>
+              </TabsList>
+            </div>
 
             <TabsContent value="stale">
               <StaleTab
@@ -1680,7 +1682,7 @@ function ResourceRow({
   return (
     <div
       className={cn(
-        "flex items-center gap-3 px-3 py-2 transition-colors hover:bg-white/[0.02]",
+        "flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2 transition-colors hover:bg-white/[0.02]",
         selected && "bg-primary/5",
       )}
     >
@@ -1699,7 +1701,9 @@ function ResourceRow({
         <TooltipContent>{meta.label}</TooltipContent>
       </Tooltip>
 
-      <div className="min-w-0 flex-1">
+      {/* A minimum width before the actions wrap below, so a narrow screen
+          never squeezes the name down to nothing. */}
+      <div className="min-w-[8rem] flex-1">
         <div className="truncate text-sm font-medium">{item.name}</div>
         {item.description && (
           <p className="truncate text-xs text-muted-foreground">{item.description}</p>
@@ -1709,7 +1713,7 @@ function ResourceRow({
       {/* Actions never shrink, so a long description can't push them off-row.
           Preview stays visible (core to the consent flow); the primary action is
           one button; secondary options collapse into an overflow menu. */}
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="ml-auto flex shrink-0 items-center gap-1">
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -1863,7 +1867,7 @@ function StaleTab({
                     <ColorChip className="bg-muted/40 text-muted-foreground">
                       {RESOURCE_TYPE_LABEL[item.resourceType]}
                     </ColorChip>
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-[8rem] flex-1">
                       <div className="truncate text-sm font-medium">{item.name}</div>
                       <p className="truncate font-mono text-xs text-muted-foreground">{item.trashId}</p>
                     </div>
@@ -1896,7 +1900,7 @@ function StaleTab({
                     key={entry.managedResourceId}
                     className="flex flex-wrap items-center gap-3 px-3 py-2"
                   >
-                    <div className="min-w-0 flex-1 space-y-1">
+                    <div className="min-w-[8rem] flex-1 space-y-1">
                       <div className="truncate text-sm font-medium">{entry.profileName}</div>
                       <div className="flex flex-wrap gap-1">
                         {entry.formats.map((f) => (
@@ -1959,7 +1963,7 @@ function SingletonCard({
           <ColorChip className={meta.className}>{meta.label}</ColorChip>
         </div>
       </CardHeader>
-      <CardContent className="flex items-center gap-2">
+      <CardContent className="flex flex-wrap items-center gap-2">
         <Button variant="ghost" size="sm" onClick={onPreview} disabled={busy}>
           <Eye className="mr-1 h-3.5 w-3.5" /> Preview Diff
         </Button>
@@ -2069,7 +2073,7 @@ function NamingCard({
             </div>
           ))
         )}
-        <div className="flex items-center gap-2 pt-1">
+        <div className="flex flex-wrap items-center gap-2 pt-1">
           <Button variant="ghost" size="sm" onClick={() => onPreview(sel)} disabled={busy || !hasSelection}>
             <Eye className="mr-1 h-3.5 w-3.5" /> Preview Diff
           </Button>
@@ -2155,7 +2159,7 @@ function ScoreInput({
         setText(String(val));
         onChange(val);
       }}
-      className="h-8 w-24 text-right tabular-nums"
+      className="h-8 w-20 text-right tabular-nums sm:w-24"
       title="Score"
     />
   );
@@ -3128,32 +3132,36 @@ function ReportBody({ items, dryRun }: { items: PlanItem[]; dryRun: boolean }) {
     );
   }
   return (
-    <ScrollArea className="max-h-[24rem]">
-      <div className="space-y-4 pr-2">
+    // Radix's viewport wraps its children in a `display: table` box that grows
+    // to the widest line, so a long unbroken diff value (a regex, a JSON spec)
+    // would widen the whole dialog past a phone's screen. Force it to a block
+    // and let the values break anywhere.
+    <ScrollArea className="max-h-[24rem] min-w-0 [&_[data-slot=scroll-area-viewport]>div]:!block">
+      <div className="min-w-0 space-y-4 pr-2">
         {visible.map((item) => {
           const meta = ACTION_META[item.action];
           return (
             <div key={`${item.resourceType}:${item.trashId}`} className="rounded-md border border-white/5 p-3">
-              <div className="mb-2 flex items-center gap-2">
+              <div className="mb-2 flex flex-wrap items-center gap-2">
                 {item.action === "ERROR" ? (
                   <AlertTriangle className="h-4 w-4 text-destructive" />
                 ) : item.applied ? (
                   <CheckCircle2 className="h-4 w-4 text-green" />
                 ) : null}
-                <span className="text-sm font-medium">{item.name}</span>
+                <span className="min-w-0 break-words text-sm font-medium">{item.name}</span>
                 <ColorChip className={meta.className}>{meta.label}</ColorChip>
               </div>
-              {item.error && <p className="text-xs text-destructive">{item.error}</p>}
+              {item.error && <p className="text-xs text-destructive [overflow-wrap:anywhere]">{item.error}</p>}
               {item.warnings.map((w, idx) => (
                 <p key={idx} className="flex items-start gap-1 text-xs text-amber">
                   <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
-                  <span>{w}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{w}</span>
                 </p>
               ))}
               {item.diff.length > 0 && (
                 <div className="mt-2 space-y-1">
                   {item.diff.slice(0, 40).map((d, idx) => (
-                    <div key={idx} className="font-mono text-[11px] leading-relaxed">
+                    <div key={idx} className="font-mono text-[11px] leading-relaxed [overflow-wrap:anywhere]">
                       <span className="text-muted-foreground">{d.path}: </span>
                       {d.kind !== "added" && <span className="text-destructive line-through">{fmt(d.before)}</span>}
                       {d.kind === "changed" && <span className="text-muted-foreground"> → </span>}
