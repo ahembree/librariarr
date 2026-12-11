@@ -69,8 +69,8 @@ export const NO_RETRY = { __noRetry: true } as const;
  * request config: `client.get(url, { ...NO_BREAKER_MARK })`. For best-effort
  * requests — artwork — whose timeout says nothing about the server's health:
  * the breaker is shared with the job worker (`health-cache.ts`), so a poster
- * the photo transcoder was slow to resize while a sync kept the server busy
- * marked the server down and the sync's next page failed without asking it.
+ * the photo transcoder is slow to resize while a sync keeps the server busy
+ * would mark the server down and the sync's next page fail without asking it.
  */
 export const NO_BREAKER_MARK = { __noBreakerMark: true } as const;
 

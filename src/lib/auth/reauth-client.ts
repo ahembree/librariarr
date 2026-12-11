@@ -194,7 +194,7 @@ export function reauthWithPassword(password: string, signal?: AbortSignal): Prom
 // One prompt at a time, shown by <ReauthDialogHost />. A request made while
 // one is open joins it: one confirmation answers both. Without a host
 // mounted, `confirmIdentity` answers false at once and the caller shows the
-// server's refusal as before.
+// server's refusal.
 
 export interface ReauthRequest {
   /** Distinct per prompt, so the dialog starts each one fresh. */

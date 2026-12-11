@@ -41,7 +41,7 @@ beforeRealtimeEvents(
 
 
 // Loaded only when the layout says release notes are owed (or could not say):
-// it renders nothing otherwise, and its code was part of every page's script.
+// it renders nothing otherwise, so its code stays out of every page's script.
 const WhatsNewDialog = lazyComponent(
   () => import("@/components/whats-new-dialog").then((m) => m.WhatsNewDialog),
   () => null,

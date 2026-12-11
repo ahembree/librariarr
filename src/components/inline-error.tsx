@@ -4,8 +4,8 @@ import { cn } from "@/lib/utils";
 
 /**
  * A failure message in a form or a card — the red box with an alert icon that
- * the login, onboarding and settings forms each wrote out. `multiline` aligns
- * the icon with the first line of a message that wraps.
+ * the login, onboarding and settings forms share. `multiline` aligns the icon
+ * with the first line of a message that wraps.
  */
 export function InlineError({
   children,

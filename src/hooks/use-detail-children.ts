@@ -24,7 +24,7 @@ export interface DetailChildren<T> {
  * paged list (a season's episodes, an album's tracks) is read page after page
  * while the route says `hasMore`, and handed over whole. A request that never
  * answered keeps what is on screen; an answer without the list (a 404 for an
- * id that is gone) shows none, as the pages always did.
+ * id that is gone) shows none.
  */
 export function useDetailChildren<T>(
   id: string,

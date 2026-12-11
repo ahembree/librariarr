@@ -26,12 +26,11 @@ export function reauthNonceFromState(state: string | null): string | undefined {
 }
 
 /**
- * Re-authentication in place. Actions guarded by `hasRecentLogin`
- * (recent-login.ts) used to leave an account one option: sign out, sign back
- * in, and redo the action inside the window. These methods confirm the
- * identity without leaving the page and stamp `session.authenticatedAt`,
- * exactly as a fresh login would. The browser side is reauth-client.ts
- * (`fetchWithReauth`).
+ * Re-authentication in place, for actions guarded by `hasRecentLogin`
+ * (recent-login.ts). These methods confirm the identity without leaving the
+ * page — no signing out, back in, and redoing the action inside the window —
+ * and stamp `session.authenticatedAt`, exactly as a fresh login would. The
+ * browser side is reauth-client.ts (`fetchWithReauth`).
  *
  * - `password`: the account's current password (`POST /api/auth/reauth/password`)
  *   — offered only while password sign-in is on (password-sign-in.ts), since

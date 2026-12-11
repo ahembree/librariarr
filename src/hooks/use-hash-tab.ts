@@ -16,7 +16,7 @@ export function tabFromHash<T extends string>(hash: string, validTabs: readonly 
  * A page tab that IS the URL hash (`/settings#servers`), read through the
  * store in `src/lib/url-hash.ts` — see there for why not once on mount: on a
  * client-side navigation the router renders the incoming page before writing
- * the URL, so a one-time read took the previous page's hash.
+ * the URL, so a one-time read takes the previous page's hash.
  *
  * Returns the open tab (`fallback` for no hash or an unknown one) and the
  * setter, which replaces the hash without a history entry. A URL naming no

@@ -183,7 +183,7 @@ export class ServerRealtimeConnection {
     // `ForceKeepAlive` prompt is answered: an inbound `KeepAlive` is the
     // server's reply to one of ours (Jellyfin's WebSocketConnection answers
     // every `KeepAlive` it receives with a `KeepAlive`), so answering it too
-    // started a ping-pong at network speed from the first prompt. The
+    // would start a ping-pong at network speed from the first prompt. The
     // interval in `startKeepalive` keeps the socket alive on its own.
     if (this.config.type === "JELLYFIN" || this.config.type === "EMBY") {
       if (isRecord(parsed) && parsed.MessageType === "ForceKeepAlive") {

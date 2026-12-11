@@ -159,7 +159,7 @@ export function applyCommonFilters(
   // String multi-select filters (case-insensitive contains for each).
   // `escapeLike`: `contains` is a LIKE pattern and Prisma does not escape
   // `%` / `_` / `\`, so an unescaped value is a wildcard, not a codec name
-  // (the same hole the list routes' `search` had — see escape-like.ts).
+  // (the same hole as the list routes' `search` — see escape-like.ts).
   const multiContains: [string, keyof Prisma.MediaItemWhereInput][] = [
     ["videoCodec", "videoCodec"],
     ["audioCodec", "audioCodec"],

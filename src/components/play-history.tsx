@@ -35,7 +35,7 @@ interface WatchHistoryRow {
    * `"NATIVE"` (the media-server scan, which knows only who/when/what) or
    * `"TRACEARR"` (an imported play event). Every other field here is null on a
    * native row, and the row renders each only when present — so a native play
-   * looks exactly as it did before Tracearr existed.
+   * shows none of them.
    */
   source: string;
   sourceEventId: string | null;
@@ -611,7 +611,7 @@ export function StreamDetailPopover({ sections }: { sections: DetailSection[] })
  * finer-grained behind one "Details" popover.
  *
  * Returns null when the row carries none of it — which is every NATIVE row, so
- * a native play renders exactly the markup it did before Tracearr existed.
+ * a native play renders no extra markup.
  */
 function PlaybackMeta({ row, className }: { row: WatchHistoryRow; className?: string }) {
   // The transcode-vs-direct-play badge, on the Stream Manager's rule; null on a native row.

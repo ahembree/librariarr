@@ -48,7 +48,7 @@ function resolveHex(colors: ChipColorMap, category: ChipColorCategory, value: st
 export function ChipColorProvider({ children }: { children: React.ReactNode }) {
   // Inside the shell the saved colours come from its settings store, which the
   // layout seeded and every save elsewhere refreshes; fetched after hydration,
-  // every chip drew in the default colours first. Only outside it (or when the
+  // every chip would draw in the default colours first. Only outside it (or when the
   // layout could not read them) are they fetched here.
   const shell = useShellSettings();
   const snapshot = useShellSnapshot();

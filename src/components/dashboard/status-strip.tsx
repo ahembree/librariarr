@@ -182,9 +182,9 @@ export const StatusStrip = memo(function StatusStrip({ scheduleInfo }: { schedul
       .catch(() => {});
   }, [fetchSessions, fetchHealth]);
 
-  // The sync tile was wired to all three sync events while the two tiles beside
-  // it were one-shot mount fetches — so a stream starting never showed on the
-  // dashboard.
+  // The sessions and health tiles follow their events, like the sync tile
+  // beside them: with one-shot mount fetches, a stream starting would never
+  // show on the dashboard.
   useRealtime("session-changed", fetchSessions);
   useRealtime("server-status", fetchSessions);
   useRealtime("server:changed", fetchHealth);

@@ -5,10 +5,10 @@
  * escape character), and NOTHING upstream escapes them: Prisma's `contains` /
  * `startsWith` / insensitive `equals` compile to `LIKE` / `ILIKE` with the
  * value spliced into the pattern verbatim, and the raw-SQL routes build
- * `'%' || $1 || '%'` themselves. Verified live against the public API:
- * `GET /api/v1/media/movies?search=1_ Things` matched "10 Things I Hate About
- * You" (`_` as a single-character wildcard), `?search=%Things%Hate` matched
- * it too, and `GET /api/v1/media/history?search=%` returned every play.
+ * `'%' || $1 || '%'` themselves. Unescaped,
+ * `GET /api/v1/media/movies?search=1_ Things` matches "10 Things I Hate About
+ * You" (`_` as a single-character wildcard), `?search=%Things%Hate` matches
+ * it too, and `GET /api/v1/media/history?search=%` returns every play.
  * Beyond the wrong answer, a pathological pattern (`%_%_%_…`) costs ~10× the
  * CPU of a plain search on the history route's raw ILIKE.
  *

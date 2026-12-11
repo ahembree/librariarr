@@ -251,7 +251,7 @@ export const RulePreviewSection = memo(function RulePreviewSection({
   const [sortBy, setSortBy] = useState<string | undefined>("title");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
   // Read through the store (`useLocalStorage`): a lazy `useState` read of
-  // localStorage threw in a private window and could not match the server's
+  // localStorage throws in a private window and cannot match the server's
   // render.
   const [viewMode, storeViewMode] = useLocalStorage<"cards" | "table">(PREVIEW_VIEW_MODE_KEY, "table");
   const { size: cardSize, setSize: setCardSize } = useCardSize();

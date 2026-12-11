@@ -95,9 +95,8 @@ export function SyncStatus() {
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // This card had no SSE subscription at all — it duplicated sync-indicator's
-  // 2s poll on the same page while every event it needed was already being
-  // broadcast.
+  // Every change this card shows is broadcast, so it follows the sync events
+  // rather than polling beside sync-indicator on the same page.
   useRealtime("sync:started", fetchStatus);
   useRealtime("sync:progress", fetchStatus);
   useRealtime("sync:completed", fetchStatus);

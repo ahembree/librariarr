@@ -244,8 +244,8 @@ function CustomCardDialogContent({
             value={dimension}
             onValueChange={(val) => {
               // A count card's selected values belong to the dimension they
-              // were picked from; kept, the card counted values the new
-              // dimension never has and showed 0.
+              // were picked from; kept, the card would count values the new
+              // dimension never has and show 0.
               if (val !== dimension) setCountValues(new Set());
               setDimension(val as CustomDimension);
             }}

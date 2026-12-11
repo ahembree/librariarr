@@ -47,7 +47,7 @@ class RealtimeBus {
 // Pinned to globalThis unconditionally: the producer (the realtime manager,
 // started from instrumentation) and the consumer (the sessions stream route)
 // load separate copies of this module in a production build, so pinning only
-// in development left the route subscribed to a bus nothing published on.
+// in development would leave the route subscribed to a bus nothing publishes on.
 const globalForRealtimeBus = globalThis as unknown as {
   realtimeBus: RealtimeBus | undefined;
 };

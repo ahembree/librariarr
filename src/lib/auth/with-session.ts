@@ -16,8 +16,8 @@ export function isLoggedInSession(session: IronSession<SessionData>): session is
  * otherwise, and hands the handler the checked session, whose `userId` is a
  * string.
  *
- * It reads the session through `getSession()`, so everything that already
- * answers there keeps working: revocation, the settings bundle's shared read
+ * It reads the session through `getSession()`, so everything that answers
+ * there applies: revocation, the settings bundle's shared read
  * (`withSharedSession`), and `withApiKey`, which runs a handler as the key's
  * owner (`/api/v1` files wrap these handlers again in `withApiKey`).
  *

@@ -32,7 +32,7 @@ export function InsightCard({
       <CardHeader>
         {/* Side by side once the card is wide enough (its header is a
             container), else the controls go below the title — a narrow card
-            on a wide screen pushed them past its edge. min-w-0: the header is
+            on a wide screen pushes them past its edge. min-w-0: the header is
             a grid, whose column otherwise never shrinks below the widest
             control, so the controls could not wrap or narrow to fit. */}
         <div className="flex min-w-0 flex-col gap-2 @sm/card-header:flex-row @sm/card-header:items-start @sm/card-header:justify-between">

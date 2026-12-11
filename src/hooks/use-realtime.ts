@@ -60,7 +60,7 @@ const preHandlers = new Map<string, Set<() => void>>();
 // `fetchJsonShared`): every subscriber's callback for one event runs in the
 // same scope, so the components that refetch one route on it share one
 // request. The browser runs microtasks between listeners, so without the scope
-// each listener was its own turn and asked separately.
+// each listener is its own turn and asks separately.
 const eventScopes = new WeakMap<Event, number>();
 
 /**
@@ -137,10 +137,9 @@ function runPreHandlers(fns: Iterable<() => void>) {
 
 // A page-level subscriber unmounts before the next page's mounts on every
 // client-side navigation, so refCount transiently hits 0 on every route
-// change. Closing immediately tore the shared connection down and rebuilt it
-// each time — measured against the dev instance, 13 connections in 180s with
-// lifetimes of 1–17s against a 1h design — and every event emitted in those
-// gaps was lost. Hold the connection open briefly instead.
+// change. Closing immediately would tear the shared connection down and
+// rebuild it each time, and every event emitted in those gaps would be lost.
+// Hold the connection open briefly instead.
 const IDLE_CLOSE_DELAY_MS = 10000;
 let idleCloseTimer: ReturnType<typeof setTimeout> | null = null;
 

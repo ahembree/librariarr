@@ -531,7 +531,7 @@ export function RuleSetRail(props: RuleSetNavigatorProps) {
 /**
  * Narrower screens: a bar pinned to the top of the editor naming the rule set
  * being edited, with previous/next steps and a bottom sheet holding the full
- * list. It takes one line where the list took a screen or more.
+ * list. It takes one line where the list would take a screen or more.
  */
 export function RuleSetSwitcherBar(props: RuleSetNavigatorProps) {
   const { ruleSets, activeId, onSelect } = props;

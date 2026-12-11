@@ -484,8 +484,8 @@ const VIDEO_COLUMN_IDS = new Set([
 function MediaTableInner<T extends MediaListItem>({ items, onItemClick, sortBy, sortOrder, onSort, mediaType, hideParentTitle, scrollToIndexRef, exceptedItemIds, hideServers, rowTone, renderHoverContent, onVisibleRange }: MediaTableProps<T>) {
   const allColumns = useMemo(() => buildColumns(), []);
   // Inside the shell the saved columns are the settings store's: the layout
-  // seeded it, so the table opens with them (fetched after mount, it drew the
-  // default columns first), and a save in another tab or on another device
+  // seeded it, so the table opens with them (fetched after mount, it would draw
+  // the default columns first), and a save in another tab or on another device
   // shows here once the store refreshes. Only outside the shell (or when the
   // layout could not read them) are they fetched and saved here.
   const shell = useShellSettings();
@@ -509,8 +509,8 @@ function MediaTableInner<T extends MediaListItem>({ items, onItemClick, sortBy, 
   // Whether the walk below has found the scroll element. Until it has, the
   // table asks the virtualizer for no rows: that is the call that reads (and
   // keeps) its starting offset, which it writes to the element on attaching,
-  // and read before the element is known it was 0 — a table mounting mid-page
-  // threw the page to the top. The first render draws the spacer instead, as
+  // and read before the element is known it is 0 — a table mounting mid-page
+  // would throw the page to the top. The first render draws the spacer instead, as
   // tall as the list, so nothing collapses meanwhile.
   const [scrollReady, setScrollReady] = useState(false);
 
@@ -816,7 +816,7 @@ function MediaTableInner<T extends MediaListItem>({ items, onItemClick, sortBy, 
               const virtualRows = renderedRows;
               // Before the scroll box is measured no row is in range: a spacer
               // stands for the whole list, so the table never draws 0px tall
-              // for a render (the page around it was clamped to its top).
+              // for a render (the page around it would be clamped to its top).
               if (virtualRows.length === 0) {
                 return virtualizer.getTotalSize() > 0 ? (
                   <tr aria-hidden="true">

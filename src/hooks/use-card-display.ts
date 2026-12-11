@@ -175,7 +175,7 @@ function getPrefs(
 
 export function useCardDisplay(libraryType: CardLibraryType) {
   // The server layout read the saved preferences; this browser's own copy
-  // still wins, as it did over the fetched one.
+  // still wins.
   const shell = useShellSettings();
   const [allPrefs, setAllPrefs] = useState<AllCardDisplayPreferences>(() => {
     const local = loadFromStorage();

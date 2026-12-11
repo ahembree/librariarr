@@ -66,7 +66,7 @@ export function SyncLibraryButton({ libraryType, onSyncComplete }: { libraryType
   // subscribers) shares that event with the page's own `sync:completed`
   // subscription, which refetches. Decided by what triggered the check, not by
   // `isRealtimeLive()` when it answers: the stream can drop between the event
-  // and the answer, and the list was then fetched twice.
+  // and the answer, and the list would then be fetched twice.
   const checkStatus = useCallback(async (announced: boolean) => {
     if (!syncingRef.current || requestingRef.current) return;
     // Shared with every other reader of `/api/sync/status` on the same event.

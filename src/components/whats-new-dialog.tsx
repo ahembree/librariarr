@@ -160,8 +160,8 @@ export function WhatsNewDialog() {
     })
       .then((res) => {
         // fetch resolves on an error status too; without this a refused save
-        // (an expired session, a database error) left no trace while the
-        // dialog came back on every load.
+        // (an expired session, a database error) leaves no trace while the
+        // dialog comes back on every load.
         if (!res.ok) {
           console.error(`Failed to record the v${version} release notes as seen: HTTP ${res.status}`);
           return;

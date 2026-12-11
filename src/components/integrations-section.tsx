@@ -18,7 +18,7 @@ interface IntegrationsSectionProps {
 export function IntegrationsSection({ itemId, mediaType, hideQualityProfile, compact }: IntegrationsSectionProps) {
   // Each source is fetched and rendered on its own: Arr answers from the local
   // DB in milliseconds, while Seerr is a live call per instance — waiting for
-  // both hid the Arr card behind a spinner whenever Seerr was slow or down.
+  // both would hide the Arr card behind a spinner whenever Seerr is slow or down.
   // Keyed by itemId so a stale response from a previous id doesn't render
   // against the new one.
   const isMusic = mediaType === "MUSIC";

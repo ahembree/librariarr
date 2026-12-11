@@ -95,8 +95,8 @@ interface ColumnShape {
  * The columns' shapes as a string, so work that reads only the shape is keyed
  * on it rather than on the `columns` array: pages build that array inline, a
  * new one on every render, and keyed on its identity the header measuring
- * re-observed every title, the widths and the pinned layout were rebuilt, and
- * every row was re-sorted on each keystroke anywhere on the page.
+ * would re-observe every title, the widths and the pinned layout be rebuilt,
+ * and every row be re-sorted on each keystroke anywhere on the page.
  */
 function columnShapeKey(columns: readonly DataTableColumn<never>[]): string {
   return JSON.stringify(columns.map((c) => [c.id, c.defaultWidth ?? null, !!c.alwaysPinned]));
@@ -142,7 +142,7 @@ export function DataTable<T>({
 
   // Each header's natural width, measured from its rendered title. A column is
   // never narrower than its title: with `table-fixed` and nowrap headers, a
-  // title wider than the column's default ran over the next column's title.
+  // title wider than the column's default runs over the next column's title.
   const headerRefs = useRef(new Map<string, HTMLSpanElement>());
   const [headerMinWidths, setHeaderMinWidths] = useState<Record<string, number>>({});
 
@@ -258,8 +258,8 @@ export function DataTable<T>({
   // Whether the walk below has found the scroll element. Until it has, the
   // table asks the virtualizer for no rows: that is the call that reads (and
   // keeps) its starting offset, which it writes to the element on attaching,
-  // and read before the element is known it was 0 — a table mounting mid-page
-  // threw the page to the top. The first render draws the spacer instead, as
+  // and read before the element is known it is 0 — a table mounting mid-page
+  // would throw the page to the top. The first render draws the spacer instead, as
   // tall as the list, so nothing collapses meanwhile.
   const [scrollReady, setScrollReady] = useState(false);
 
@@ -443,7 +443,7 @@ export function DataTable<T>({
   const paddingTop = virtualRows.length > 0 ? virtualRows[0].start - effectiveMargin : 0;
   // Before the scroll box is measured no row is in range: the spacer then
   // stands for the whole list, so the table never draws 0px tall for a render
-  // (the page around it was clamped to its top when it mounted).
+  // (the page around it would be clamped to its top when it mounts).
   const paddingBottom = virtualRows.length > 0
     ? virtualizer.getTotalSize() - virtualRows[virtualRows.length - 1].end
     : virtualizer.getTotalSize();

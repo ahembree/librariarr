@@ -57,9 +57,8 @@ export interface ConfirmDialogProps {
 
 /**
  * "Are you sure?" — an AlertDialog with a title, a description, Cancel and a
- * confirm button. The app had some thirty of these written out by hand, each
- * with its own idea of how a destructive button looks and what happens while
- * the action runs.
+ * confirm button. One component, so every confirmation agrees on how a
+ * destructive button looks and what happens while the action runs.
  */
 export function ConfirmDialog({
   open,

@@ -1238,7 +1238,7 @@ export function LifecycleRulePage({
     const token = ++loadTokenRef.current;
     setName(ruleSet.name);
     // Converted once: a legacy rule set's buckets get fresh ids on every
-    // conversion, so a second one for the snapshot read as an unsaved edit.
+    // conversion, so a second one for the snapshot would read as an unsaved edit.
     const loadedGroups = legacyToGroups(ruleSet.rules);
     setGroups(loadedGroups);
     setActiveRuleSetId(ruleSet.id);
@@ -1388,8 +1388,8 @@ export function LifecycleRulePage({
       if (activeRuleSetId === id) {
         setEnabled(!currentEnabled);
         // The toggle saved this value, so it is not an unsaved edit: moving
-        // only the form left the rule set reading as dirty, and switching
-        // away asked to discard changes that did not exist.
+        // only the form would leave the rule set reading as dirty, and
+        // switching away would ask to discard changes that do not exist.
         setSnapshot((s) => (s ? { ...s, enabled: !currentEnabled } : s));
       }
       await refreshRuleSets();

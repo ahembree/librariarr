@@ -208,7 +208,7 @@ export const SyncIndicator = memo(function SyncIndicator({ onSyncActive, onSyncC
   useRealtime("sync:started", onEvent);
   useRealtime("sync:completed", onEvent);
   useRealtime("sync:failed", onEvent);
-  // Progress within a run, so the bar advances on a push instead of a 2s poll.
+  // Progress within a run, so the bar advances on a push instead of a poll.
   useRealtime("sync:progress", onEvent);
 
   useEffect(() => {
@@ -217,10 +217,8 @@ export const SyncIndicator = memo(function SyncIndicator({ onSyncActive, onSyncC
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fallback poll only — `sync:progress` above is the primary path, and the
-  // poll runs only while pushes are not arriving. The active-sync case no
-  // longer needs 2s (that existed solely because there was no progress event),
-  // but stays quicker than idle so an SSE-down environment still shows a
-  // moving bar.
+  // poll runs only while pushes are not arriving. The active-sync case stays
+  // quicker than idle so an SSE-down environment still shows a moving bar.
   useFallbackPoll(onPoll, hasActiveSync ? 15000 : 60000, initialCheckDone);
 
   // Update relative times every minute

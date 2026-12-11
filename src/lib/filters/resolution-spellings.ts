@@ -9,10 +9,8 @@ import { normalizeResolutionLabel } from "@/lib/resolution";
  * filter dropdown show.
  *
  * Without it a label matches only its fixed spellings (`RESOLUTION_DB_VALUES`),
- * so a PAL show stored as "576" sat under a "480P" chip, was left out by the
- * 480P filter and came back under "Other". The Series page used to filter by
- * its chips' labels on the client, so moving that filter to the server lost
- * those shows.
+ * so a PAL show stored as "576" sits under a "480P" chip, is left out by the
+ * 480P filter and comes back under "Other".
  *
  * Kept out of build-where.ts so that module stays free of the database client.
  * Cached under the `distinct-values` prefix, so `invalidateMediaCaches()` drops

@@ -105,7 +105,7 @@ export function SortableCard({
       )}
     >
       {/* One row, so the controls can never sit on top of each other: placed
-          separately, a narrow card's Auto height button ran under its Remove
+          separately, a narrow card's Auto height button runs under its Remove
           button. Clicks pass through the row's empty middle. */}
       <div className="pointer-events-none absolute -top-3 inset-x-3 z-30 flex items-center gap-1 *:pointer-events-auto">
         <button

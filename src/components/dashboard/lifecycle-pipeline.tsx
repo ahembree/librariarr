@@ -74,8 +74,8 @@ export const LifecyclePipeline = memo(function LifecyclePipeline({ scheduleInfo 
   }, [load]);
 
   // This zone renders rule, match and pending-action counts — every one of
-  // which the lifecycle events already announce. It was a mount-only fetch, so
-  // a detection or execution run left the dashboard showing pre-run figures.
+  // which the lifecycle events announce. With a mount-only fetch, a detection
+  // or execution run would leave the dashboard showing pre-run figures.
   useRealtime("lifecycle:detection-completed", load);
   useRealtime("lifecycle:action-executed", load);
 

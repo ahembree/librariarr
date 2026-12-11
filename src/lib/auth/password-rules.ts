@@ -94,7 +94,7 @@ export function isGuessablePassword(password: string): boolean {
   }
   // A common word with digits and punctuation around it. "Not a letter" is
   // Unicode's (`\p{L}`): `\W` counts every non-ASCII letter as punctuation,
-  // which stripped the whole of `adminпароль` down to `admin`.
+  // which would strip the whole of `adminпароль` down to `admin`.
   const base = lower.replace(NOT_LETTERS_AT_END, "").replace(NOT_LETTERS_AT_START, "");
   if (base && GUESSABLE_BASE_WORDS.has(base)) return true;
   // The same word in the usual substitutions; `1` stands for `l` or for `i`.

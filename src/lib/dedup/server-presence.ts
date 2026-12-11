@@ -76,8 +76,7 @@ export interface GroupPresenceScope {
    * normalized artist title for MUSIC). A listing that returns a page, or that
    * a filter narrows to a few shows, needs presence for those alone: across a
    * whole library the scan is the slowest part of the multi-server Series
-   * listing (~150–270 ms on 100k episodes against ~2–6 ms for 50 shows).
-   * Omitted: every group.
+   * listing. Omitted: every group.
    */
   groupKeys?: readonly string[];
 }
@@ -117,10 +116,9 @@ interface PresenceRow {
  * rather than a `DISTINCT ON` ordered by `createdAt, id`: the DISTINCT ON
  * sorts every episode of the library (an external merge sort under the
  * default `work_mem`), where the aggregate hashes one entry per group and
- * server. Same rows; measured on 100k episodes over 2 servers, 266 ms → 153
- * ms for the whole library, 112 → 80 ms for 40k tracks. The timestamp is
- * written as digits of fixed width (`YYYYMMDDHH24MISSUS`, no locale part), so
- * the text comparison orders it as a timestamp comparison does.
+ * server. Same rows. The timestamp is written as digits of fixed width
+ * (`YYYYMMDDHH24MISSUS`, no locale part), so the text comparison orders it as
+ * a timestamp comparison does.
  */
 function readGroupPresence(
   type: "SERIES" | "MUSIC",
