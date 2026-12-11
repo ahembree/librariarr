@@ -681,7 +681,14 @@ describe("recoverHistoryForNewItems", () => {
         tmdbId: "603",
         imdbId: null,
       });
-      expect(m.importTracearrRecords).toHaveBeenCalled();
+      // The play the provider id found is what gets imported.
+      expect(m.importTracearrRecords).toHaveBeenCalledExactlyOnceWith(
+        SERVER_ID,
+        [play("chain-1")],
+        JOIN_INDEX,
+        expect.any(Map),
+        TRACEARR_SERVER_ID,
+      );
     });
 
     it("does not fall back when the rating key already found plays from before the item was added", async () => {

@@ -170,7 +170,7 @@ describe("ExcludeReasonDialog", () => {
     fireEvent.keyDown(fresh, { key: "Enter" });
     expect(onConfirm).toHaveBeenLastCalledWith("");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(onCancel).toHaveBeenCalled();
+    expect(onCancel).toHaveBeenCalledOnce();
   });
 
   it("is closed with no item", () => {

@@ -185,7 +185,9 @@ describe("fetchArrDataForQuery — instance scoping, mapping and progress", () =
 
     it("does not fetch a family whose media type is out of scope", async () => {
       await fetchArrDataForQuery("u1", { radarr: "r1", sonarr: "s1", lidarr: "l1" }, ["MOVIE"]);
-      expect(mockPrisma.radarrInstance.findFirst).toHaveBeenCalled();
+      expect(mockPrisma.radarrInstance.findFirst).toHaveBeenCalledExactlyOnceWith({
+        where: { id: "r1", userId: "u1", enabled: true },
+      });
       expect(mockPrisma.sonarrInstance.findFirst).not.toHaveBeenCalled();
       expect(mockPrisma.lidarrInstance.findFirst).not.toHaveBeenCalled();
     });
@@ -195,9 +197,15 @@ describe("fetchArrDataForQuery — instance scoping, mapping and progress", () =
       mockPrisma.sonarrInstance.findFirst.mockResolvedValue(null);
       mockPrisma.lidarrInstance.findFirst.mockResolvedValue(null);
       await fetchArrDataForQuery("u1", { radarr: "r1", sonarr: "s1", lidarr: "l1" }, []);
-      expect(mockPrisma.radarrInstance.findFirst).toHaveBeenCalled();
-      expect(mockPrisma.sonarrInstance.findFirst).toHaveBeenCalled();
-      expect(mockPrisma.lidarrInstance.findFirst).toHaveBeenCalled();
+      expect(mockPrisma.radarrInstance.findFirst).toHaveBeenCalledExactlyOnceWith({
+        where: { id: "r1", userId: "u1", enabled: true },
+      });
+      expect(mockPrisma.sonarrInstance.findFirst).toHaveBeenCalledExactlyOnceWith({
+        where: { id: "s1", userId: "u1", enabled: true },
+      });
+      expect(mockPrisma.lidarrInstance.findFirst).toHaveBeenCalledExactlyOnceWith({
+        where: { id: "l1", userId: "u1", enabled: true },
+      });
     });
   });
 

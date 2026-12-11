@@ -195,6 +195,6 @@ describe("detail page parts", () => {
     expect(screen.getByText("Sci-Fi")).toBeTruthy();
     expect(genreChips([])).toBeUndefined();
     expect(genreChips(null)).toBeUndefined();
-    expect(genreChips(["Drama"])).toBeDefined();
+    expect(genreChips(["Drama"])).toMatchObject({ type: GenreChips, props: { genres: ["Drama"] } });
   });
 });

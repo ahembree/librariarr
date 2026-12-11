@@ -177,10 +177,13 @@ describe("library listing response cache", () => {
         await handler(new NextRequest(`http://localhost/api/x?i=${i}`));
       }
       expect(appCache.get(listCacheKey("test-bound", "http://localhost/api/x?i=0"))).toBeUndefined();
-      expect(appCache.get(listCacheKey("test-bound", "http://localhost/api/x?i=1"))).toBeDefined();
+      expect(appCache.get(listCacheKey("test-bound", "http://localhost/api/x?i=1"))).toMatchObject({
+        status: 200,
+        body: expect.any(Uint8Array),
+      });
       expect(
         appCache.get(listCacheKey("test-bound", `http://localhost/api/x?i=${LIST_RESPONSE_CACHE_MAX_ENTRIES}`)),
-      ).toBeDefined();
+      ).toMatchObject({ status: 200, body: expect.any(Uint8Array) });
     });
 
     it("never abandons a listing recomputing under a key an invalidation already emptied", async () => {
@@ -208,7 +211,10 @@ describe("library listing response cache", () => {
       await handler(new NextRequest("http://localhost/api/x?i=new"));
       release();
       await slow;
-      expect(appCache.get(listCacheKey("test-prune", "http://localhost/api/x?i=0"))).toBeDefined();
+      expect(appCache.get(listCacheKey("test-prune", "http://localhost/api/x?i=0"))).toMatchObject({
+        status: 200,
+        body: expect.any(Uint8Array),
+      });
       // Stored: the next visit is answered without running the handler.
       await handler(new NextRequest("http://localhost/api/x?i=0"));
       expect(slowCalls).toBe(1);
@@ -228,7 +234,10 @@ describe("library listing response cache", () => {
         await handler(new NextRequest(`http://localhost/api/x?i=${i}`));
       }
       expect(appCache.get(listCacheKey("test-bytes", "http://localhost/api/x?i=0"))).toBeUndefined();
-      expect(appCache.get(listCacheKey("test-bytes", `http://localhost/api/x?i=${fit}`))).toBeDefined();
+      expect(appCache.get(listCacheKey("test-bytes", `http://localhost/api/x?i=${fit}`))).toMatchObject({
+        status: 200,
+        body: expect.any(Uint8Array),
+      });
     });
 
     it("names its keys under the prefix invalidateMediaCaches drops", () => {

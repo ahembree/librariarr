@@ -473,7 +473,7 @@ describe("syncMediaServer", () => {
     });
 
     await expect(syncMediaServer("server-1")).rejects.toThrow();
-    expect(releaseSyncSlot).toHaveBeenCalled();
+    expect(releaseSyncSlot).toHaveBeenCalledOnce();
   });
 
   it("updates server name if changed", async () => {
@@ -1516,7 +1516,7 @@ describe("syncMediaServer job lifecycle events", () => {
     // Gating on processedItems alone skipped both, leaving listings showing the
     // deleted items and, across servers, the surviving copies non-canonical.
     expect(recomputeCanonical).toHaveBeenCalledWith("user-1");
-    expect(appCache.invalidatePrefix).toHaveBeenCalled();
+    expect(appCache.invalidatePrefix).toHaveBeenCalledWith("media-list:");
   });
 
   it("marks the job FAILED when the PENDING → RUNNING update fails, instead of stranding it PENDING", async () => {

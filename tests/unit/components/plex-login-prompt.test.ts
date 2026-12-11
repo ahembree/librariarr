@@ -37,7 +37,7 @@ describe("PlexLoginPrompt", () => {
     });
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
     expect(onDone).toHaveBeenCalledWith(true);
-    expect(toast.success).toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith("Plex login enabled");
   });
 
   it("closes with Plex login still off when the save is refused", async () => {
@@ -49,7 +49,7 @@ describe("PlexLoginPrompt", () => {
     });
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
     expect(onDone).toHaveBeenCalledWith(false);
-    expect(toast.error).toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("Couldn't enable Plex login", { description: "nope" });
   });
 
   it("closes with Plex login still off on Keep it off", async () => {

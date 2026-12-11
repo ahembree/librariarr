@@ -192,7 +192,8 @@ describe("syncWatchHistory", () => {
 
       await syncWatchHistory("server-1");
       expect(mockSyncTracearr).not.toHaveBeenCalled();
-      expect(mockClient.getDetailedWatchHistory).toHaveBeenCalled();
+      // The full read: no `since`.
+      expect(mockClient.getDetailedWatchHistory).toHaveBeenCalledExactlyOnceWith({ signal: undefined });
     });
   });
 

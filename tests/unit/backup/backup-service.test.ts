@@ -145,9 +145,9 @@ describe("createBackup", () => {
     expect(mockPrismaModels.lifecycleException.findMany).not.toHaveBeenCalled();
     expect(mockPrismaModels.watchHistory.findMany).not.toHaveBeenCalled();
 
-    // Config tables should be queried
-    expect(mockPrismaModels.user.findMany).toHaveBeenCalled();
-    expect(mockPrismaModels.appSettings.findMany).toHaveBeenCalled();
+    // Config tables should be queried: once each, whole rows (no arguments)
+    expect(mockPrismaModels.user.findMany).toHaveBeenCalledExactlyOnceWith();
+    expect(mockPrismaModels.appSettings.findMany).toHaveBeenCalledExactlyOnceWith();
   });
 
   it("fails, writing no file, when a table cannot be read", async () => {
@@ -162,15 +162,15 @@ describe("createBackup", () => {
   it("includes all tables when configOnly is false", async () => {
     await createBackup(undefined, false);
 
-    expect(mockPrismaModels.mediaItem.findMany).toHaveBeenCalled();
-    expect(mockPrismaModels.mediaStream.findMany).toHaveBeenCalled();
-    expect(mockPrismaModels.originalAddedAt.findMany).toHaveBeenCalled();
-    expect(mockPrismaModels.syncJob.findMany).toHaveBeenCalled();
-    expect(mockPrismaModels.logEntry.findMany).toHaveBeenCalled();
-    expect(mockPrismaModels.ruleMatch.findMany).toHaveBeenCalled();
-    expect(mockPrismaModels.lifecycleAction.findMany).toHaveBeenCalled();
-    expect(mockPrismaModels.lifecycleException.findMany).toHaveBeenCalled();
-    expect(mockPrismaModels.watchHistory.findMany).toHaveBeenCalled();
+    expect(mockPrismaModels.mediaItem.findMany).toHaveBeenCalledExactlyOnceWith();
+    expect(mockPrismaModels.mediaStream.findMany).toHaveBeenCalledExactlyOnceWith();
+    expect(mockPrismaModels.originalAddedAt.findMany).toHaveBeenCalledExactlyOnceWith();
+    expect(mockPrismaModels.syncJob.findMany).toHaveBeenCalledExactlyOnceWith();
+    expect(mockPrismaModels.logEntry.findMany).toHaveBeenCalledExactlyOnceWith();
+    expect(mockPrismaModels.ruleMatch.findMany).toHaveBeenCalledExactlyOnceWith();
+    expect(mockPrismaModels.lifecycleAction.findMany).toHaveBeenCalledExactlyOnceWith();
+    expect(mockPrismaModels.lifecycleException.findMany).toHaveBeenCalledExactlyOnceWith();
+    expect(mockPrismaModels.watchHistory.findMany).toHaveBeenCalledExactlyOnceWith();
   });
 
   it("preserves SSO fields on User and AppSettings in the exported payload", async () => {

@@ -40,7 +40,11 @@ describe("captureDeletedAddedAt", () => {
   it("never throws", async () => {
     mockPrisma.mediaItem.findMany.mockRejectedValue(new Error("db down"));
     expect(await captureDeletedAddedAt("DELETE_RADARR", movie, [])).toBeNull();
-    expect(mockLogger.warn).toHaveBeenCalled();
+    expect(mockLogger.warn).toHaveBeenCalledExactlyOnceWith(
+      "Lifecycle",
+      "Could not read the items a delete targets for the date-added record",
+      { error: "Error: db down" },
+    );
   });
 });
 
@@ -64,6 +68,10 @@ describe("forgetDeletedAddedAt", () => {
     expect(mockForget).not.toHaveBeenCalled();
     mockForget.mockRejectedValueOnce(new Error("db down"));
     await expect(forgetDeletedAddedAt({ rows: [{ id: "m1", libraryId: "lib", dedupKey: "k" }] })).resolves.toBeUndefined();
-    expect(mockLogger.warn).toHaveBeenCalled();
+    expect(mockLogger.warn).toHaveBeenCalledExactlyOnceWith(
+      "Lifecycle",
+      "Could not clear the preserved date added of deleted items",
+      { error: "Error: db down" },
+    );
   });
 });

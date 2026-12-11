@@ -55,7 +55,7 @@ describe("the OpenAPI document", () => {
     const doc = await expectJson<Doc>(res, 200);
     expect(doc.openapi).toBe("3.1.0");
     expect(doc.servers).toEqual([{ url: "/api/v1" }]);
-    expect(doc.paths["/me"]).toBeDefined();
+    expect(doc.paths["/me"]).toMatchObject({ get: { summary: "The calling key" } });
   });
 
   it("downloads as a file with ?download=1, built for the address the request arrived on", async () => {
@@ -91,7 +91,7 @@ describe("the OpenAPI document", () => {
       await callRoute(v1GET, { url: "/api/v1/openapi.json", headers: { authorization: `Bearer ${key}` } }),
       200,
     );
-    expect(doc.paths["/openapi.json"]).toBeDefined();
+    expect(doc.paths["/openapi.json"]).toMatchObject({ get: { summary: "This OpenAPI document" } });
     // Tooling reads this one; it keeps the absolute address it was asked on.
     expect(doc.servers).toEqual([{ url: "http://localhost:3000/api/v1" }]);
   });

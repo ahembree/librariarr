@@ -137,7 +137,11 @@ describe("PostDeleteResync", () => {
     await resync.run();
 
     expect(mockSyncMediaServer.mock.calls).toEqual([fullSync("s1", "3")]);
-    expect(mockLogger.warn).toHaveBeenCalled();
+    expect(mockLogger.warn).toHaveBeenCalledExactlyOnceWith(
+      "Lifecycle",
+      "Could not read the rows a DELETE_LIDARR removed; the library will be synced in full",
+      { error: "Error: db hiccup" },
+    );
   });
 
   it("syncs the libraries in full past the limit, or when the re-check falls back or throws", async () => {

@@ -116,7 +116,10 @@ describe("getSession — session options & secret resolution", () => {
 
     expect(lastSessionOptions().password).toBe(fileSecret);
     expect(mockFs.readFileSync).toHaveBeenCalledWith("/config/.session-secret", "utf-8");
-    expect(mockLogger.info).toHaveBeenCalled();
+    expect(mockLogger.info).toHaveBeenCalledExactlyOnceWith(
+      "session",
+      "Using auto-generated session secret from /config/.session-secret",
+    );
     expect(mockFs.writeFileSync).not.toHaveBeenCalled();
   });
 
@@ -136,7 +139,10 @@ describe("getSession — session options & secret resolution", () => {
       expect.stringMatching(/^[0-9a-f]{64}\n$/),
       expect.objectContaining({ mode: 0o600 }),
     );
-    expect(mockLogger.info).toHaveBeenCalled();
+    expect(mockLogger.info).toHaveBeenCalledExactlyOnceWith(
+      "session",
+      "No SESSION_SECRET configured — auto-generated and saved to /config/.session-secret",
+    );
   });
 
   it("falls back to generating a secret when the persisted file is too short", async () => {
@@ -149,7 +155,12 @@ describe("getSession — session options & secret resolution", () => {
     await getSession();
 
     expect(lastSessionOptions().password).toMatch(/^[0-9a-f]{64}$/);
-    expect(mockFs.writeFileSync).toHaveBeenCalled();
+    // The generated secret replaces the short one in the file.
+    expect(mockFs.writeFileSync).toHaveBeenCalledExactlyOnceWith(
+      "/config/.session-secret",
+      `${lastSessionOptions().password}\n`,
+      expect.objectContaining({ mode: 0o600 }),
+    );
   });
 
   it("falls back to generating a secret when the file is unreadable", async () => {
@@ -174,7 +185,11 @@ describe("getSession — session options & secret resolution", () => {
     await getSession();
 
     expect(lastSessionOptions().password).toMatch(/^[0-9a-f]{64}$/);
-    expect(mockLogger.warn).toHaveBeenCalled();
+    expect(mockLogger.warn).toHaveBeenCalledExactlyOnceWith(
+      "session",
+      expect.stringContaining("could not persist to /config/.session-secret"),
+      { error: "EROFS: read-only filesystem" },
+    );
   });
 
   it("memoizes options across calls (single secret resolution)", async () => {

@@ -281,7 +281,7 @@ describe("reauthWithOidcPopup", () => {
 
     controller.abort();
     expect(await result).toEqual({ ok: false });
-    expect(popup.close).toHaveBeenCalled();
+    expect(popup.close).toHaveBeenCalledOnce();
   });
 
   it("reports a blocked popup and a failed start", async () => {
@@ -297,6 +297,6 @@ describe("reauthWithOidcPopup", () => {
       vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: "SSO sign-in is not available" }), { status: 400 })),
     );
     expect(await reauthWithOidcPopup()).toEqual({ ok: false, error: "SSO sign-in is not available" });
-    expect(popup.close).toHaveBeenCalled();
+    expect(popup.close).toHaveBeenCalledOnce();
   });
 });

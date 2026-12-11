@@ -62,7 +62,8 @@ describe("DataTable", () => {
   it("keeps rows not loaded yet last when it sorts on the client", () => {
     const sizeSort = vi.fn((r: Row) => r.size);
     expect(() => render(table(inlineColumns(sizeSort), { data: [undefined, ...rows, undefined] }))).not.toThrow();
-    for (const [row] of sizeSort.mock.calls) expect(row).toBeDefined();
+    expect(sizeSort.mock.calls.length).toBeGreaterThan(0);
+    for (const [row] of sizeSort.mock.calls) expect(rows).toContain(row);
   });
 
   it("does not re-sort when the page rebuilds its columns around the same sort function", () => {
@@ -80,7 +81,8 @@ describe("DataTable", () => {
     const second = vi.fn((r: Row) => -r.size);
     const { rerender } = render(table(inlineColumns(first)));
     rerender(table(inlineColumns(second)));
-    expect(second).toHaveBeenCalled();
+    // Every row's value is read again through the new function.
+    for (const row of rows) expect(second).toHaveBeenCalledWith(row);
   });
 
   it("renders the headers from the latest columns, not the ones its layout was built from", () => {

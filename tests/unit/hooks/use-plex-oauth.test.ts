@@ -87,7 +87,7 @@ describe("usePlexOAuth", () => {
     });
     await tick(2000);
     expect(onSuccess).toHaveBeenCalledWith("tok");
-    expect(popup.close).toHaveBeenCalled();
+    expect(popup.close).toHaveBeenCalledOnce();
     expect(result.current.isLoading).toBe(false);
     expect(result.current.authUrl).toBeNull();
     const polls = pinCalls().length;
@@ -140,7 +140,7 @@ describe("usePlexOAuth", () => {
     });
     expect(result.current.error).toBe("Too many attempts. Try again later.");
     expect(onError).toHaveBeenCalledWith("Too many attempts. Try again later.");
-    expect(popup.close).toHaveBeenCalled();
+    expect(popup.close).toHaveBeenCalledOnce();
     expect(result.current.isLoading).toBe(false);
     expect(pinCalls()).toHaveLength(0);
   });
@@ -215,7 +215,7 @@ describe("usePlexOAuth", () => {
       await result.current.startAuth();
     });
     act(() => result.current.cancel());
-    expect(popup.close).toHaveBeenCalled();
+    expect(popup.close).toHaveBeenCalledOnce();
     expect(result.current.isLoading).toBe(false);
     const polls = pinCalls().length;
     await tick(10000);

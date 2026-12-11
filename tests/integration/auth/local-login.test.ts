@@ -452,7 +452,7 @@ describe("POST /api/auth/local/login", () => {
 
       const body = await expectJson<{ authenticated: boolean }>(response, 200);
       expect(body.authenticated).toBe(true);
-      expect(mockCompare).toHaveBeenCalled();
+      expect(mockCompare).toHaveBeenCalledExactlyOnceWith("correct", "hashed_correct");
     } finally {
       if (originalOverride === undefined) {
         delete process.env.SSO_DISABLE_OVERRIDE;

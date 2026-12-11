@@ -56,7 +56,7 @@ describe("watchedByUser field registration", () => {
   });
 
   it("has a Phase 1 handler registered in FIELD_HANDLERS", () => {
-    expect(FIELD_HANDLERS.watchedByUser).toBeDefined();
+    expect(FIELD_HANDLERS.watchedByUser).toBeTypeOf("function");
   });
 });
 

@@ -121,7 +121,7 @@ describe("reauthWithOidcPopup edge cases", () => {
   it("falls back to a generic start error when the start answer names none", async () => {
     const { popup } = setup(async () => json({}, 200));
     expect(await reauthWithOidcPopup()).toEqual({ ok: false, error: "Couldn't start the SSO sign-in" });
-    expect(popup.close).toHaveBeenCalled();
+    expect(popup.close).toHaveBeenCalledOnce();
   });
 
   it("closes the popup quietly when aborted while the start was in flight", async () => {
@@ -131,7 +131,7 @@ describe("reauthWithOidcPopup edge cases", () => {
       return json({ authorizationUrl: "https://idp" });
     });
     expect(await reauthWithOidcPopup(controller.signal)).toEqual({ ok: false });
-    expect(popup.close).toHaveBeenCalled();
+    expect(popup.close).toHaveBeenCalledOnce();
     expect(popup.location.href).toBe("/login/reauth?pending=1");
   });
 
@@ -140,7 +140,7 @@ describe("reauthWithOidcPopup edge cases", () => {
       throw new TypeError("offline");
     }, true);
     expect(await reauthWithOidcPopup()).toEqual({ ok: false, error: "Network error — try again." });
-    expect(popup.close).toHaveBeenCalled();
+    expect(popup.close).toHaveBeenCalledOnce();
   });
 
   it("stays quiet when the start request is aborted mid-flight", async () => {
@@ -168,7 +168,7 @@ describe("reauthWithOidcPopup edge cases", () => {
     // …and given up once they have passed.
     await vi.advanceTimersByTimeAsync(5_000);
     expect(await result).toEqual({ ok: false, error: "The SSO sign-in timed out. Try again." });
-    expect(popup.close).toHaveBeenCalled();
+    expect(popup.close).toHaveBeenCalledOnce();
     expect(handlers.size).toBe(0);
   });
 
