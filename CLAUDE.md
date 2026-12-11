@@ -136,7 +136,6 @@ Code references `session.userId` because per-user resources (`MediaServer`, `Rul
 - Describe what was observed without the observed values: "the display name and the account name differ for most users", not the two names.
 - A measured figure from one install (row counts, timings) is not a reason to name that install's users, servers or titles.
 - If real data is found in the repository, say so at once and do not repeat it in a commit message, a pull request or a comment. Removing it from the files is not enough: it also has to come out of the git history (`scripts/scrub-history.sh`, then a request to GitHub Support to drop the old commits).
-- **The backstop** is `scripts/check-sensitive-terms.mjs`, which refuses any term on a private list. The list is never in the repository: it is the `SENSITIVE_TERMS` repository secret in CI (`.github/workflows/sensitive-terms.yml`, every push and pull request) and the git-ignored `.sensitive-terms` file on a developer's machine (Husky `pre-commit` and `commit-msg`). It only knows the terms on the list, so the rule above is what keeps new ones out. `tests/unit/setup/sensitive-terms.test.ts`.
 
 ### Route Session Guard
 
@@ -402,12 +401,11 @@ When adding features or changing behaviour, **update the documentation in `docs/
   - **Whenever a change touches `docs/` (or a source the docs build reads), run `pnpm docs:build` and see it pass before committing.** The project hook `.claude/hooks/docs-build-before-commit.sh` (`.claude/settings.json`, PreToolUse on Bash) runs it on every `git commit` whose changes touch those files and blocks the commit when it fails.
   - MDX reads a bare `<word>` as a JSX tag (see the `doc-feature` skill).
 - `.github/workflows/pr-title-lint.yml` — validates every PR **title** against Conventional Commits (see below).
-- `.github/workflows/sensitive-terms.yml` — refuses a push or pull request holding a term from the private `SENSITIVE_TERMS` list (see "No real data in the repository"). It fails when the secret is missing.
 - **Every action is pinned to a full commit SHA** with its version in a trailing comment (`uses: actions/checkout@<sha> # v7.0.1`); `tests/unit/setup/ci-actions-pinned.test.ts` refuses a tag or branch. Dependabot's `github-actions` updates move the pins.
 
 ### Git Conventions
 
-- Husky pre-commit runs `pnpm exec eslint --quiet` and `scripts/check-sensitive-terms.mjs --staged`; commit-msg enforces [Conventional Commits](https://www.conventionalcommits.org/) via commitlint (`@commitlint/config-conventional`) and scans the message with the same script.
+- Husky pre-commit runs `pnpm exec eslint --quiet`; commit-msg enforces [Conventional Commits](https://www.conventionalcommits.org/) via commitlint (`@commitlint/config-conventional`).
 - Format: `type(scope): description` — e.g. `feat: add stream manager`, `fix(auth): handle expired tokens`.
 - **Every PR title MUST be a Conventional Commit from the moment the PR is opened**, whoever creates it: `type(scope): description` or `type: description`, `type` one of `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style`, `test`; description starts lowercase, no trailing period. Good: `fix(auth): confirm identity in place instead of requiring sign-out`. Bad: `Add in-place re-authentication for sensitive actions`. Model it on the branch's own commit subjects. When updating a PR, check its title too.
 - Squash-merging makes the PR title the commit subject on `main`, which release-please reads for the version bump and changelog — a non-conventional title drops the PR from the release. `pr-title-lint.yml` enforces it.

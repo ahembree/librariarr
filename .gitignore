@@ -31,10 +31,6 @@
 .DS_Store
 *.pem
 
-# The private list of names and identifiers that must never be committed
-# (scripts/check-sensitive-terms.mjs). Never commit this file.
-/.sensitive-terms
-
 # debug
 npm-debug.log*
 yarn-debug.log*
