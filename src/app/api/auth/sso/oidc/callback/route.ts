@@ -332,6 +332,9 @@ export const GET = withAuditRequest(async function GET(request: NextRequest) {
       ssoSubject: subject,
       OR: [{ ssoIssuer: currentIssuer }, { ssoIssuer: null }],
     },
+    // Not the Plex token: an SSO sign-in never uses it, and one that cannot be
+    // decrypted (a lost encryption key) must not stop the sign-in.
+    omit: { plexToken: true },
   });
 
   if (!user || !user.ssoEnabled) {
@@ -350,6 +353,7 @@ export const GET = withAuditRequest(async function GET(request: NextRequest) {
     await prisma.user.update({
       where: { id: user.id },
       data: { ssoIssuer: currentIssuer },
+      select: { id: true },
     });
   }
 
@@ -363,7 +367,7 @@ export const GET = withAuditRequest(async function GET(request: NextRequest) {
     updateData.email = sync.email;
   }
   if (Object.keys(updateData).length > 0) {
-    await prisma.user.update({ where: { id: user.id }, data: updateData });
+    await prisma.user.update({ where: { id: user.id }, data: updateData, select: { id: true } });
   }
 
   attempt.succeeded();

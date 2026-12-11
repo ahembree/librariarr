@@ -194,6 +194,8 @@ export interface SystemInfo {
   latestMigration: string;
   databaseSize: string;
   stats: { mediaItems: number; enabledLibraries: number; totalLibraries: number; servers: number };
+  /** Encryption at rest of stored credentials (`src/lib/secrets/`). */
+  secretEncryption?: { mode: "active" | "disabled" | "unavailable"; unreadable: boolean };
 }
 
 /**
@@ -239,6 +241,10 @@ export interface BackupEntry {
   tables?: Record<string, number>;
   encrypted: boolean;
   configOnly?: boolean;
+  /** Its credentials are encrypted under an install's key (a backup written without a password). */
+  credentialsEncrypted?: boolean;
+  /** Whether this install holds that key; false means a restore leaves the credentials empty. */
+  credentialsRestorable?: boolean;
 }
 
 // ─── Constants ───

@@ -21,6 +21,13 @@ import {
   RESTORE_VERIFICATION_FAILED_MESSAGE,
 } from "@/lib/backup/restore-errors";
 import { withAuditSuppressed } from "@/lib/audit/context";
+import {
+  holdsCredentials,
+  openBackupCredentials,
+  sealBackupCredentials,
+  summarizeDroppedCredentials,
+} from "@/lib/backup/backup-credentials";
+import { encryptionKeyId, readableKeyId } from "@/lib/secrets/stored-secrets";
 import { logAuditEvent } from "@/lib/audit/prisma-audit";
 
 // Runtime data directory: env-resolved and outside the project (under /config in
@@ -84,6 +91,13 @@ interface BackupMetadata {
   createdAt: string;
   tables: Record<string, number>;
   configOnly?: boolean;
+  /**
+   * The credentials in this file are encrypted under an install's key (a
+   * backup written without a passphrase; see `backup-credentials.ts`), and
+   * that key's public id. Absent on a backup that holds them as they are.
+   */
+  credentialsEncrypted?: boolean;
+  credentialKeyId?: string | null;
 }
 
 interface BackupInfo {
@@ -93,6 +107,29 @@ interface BackupInfo {
   tables: Record<string, number>;
   encrypted: boolean;
   configOnly?: boolean;
+  /** Its credentials are encrypted under an install's key rather than a passphrase. */
+  credentialsEncrypted?: boolean;
+  /** Whether this install holds that key: false means a restore brings back everything but the credentials. */
+  credentialsRestorable?: boolean;
+}
+
+/** What a backup's sidecar file records, so a listing need not open the backup. */
+interface BackupSidecar {
+  createdAt: string;
+  tables: Record<string, number>;
+  encrypted?: boolean;
+  configOnly?: boolean;
+  credentialsEncrypted?: boolean;
+  credentialKeyId?: string | null;
+}
+
+/** The listing's two credential fields, from what the file or its sidecar recorded. */
+function credentialInfo(recorded: { credentialsEncrypted?: boolean; credentialKeyId?: string | null }) {
+  if (!recorded.credentialsEncrypted) return {};
+  return {
+    credentialsEncrypted: true,
+    credentialsRestorable: !!recorded.credentialKeyId && recorded.credentialKeyId === readableKeyId(),
+  };
 }
 
 // Custom JSON replacer/reviver for BigInt serialization
@@ -187,11 +224,21 @@ export async function getBackupPassphrase(): Promise<string | undefined> {
   return settings?.backupEncryptionPassword ?? undefined;
 }
 
-export async function createBackup(passphrase?: string, configOnly = true): Promise<string> {
+/**
+ * Write a backup. With a passphrase the whole file is encrypted with it and
+ * holds the stored credentials themselves, so it restores anywhere. Without
+ * one the file is readable, and the credentials in it are kept encrypted
+ * under this install's key (`backup-credentials.ts`) — they restore only
+ * where that key is present. With neither a passphrase nor a key they are
+ * written in the clear, and the log says so.
+ */
+export async function createBackup(passphrase?: string | null, configOnly = true): Promise<string> {
   await ensureBackupDir();
 
   const timestamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   const encrypted = !!passphrase;
+  const credentialKeyId = encrypted ? null : encryptionKeyId();
+  const credentialsEncrypted = credentialKeyId !== null;
   const filename = `librariarr-backup-${timestamp}.json.gz${encrypted ? ".enc" : ""}`;
   const filepath = path.join(BACKUP_DIR, filename);
 
@@ -212,16 +259,17 @@ export async function createBackup(passphrase?: string, configOnly = true): Prom
     // pruned an older, complete backup to make room for it.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const rows = await (prisma as any)[table].findMany();
-    data[table] = rows;
+    data[table] = credentialsEncrypted ? sealBackupCredentials(table, rows) : rows;
     tables[table] = rows.length;
   }
 
   const metadata: BackupMetadata = {
-    version: 1,
+    version: credentialsEncrypted ? BACKUP_FORMAT_KEY_ENCRYPTED_CREDENTIALS : BACKUP_FORMAT_VERSION,
     appVersion: process.env.NEXT_PUBLIC_APP_VERSION ?? "unknown",
     createdAt: new Date().toISOString(),
     tables,
     configOnly,
+    ...(credentialsEncrypted ? { credentialsEncrypted, credentialKeyId } : {}),
   };
 
   const backup = { metadata, data };
@@ -230,16 +278,37 @@ export async function createBackup(passphrase?: string, configOnly = true): Prom
 
   const output = encrypted ? encryptBuffer(compressed, passphrase!) : compressed;
   // Owner-only: a backup holds every integration's API key and the Plex token
-  // (encrypted only when a passphrase is set), and the container's umask would
-  // otherwise leave it readable by every user on the host.
+  // (encrypted with the passphrase or, without one, under the install's key),
+  // and the container's umask would otherwise leave it readable by every user
+  // on the host.
   await fs.writeFile(filepath, output, { mode: 0o600 });
 
   // Write sidecar metadata file so listBackups() doesn't need to decompress
   const metaPath = filepath + ".meta.json";
-  await fs.writeFile(metaPath, JSON.stringify({ createdAt: metadata.createdAt, tables, encrypted, configOnly }));
+  const sidecar: BackupSidecar = {
+    createdAt: metadata.createdAt,
+    tables,
+    encrypted,
+    configOnly,
+    ...(credentialsEncrypted ? { credentialsEncrypted, credentialKeyId } : {}),
+  };
+  // Owner-only like the backup: it names the tables and the key the credentials were encrypted with.
+  await fs.writeFile(metaPath, JSON.stringify(sidecar), { mode: 0o600 });
 
-  const label = [encrypted ? "(encrypted)" : "", configOnly ? "(config only)" : ""].filter(Boolean).join(" ");
+  const label = [
+    encrypted ? "(encrypted)" : credentialsEncrypted ? "(credentials encrypted with this install's key)" : "",
+    configOnly ? "(config only)" : "",
+  ].filter(Boolean).join(" ");
   logger.info("Backup", `Backup created: ${filename}${label ? " " + label : ""} (${Object.values(tables).reduce((a, b) => a + b, 0)} total rows)`);
+  if (!encrypted && !credentialsEncrypted) {
+    // No passphrase and no encryption key: the Plex token, every integration
+    // key and the OIDC client secret are in the file as they are.
+    logger.warn(
+      "Backup",
+      `Backup ${filename} is UNENCRYPTED and contains plaintext credentials: no backup encryption password is set ` +
+        "and stored-credential encryption is off. Set a backup encryption password under Settings → General.",
+    );
+  }
 
   return filename;
 }
@@ -254,8 +323,20 @@ export interface RestoreProgress {
   totalRows?: number;
 }
 
-/** The `metadata.version` every backup is written with (`createBackup`). */
+/**
+ * The `metadata.version` a backup is written with (`createBackup`): 1 when
+ * its credentials are in it as they are (a passphrase-protected backup, or
+ * one written with no encryption key), 2 when they are encrypted under the
+ * install's key. A separate number so that a release from before 2 refuses
+ * such a file outright instead of restoring `enc:v1:…` strings as the
+ * tokens and API keys themselves.
+ */
 const BACKUP_FORMAT_VERSION = 1;
+const BACKUP_FORMAT_KEY_ENCRYPTED_CREDENTIALS = 2;
+const SUPPORTED_BACKUP_FORMATS: ReadonlySet<unknown> = new Set([
+  BACKUP_FORMAT_VERSION,
+  BACKUP_FORMAT_KEY_ENCRYPTED_CREDENTIALS,
+]);
 
 /** Attempts of the restore transaction when it is rolled back by a deadlock or serialization failure. */
 const MAX_RESTORE_ATTEMPTS = 3;
@@ -357,7 +438,7 @@ async function readBackupForRestore(filename: string, passphrase: string | undef
   const metadata = parsed.metadata as unknown as BackupMetadata;
   const data = parsed.data as Record<string, unknown>;
 
-  if (metadata.version !== BACKUP_FORMAT_VERSION) {
+  if (!SUPPORTED_BACKUP_FORMATS.has(metadata.version)) {
     logger.warn("Backup", `Restore of ${filename} refused: backup format version ${String(metadata.version)}`);
     throw new RestoreError("This backup's format is not supported by this version of Librariarr.");
   }
@@ -593,6 +674,14 @@ async function runRestoreTransaction(
   }, { timeout: 300000 }); // 5 min timeout for large restores
 }
 
+export interface RestoreResult {
+  /**
+   * Credentials the backup held encrypted under another install's key: every
+   * other row and column was restored, these were left empty.
+   */
+  credentialsNotRestored: number;
+}
+
 /**
  * Restore a backup from the server's backup directory.
  *
@@ -608,7 +697,7 @@ export async function restoreBackup(
   passphrase?: string,
   onProgress?: (progress: RestoreProgress) => void,
   options: RestoreOptions = {},
-): Promise<void> {
+): Promise<RestoreResult> {
   let committed = false;
   try {
     // Phase 1: read, decrypt, decompress, validate — nothing is touched yet.
@@ -616,6 +705,19 @@ export async function restoreBackup(
     const backup = await readBackupForRestore(filename, passphrase);
 
     logger.info("Backup", `Restoring from backup: ${filename}`);
+
+    // Credentials a password-less backup keeps encrypted under its install's
+    // key: opened here, once, so the transaction (and any retry of it) writes
+    // them through the client like any others. One this install's key cannot
+    // open is dropped rather than restored as a value nothing can decrypt.
+    const droppedCredentials: string[] = [];
+    for (const table of TABLE_ORDER) {
+      const rows = backup.data[table];
+      if (!rows || rows.length === 0 || !holdsCredentials(table)) continue;
+      const opened = openBackupCredentials(table, rows);
+      backup.data[table] = opened.rows;
+      droppedCredentials.push(...opened.dropped);
+    }
 
     // The restore replaces the log table too. Keep what it holds now in the log
     // archive first; a restore is a recovery tool, so failing to is logged and
@@ -671,7 +773,29 @@ export async function restoreBackup(
       filename,
       configOnly: backup.metadata.configOnly ?? null,
       rows: restoredRows,
+      ...(droppedCredentials.length > 0 ? { credentialsNotRestored: droppedCredentials.length } : {}),
     });
+
+    if (droppedCredentials.length > 0) {
+      logger.warn(
+        "Backup",
+        `${droppedCredentials.length} stored credential(s) in ${filename} were encrypted with another install's key ` +
+          `and were not restored: ${summarizeDroppedCredentials(droppedCredentials)}. Enter them again in Settings.`,
+      );
+      // Said on its own: SSO stays on (a missing secret does not make it
+      // unusable — `ssoUnusableReason`), so the login page keeps offering only
+      // SSO, and a provider that requires the secret refuses the sign-in.
+      const ssoOn = (backup.data.appSettings ?? []).some((row) => (row as { ssoEnabled?: unknown }).ssoEnabled === true);
+      if (ssoOn && droppedCredentials.includes("AppSettings.oidcClientSecret")) {
+        logger.warn(
+          "Backup",
+          "The restored settings have SSO turned on, but its OIDC client secret was one of the credentials not restored. " +
+            "SSO is still the sign-in method, and an identity provider that requires the secret will refuse the sign-in " +
+            "until it is entered again under Settings → Authentication. If SSO is the only way in, start with " +
+            "SSO_DISABLE_OVERRIDE=true to sign in another way, or restore with the original encryption key.",
+        );
+      }
+    }
 
     if (ratingsRequeued > 0) {
       logger.info(
@@ -732,7 +856,13 @@ export async function restoreBackup(
       throw new RestoreError(RESTORE_VERIFICATION_FAILED_MESSAGE, { committed: true });
     }
 
-    onProgress?.({ phase: "complete", message: "Restore completed" });
+    onProgress?.({
+      phase: "complete",
+      message:
+        droppedCredentials.length > 0
+          ? `Restore completed — ${droppedCredentials.length} stored credential(s) need entering again`
+          : "Restore completed",
+    });
     logger.info(
       "Backup",
       `Restore completed from ${filename}` +
@@ -743,6 +873,7 @@ export async function restoreBackup(
         error: logArchiveError,
       });
     }
+    return { credentialsNotRestored: droppedCredentials.length };
   } catch (error) {
     if (error instanceof RestoreError) throw error;
     if (committed) {
@@ -784,7 +915,7 @@ export async function listBackups(): Promise<BackupInfo[]> {
         // Try sidecar metadata file first (instant)
         try {
           const metaRaw = await fs.readFile(metaPath, "utf-8");
-          const meta = JSON.parse(metaRaw) as { createdAt: string; tables: Record<string, number>; encrypted?: boolean; configOnly?: boolean };
+          const meta = JSON.parse(metaRaw) as BackupSidecar;
           return {
             filename: file,
             createdAt: meta.createdAt,
@@ -792,6 +923,7 @@ export async function listBackups(): Promise<BackupInfo[]> {
             tables: meta.tables,
             encrypted: meta.encrypted ?? file.endsWith(".enc"),
             configOnly: meta.configOnly,
+            ...credentialInfo(meta),
           };
         } catch {
           // No sidecar — fall back to reading the full backup (legacy)
@@ -817,11 +949,17 @@ export async function listBackups(): Promise<BackupInfo[]> {
         const tables = parsed.metadata?.tables ?? {};
 
         const configOnly = parsed.metadata?.configOnly;
+        const credentials = {
+          ...(parsed.metadata?.credentialsEncrypted === true
+            ? { credentialsEncrypted: true, credentialKeyId: parsed.metadata.credentialKeyId ?? null }
+            : {}),
+        };
 
         // Write sidecar so future listings are fast
-        await fs.writeFile(metaPath, JSON.stringify({ createdAt, tables, encrypted, configOnly })).catch(() => {});
+        const sidecar: BackupSidecar = { createdAt, tables, encrypted, configOnly, ...credentials };
+        await fs.writeFile(metaPath, JSON.stringify(sidecar), { mode: 0o600 }).catch(() => {});
 
-        return { filename: file, createdAt, size: stat.size, tables, encrypted, configOnly };
+        return { filename: file, createdAt, size: stat.size, tables, encrypted, configOnly, ...credentialInfo(credentials) };
       } catch {
         return null;
       }

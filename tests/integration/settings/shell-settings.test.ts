@@ -53,6 +53,7 @@ describe("loadShellSettings", () => {
       whatsNewDue: true,
       libraryTypes: { types: [], allTypes: [] },
       maintenanceActive: false,
+      credentialsUnreadable: false,
     });
   });
 
@@ -88,6 +89,7 @@ describe("loadShellSettings", () => {
       whatsNewDue: false,
       libraryTypes: { types: [], allTypes: [] },
       maintenanceActive: false,
+      credentialsUnreadable: false,
     });
   });
 
