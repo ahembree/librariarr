@@ -51,9 +51,24 @@ Rule sets have two different toggles:
 This means you can build a rule, save it, watch which items it matches over a few detection cycles, and only then arm it by turning **Enable lifecycle action** on.
 
 <Aside type="caution">
-  When you save a change to an existing rule set's rules, the editor asks how to handle its matches. **Save and re-detect** first shows a **Match Changes Preview** (matches retained, new and removed), and **Confirm and Save** then runs detection for the rule set at once: items that no longer match are dropped and their pending actions cancelled. **Save only** keeps the current matches until the next scheduled detection run, and holds the rule set's pending actions until then: nothing it scheduled runs — on schedule, from **Execute** on the Pending page (which marks them **Held** and turns their buttons off) or through the API — before detection has re-checked the matches against the new rules (or servers). Actions whose item still matches keep their date; the rest are cancelled. Turning **Sticky matches** off, or enabling a disabled rule set again (whose matches detection left as they were while it was off), holds its actions the same way until that re-check. A change to the action settings alone (type, delay, tags and so on) is saved without the prompt, and the new settings are copied onto the actions already pending.
+  When you save a change to an existing rule set's rules, the editor asks how to handle its matches:
 
-  Runs already under way when you save never act on the old rules either. A detection run that read the rule set before the save writes no matches and schedules no actions for it — even when **Save and re-detect** has evaluated the new rules and released the hold while it was still running — and an execution acts on each item only while the rule set is still as it was when the execution read it: a save mid-run stops it before the next item (an **Execute All** says how many it executed and why it stopped).
+  - **Save and re-detect** first shows a **Match Changes Preview** (matches retained, new and removed). **Confirm and Save** then runs detection for the rule set at once: items that no longer match are dropped and their pending actions cancelled.
+  - **Save only** keeps the current matches until the next scheduled detection run, and holds the rule set's pending actions until then.
+    - Nothing it scheduled runs before detection has re-checked the matches against the new rules (or servers): not on schedule, not from **Execute** on the Pending page (which marks them **Held** and turns their buttons off), not through the API.
+    - Actions whose item still matches keep their date; the rest are cancelled.
+
+  Two other changes hold the rule set's actions the same way until that re-check:
+
+  - turning **Sticky matches** off;
+  - enabling a disabled rule set again (detection left its matches as they were while it was off).
+
+  A change to the action settings alone (type, delay, tags and so on) is saved without the prompt, and the new settings are copied onto the actions already pending.
+
+  Runs already under way when you save never act on the old rules either:
+
+  - A detection run that read the rule set before the save writes no matches and schedules no actions for it, even when **Save and re-detect** has evaluated the new rules and released the hold while it was still running.
+  - An execution acts on each item only while the rule set is still as it was when the execution read it. A save mid-run stops it before the next item (an **Execute All** says how many it executed and why it stopped).
 
   One change always clears the matches and cancels the pending actions: picking a different *arr server on a rule set whose rules use *arr fields, since those criteria were read from the old instance.
 </Aside>
@@ -108,17 +123,69 @@ Some rule fields can be checked directly in your library database — things lik
 
 Other rule fields need information from outside the database — for example, whether *arr considers an item "monitored", or whether someone requested it via Seerr, or whether a wildcard pattern matches a stream language. The engine can't translate those into a database query, so it has to fetch a list of candidates first and then check each one in memory.
 
-The danger here is subtle: a rule the engine can't translate into a database query contributes no constraint to that query, so on its own the query could return your whole library. The engine marks every such rule as "must be checked in memory" and carries that marker through the rule's AND/OR logic, so the database query is always at least as broad as the final answer and the in-memory pass always narrows it. There is no path where an outside-system rule lets your whole library through.
+The danger here is subtle: a rule the engine can't translate into a database query contributes no constraint to that query, so on its own the query could return your whole library.
+
+The engine marks every such rule as "must be checked in memory" and carries that marker through the rule's AND/OR logic, so the database query is always at least as broad as the final answer and the in-memory pass always narrows it. There is no path where an outside-system rule lets your whole library through.
 
 There's a related trap on the outside-system side itself: fields like **Found In Arr** (`foundInArr`) and **Has Request** (`seerrRequested`) describe an item's **absence** from the external system, so if that data simply isn't there — you disabled your only Radarr instance, or never connected Seerr — "not found in *arr" would be true for *everything*.
 
-Detection therefore refuses to evaluate a rule set whose *arr or Seerr fields have no enabled instance behind them. The rule set is skipped with a warning in System Logs, its existing matches are left untouched, and previews return an error rather than a whole-library match list. An unreachable instance is skipped for that cycle for the same reason — and so is a Seerr request list that can't be read in full, since every request it missed would read as "never requested". Manually executing or retrying the actions of a music rule set with Seerr criteria is refused too. Seerr fields are rejected outright on music rule sets, where Seerr data can never exist; a music rule set that already carries them is **disarmed** — matches cleared, pending actions cancelled.
+Detection therefore refuses to evaluate a rule set whose *arr or Seerr fields have no enabled instance behind them:
 
-A rule set can also be skipped for its own rules. A criterion whose value belongs to one episode or one track can never make a whole show or artist the target of an action. With **Match against entire series** or **Match against entire artist** on, a rule judges a whole show or artist and its action covers all of it, so criteria that describe one episode or track — **Resolution**, the codecs, **Year**, **Genre**, **Content Rating**, **Studio**, a stream query and the like, everything Librariarr stores per episode or track — can't be used there: one 4K episode would otherwise make a whole show match, and **Delete from Sonarr** take every other episode with it. **Matched By Rule Set**, **Has Pending Action** and **Server Count**, which each episode or track also has its own of, can be used there, but a show or artist then matches only when the rule holds for every one of its episodes or tracks — *Matched By Rule Set = X* never selects a show X matched one episode of (see [Cross-system criteria in series and artist scope](/docs/features/lifecycle-rules/#cross-system-criteria-in-series-and-artist-scope)). With the scope off they are checked per episode, but an action that acts on the whole show or artist anyway — **Delete from Sonarr** or **Lidarr**, **Change Quality Profile**, **Monitor & Delete Files**, Lidarr's **Unmonitor & Delete Files**, **Unmonitor Only**, **Search for New Copy** and **Search after**, and Arr tags — can't follow them (nor, there, an episode's own play count or last play). Saving either is refused, and **Preview**, **Test Media** and the **Match Changes Preview** refuse it too, judging the editor's unsaved scope and action as a save would. One saved before that rule, or restored from a backup, is skipped by detection with the reason (its matches are kept), **Preview** and **Test Media** answer with the reason, and its pending actions are **held** — not run on schedule, by **Execute**, **Execute All**, **Retry** or the API — until it is edited; so is a pending action whose own action is such a one. See [Criteria not allowed with series scope on](/docs/features/lifecycle-rules/#criteria-not-allowed-with-series-scope-on) and [Actions on the whole show with series scope off](/docs/features/lifecycle-rules/#actions-on-the-whole-show-with-series-scope-off).
+- The rule set is skipped with a warning in System Logs.
+- Its existing matches are left untouched.
+- Previews return an error rather than a whole-library match list.
 
-Play history is the third outside dependency, and it fails the same way. Until a server's watch history has been synced, every item on it looks never watched, so *Play Count = 0* or *Last Played more than 180 days ago* would match the whole library. A rule set that reads play activity — *Watched By User*, *Play Count*, *Last Played*, and the series rollups built on them — is therefore skipped while any server it targets has no established play history: it has never completed a watch-history sync, its history was just cleared (a purge, a restore, a change of watch-history source), or a [Tracearr](/docs/integrations/tracearr/) import is still backfilling. Previews return an error naming the server, and the rule editor shows a **"Play history not established yet"** warning.
+An unreachable instance is skipped for that cycle for the same reason. So is a Seerr request list that can't be read in full, since every request it missed would read as "never requested".
 
-The same refusal applies to ad-hoc [Query page actions](/docs/features/query/#running-actions-on-results): running an action on results whose Arr/Seerr criteria couldn't actually be evaluated (no Arr server selected for the action's media type, a disabled one, no enabled Seerr instance, or Seerr criteria on music), or whose play-activity criteria read a server with no known watch history, is blocked with an explanatory error before anything runs. So is an action on a whole show or artist (**Delete from Sonarr** or **Lidarr**, **Change Quality Profile**, tags, …) on results of a query whose criteria describe one episode or track — the same criteria a rule set with the scope off can't follow under that action; the file deletes, which act on the matched episodes or tracks, stay available. See [When a query action is refused](/docs/features/query/#when-a-query-action-is-refused).
+Seerr fields are rejected outright on music rule sets, where Seerr data can never exist:
+
+- A music rule set that already carries them is **disarmed**: matches cleared, pending actions cancelled.
+- Manually executing or retrying the actions of a music rule set with Seerr criteria is refused too.
+
+A rule set can also be skipped for its own rules. A criterion whose value belongs to one episode or one track can never make a whole show or artist the target of an action.
+
+With **Match against entire series** or **Match against entire artist** on, a rule judges a whole show or artist and its action covers all of it:
+
+- Criteria that describe one episode or track can't be used there: **Resolution**, the codecs, **Year**, **Genre**, **Content Rating**, **Studio**, a stream query and the like, everything Librariarr stores per episode or track. One 4K episode would otherwise make a whole show match, and **Delete from Sonarr** take every other episode with it.
+- **Matched By Rule Set**, **Has Pending Action** and **Server Count**, which each episode or track also has its own of, can be used there. A show or artist then matches only when the rule holds for every one of its episodes or tracks: *Matched By Rule Set = X* never selects a show X matched one episode of (see [Cross-system criteria in series and artist scope](/docs/features/lifecycle-rules/#cross-system-criteria-in-series-and-artist-scope)).
+
+With the scope off they are checked per episode, but an action that acts on the whole show or artist anyway can't follow them (nor, there, an episode's own play count or last play). Those actions are:
+
+- **Delete from Sonarr** or **Lidarr**
+- **Change Quality Profile**
+- **Monitor & Delete Files**
+- Lidarr's **Unmonitor & Delete Files**, **Unmonitor Only**, **Search for New Copy** and **Search after**
+- Arr tags
+
+Saving either is refused, and **Preview**, **Test Media** and the **Match Changes Preview** refuse it too, judging the editor's unsaved scope and action as a save would.
+
+One saved before that rule, or restored from a backup, is treated as follows:
+
+- Detection skips it with the reason (its matches are kept).
+- **Preview** and **Test Media** answer with the reason.
+- Its pending actions are **held** until it is edited: not run on schedule, by **Execute**, **Execute All**, **Retry** or the API.
+
+A pending action whose own action is such a one is held the same way.
+
+See [Criteria not allowed with series scope on](/docs/features/lifecycle-rules/#criteria-not-allowed-with-series-scope-on) and [Actions on the whole show with series scope off](/docs/features/lifecycle-rules/#actions-on-the-whole-show-with-series-scope-off).
+
+Play history is the third outside dependency, and it fails the same way. Until a server's watch history has been synced, every item on it looks never watched, so *Play Count = 0* or *Last Played more than 180 days ago* would match the whole library.
+
+A rule set that reads play activity (*Watched By User*, *Play Count*, *Last Played*, and the series rollups built on them) is therefore skipped while any server it targets has no established play history:
+
+- it has never completed a watch-history sync,
+- its history was just cleared (a purge, a restore, a change of watch-history source), or
+- a [Tracearr](/docs/integrations/tracearr/) import is still backfilling.
+
+Previews return an error naming the server, and the rule editor shows a **"Play history not established yet"** warning.
+
+The same refusal applies to ad-hoc [Query page actions](/docs/features/query/#running-actions-on-results). Each of these is blocked with an explanatory error before anything runs:
+
+- An action on results whose Arr/Seerr criteria couldn't actually be evaluated: no Arr server selected for the action's media type, a disabled one, no enabled Seerr instance, or Seerr criteria on music.
+- An action on results whose play-activity criteria read a server with no known watch history.
+- An action on a whole show or artist (**Delete from Sonarr** or **Lidarr**, **Change Quality Profile**, tags, …) on results of a query whose criteria describe one episode or track: the same criteria a rule set with the scope off can't follow under that action. The file deletes, which act on the matched episodes or tracks, stay available.
+
+See [When a query action is refused](/docs/features/query/#when-a-query-action-is-refused).
 
 ### Check 3 — A final safety net for unrecognized rules
 
@@ -134,7 +201,19 @@ In all of these cases, **the engine refuses to match anything** rather than risk
 
 ### When the in-memory pass also runs
 
-Some rule sets have an additional in-memory verification pass after the database query. It runs whenever the rule set contains any of: a wildcard pattern (`*` or `?`), an Arr-dependent field, a Seerr-dependent field, a cross-system field, a stream-count field, a stream-query computed field, a resolution rule, a list field (genre, label or country), or a series-aggregate field. In those cases, every candidate the database returns is re-checked against every rule in memory before being marked as a match.
+Some rule sets have an additional in-memory verification pass after the database query. It runs whenever the rule set contains any of:
+
+- a wildcard pattern (`*` or `?`)
+- an Arr-dependent field
+- a Seerr-dependent field
+- a cross-system field
+- a stream-count field
+- a stream-query computed field
+- a resolution rule
+- a list field (genre, label or country)
+- a series-aggregate field
+
+In those cases, every candidate the database returns is re-checked against every rule in memory before being marked as a match.
 
 For rule sets that only use simple database-expressible fields (resolution, year, file size, dates, play count, etc.), the database query alone is the final answer — there is no second pass, because the database has already enforced every condition exactly. Defenses 1–3 above are what guarantees this is safe.
 
@@ -172,12 +251,27 @@ Each rule set has a **Sticky matches** toggle. When you turn it on, the auto-cle
 The trade-off is intentional. With sticky off (the default), a brief change in your library — a play count incrementing, a metadata refresh in *arr, a temporary file size change — can pull an item out of a rule's match list and protect it from deletion automatically. With sticky on, you get a stronger guarantee that "once an item matches, it gets actioned", at the cost of giving up that automatic protection.
 
 <Aside type="caution">
-  Turn on **Sticky matches** only when you're sure you want it. The most common reason to enable it is play-count-based rules, where you don't want a single quick replay during the action delay to cancel a deletion. For example: a rule like "delete movies with 0 plays added more than 365 days ago" will, by default, drop an item out of the match list (and cancel its pending deletion) the moment someone watches it during the cooling-off period. If you'd rather the deletion proceed once the item has been flagged — on the basis that you'd already decided to remove it — turn sticky matches on. If you'd rather a last-minute play save the item, leave it off.
+  Turn on **Sticky matches** only when you're sure you want it. The most common reason to enable it is play-count-based rules, where you don't want a single quick replay during the action delay to cancel a deletion.
+
+  For example: a rule like "delete movies with 0 plays added more than 365 days ago" will, by default, drop an item out of the match list (and cancel its pending deletion) the moment someone watches it during the cooling-off period.
+
+  - If you'd rather the deletion proceed once the item has been flagged — on the basis that you'd already decided to remove it — turn sticky matches on.
+  - If you'd rather a last-minute play save the item, leave it off.
 </Aside>
 
 ### Editing a rule re-checks its matches
 
-When you change a rule's conditions, its matches are re-checked against the new rules — at once with **Save and re-detect**, or on the next scheduled detection run with **Save only** (see the caution in Layer 1), and the rule set's pending actions wait for that re-check. Items the edited rule no longer selects lose their match and their pending action, unless **Sticky matches** is on, in which case only **Re-evaluate** on the Rule Matches page drops them. Changing the delay asks whether to reschedule the actions already pending to the new delay from today. Switching the *arr server of a rule set that uses *arr criteria wipes its matches and pending actions outright, so nothing judged against the old instance survives.
+When you change a rule's conditions, its matches are re-checked against the new rules, and the rule set's pending actions wait for that re-check:
+
+- with **Save and re-detect**, at once;
+- with **Save only**, on the next scheduled detection run (see the caution in Layer 1).
+
+Items the edited rule no longer selects lose their match and their pending action, unless **Sticky matches** is on, in which case only **Re-evaluate** on the Rule Matches page drops them.
+
+Two other edits behave differently:
+
+- Changing the delay asks whether to reschedule the actions already pending to the new delay from today.
+- Switching the *arr server of a rule set that uses *arr criteria wipes its matches and pending actions outright, so nothing judged against the old instance survives.
 
 ### Lifecycle Exceptions are honored at every step
 
@@ -187,15 +281,36 @@ Any item you've added to your **Lifecycle Exceptions** list:
 - Has any existing pending action on it cancelled before execution.
 - Is logged when it's skipped, so you can see in System Logs that the protection worked.
 
-An exception covers the item on **every** server. When the same movie, episode or track exists on more than one of your servers (or in more than one library), Librariarr treats them as one title — the one record in Radarr, Sonarr or Lidarr that every copy is backed by — so excluding it from any copy protects them all. On the Rule Matches page a title found on several servers appears as a single row with a chip per server; excluding that row excludes the title everywhere, and a pending action on another copy is cancelled too. Excluding a title also takes every copy of it out of the rule set's Plex collection straight away, each on its own server — you don't have to wait for the next detection run. This holds for *series*, *season*, *artist* and *album* exclusions as well as single items, and a series exclusion reaches the show on every server even when the servers title it differently.
+An exception covers the item on **every** server. When the same movie, episode or track exists on more than one of your servers (or in more than one library), Librariarr treats them as one title — the one record in Radarr, Sonarr or Lidarr that every copy is backed by — so excluding it from any copy protects them all.
+
+- On the Rule Matches page a title found on several servers appears as a single row with a chip per server. Excluding that row excludes the title everywhere, and a pending action on another copy is cancelled too.
+- Excluding a title also takes every copy of it out of the rule set's Plex collection straight away, each on its own server. You don't have to wait for the next detection run.
+- This holds for *series*, *season*, *artist* and *album* exclusions as well as single items. A series exclusion reaches the show on every server even when the servers title it differently.
 
 A title that stays matched keeps its place in the queue. If the copy Librariarr kept stops matching (say it was played on its own server) while a copy on another server still matches, the match and its pending action move to that copy with the same scheduled date — the countdown does not restart, and a sticky rule set does not end up with two actions against the one record.
 
 For series rules that target individual episodes, the system tracks each episode separately. If you've excepted some episodes of a show but not others, only the non-excepted ones can be acted on. If you've excepted every targeted episode of a show, the entire action is cancelled.
 
-Whole-record actions get an extra check. *Delete from Sonarr* / *Delete from Lidarr* remove the **entire** series or artist — including episodes or tracks the rule never matched. Because a "surgical" exclusion is impossible for those, the action is refused outright when *any* episode of the series (or track of the artist) is on the exception list, even one that isn't part of the current match. This applies to scheduled execution, the manual **Execute** button, retries of failed actions, and ad-hoc Query-page actions alike, and every refusal is logged.
+Whole-record actions get an extra check. *Delete from Sonarr* / *Delete from Lidarr* remove the **entire** series or artist — including episodes or tracks the rule never matched. Because a "surgical" exclusion is impossible for those, the action is refused outright when *any* episode of the series (or track of the artist) is on the exception list, even one that isn't part of the current match.
 
-The series is identified the same way it is everywhere else in Librariarr — by its TVDB/TMDB identity, not by its title. So an exception you placed on a copy of the show on one server still protects it when the action targets the copy on another, even if the two servers name the show differently ("The Office" and "The Office (US)"); and an exception on one show does not block a delete of a *different* show that happens to share its title. Artists are matched by name and by their MusicBrainz artist id, the id Lidarr deletes an artist by: an exception protects the artist under any spelling of its name that carries the same id, and every artist sharing its name. Two different bands called "Nirvana" therefore protect each other — the library cannot always tell two artists from one artist listed under two ids, and a skipped delete is the safe mistake.
+This applies alike to:
+
+- scheduled execution,
+- the manual **Execute** button,
+- retries of failed actions,
+- ad-hoc Query-page actions.
+
+Every refusal is logged.
+
+The series is identified the same way it is everywhere else in Librariarr: by its TVDB/TMDB identity, not by its title.
+
+- An exception you placed on a copy of the show on one server still protects it when the action targets the copy on another, even if the two servers name the show differently ("The Office" and "The Office (US)").
+- An exception on one show does not block a delete of a *different* show that happens to share its title.
+
+Artists are matched by name and by their MusicBrainz artist id, the id Lidarr deletes an artist by:
+
+- An exception protects the artist under any spelling of its name that carries the same id, and every artist sharing its name.
+- Two different bands called "Nirvana" therefore protect each other. The library cannot always tell two artists from one artist listed under two ids, and a skipped delete is the safe mistake.
 
 ## Layer 4 — When the action runs
 
@@ -221,9 +336,17 @@ So before anything runs, Librariarr compares the item with what it looked like w
 - **the TMDB, TVDB or MusicBrainz ID changed** — the item now points at a different record in *arr, even if the name is the same.
 - **a movie's year moved by more than one.** Titles can't tell remakes apart ("Dune" 1984 and "Dune" 2021), so a Fix Match to a remake is caught by its year even when no ID was recorded.
 
-**Scheduled runs**, and **Retry** on a failed action, compare with what the action recorded when it was scheduled; a scheduled run cancels that one action. The cancellation is logged in System Logs with the reason ("item identity changed since scheduling"), and the item's match is cleared along with the action, since it described the old title too. The next detection run then evaluates the item as it is now, even on a rule set with **Sticky matches** on: if the new title matches the rule, it is matched and scheduled afresh with a full delay, so you can review it on the Pending Actions page first; if it doesn't, it drops out.
+**Scheduled runs**, and **Retry** on a failed action, compare with what the action recorded when it was scheduled. A scheduled run cancels that one action:
 
-The **Execute** button on the Pending page, and the public API, compare with the match as the last detection run stored it. They refuse the whole request and ask you to run detection again, which re-checks the item against your rules as it is now. Every match records the ID along with the title; a match recorded by an older version gains it the next time the item matches.
+- The cancellation is logged in System Logs with the reason ("item identity changed since scheduling").
+- The item's match is cleared along with the action, since it described the old title too.
+- The next detection run then evaluates the item as it is now, even on a rule set with **Sticky matches** on:
+  - if the new title matches the rule, it is matched and scheduled afresh with a full delay, so you can review it on the Pending Actions page first;
+  - if it doesn't, it drops out.
+
+The **Execute** button on the Pending page, and the public API, compare with the match as the last detection run stored it. They refuse the whole request and ask you to run detection again, which re-checks the item against your rules as it is now.
+
+Every match records the ID along with the title; a match recorded by an older version gains it the next time the item matches.
 
 ### Title validation against *arr
 
@@ -239,11 +362,20 @@ To prevent acting on the wrong record, Librariarr compares both titles before se
 
 After normalization, if the titles match exactly, the action proceeds. If they don't, there's a partial-match fallback that allows things like "Agents of SHIELD" / "Marvel's Agents of SHIELD" through — but only when both titles are at least 4 characters and the shorter is at least 50% the length of the longer (so short-title collisions like "It" / "It Follows" are still blocked).
 
-There's also a **year guard** that runs first, because title normalization strips the very parentheticals that tell remakes apart ("Dune (1984)" and "Dune (2021)" both normalize to "dune"). For movies, the *arr year and the library year describe the same release, so they must match within a year — a wider gap means the external ID points at a different work and the action is refused. For series the comparison is one-directional: an episode is stored with its own air year, while *arr returns the series' **premiere** year, so an episode legitimately airs years after the show premiered. Only the reverse is impossible — a correct series can't have premiered well *after* the episode aired — so the guard rejects only when the resolved series premiered more than a year later than the episode (which means the ID resolved to a newer same-named series).
+There's also a **year guard** that runs first, because title normalization strips the very parentheticals that tell remakes apart ("Dune (1984)" and "Dune (2021)" both normalize to "dune").
+
+- **Movies**: the *arr year and the library year describe the same release, so they must match within a year. A wider gap means the external ID points at a different work and the action is refused.
+- **Series**: the comparison is one-directional. An episode is stored with its own air year, while *arr returns the series' **premiere** year, so an episode legitimately airs years after the show premiered. Only the reverse is impossible: a correct series can't have premiered well *after* the episode aired. So the guard rejects only when the resolved series premiered more than a year later than the episode (which means the ID resolved to a newer same-named series).
 
 If neither check passes, the action is rejected with an error logged to System Logs and surfaced in the Pending Actions page. The action moves to "Failed" status — it does not execute against the unverified record.
 
-When you retry a failed action manually from the Pending Actions page, you have the option to skip title validation if you've inspected the mismatch and confirmed it's safe (for example, a legitimate rename you've already verified). A retry still runs every other guard: the rule set must be **enabled** (a disabled rule set's matches are frozen, so its failed actions can't be re-fired), the item must still be a current match, and the exception checks — including the whole-record sibling check — must pass. A retried file delete acts only on the episodes or tracks that still match and have no exception; it is refused when none are left, and a whole-record delete is refused when any of its episodes or tracks has one.
+When you retry a failed action manually from the Pending Actions page, you have the option to skip title validation if you've inspected the mismatch and confirmed it's safe (for example, a legitimate rename you've already verified). A retry still runs every other guard:
+
+- The rule set must be **enabled**. A disabled rule set's matches are frozen, so its failed actions can't be re-fired.
+- The item must still be a current match.
+- The exception checks, including the whole-record sibling check, must pass:
+  - A retried file delete acts only on the episodes or tracks that still match and have no exception; it is refused when none are left.
+  - A whole-record delete is refused when any of its episodes or tracks has one.
 
 ### Recoverability depends on *arr's recycle bin, not on Librariarr
 
@@ -255,25 +387,53 @@ This is why the save-time acknowledgement matters and why we recommend treating 
 
 ### One failure doesn't cascade into many
 
-Each individual action runs independently. If one fails — the network blipped, the title check failed, anything — that single failure is recorded with an error message in the **Pending Actions** page (the action moves to "Failed" status), logged to System Logs, optionally announced via Discord, and **does not affect the other actions in the same run**. A failed action is never re-run on its own; it sits there until you decide what to do with it.
+Each individual action runs independently. If one fails — the network blipped, the title check failed, anything — that single failure:
+
+- is recorded with an error message in the **Pending Actions** page (the action moves to "Failed" status),
+- is logged to System Logs,
+- is optionally announced via Discord,
+- **does not affect the other actions in the same run**.
+
+A failed action is never re-run on its own; it sits there until you decide what to do with it.
 
 The one exception is an *arr instance that is down altogether (the connection is refused, or a lookup goes unanswered after its retries). Rather than wait through the same timeout for every item, a scheduled run leaves that instance's remaining actions pending for the next run, and a manual **Execute** fails them with the same error without contacting the instance again.
 
 ### Runs never overlap
 
-The same item can't be acted on twice at once. **Execute All** on a rule set, a per-item **Execute**, a **Retry**, and each action of a scheduled run claim what they act on first; a request that overlaps one already running is refused ("already running"), and a scheduled run leaves a claimed action pending for its next pass. A [Query-page action](/docs/features/query/#when-a-query-action-is-refused) and a rule set's actions never run at the same time, since they can reach the same *arr record through different copies. Before each scheduled action is sent, it is re-read: one that was cancelled, rescheduled, re-configured or protected by a new exception since the run started is left alone.
+The same item can't be acted on twice at once:
+
+- **Execute All** on a rule set, a per-item **Execute**, a **Retry**, and each action of a scheduled run claim what they act on first.
+- A request that overlaps one already running is refused ("already running"), and a scheduled run leaves a claimed action pending for its next pass.
+- A [Query-page action](/docs/features/query/#when-a-query-action-is-refused) and a rule set's actions never run at the same time, since they can reach the same *arr record through different copies.
+- Before each scheduled action is sent, it is re-read: one that was cancelled, rescheduled, re-configured or protected by a new exception since the run started is left alone.
 
 ### One action per *arr record
 
-When a rule set targets several servers, the copies of one title (same TMDB, TVDB or MusicBrainz id) are merged into one match with a chip per server, so one *arr record gets one action, not one per copy. On a music rule set evaluated per track, an artist-level action (such as **Delete from Lidarr**) is scheduled once per artist rather than once per track. Before **Delete from Lidarr** removes an artist, Librariarr also asks Lidarr whether any other MusicBrainz id the same artist name carries in your library is the same artist, and refuses if so.
+- When a rule set targets several servers, the copies of one title (same TMDB, TVDB or MusicBrainz id) are merged into one match with a chip per server, so one *arr record gets one action, not one per copy.
+- On a music rule set evaluated per track, an artist-level action (such as **Delete from Lidarr**) is scheduled once per artist rather than once per track.
+- Before **Delete from Lidarr** removes an artist, Librariarr also asks Lidarr whether any other MusicBrainz id the same artist name carries in your library is the same artist, and refuses if so.
 
 ### An optional ceiling on each run
 
-Under **Settings → General → Delete without asking, up to N items per run** you can cap how many items one run may delete across all rule sets. A run over the limit deletes nothing: its actions stay on the Pending page for you to execute there. It applies to scheduled runs, **Execute** on the Pending page, and [Query-page actions](/docs/features/query/#the-deletion-limit), where it counts the whole run rather than each batch. There is no limit by default. See [Limiting how much one run can delete](/docs/features/lifecycle-rules/#limiting-how-much-one-run-can-delete).
+Under **Settings → General → Delete without asking, up to N items per run** you can cap how many items one run may delete across all rule sets. There is no limit by default.
+
+- A run over the limit deletes nothing: its actions stay on the Pending page for you to execute there.
+- It applies to scheduled runs, **Execute** on the Pending page, and [Query-page actions](/docs/features/query/#the-deletion-limit), where it counts the whole run rather than each batch.
+
+See [Limiting how much one run can delete](/docs/features/lifecycle-rules/#limiting-how-much-one-run-can-delete).
 
 ## Through the API
 
-Applications you give an API key to (Settings → Authentication → API Keys) can only reach deletion through a key with the **Execute lifecycle actions** scope, and only in four ways: running a rule set's action on named matches, queueing an execution run, and removing a lifecycle exception (in bulk or by id). They cannot create or edit rules, run Query-page actions, purge the library, or restore a backup. Everything on this page applies to them, and they are held to stricter limits than you are:
+Applications you give an API key to (Settings → Authentication → API Keys) can only reach deletion through a key with the **Execute lifecycle actions** scope, and only in four ways:
+
+- running a rule set's action on named matches,
+- queueing an execution run,
+- removing a lifecycle exception in bulk,
+- removing a lifecycle exception by id.
+
+They cannot create or edit rules, run Query-page actions, purge the library, or restore a backup.
+
+Everything on this page applies to them, and they are held to stricter limits than you are:
 
 - **Every item is named.** There is no "execute every match" through the API; leaving the list out, or sending an empty one, is refused.
 - **At most 25 items per request, and 100 per hour across every key.** Removing an exception counts too, because it is what lets the rules match the item again. A request that would go over is refused whole: nothing in it runs.

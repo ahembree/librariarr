@@ -374,7 +374,10 @@ border border-white/6
 shadow-[0_1px_3px_0_rgb(0_0_0/0.1),inset_0_1px_0_oklch(1_0_0/4%)]
 ```
 
-Cards use an inset top highlight (`inset_0_1px_0`) to simulate a subtle light edge, adding perceived depth. A surface built by hand instead of with `<Card>` (`bg-card border …`) uses the same `rounded-xl` corner, never `rounded-lg`. A card or row is never marked with a coloured left border; tint it (`bg-green-dim`) or ring it (`ring-1 ring-green/40`) instead, and never add a decorative gradient — the only gradients are the atmosphere, the auth backdrop, the sidebar wash and the scrims that keep text legible over artwork.
+- Cards use an inset top highlight (`inset_0_1px_0`) to simulate a subtle light edge, adding perceived depth.
+- A surface built by hand instead of with `<Card>` (`bg-card border …`) uses the same `rounded-xl` corner, never `rounded-lg`.
+- A card or row is never marked with a coloured left border; tint it (`bg-green-dim`) or ring it (`ring-1 ring-green/40`) instead.
+- Never add a decorative gradient — the only gradients are the atmosphere, the auth backdrop, the sidebar wash and the scrims that keep text legible over artwork.
 
 ### Buttons
 
@@ -387,7 +390,15 @@ All buttons include `active:scale-[0.98]` and `transition-all duration-200`.
 
 Two shapes, never interchangeable:
 
-- **`ColorChip`** (`src/components/color-chip.tsx`) — the rounded-rect chip (`rounded px-1.5 py-0.5 text-xs font-medium leading-none border`). Use it for **every value, status, label, tag or criterion** shown about something: quality chips (`QualityChip`), ratings (`RatingChip`), server types, media types, stream decisions, action and request statuses, Arr tags, matched criteria, API-key scopes, release markers, schedule types, a "N matches" figure in a card's meta row, and removable tokens in a picker (a server, a tag, an excluded user — keep the remove button inside the chip). Colour it with the dim tokens: `border-green/25 bg-green-dim text-green` (success, active, managed), `border-amber/25 bg-amber-dim text-amber` (pending, warning, transcode), `border-red/25 bg-red-dim text-red` (failed, expired, destructive), `border-sky/25 bg-sky-dim text-sky` (informational), `bg-muted/40 text-muted-foreground` (neutral). A plain `ColorChip` with no classes is a neutral fact (user, player, codec, bitrate; `font-mono tabular-nums` for figures).
+- **`ColorChip`** (`src/components/color-chip.tsx`) — the rounded-rect chip (`rounded px-1.5 py-0.5 text-xs font-medium leading-none border`).
+  - Use it for **every value, status, label, tag or criterion** shown about something: quality chips (`QualityChip`), ratings (`RatingChip`), server types, media types, stream decisions, action and request statuses, Arr tags, matched criteria, API-key scopes, release markers, schedule types, a "N matches" figure in a card's meta row, and removable tokens in a picker (a server, a tag, an excluded user — keep the remove button inside the chip).
+  - Colour it with the dim tokens:
+    - `border-green/25 bg-green-dim text-green` — success, active, managed
+    - `border-amber/25 bg-amber-dim text-amber` — pending, warning, transcode
+    - `border-red/25 bg-red-dim text-red` — failed, expired, destructive
+    - `border-sky/25 bg-sky-dim text-sky` — informational
+    - `bg-muted/40 text-muted-foreground` — neutral
+  - A plain `ColorChip` with no classes is a neutral fact (user, player, codec, bitrate; `font-mono tabular-nums` for figures).
 - **`Badge`** (shadcn, `rounded-full`) — only for a **bare count attached to a control or a heading**: the active-filter count on the Filters button, the log-level count on its dropdown, the session count beside "Active Sessions", the play count beside the History title, a group's count on a collapsible header. Also the selection summary inside a filter trigger.
 
 `ColorChip` does not forward a ref, so under a Radix `TooltipTrigger asChild` wrap it in a `<span className="inline-flex">`. Give a chip a `title` when its text abbreviates something.
@@ -516,7 +527,10 @@ For grouped data sources (series shows, seasons, music artists, albums), metadat
 
 - **Table and card views within the same page must always pass identical fields** — no exceptions
 - Pages fed by the flat list endpoints type their rows as `MediaListItem`, which has no `summary` — passing one is a compile error, so this cannot silently regress
-- `summary` may be passed **or** fetched: the large list endpoints (movies, all-episodes, all-tracks) leave it out of their payloads because it is a paragraph of prose per row that only this popover renders. Those pages pass `summaryUrl={hoverSummaryUrl(item.id)}` instead and the popover fetches the summary for the one hovered item when it opens. The URL is the item's own record, the one the detail panel and page read, so a click that follows the hover reuses that request instead of making another. Every other field still comes from the list, so the popover paints immediately either way
+- `summary` may be passed **or** fetched: the large list endpoints (movies, all-episodes, all-tracks) leave it out of their payloads because it is a paragraph of prose per row that only this popover renders
+  - Those pages pass `summaryUrl={hoverSummaryUrl(item.id)}` instead and the popover fetches the summary for the one hovered item when it opens
+  - The URL is the item's own record, the one the detail panel and page read, so a click that follows the hover reuses that request instead of making another
+  - Every other field still comes from the list, so the popover paints immediately either way
 - `imageAspect="square"` for music items; `"poster"` (default) for everything else
 - `audioCodec` (one track) and `audioCodecCounts` (an artist or album) are music-only; `qualityCounts` is series-only. A popover given an `audioCodec` shows the track's codec chip instead of the video chips, so never pass it for a film or episode — `hoverDataFromRecord` strips it from a raw `/api/media/[id]` record that is not a track
 - A grouped row (a show, artist or album standing for its members) passes its counts, never its representative episode's or track's own `resolution`, `dynamicRange`, `audioProfile` or `audioCodec`
@@ -548,7 +562,12 @@ Every page's heading is a `PageHeader` (`src/components/page-header.tsx`):
 />
 ```
 
-It renders the `<h1>` in the required style, `text-2xl sm:text-3xl font-bold font-display tracking-tight`, with the description under it in `text-muted-foreground`. `icon` goes before the title, `meta` (a count, a status chip) beside it, wrapping under it on a narrow screen. `actions` sit to the right of the heading and drop below it on a phone, so a row of buttons never pushes the page sideways at 320px; `actionsInline` keeps a single small control (a library page's **Sync** button) beside the heading on a phone too.
+It renders the `<h1>` in the required style, `text-2xl sm:text-3xl font-bold font-display tracking-tight`, with the description under it in `text-muted-foreground`.
+
+- `icon` goes before the title.
+- `meta` (a count, a status chip) goes beside it, wrapping under it on a narrow screen.
+- `actions` sit to the right of the heading and drop below it on a phone, so a row of buttons never pushes the page sideways at 320px.
+- `actionsInline` keeps a single small control (a library page's **Sync** button) beside the heading on a phone too.
 
 ### Lifecycle Pages
 

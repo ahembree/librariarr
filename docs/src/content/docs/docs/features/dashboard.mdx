@@ -12,7 +12,10 @@ The dashboard is the landing page after login — an operations console for your
 
 ## Zones
 
-When you open or reload the dashboard, the server sends it with the library figures, the sync and schedule tiles, and the lifecycle pipeline already filled in, so they show as soon as the page appears — even on a phone, before the app's code has finished starting. Recently Added and the Insights grid follow a moment later, without a further round trip for their data. Moving to the dashboard from another page loads each zone on its own, filling in as its data arrives — a slow source never holds up the rest of the dashboard.
+How the zones fill in depends on how you reach the dashboard:
+
+- **Opening or reloading the page**: the library figures, the sync and schedule tiles, and the lifecycle pipeline arrive already filled in. They show as soon as the page appears, even on a phone, before the app's code has finished starting. Recently Added and the Insights grid follow a moment later.
+- **Moving to the dashboard from another page**: each zone loads on its own and fills in as its data arrives. A slow source never holds up the rest of the dashboard.
 
 ### Status Strip
 
@@ -30,7 +33,15 @@ Slow data sources (streams and integration health probe your servers, and the up
 
 ### Library Overview
 
-One tile per media type — Movies, Series, Music — plus a Library Size total. Each type tile shows the item count, a **12-month additions sparkline** (the last 12 calendar months up to this one, so months with no additions show as zero) (hover it to see the exact count for each month), and size/runtime details, and clicks through to that library's browse page. The Library Size tile charts total size over the same window instead — hovering shows what your library size was at each month.
+One tile per media type — Movies, Series, Music — plus a Library Size total.
+
+Each type tile clicks through to that library's browse page and shows:
+
+- The item count.
+- A **12-month additions sparkline**: the last 12 calendar months up to this one, so months with no additions show as zero. Hover it to see the exact count for each month.
+- Size/runtime details.
+
+The Library Size tile charts total size over the same window instead. Hovering shows what your library size was at each month.
 
 The figures refresh on their own: while a sync runs they update at most every 10 seconds, and once more when it finishes. They also update when a server is added, changed or removed, and when new plays arrive in the watch history.
 
@@ -52,7 +63,9 @@ The shelf **updates on its own** as media is added or removed: it listens for sy
 
 Additions are grouped into the unit you actually added, rather than one tile per file:
 
-- **Episodes** collapse per season — a season pack, or this week's episode, reads as one entry naming the season and how many episodes arrived, instead of one identical poster per episode. Two seasons of the same show stay separate, and two different shows that happen to share a title stay separate too (grouping keys on the series' TVDB/TMDB identity, not its name).
+- **Episodes** collapse per season. A season pack, or this week's episode, reads as one entry naming the season and how many episodes arrived, instead of one identical poster per episode.
+  - Two seasons of the same show stay separate.
+  - Two different shows that share a title stay separate too (grouping keys on the series' TVDB/TMDB identity, not its name).
 - **Tracks** collapse per album, showing the album title over the artist.
 - **Movies** are never grouped.
 
@@ -62,17 +75,82 @@ Clicking a grouped tile opens that season or album; clicking a single item opens
 
 A fully customizable chart grid — this is the only zone with a layout editor. Click **Customize** to rearrange, resize, remove, or add cards:
 
-- **Move** a card by dragging its **Drag** handle. A bar between cards shows where it will land — before or after the card under the pointer, by which half of it the pointer is over (above or below a card that fills its row). With the keyboard, focus the handle, press Space, use the arrow keys to step past the neighbouring cards, and press Space again (Escape cancels).
-- **Resize** by dragging the handle beside a card's right edge (width, in twelfths of the row) or below its bottom edge (height). Both handles also work from the keyboard: Tab to one, then use the arrow keys (a column, or 50 px, at a time) or Home and End (the smallest and largest size). The **Auto height** button beside the drag handle (shown once a height is set), or a double-click on the bottom handle, returns the card to the height of its content. A set height applies from tablet width up; on a phone every card takes the height of its content.
+- **Move** a card by dragging its **Drag** handle.
+  - A bar between cards shows where it will land: before or after the card under the pointer, by which half of it the pointer is over (above or below a card that fills its row).
+  - With the keyboard, focus the handle, press Space, use the arrow keys to step past the neighbouring cards, and press Space again. Escape cancels.
+- **Resize** by dragging the handle beside a card's right edge (width, in twelfths of the row) or below its bottom edge (height).
+  - Both handles also work from the keyboard: Tab to one, then use the arrow keys (a column, or 50 px, at a time) or Home and End (the smallest and largest size).
+  - The **Auto height** button beside the drag handle (shown once a height is set), or a double-click on the bottom handle, returns the card to the height of its content.
+  - A set height applies from tablet width up. On a phone every card takes the height of its content.
 - **Remove** a card with its **×** button. The notice that follows has an **Undo** that puts the card back where it was, custom card settings included.
 - **Reset** puts the default Insights cards back. Its notice also has an **Undo**, which restores the layout it replaced.
-- A card set narrower or shorter than its content keeps it inside its own border: the content scrolls within the card rather than spilling over the cards around it, and the card's controls move below its title, and narrow or wrap, when it is too narrow for them.
+- A card set narrower or shorter than its content keeps it inside its own border.
+  - The content scrolls within the card rather than spilling over the cards around it.
+  - When the card is too narrow for its controls, they move below its title, and narrow or wrap.
 
-Your layout is saved automatically and persists across sessions, together with each card's own choices: a distribution card's view (bars or donut), how many values it lists, its click mode (exclude or search), its type pick and the values clicked off its totals, and a custom card's type pick, click mode and hidden legend entries. They stay as they were when you open and close **Customize**, and after a reload. A change made in one tab or on one device appears in every other open tab. If two tabs change the layout at the same moment, the later save is refused with a message and that tab loads the current layout, so neither edit silently overwrites the other.
+Your layout is saved automatically and persists across sessions, together with each card's own choices:
+
+- A distribution card: its view (bars or donut), how many values it lists, its click mode (exclude or search), its type pick and the values clicked off its totals.
+- A custom card: its type pick, click mode and hidden legend entries.
+
+These choices stay as they were when you open and close **Customize**, and after a reload.
+
+A change made in one tab or on one device appears in every other open tab. If two tabs change the layout at the same moment, the later save is refused with a message and that tab loads the current layout, so neither edit overwrites the other.
 
 ![The Recently Added shelf and the Insights grid with a quality breakdown card](/screenshots/insights.webp)
 
-Distribution cards share one design: per-type proportion strips (or a donut with the total in its center) above ranked value rows whose background fill shows each value's share. Click a row to exclude that value from the totals; hover a row for its per-type split. The built-in breakdown cards (Quality, Video Codec, Audio Codec, Content Rating, Dynamic Range, Audio Channels, Genre) also have a click-mode toggle beside the view toggle: the eye-off button keeps clicks excluding values, the search button makes a click on a row or strip segment open the **Query** page with a query for that value (for example Resolution equals 4K), limited to the card's selected media type (or every type it shows; a strip segment searches its own strip's type) and to the server the card's figures are for, and runs it. Series results list episodes, as the cards count them, except a Genre or Countries breakdown, which counts each show once and so lists shows (music genres count each artist once, but music results are tracks). With **All Servers** and duplicate removal on, the cards count one copy of each item; the Query page lists every server's copy, so a search can find more rows than the card shows. An Unknown or Not Rated value searches for items with the field empty; an "Other" row that folds several values together has no search, while one that holds a single value (Quality's own Other bucket) searches it. If the Query page held an unsaved query, a notice offers to restore it. The click mode is saved with the layout. Every custom card has the same toggle. In search mode a legend entry or a chart's value (a bar, pie slice, treemap tile, or the point under the pointer on a line, area or radar chart) searches for that value; a heatmap cell searches for both of its values at once and an axis label for its own; a timeline legend entry searches for its breakdown value among the items that have the timeline's date and a click on the timeline itself for the date bucket under the pointer (a day, week, month, quarter or year, by the card's interval); a Count card's figure searches for any of its selected values, or for every item in scope when none is selected. An Audio or Subtitle Language card's Unknown searches for items with a track whose language is missing. A custom card shows blank stored values under Unknown, with the missing ones. A numeric bucket searches its range (File Size 1–5 GB is File Size at least 1024 MB and under 5120 MB) and a date bucket its days (Added Date 2024-02 is between 1 and 29 February 2024). Top Played cards show artwork thumbnails for each entry, and a time-range picker (All Time, Last 7 Days, Last 30 Days, Last 90 Days, Last 365 Days) that ranks by the plays recorded in watch history within that window instead of the all-time play count. A list appears only for a library type you have, and the Lists menu beside the time range hides any of the others (one always stays). Both choices are saved with the layout.
+Distribution cards share one design: per-type proportion strips (or a donut with the total in its center) above ranked value rows whose background fill shows each value's share.
+
+- Click a row to exclude that value from the totals.
+- Hover a row for its per-type split.
+
+Top Played cards show artwork thumbnails for each entry.
+
+- A time-range picker (All Time, Last 7 Days, Last 30 Days, Last 90 Days, Last 365 Days) ranks by the plays recorded in watch history within that window instead of the all-time play count.
+- A list appears only for a library type you have. The Lists menu beside the time range hides any of the others (one always stays).
+- Both choices are saved with the layout.
+
+#### Click Mode
+
+The built-in breakdown cards (Quality, Video Codec, Audio Codec, Content Rating, Dynamic Range, Audio Channels, Genre) also have a click-mode toggle beside the view toggle. Every custom card has the same toggle. The click mode is saved with the layout.
+
+- The eye-off button keeps clicks excluding values.
+- The search button makes a click on a row or strip segment open the **Query** page with a query for that value (for example Resolution equals 4K) and run it. If the Query page held an unsaved query, a notice offers to restore it.
+
+On a built-in breakdown card, the query is limited to:
+
+- The card's selected media type, or every type it shows. A strip segment searches its own strip's type.
+- The server the card's figures are for.
+
+What the results list:
+
+- Series results list episodes, as the cards count them. A Genre or Countries breakdown is the exception: it counts each show once and so lists shows.
+- Music genres count each artist once, but music results are tracks.
+- With **All Servers** and duplicate removal on, the cards count one copy of each item. The Query page lists every server's copy, so a search can find more rows than the card shows.
+
+On a custom card in search mode, the search depends on what you click:
+
+| Click | Searches for |
+|-|-|
+| A legend entry or a chart's value (a bar, pie slice, treemap tile, or the point under the pointer on a line, area or radar chart) | That value |
+| A heatmap cell | Both of its values at once |
+| A heatmap axis label | Its own value |
+| A timeline legend entry | Its breakdown value among the items that have the timeline's date |
+| The timeline itself | The date bucket under the pointer (a day, week, month, quarter or year, by the card's interval) |
+| A Count card's figure | Any of its selected values, or every item in scope when none is selected |
+
+Some values search for something other than themselves:
+
+| Value | Searches for |
+|-|-|
+| Unknown or Not Rated | Items with the field empty |
+| Unknown on an Audio or Subtitle Language card | Items with a track whose language is missing |
+| An "Other" row that folds several values together | Nothing: it has no search |
+| An "Other" row that holds a single value (Quality's own Other bucket) | That value |
+| A numeric bucket | Its range (File Size 1–5 GB is File Size at least 1024 MB and under 5120 MB) |
+| A date bucket | Its days (Added Date 2024-02 is between 1 and 29 February 2024) |
+
+A custom card shows blank stored values under Unknown, with the missing ones.
 
 #### Built-in Cards
 
@@ -106,9 +184,20 @@ The dialog shows a live **Preview** of the card beside its options, drawn from y
 | Area | Filled area chart |
 | Radar | Spider/radar chart |
 | Treemap | Proportional rectangle grid |
-| Heatmap | Two-dimension correlation grid (requires two different dimensions; Audio Language and Subtitle Language cannot be crossed with each other). A language cell counts items, so a film with two English audio tracks counts once |
+| Heatmap | Two-dimension correlation grid |
 | Count | Large single number |
-| Timeline | Time-series chart with zoom slider; pick a date field for the X-axis, an optional breakdown dimension for colored series, and a time interval (day, week, month, quarter, year). Genre, Countries, Audio Language, Subtitle Language and the date dimensions (Added Date, Last Played, Release Date) can't color a timeline, so they aren't offered. A timeline that would need more than 5,000 intervals (Release Date by day across decades) is drawn without the empty intervals filled in |
+| Timeline | Time-series chart with zoom slider |
+
+A **Heatmap** has these rules:
+
+- It requires two different dimensions. Audio Language and Subtitle Language cannot be crossed with each other.
+- A language cell counts items, so a film with two English audio tracks counts once.
+
+A **Timeline** has these options and limits:
+
+- Pick a date field for the X-axis, an optional breakdown dimension for colored series, and a time interval (day, week, month, quarter, year).
+- Genre, Countries, Audio Language, Subtitle Language and the date dimensions (Added Date, Last Played, Release Date) can't color a timeline, so they aren't offered.
+- A timeline that would need more than 5,000 intervals (Release Date by day across decades) is drawn without the empty intervals filled in.
 
 ##### Available Dimensions
 
@@ -132,7 +221,9 @@ When multiple servers are connected, the server selector in the page header scop
 
 When multiple servers are connected, the **Deduplicate stats across servers** setting in **Settings → General** controls how items are counted:
 
-- **On**: Media that exists on multiple servers is counted once. Artists and albums are counted by name, as the music library groups them, so an artist whose albums are spread across servers counts once. **Top Played** lists each title once, with the plays of all its copies added together — a film watched on one server counts even when another server's copy is the one the library shows
+- **On**: Media that exists on multiple servers is counted once.
+  - Artists and albums are counted by name, as the music library groups them, so an artist whose albums are spread across servers counts once.
+  - **Top Played** lists each title once, with the plays of all its copies added together. A film watched on one server counts even when another server's copy is the one the library shows.
 - **Off**: Every copy on every server is counted separately
 
 <Aside>
