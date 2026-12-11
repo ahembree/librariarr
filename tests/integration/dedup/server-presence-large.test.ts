@@ -101,7 +101,9 @@ interface ListBody {
   pagination: { hasMore: boolean };
 }
 
-describe("server presence past the bind-parameter limit", () => {
+// Each test seeds a library past the bind-parameter limit (33k rows), which
+// takes 7 to 10 s on CI: too close to the default 15 s on a busy runner.
+describe("server presence past the bind-parameter limit", { timeout: 60_000 }, () => {
   beforeEach(async () => {
     await cleanDatabase();
     clearMockSession();
