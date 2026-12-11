@@ -135,7 +135,7 @@ Code references `session.userId` because per-user resources (`MediaServer`, `Rul
 - Use invented values: `alice`, `bob`, `User A`, `example.com`, `192.0.2.1`, `plex.example.com`, `Movie 1`. When a comment needs an example, invent one; never quote what a live server, a log, a screenshot or a pasted response showed.
 - Describe what was observed without the observed values: "the display name and the account name differ for most users", not the two names.
 - A measured figure from one install (row counts, timings) is not a reason to name that install's users, servers or titles.
-- If real data is found in the repository, say so at once and do not repeat it in a commit message, a pull request or a comment. Removing it from the files is not enough: it also has to come out of the git history (`scripts/scrub-history.sh`, then a request to GitHub Support to drop the old commits).
+- If real data is found in the repository, say so at once and do not repeat it in a commit message, a pull request or a comment. Removing it from the files is not enough: it also has to come out of the git history.
 
 ### Route Session Guard
 
