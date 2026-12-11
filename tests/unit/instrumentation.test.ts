@@ -8,13 +8,18 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
  * that fails must neither block boot nor surface as an unhandled rejection.
  */
 
-const { order, cleanup, startWorker, logError } = vi.hoisted(() => ({
+const { order, prepareSecrets, cleanup, startWorker, logError } = vi.hoisted(() => ({
   order: [] as string[],
+  prepareSecrets: vi.fn(),
   cleanup: vi.fn(),
   startWorker: vi.fn(),
   logError: vi.fn(),
 }));
 
+vi.mock("@/lib/secrets/startup", () => ({ prepareStoredSecrets: prepareSecrets }));
+vi.mock("@/lib/audit/prisma-audit", () => ({
+  describeAuditError: (error: unknown) => (error instanceof Error ? error.message.split("\n")[0] : "unknown error"),
+}));
 vi.mock("@/lib/sync/cleanup-orphaned-syncs", () => ({ cleanupOrphanedSyncJobs: cleanup }));
 vi.mock("@/lib/jobs/worker", () => ({ startWorker }));
 vi.mock("@/lib/logger", () => ({
@@ -42,6 +47,8 @@ describe("instrumentation register()", () => {
     startWorker.mockImplementation(async () => {
       order.push("worker");
     });
+    prepareSecrets.mockResolvedValue({ encrypted: 0, decrypted: 0, unreadable: 0, cleared: 0 });
+    cleanup.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -60,6 +67,30 @@ describe("instrumentation register()", () => {
     await register();
 
     expect(order).toEqual(["cleanup", "worker"]);
+  });
+
+  it("finishes the stored-credential pass before anything reads a credential", async () => {
+    prepareSecrets.mockImplementation(async () => {
+      await new Promise((resolve) => setImmediate(resolve));
+      order.push("secrets");
+    });
+    cleanup.mockImplementation(async () => {
+      order.push("cleanup");
+    });
+
+    await register();
+
+    expect(order).toEqual(["secrets", "cleanup", "worker"]);
+  });
+
+  it("logs a failed stored-credential pass by its first line only, and still boots", async () => {
+    prepareSecrets.mockRejectedValue(new Error("connection refused\nQuery: UPDATE … SET \"apiKey\" = 'super-secret'"));
+
+    await expect(register()).resolves.toBeUndefined();
+
+    expect(startWorker).toHaveBeenCalledTimes(1);
+    expect(logError).toHaveBeenCalledWith("Secrets", expect.stringContaining("connection refused"));
+    expect(JSON.stringify(logError.mock.calls)).not.toContain("super-secret");
   });
 
   it("logs a failed cleanup and still starts the worker", async () => {

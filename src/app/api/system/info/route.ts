@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withSession } from "@/lib/auth/with-session";
 import { prisma } from "@/lib/db";
+import { secretEncryptionStatus } from "@/lib/secrets/stored-secrets";
 import { checkForUpdate } from "@/lib/version/update-checker";
 
 /**
@@ -51,6 +52,8 @@ export const GET = withSession(async (session, request: NextRequest) => {
     latestMigration,
     databaseSize,
     stats: { mediaItems, enabledLibraries, totalLibraries, servers },
+    // Whether stored credentials are encrypted at rest, and whether any cannot be read.
+    secretEncryption: secretEncryptionStatus(),
     updateInfo,
   });
 });

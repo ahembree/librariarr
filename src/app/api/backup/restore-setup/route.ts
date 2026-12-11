@@ -52,7 +52,7 @@ export const POST = withAuditRequest(async function POST(request: NextRequest) {
   return new Response(
     new ReadableStream({
       async start(controller) {
-        const send = (event: RestoreProgress & { type: "progress" } | { type: "complete" } | { type: "error"; message: string }) => {
+        const send = (event: RestoreProgress & { type: "progress" } | { type: "complete"; credentialsNotRestored?: number } | { type: "error"; message: string }) => {
           try {
             controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
           } catch {
@@ -61,7 +61,7 @@ export const POST = withAuditRequest(async function POST(request: NextRequest) {
         };
 
         try {
-          await restoreBackup(
+          const result = await restoreBackup(
             data.filename,
             data.passphrase,
             (progress) => {
@@ -70,7 +70,12 @@ export const POST = withAuditRequest(async function POST(request: NextRequest) {
             { requireNoAccount: true },
           );
 
-          send({ type: "complete" });
+          // Named only when some were left out: credentials the backup held
+          // encrypted under another install's key (see `backup-credentials.ts`).
+          send({
+            type: "complete",
+            ...(result.credentialsNotRestored > 0 ? { credentialsNotRestored: result.credentialsNotRestored } : {}),
+          });
         } catch (err) {
           // Only an app-written message: `restoreBackup` logged the detail.
           send({ type: "error", message: publicRestoreMessage(err) });

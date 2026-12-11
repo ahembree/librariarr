@@ -71,6 +71,8 @@ export default defineConfig({
       // file deepcode ignore HardcodedNonCryptoSecret/test: test file
       SESSION_SECRET:
         "test-secret-must-be-at-least-32-characters-long!!",
+      // Stored-secret encryption never reaches for /config/.encryption-key.
+      ENCRYPTION_KEY: "test-encryption-key-at-least-32-characters-long",
       TEST_RUNTIME_DIR: runtimeDir,
     },
     coverage: {

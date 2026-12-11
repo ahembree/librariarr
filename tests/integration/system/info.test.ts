@@ -75,8 +75,11 @@ describe("GET /api/system/info", () => {
         totalLibraries: number;
         servers: number;
       };
+      secretEncryption: { mode: string; unreadable: boolean };
     }>(response, 200);
 
+    // Stored credentials are encrypted at rest, and none is unreadable.
+    expect(body.secretEncryption).toEqual({ mode: "active", unreadable: false });
     expect(body.appVersion).toBe("1.0.0");
     // The test database is built with `prisma db push`, which records no migrations.
     expect(body.latestMigration).toBe("N/A (db push)");

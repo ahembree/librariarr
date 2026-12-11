@@ -39,4 +39,10 @@ export interface ShellSettings {
   libraryTypes: LibraryTypes;
   /** Maintenance mode is on, for the shell's banner (refetched on `settings:changed`). */
   maintenanceActive: boolean;
+  /**
+   * A stored credential cannot be decrypted with the encryption key in use
+   * (`src/lib/secrets/`), for the shell's banner. Set at startup and whenever
+   * a read meets one; cleared by a restart that finds none.
+   */
+  credentialsUnreadable: boolean;
 }

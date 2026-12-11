@@ -73,13 +73,11 @@ describe("defaults with no settings row", () => {
     });
   });
 
-  it("warns that a backup without a passphrase is unencrypted, and keeps 7 backups", async () => {
+  it("writes a backup without a passphrase when none is saved, and keeps 7 backups", async () => {
     m.getBackupPassphrase.mockResolvedValue(null);
     await runScheduledBackup();
-    expect(m.warn).toHaveBeenCalledWith(
-      "Jobs",
-      "Scheduled backup is UNENCRYPTED — it contains plaintext secrets. Set a backup encryption password under Settings → General.",
-    );
+    // `createBackup` decides what protects the credentials then, and warns if nothing does.
+    expect(m.warn).not.toHaveBeenCalled();
     expect(m.createBackup).toHaveBeenCalledWith(null);
     expect(m.pruneBackups).toHaveBeenCalledWith(7);
   });

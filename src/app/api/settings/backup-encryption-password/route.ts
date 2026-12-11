@@ -18,13 +18,13 @@ export const GET = withSession(async (session) => {
 });
 
 export const PUT = withSession(async (session, request: NextRequest) => {
-  // Creating, downloading and restoring a backup need a recent sign-in
-  // because the file holds the Plex token and the caller may choose the
-  // passphrase (recent-login.ts). This route IS choosing the passphrase, for
-  // every scheduled backup from now on: left open, a stale cookie could clear
-  // it — the next scheduled backup is then written in plaintext — or set one
-  // of its own, which decrypts any copy it later obtains and locks the admin
-  // out of restoring.
+  // A backup is protected by this password and by nothing the request that
+  // makes it names (recent-login.ts), so this route is the one place the
+  // passphrase is chosen — for every backup from now on, manual or scheduled.
+  // Left open, a stale cookie could set one of its own, which decrypts any
+  // copy it later obtains and locks the admin out of restoring, or clear it,
+  // which leaves the next backup a readable file (its credentials still
+  // encrypted under the install's key, where there is one).
   if (!hasRecentLogin(session)) {
     return reauthRequired(session.userId, "Changing the backup encryption password");
   }

@@ -35,6 +35,9 @@ services:
     environment:
       DATABASE_URL: postgresql://librariarr:librariarr@postgres:5432/librariarr_e2e
       SESSION_SECRET: e2e-session-secret-at-least-32-chars-long!!
+      # No /config volume here, so no key file is generated: a fixed key keeps
+      # stored-credential encryption on for the suite.
+      ENCRYPTION_KEY: e2e-encryption-key-at-least-32-chars-long!
       NODE_ENV: production
       NEXT_TELEMETRY_DISABLED: "1"
     depends_on:

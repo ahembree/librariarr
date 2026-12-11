@@ -127,6 +127,7 @@ Librariarr is meant for your local network. Do not expose it directly to the int
 | `DATABASE_URL` | — | **Required.** PostgreSQL connection URL |
 | `DB_PASSWORD` | — | Read by Docker Compose, not the app: substituted into `DATABASE_URL` and used as the bundled Postgres password. Letters and digits only |
 | `SESSION_SECRET` | Auto-generated | 32+ character session key. Saved to `/config/.session-secret` if not set |
+| `ENCRYPTION_KEY` | Auto-generated | 32+ character key that encrypts stored credentials (tokens, API keys). Saved to `/config/.encryption-key` if not set — keep it with the database |
 | `PUID` / `PGID` | `1000` | User and group the app runs as |
 | `UMASK` | `022` | File permission mask |
 | `LIBRARIARR_PORT` | `3000` | Host port (compose file) |
