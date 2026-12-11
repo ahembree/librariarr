@@ -7,10 +7,18 @@
  * — empty/whitespace contains, unknown operators, type mismatches, NaN
  * values, malformed `between`, vacuous-truth wildcards — never produce a
  * match-all in the actual deletion path, even when negate=true.
+ *
+ * The first suite spells a handful of cases out on movies. The second walks
+ * every field and operator of the registry on all three library types, so a
+ * field added later is covered without anyone listing it here.
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { cleanDatabase, disconnectTestDb, getTestPrisma } from "../../setup/test-db";
-import type { LifecycleRuleGroup } from "@/lib/rules/types";
+import { CONDITION_FIELDS, CONDITION_OPERATORS } from "@/lib/conditions";
+import { hasSeriesAggregateRules, isNonNullableField, isOperatorApplicable } from "@/lib/conditions/helpers";
+import type { Prisma } from "@/generated/prisma/client";
+import type { ArrDataMap, ArrMetadata, SeerrDataMap, SeerrMetadata } from "@/lib/rules/lifecycle-engine";
+import type { LifecycleRule, LifecycleRuleGroup } from "@/lib/rules/types";
 
 // Critical: redirect prisma to test database
 vi.mock("@/lib/db", async () => {
@@ -25,10 +33,156 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 // Import AFTER the prisma mock so the engine wires up to the test DB
-const { evaluateLifecycleRules } = await import("@/lib/rules/lifecycle-engine");
+const { evaluateLifecycleRules, evaluateSeriesScope } = await import("@/lib/rules/lifecycle-engine");
+
+type LibType = "MOVIE" | "SERIES" | "MUSIC";
+const TYPES: LibType[] = ["MOVIE", "SERIES", "MUSIC"];
 
 const SEED_COUNT = 50;
+/** The user whose plays the seed records (User Last Played needs one). */
+const WATCHER = "alice";
 let serverId: string;
+
+/**
+ * What a seeded row carries, by its position. A guard can fail on a value and
+ * hold on NULL, or the reverse, so every field needs rows of both kinds:
+ *  - bare:   optional columns NULL, no streams, ids, plays or Arr/Seerr record
+ *  - full:   every column, stream, id, play and Arr/Seerr value present
+ *  - sparse: known to Arr and Seerr, which report nothing about it; its
+ *            streams have no language
+ */
+type Profile = "bare" | "full" | "sparse";
+const profileOf = (i: number): Profile => (["bare", "full", "sparse"] as const)[i % 3];
+
+const FULL_COLUMNS = {
+  contentRating: "PG-13",
+  rating: 7.5,
+  audienceRating: 8.1,
+  ratingCount: 1200,
+  imdbRating: 7.4,
+  tmdbRating: 7.2,
+  rtCriticRating: 88,
+  rtAudienceRating: 91,
+  isWatchlisted: true,
+  lastPlayedAt: new Date("2024-06-01T12:00:00Z"),
+  addedAt: new Date("2023-01-15T12:00:00Z"),
+  originallyAvailableAt: new Date("2010-05-05T00:00:00Z"),
+  resolution: "1080",
+  videoCodec: "h264",
+  videoProfile: "high",
+  dynamicRange: "SDR",
+  videoBitDepth: 8,
+  videoBitrate: 8000,
+  videoFrameRate: "24p",
+  aspectRatio: "1.78",
+  scanType: "progressive",
+  audioCodec: "aac",
+  audioProfile: "lc",
+  audioChannels: 6,
+  audioSamplingRate: 48000,
+  audioBitrate: 384,
+  fileSize: BigInt(4_000_000_000),
+  filePath: "/media/file.mkv",
+  container: "mkv",
+  duration: 7_200_000,
+  labels: ["Favourite"],
+  countries: ["United States"],
+};
+
+const FULL_ARR: ArrMetadata = {
+  arrId: 1,
+  tags: ["keep"],
+  qualityProfile: "HD-1080p",
+  monitored: true,
+  rating: 7.1,
+  tmdbRating: 7.2,
+  rtCriticRating: 88,
+  dateAdded: "2023-01-15T12:00:00Z",
+  path: "/media/item",
+  sizeOnDisk: 4_000_000_000,
+  originalLanguage: "English",
+  releaseDate: "2010-08-01T00:00:00Z",
+  inCinemasDate: "2010-05-05T00:00:00Z",
+  runtime: 120,
+  qualityName: "Bluray-1080p",
+  qualityCutoffMet: true,
+  customFormatScore: 100,
+  downloadDate: "2023-01-15T12:00:00Z",
+  firstAired: "2010-05-05T00:00:00Z",
+  seasonCount: 2,
+  episodeCount: 4,
+  status: "ended",
+  ended: true,
+  seriesType: "standard",
+  hasUnaired: false,
+  monitoredSeasonCount: 2,
+  monitoredEpisodeCount: 4,
+};
+
+const SPARSE_ARR: ArrMetadata = {
+  arrId: 2,
+  tags: [],
+  qualityProfile: "",
+  monitored: false,
+  rating: null,
+  tmdbRating: null,
+  rtCriticRating: null,
+  dateAdded: null,
+  path: null,
+  sizeOnDisk: null,
+  originalLanguage: null,
+  releaseDate: null,
+  inCinemasDate: null,
+  runtime: null,
+  qualityName: null,
+  qualityCutoffMet: null,
+  customFormatScore: null,
+  downloadDate: null,
+  firstAired: null,
+  seasonCount: null,
+  episodeCount: null,
+  status: null,
+  ended: null,
+  seriesType: null,
+  hasUnaired: null,
+  monitoredSeasonCount: null,
+  monitoredEpisodeCount: null,
+};
+
+const FULL_SEERR: SeerrMetadata = {
+  requested: true,
+  requestCount: 2,
+  requestDate: "2023-01-10T12:00:00Z",
+  requestedBy: [WATCHER],
+  approvalDate: "2023-01-11T12:00:00Z",
+  declineDate: "2023-01-12T12:00:00Z",
+};
+
+const SPARSE_SEERR: SeerrMetadata = {
+  requested: false,
+  requestCount: 0,
+  requestDate: null,
+  requestedBy: [],
+  approvalDate: null,
+  declineDate: null,
+};
+
+/** The Arr and Seerr answers the sweep evaluates with, filled in by the seed. */
+const arrData: Record<LibType, ArrDataMap> = { MOVIE: {}, SERIES: {}, MUSIC: {} };
+const seerrData: Record<LibType, SeerrDataMap> = { MOVIE: {}, SERIES: {}, MUSIC: {} };
+const baselines: Record<LibType, number> = { MOVIE: 0, SERIES: 0, MUSIC: 0 };
+
+/** The id each Arr looks a title up by, and the source Seerr is keyed on. */
+const ARR_ID_SOURCE: Record<LibType, string> = { MOVIE: "TMDB", SERIES: "TVDB", MUSIC: "MUSICBRAINZ" };
+
+/** Record what Arr and Seerr say about one title (a movie, a show or an artist). */
+function registerExternal(type: LibType, externalId: string, profile: Profile) {
+  if (profile === "bare") return;
+  arrData[type][externalId] = profile === "full" ? FULL_ARR : SPARSE_ARR;
+  if (type !== "MUSIC") {
+    seerrData[type][`${ARR_ID_SOURCE[type]}:${externalId}`] = profile === "full" ? FULL_SEERR : SPARSE_SEERR;
+  }
+}
 
 beforeAll(async () => {
   await cleanDatabase();
@@ -44,20 +198,141 @@ beforeAll(async () => {
     },
   });
   serverId = server.id;
-  const library = await prisma.library.create({
-    data: { mediaServerId: server.id, key: "1", title: "Movies", type: "MOVIE" },
-  });
-  const items = Array.from({ length: SEED_COUNT }, (_, i) => ({
-    libraryId: library.id,
-    ratingKey: `mv${i}`,
-    title: `Movie ${i}`,
-    type: "MOVIE" as const,
-    year: 2000 + (i % 25),
-    studio: i % 2 === 0 ? "Warner Bros" : "Disney",
-    genres: i % 3 === 0 ? ["Action"] : ["Comedy"],
-    playCount: i,
-  }));
-  await prisma.mediaItem.createMany({ data: items });
+  const libraries = {
+    MOVIE: await prisma.library.create({ data: { mediaServerId: server.id, key: "1", title: "Movies", type: "MOVIE" } }),
+    SERIES: await prisma.library.create({ data: { mediaServerId: server.id, key: "2", title: "Shows", type: "SERIES" } }),
+    MUSIC: await prisma.library.create({ data: { mediaServerId: server.id, key: "3", title: "Music", type: "MUSIC" } }),
+  };
+
+  const rows: Array<{
+    type: LibType;
+    ratingKey: string;
+    columns: Omit<Prisma.MediaItemUncheckedCreateInput, "libraryId" | "ratingKey" | "type">;
+    /** Decides the item's streams, plays, rule match and pending action. */
+    profile: Profile;
+    /** The title's Arr id, absent for a title Arr does not know. */
+    externalId?: string;
+  }> = [];
+
+  // The first suite counts on these titles, studios, genres, years and plays.
+  for (let i = 0; i < SEED_COUNT; i++) {
+    const profile = profileOf(i);
+    const externalId = profile === "bare" ? undefined : String(1000 + i);
+    if (externalId) registerExternal("MOVIE", externalId, profile);
+    rows.push({
+      type: "MOVIE",
+      ratingKey: `mv${i}`,
+      profile,
+      externalId,
+      columns: {
+        ...(profile === "full" ? { ...FULL_COLUMNS, parentTitle: "Collection", albumTitle: "Edition" } : {}),
+        title: `Movie ${i}`,
+        year: 2000 + (i % 25),
+        studio: i % 2 === 0 ? "Warner Bros" : "Disney",
+        genres: i % 3 === 0 ? ["Action"] : ["Comedy"],
+        playCount: i,
+      },
+    });
+  }
+
+  // Three shows of two seasons of two episodes. Arr and Seerr answer per show;
+  // the columns alternate per episode, so every show has episodes of both kinds.
+  for (let show = 0; show < 3; show++) {
+    const showProfile = profileOf(show);
+    const externalId = showProfile === "bare" ? undefined : String(2000 + show);
+    if (externalId) registerExternal("SERIES", externalId, showProfile);
+    for (let episode = 0; episode < 4; episode++) {
+      const full = episode % 2 === 1;
+      rows.push({
+        type: "SERIES",
+        ratingKey: `ep${show}-${episode}`,
+        profile: full ? "full" : showProfile === "full" ? "sparse" : showProfile,
+        externalId,
+        columns: {
+          ...(full ? { ...FULL_COLUMNS, albumTitle: "Edition", studio: "HBO", genres: ["Drama"], playCount: 2 } : {}),
+          title: `Episode ${episode}`,
+          parentTitle: `Show ${show}`,
+          seriesKey: externalId ? `tvdb:${externalId}` : `title:show ${show}`,
+          seasonNumber: 1 + Math.floor(episode / 2),
+          episodeNumber: 1 + (episode % 2),
+          year: 2010 + show,
+        },
+      });
+    }
+  }
+
+  // Three artists of four tracks, laid out the same way.
+  for (let artist = 0; artist < 3; artist++) {
+    const artistProfile = profileOf(artist);
+    const externalId = artistProfile === "bare" ? undefined : `mbid-artist-${artist}`;
+    if (externalId) registerExternal("MUSIC", externalId, artistProfile);
+    for (let track = 0; track < 4; track++) {
+      const full = track % 2 === 1;
+      rows.push({
+        type: "MUSIC",
+        ratingKey: `tr${artist}-${track}`,
+        profile: full ? "full" : artistProfile === "full" ? "sparse" : artistProfile,
+        externalId,
+        columns: {
+          ...(full ? { ...FULL_COLUMNS, year: 1999, studio: "Sub Pop", genres: ["Rock"], playCount: 3 } : {}),
+          title: `Track ${track}`,
+          parentTitle: `Artist ${artist}`,
+          albumTitle: full ? `Album ${artist}` : null,
+        },
+      });
+    }
+  }
+
+  const ruleSets = {
+    MOVIE: await prisma.ruleSet.create({ data: { userId: user.id, name: "Keep Movies", type: "MOVIE", rules: [] } }),
+    SERIES: await prisma.ruleSet.create({ data: { userId: user.id, name: "Keep Shows", type: "SERIES", rules: [] } }),
+    MUSIC: await prisma.ruleSet.create({ data: { userId: user.id, name: "Keep Music", type: "MUSIC", rules: [] } }),
+  };
+
+  for (const row of rows) {
+    const item = await prisma.mediaItem.create({
+      data: { libraryId: libraries[row.type].id, ratingKey: row.ratingKey, type: row.type, ...row.columns },
+    });
+    if (row.externalId) {
+      await prisma.mediaItemExternalId.create({
+        data: { mediaItemId: item.id, source: ARR_ID_SOURCE[row.type], externalId: row.externalId },
+      });
+    }
+    if (row.profile === "bare") continue;
+    const language = row.profile === "full" ? "English" : null;
+    await prisma.mediaStream.createMany({
+      data: [
+        { mediaItemId: item.id, streamType: 1, codec: "h264" },
+        { mediaItemId: item.id, streamType: 2, codec: row.profile === "full" ? "aac" : null, language, channels: 6 },
+        { mediaItemId: item.id, streamType: 3, codec: "srt", language },
+      ],
+    });
+    if (row.profile !== "full") continue;
+    await prisma.watchHistory.create({
+      data: {
+        mediaItemId: item.id,
+        mediaServerId: server.id,
+        serverUsername: WATCHER,
+        watchedAt: new Date("2024-06-01T12:00:00Z"),
+      },
+    });
+    await prisma.ruleMatch.create({
+      data: { ruleSetId: ruleSets[row.type].id, mediaItemId: item.id, itemData: {} },
+    });
+    await prisma.lifecycleAction.create({
+      data: {
+        userId: user.id,
+        mediaItemId: item.id,
+        ruleSetId: ruleSets[row.type].id,
+        actionType: "DO_NOTHING",
+        scheduledFor: new Date("2030-01-01T00:00:00Z"),
+      },
+    });
+  }
+
+  for (const type of TYPES) {
+    baselines[type] = await prisma.mediaItem.count({ where: { type } });
+  }
 });
 
 afterAll(async () => {
@@ -253,4 +528,134 @@ describe("Rule engine — match-all safety (E2E against real Postgres)", () => {
       ]))).toBe(11);
     });
   });
+});
+
+/**
+ * The values no rule may match on, for one field type and operator. A value
+ * that is a legitimate question is left out: `equals ""` on a text field asks
+ * for the empty string, and `*` is a wildcard that means everything.
+ */
+function hazardValues(fieldType: string, operator: string): string[] {
+  const blank = ["", "   ", "\t\n"];
+  const values: string[] = [];
+  if (fieldType !== "text") {
+    values.push(...blank);
+  } else if (["contains", "notContains", "matchesWildcard", "notMatchesWildcard"].includes(operator)) {
+    values.push(...blank);
+  }
+  if (fieldType === "number") values.push("NaN");
+  if (fieldType === "number" || fieldType === "date") values.push("abc");
+  if (operator === "between") values.push("5", "5,", ",5", ",", "NaN,NaN");
+  return values;
+}
+
+describe("Rule engine — every field and operator rejects an unusable rule", () => {
+  /**
+   * Evaluate as detection does with series scope off: a Series rule reading a
+   * series aggregate goes through the series path, everything else through the
+   * flat engine. Returns the number of matches.
+   */
+  async function count(type: LibType, rules: LifecycleRuleGroup[]): Promise<number> {
+    const matches =
+      type === "SERIES" && hasSeriesAggregateRules(rules)
+        ? await evaluateSeriesScope(rules, [serverId], arrData.SERIES, seerrData.SERIES, true)
+        : await evaluateLifecycleRules(rules, type, [serverId], arrData[type], seerrData[type]);
+    return matches.length;
+  }
+
+  for (const type of TYPES) {
+    describe(type, () => {
+      const fields = CONDITION_FIELDS.filter((f) => !f.invalidForLibraryType?.includes(type));
+
+      for (const field of fields) {
+        const rule = (operator: string, value: string, negate = false): LifecycleRule => ({
+          id: "r",
+          field: field.value,
+          operator,
+          value,
+          negate,
+          condition: "AND",
+          ...(field.requiresUser ? { user: WATCHER } : {}),
+        });
+        const operators = CONDITION_OPERATORS.map((o) => o.value).filter((o) => isOperatorApplicable(o, field.value));
+
+        it(`${field.value}: the seed carries a value the engine reads`, async () => {
+          // Without this a field nothing is seeded for would pass every check
+          // below by matching nothing at all.
+          const matched = field.type === "boolean"
+            ? (await count(type, group([rule("equals", "true")]))) + (await count(type, group([rule("equals", "false")])))
+            : await count(type, group([rule("isNotNull", "")]));
+          expect(matched).toBeGreaterThan(0);
+        });
+
+        it(`${field.value}: no unusable rule matches`, async () => {
+          const matchedAnyway: string[] = [];
+          const expectNone = async (operator: string, value: string) => {
+            for (const negate of [false, true]) {
+              const matched = await count(type, group([rule(operator, value, negate)]));
+              if (matched > 0) {
+                matchedAnyway.push(`${operator} ${JSON.stringify(value)}${negate ? " + negate" : ""} matched ${matched}`);
+              }
+            }
+          };
+
+          for (const operator of operators) {
+            if (operator === "isNull" || operator === "isNotNull") continue;
+            for (const value of hazardValues(field.type, operator)) await expectNone(operator, value);
+          }
+          await expectNone("thisOperatorDoesNotExist", "anyValue");
+
+          expect(matchedAnyway).toEqual([]);
+        });
+
+        it(`${field.value}: isNull and isNotNull evaluate`, async () => {
+          // A column that always holds a value has one right answer; for the
+          // rest any count is legitimate and only a throw is a failure.
+          const alwaysPresent = isNonNullableField(field.value) && field.type !== "text";
+          for (const operator of ["isNull", "isNotNull"]) {
+            for (const negate of [false, true]) {
+              const matched = await count(type, group([rule(operator, "", negate)]));
+              if (alwaysPresent) {
+                const everything = (operator === "isNotNull") !== negate;
+                expect(matched, `${operator}${negate ? " + negate" : ""}`).toBe(everything ? baselines[type] : 0);
+              }
+            }
+          }
+        });
+      }
+
+      describe("beside a usable rule", () => {
+        const usable: LifecycleRule = type === "MUSIC"
+          ? { id: "ok", field: "playCount", operator: "greaterThanOrEqual", value: "0", condition: "AND" }
+          : { id: "ok", field: "year", operator: "greaterThanOrEqual", value: "1900", condition: "AND" };
+        const unusable = [
+          { field: "title", operator: "contains", value: "" },
+          { field: "title", operator: "contains", value: "   " },
+          { field: "title", operator: "notContains", value: "" },
+          { field: "title", operator: "matchesWildcard", value: "" },
+          { field: "year", operator: "equals", value: "abc" },
+          { field: "year", operator: "between", value: "5" },
+          { field: "year", operator: "between", value: "NaN,NaN" },
+          { field: "playCount", operator: "greaterThan", value: "" },
+        ];
+
+        for (const bad of unusable) {
+          for (const negate of [false, true]) {
+            const name = `${bad.field} ${bad.operator} ${JSON.stringify(bad.value)}${negate ? " + negate" : ""}`;
+            const pair = (logic: "AND" | "OR") => group([usable, { id: "bad", ...bad, negate, condition: logic }]);
+
+            it(`AND ${name} matches 0`, async () => {
+              expect(await count(type, pair("AND"))).toBe(0);
+            });
+
+            it(`OR ${name} adds nothing to the usable rule's matches`, async () => {
+              const alone = await count(type, group([usable]));
+              expect(alone).toBeGreaterThan(0);
+              expect(await count(type, pair("OR"))).toBe(alone);
+            });
+          }
+        }
+      });
+    });
+  }
 });
