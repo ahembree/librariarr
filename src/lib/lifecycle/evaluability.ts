@@ -25,8 +25,8 @@ import { groupScopeHoldReason, groupScopeViolation, type GroupScopeAction } from
  *  - true (permanent): the configuration can NEVER evaluate (Seerr criteria
  *    on a MUSIC rule set — Seerr has no music requests). Detection callers
  *    must also DISARM the rule set (clear matches, cancel pending actions):
- *    a vacuous whole-library flood armed before this guard existed would
- *    otherwise stay frozen forever and still execute.
+ *    a vacuous whole-library flood it already armed would otherwise stay
+ *    frozen forever and still execute.
  *
  * A rule set on which a per-episode/per-track criterion could make a whole
  * show or artist its action's target (`groupScopeViolation`: it judges whole

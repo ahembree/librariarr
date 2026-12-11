@@ -268,8 +268,8 @@ function VirtualizedActionTable({
   const paddingTop = virtualRows.length > 0 ? virtualRows[0].start : 0;
   // Before the box is measured no row is in range: the spacer then stands for
   // the whole list, so the table never draws 0px tall for a render (a phone,
-  // where the box grows with the list and the page scrolls, was clamped to
-  // its top when the table mounted).
+  // where the box grows with the list and the page scrolls, would be clamped
+  // to its top when the table mounts).
   const paddingBottom =
     virtualRows.length > 0
       ? virtualizer.getTotalSize() - virtualRows[virtualRows.length - 1].end

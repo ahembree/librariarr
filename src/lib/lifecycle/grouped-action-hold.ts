@@ -1,16 +1,16 @@
 import { prisma } from "@/lib/db";
 
 /**
- * The one-time hold on grouped actions after the upgrade that made them run.
+ * The one-time hold on grouped actions, set by migration `0024`.
  *
- * Before migration `0024`, the scheduled executor cancelled every series action
- * (either scope) and every artist-scope music action as an identity change, so
- * none of them had ever run. The migration moved the ones pending at the time
- * to a week out and recorded that date in `AppSettings.groupedActionsHeldUntil`;
- * everything that schedules a grouped action applies it too, because the ones
- * pending at the upgrade were not all of them — a rule set with no delay has
- * nothing pending between runs, and a cancelled action was only scheduled
- * again at the next detection. The Pending page then shows the real date.
+ * That migration is the upgrade from which series actions (either scope) and
+ * artist-scope music actions run at all, so it moved the ones pending at the
+ * time to a week out and recorded that date in
+ * `AppSettings.groupedActionsHeldUntil`. Everything that schedules a grouped
+ * action applies the date too, because the ones pending at the upgrade are not
+ * all of them — a rule set with no delay has nothing pending between runs, and
+ * a cancelled action is only scheduled again at the next detection. The
+ * Pending page then shows the real date.
  */
 
 /** The hold still in force for this user's grouped actions, or `null`. */

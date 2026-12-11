@@ -112,7 +112,7 @@ export default function AlbumDetailPage() {
     return sortOrder === "desc" ? sorted.reverse() : sorted;
   }, [tracks, sortBy, sortOrder]);
 
-  // The page renders with its tracks, as it did when it waited for both in turn.
+  // The page renders with its tracks, not ahead of them.
   const pending = loading || (item !== null && !trackList.loaded);
   if (pending || !item) return <DetailPageStates loading={pending} notFoundLabel="Album not found" />;
 

@@ -377,8 +377,8 @@ export async function processLifecycleRules(userId?: string) {
       // library and schedule destructive actions for everything. Transient
       // failures (instance disabled) leave matches/actions untouched, exactly
       // like a metadata fetch failure; a PERMANENT failure (Seerr on MUSIC)
-      // also disarms the rule set, because a vacuous flood armed before this
-      // guard existed would otherwise stay frozen forever and still execute.
+      // also disarms the rule set, because a vacuous flood it already armed
+      // would otherwise stay frozen forever and still execute.
       const evaluability = await checkLifecycleRuleEvaluability(
         ruleSet.userId,
         ruleSet.type,
@@ -774,7 +774,6 @@ export async function executeLifecycleActions(userId?: string, options: ExecuteL
   const identityCancelled: Array<{ id: string; ruleSetId: string; mediaItemId: string }> = [];
 
   for (const action of pendingActions) {
-    // Delete actions whose media item no longer exists
     if (!action.mediaItem || !action.mediaItemId) {
       cancelled.push(action.id);
       logger.info("Lifecycle", `Deleted action ${action.id} — media item no longer exists`);

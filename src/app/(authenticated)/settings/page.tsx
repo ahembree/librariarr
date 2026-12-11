@@ -825,8 +825,8 @@ export default function SettingsPage() {
     try {
       const response = await bundleOf(bundleRef).get("/api/settings/lifecycle-schedule");
       // The route answers the fields at the top level, not under `settings` as
-      // the sync schedule's does: read under `settings`, a stored schedule was
-      // never shown, and both pickers read "Every 6 hours" whatever was saved.
+      // the sync schedule's does: read under `settings`, a stored schedule is
+      // never shown, and both pickers read "Every 6 hours" whatever is saved.
       const data = (await response.json()) as {
         lifecycleDetectionSchedule?: string;
         lastScheduledLifecycleDetection?: string | null;
@@ -1219,9 +1219,9 @@ export default function SettingsPage() {
   const syncServer = async (serverId: string, libraryKey?: string) => {
     const id = ++syncRequestSeq.current;
     setSyncRequest({ id, serverId, requestedAt: null });
-    // Every exit ends THIS request only. Matching on the server id let the
-    // first press's 5-minute timer cancel a second press on the same server,
-    // and an error on one request cleared whichever request was current.
+    // Every exit ends THIS request only. Matching on the server id would let
+    // the first press's 5-minute timer cancel a second press on the same
+    // server, and an error on one request clear whichever request is current.
     const release = () => setSyncRequest((current) => (current?.id === id ? null : current));
     try {
       const res = await fetch(`/api/servers/${serverId}/sync`, {

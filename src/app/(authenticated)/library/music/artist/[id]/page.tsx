@@ -63,7 +63,7 @@ export default function ArtistDetailPage() {
   });
   const albumList = useDetailChildren(id, "albums", syncTick, pickAlbums);
 
-  // The page renders with its albums, as it did when it waited for both in turn.
+  // The page renders with its albums, not ahead of them.
   const pending = loading || (item !== null && !albumList.loaded);
   if (pending || !item) return <DetailPageStates loading={pending} notFoundLabel="Artist not found" />;
 

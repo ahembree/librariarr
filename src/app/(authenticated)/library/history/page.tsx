@@ -144,9 +144,9 @@ const COLUMN_TO_SORT_FIELD: Record<string, string> = {
   fileSize: "fileSize",
   deviceName: "deviceName",
   platform: "platform",
-  // Its own key: mapping it to `serverUsername` sorted by the User column and,
-  // through the reverse map below, moved User's sort arrow onto this column
-  // (so User could never be sorted descending). Every value here must be
+  // Its own key: mapping it to `serverUsername` would sort by the User column
+  // and, through the reverse map below, move User's sort arrow onto this
+  // column (so User could never be sorted descending). Every value here must be
   // unique for that reverse map to name the column the user clicked.
   server: "serverName",
   // Tracearr stream facts. `streamResolution` maps to its own API sort key
@@ -642,10 +642,9 @@ export default function HistoryPage() {
    * means UNKNOWN, not finished, so it deliberately changes nothing: the last
    * known state stays on screen and the poll keeps asking. Only a successful
    * response can move the flags. Resolving a failure to "nothing pending"
-   * instead is what made one transient error hide the note permanently — the
-   * flag it cleared also gated the poll, so nothing ever asked again even
-   * though the backfill was still running. It stays silent either way: this is
-   * a background note about someone else's job, never an error toast.
+   * instead would let one transient error hide the note while the backfill is
+   * still running. It stays silent either way: this is a background note about
+   * someone else's job, never an error toast.
    */
   const fetchImportBackfillPending = useCallback(async () => {
     try {

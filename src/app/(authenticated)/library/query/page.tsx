@@ -339,8 +339,8 @@ const COLUMN_GROUPS: Record<string, string> = {
 
 /**
  * The visible columns, stored as a list; none stored (or an empty list) means
- * the defaults. Read through `useStoredSet`: the page wrote it with a bare
- * `localStorage.setItem`, which throws in a private window.
+ * the defaults. Read and written through `useStoredSet`: a bare
+ * `localStorage.setItem` throws in a private window.
  */
 const VISIBLE_KEY = "query-visible-columns";
 
@@ -590,11 +590,10 @@ export default function QueryPage() {
       })
       .catch(() => {});
 
-    // Every integration's instances in one request (it was one per type), and
-    // the Seerr requester names beside them (`withMetadata`, which replaced
-    // the per-instance metadata chain that waited for the Seerr list). Two
-    // requests, side by side, so a slow or unreachable Seerr instance never
-    // holds back the Arr pickers or the connection warnings.
+    // Every integration's instances in one request, not one per type, and the
+    // Seerr requester names beside them (`withMetadata`). Two requests, side
+    // by side, so a slow or unreachable Seerr instance never holds back the
+    // Arr pickers or the connection warnings.
     fetch("/api/integrations/instances")
       .then((r) => (r.ok ? r.json() : null))
       .then((data: IntegrationInstances | null) => {

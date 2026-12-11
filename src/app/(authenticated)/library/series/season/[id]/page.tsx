@@ -108,7 +108,7 @@ export default function SeasonDetailPage() {
     return sortOrder === "desc" ? sorted.reverse() : sorted;
   }, [episodes, sortBy, sortOrder]);
 
-  // The page renders with its episodes, as it did when it waited for both in turn.
+  // The page renders with its episodes, not ahead of them.
   const pending = loading || (item !== null && !episodeList.loaded);
   if (pending || !item) return <DetailPageStates loading={pending} notFoundLabel="Season not found" />;
 
