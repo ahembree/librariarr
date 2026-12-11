@@ -147,7 +147,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
     return NextResponse.json({ error: "Media item not found" }, { status: 404 });
   }
 
-  // Individual scope: original single-item behavior
+  // Individual scope: the one item
   if (scope === "individual") {
     return handleIndividualException(session.userId, mediaItem, reason ?? null);
   }

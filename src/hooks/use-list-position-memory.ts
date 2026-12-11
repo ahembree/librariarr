@@ -53,7 +53,7 @@ function scrollsItself(list: HTMLElement): boolean {
 /**
  * Keeps a list's place when it is shown another way. Pending and Matches draw
  * each rule set's items as a table or as a card grid, each in its own box, so
- * switching the view replaced the box and the list started again from its
+ * switching the view replaces the box and the list would start again from its
  * first item. The view records the item at the centre of its box as the user
  * scrolls; the other view, mounting, centres that same item.
  *

@@ -40,7 +40,7 @@ export const GET = withSession(async (session) => {
       tracearrOldestPlayAt: true,
       tracearrBackfillCursorAt: true,
     },
-    // Total order: the UI polls this repeatedly and re-renders the list, so ties
+    // Total order: the UI reads this again and again and re-renders the list, so ties
     // on `name` must not permute between requests.
     orderBy: [{ name: "asc" }, { id: "asc" }],
   });

@@ -152,8 +152,8 @@ export const POST = withSession(async (session, request: NextRequest) => {
   await syncCollectionsAfterDetection(session.userId, data.ruleSetId, results);
 
   // Same event the scheduled processor emits. Without it, a detection run the
-  // user triggered by hand updated nothing outside the calling component,
-  // while an identical background run refreshed the Matches page and the
+  // user triggers by hand updates nothing outside the calling component,
+  // while an identical background run refreshes the Matches page and the
   // dashboard — the opposite of what anyone expects from pressing a button.
   eventBus.emit({
     type: "lifecycle:detection-completed",

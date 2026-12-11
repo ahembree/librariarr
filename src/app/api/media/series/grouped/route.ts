@@ -294,7 +294,7 @@ async function loadSortedSeries(
   if (!sf.isSingleServer) filters.push(`AND mi."dedupCanonical" = true`);
   const params: unknown[] = [sf.serverIds];
   // `escapeLike`: these are LIKE patterns, so a literal `%`, `_` or `\` in
-  // the search must not act as a wildcard (Prisma's `contains` escaped them).
+  // the search must not act as a wildcard.
   if (search) {
     params.push(escapeLike(search));
     filters.push(`AND mi."parentTitle" ILIKE '%' || $${params.length} || '%'`);

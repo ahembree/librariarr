@@ -73,7 +73,7 @@ interface IncrementalSyncResult {
   skippedNonMedia?: number;
   /** Items resolved to a library the user has disabled — the full sync ignores those too. */
   skippedDisabled?: number;
-  /** Items no evidence could place in a library. Dropped, NOT escalated (see below). */
+  /** Items no evidence could place in a library. Dropped, NOT escalated (the file header says why). */
   unresolved?: number;
   reason?: string;
 }

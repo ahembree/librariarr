@@ -790,7 +790,7 @@ function FileSizePopover({
   const isMobile = useIsMobile();
   const isActive = !!(filters.fileSizeMin || filters.fileSizeMax);
 
-  const parseToUnit =(bytes: string | undefined, unit: "MB" | "GB") => {
+  const parseToUnit = (bytes: string | undefined, unit: "MB" | "GB") => {
     if (!bytes) return "";
     const divisor = unit === "GB" ? 1024 * MB : MB;
     return (Number(bytes) / divisor).toFixed(unit === "GB" ? 2 : 0);

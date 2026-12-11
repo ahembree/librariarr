@@ -5,7 +5,7 @@
  * across the app — Watch History, Query Builder, Rule Matches, and Pending
  * Actions — so a media-type chip reads the same everywhere. Uses the
  * `media-*` tokens in globals.css: Movie the sky blue, Series purple, Music
- * the green — the chips' original colours.
+ * the green.
  */
 
 /** Tailwind classes (background + text + border) for each media type's chip. */

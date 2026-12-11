@@ -44,13 +44,13 @@ const NO_FILTERS: Record<string, string> = {};
 
 /**
  * A library page's list state: the card/table toggle, the sort, and the
- * filters — written out the same way on every library page.
+ * filters — the same on every library page.
  *
- * The view mode is read through `useLocalStorage` (`<prefix>-view-mode`, the
- * key each page already used), so a page opened by a client-side navigation
- * after the table was chosen renders the table at once; the pages read it in
- * an effect after mounting, so the cards painted first and the table replaced
- * them. (A full page load still hydrates with the cards the server rendered.)
+ * The view mode is read through `useLocalStorage` (`<prefix>-view-mode`), so
+ * a page opened by a client-side navigation after the table was chosen
+ * renders the table at once; read in an effect after mounting, the cards
+ * would paint first and the table replace them. (A full page load still
+ * hydrates with the cards the server rendered.)
  * Filters start from the saved ones, so the first fetch is already filtered,
  * and a re-broadcast of the filters the page holds (`sameFilters`) keeps the
  * same object, so it never refetches the list for nothing.

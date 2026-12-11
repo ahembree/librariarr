@@ -227,22 +227,6 @@ const syncWatchHistoryTask: Task = async (payload) => {
 };
 
 /**
- * One time-sliced slice of a server's Tracearr history backfill.
- *
- * Tracearr serves history newest-first, so importing a server's archive means
- * walking backwards page by page — ~1,600 pages for a 160k-play library. That
- * cannot live in a request (it dies with the tab, and the progress stream caps
- * at 30 minutes) and it cannot be one long job either, because `MAIN_QUEUE` is
- * serial and an hours-long job would block every sync and lifecycle run behind
- * it.
- *
- * So each run takes a bounded slice and re-enqueues itself if there is more to
- * do. All the resume state lives in the database — the imported rows establish
- * the boundary and `MediaServer.tracearrBackfillComplete` records whether the
- * walk ever reached the end — so a slice that dies to a restart, a deploy or a
- * crash simply picks up from the oldest play it managed to import.
- */
-/**
  * How long a PENDING SyncJob row counts as "a requested sync is waiting".
  * Bounded so a row whose job was lost (nothing claims it) cannot shrink every
  * later backfill slice to one page forever.
@@ -266,6 +250,22 @@ async function requestedSyncWaiting(): Promise<boolean> {
   return waiting !== null;
 }
 
+/**
+ * One time-sliced slice of a server's Tracearr history backfill.
+ *
+ * Tracearr serves history newest-first, so importing a server's archive means
+ * walking backwards page by page — ~1,600 pages for a 160k-play library. That
+ * cannot live in a request (it dies with the tab, and the progress stream caps
+ * at 30 minutes) and it cannot be one long job either, because `MAIN_QUEUE` is
+ * serial and an hours-long job would block every sync and lifecycle run behind
+ * it.
+ *
+ * So each run takes a bounded slice and re-enqueues itself if there is more to
+ * do. All the resume state lives in the database — the imported rows establish
+ * the boundary and `MediaServer.tracearrBackfillComplete` records whether the
+ * walk ever reached the end — so a slice that dies to a restart, a deploy or a
+ * crash simply picks up from the oldest play it managed to import.
+ */
 const tracearrBackfill: Task = async (payload) => {
   const { serverId } = payload as SyncWatchHistoryPayload;
 
