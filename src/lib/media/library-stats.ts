@@ -8,15 +8,6 @@ function compareNullsLast(a: string | number | null, b: string | number | null):
   return a < b ? -1 : 1;
 }
 
-/**
- * Compute the dashboard library statistics payload for a set of servers.
- *
- * Shared by `GET /api/media/stats` and the AI analysis `get_library_overview`
- * tool so the two can't drift. Returns counts, per-type size & duration,
- * resolution/codec/genre/etc. breakdowns, and the top-played movies/series/music
- * (cumulative play count). `dedupEnabled` restricts breakdowns and counts to the
- * canonical copy across servers.
- */
 /** The breakdown dimensions, each counted per media type. */
 type BreakdownColumn =
   | "resolution"
@@ -31,7 +22,7 @@ type BreakdownRow = { type: string; _count: number } & {
   [C in BreakdownColumn]: C extends "audioChannels" ? number | null : string | null;
 } & { [C in BreakdownColumn as `g_${C}`]: number };
 
-/** `{ [column]: value, type, _count }`, the shape the stats payload has always had. */
+/** `{ [column]: value, type, _count }`, a breakdown entry of the stats payload. */
 type BreakdownEntry<C extends BreakdownColumn> = { _count: number; type: string } & {
   [K in C]: BreakdownRow[K];
 };
@@ -48,9 +39,9 @@ type BreakdownEntry<C extends BreakdownColumn> = { _count: number; type: string 
  *
  * Every count, size and breakdown comes from two scans of the library — one
  * for the totals, one `GROUPING SETS` pass for the six breakdowns — plus the
- * genre count and the top-played lists. It used to issue fifteen queries (nineteen
- * with dedup), each scanning every item; run together on a small machine they
- * slowed one another to ~1 s for a 167k-item library.
+ * genre count and the top-played lists. A query per count and breakdown would
+ * each scan every item, and run together on a small machine they slow one
+ * another.
  */
 export async function computeLibraryStats(serverIds: string[], dedupEnabled: boolean) {
   const serverFilter = { library: { mediaServerId: { in: serverIds } } };
@@ -69,7 +60,7 @@ export async function computeLibraryStats(serverIds: string[], dedupEnabled: boo
   ] = await Promise.all([
     // Artists and albums are keyed by normalized title, as the music library
     // groups them: rating keys are per server, so with dedup on an artist
-    // whose albums are canonical on two servers counted as two artists.
+    // whose albums are canonical on two servers would count as two artists.
     // Each distinct count takes its rows through FILTER rather than a CASE
     // inside the DISTINCT, so it sorts only its own type's rows.
     prisma.$queryRaw<[{
@@ -126,9 +117,9 @@ export async function computeLibraryStats(serverIds: string[], dedupEnabled: boo
       )
     `,
     // The most-played lists sum every copy's plays: a play counts on the server
-    // it happened on, so with dedup on, reading only the canonical copy dropped
-    // a film canonical on one server and watched on another from the list, and
-    // a show or artist counted only its canonical episodes' or tracks' plays.
+    // it happened on, so with dedup on, reading only the canonical copy would
+    // drop a film canonical on one server and watched on another from the list,
+    // and count only a show's or artist's canonical episodes' or tracks' plays.
     // Each title is listed once, under its canonical copy (`topMoviesAcrossCopies`).
     dedupEnabled
       ? topMoviesAcrossCopies(inServers)
@@ -172,7 +163,7 @@ export async function computeLibraryStats(serverIds: string[], dedupEnabled: boo
       take: 10,
     }),
     // Distinct (genre, type, title) triples first, then counted per genre. A
-    // `COUNT(DISTINCT …)` per genre sorted every (item, genre) pair in one
+    // `COUNT(DISTINCT …)` per genre sorts every (item, genre) pair in one
     // single-process external sort, where the de-duplication runs in
     // parallel. Same counts.
     prisma.$queryRaw<

@@ -1,8 +1,8 @@
 /**
  * Artwork URLs this tab has already loaded, so a view about to show a larger
  * copy of the same poster can paint the smaller one first: the grid loaded the
- * 400px card variant, and the detail page's 800px poster used to leave an
- * empty box until it arrived. Only a URL the browser actually loaded here is
+ * 400px card variant, and the detail page's 800px poster would otherwise leave
+ * an empty box until it arrives. Only a URL the browser actually loaded here is
  * offered — on a direct visit the small variant would be a second request
  * (and, uncached on the server, a resize) for a placeholder.
  *

@@ -174,8 +174,8 @@ const reportedUnrunnable = new Set<string>();
  * A schedule naming fixed hours (every preset) is compared on the server's
  * local WALL CLOCK rather than on instants, which is what makes a daylight
  * saving change behave: on the night the clocks go back, 01:30 happens twice
- * and an instant-based check ran a 01:30 job at both; on the night they go
- * forward, 02:30 never happens and an instant-based check skipped that day's
+ * and an instant-based check runs a 01:30 job at both; on the night they go
+ * forward, 02:30 never happens and an instant-based check skips that day's
  * run. On the wall clock the repeated 01:30 is the one already run, and the
  * missing 02:30 is due as soon as the clock jumps past it. A schedule whose
  * hour field names every hour (`*`, a step of 1, `0-23`) fires every hour anyway,

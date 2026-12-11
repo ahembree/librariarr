@@ -130,9 +130,9 @@ export class RealtimeManager {
     // changes nothing: tearing down on an unreadable setting would stop every
     // connection and dispose every debouncer with its pending work —
     // including library changes just handed back after a refused enqueue — so
-    // a database outage longer than one 60 s tick would lose them for good. Only an
-    // explicit `realtimeSync: false`, or a server the list no longer holds
-    // enabled, tears anything down. The next pass reads again.
+    // a database outage longer than one 60 s tick would lose them for good.
+    // Only an explicit `realtimeSync: false`, or a server the list no longer
+    // holds enabled, tears anything down. The next pass reads again.
     let servers: RealtimeServerConfig[];
     try {
       servers = (await this.isRealtimeEnabled()) ? await this.loadServers() : [];

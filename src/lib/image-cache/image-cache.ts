@@ -434,8 +434,8 @@ export async function getImageCacheStats(): Promise<{ fileCount: number; totalSi
 export async function pruneImageCache(): Promise<{ removed: number }> {
   const cutoff = Date.now() - CACHE_MAX_AGE_MS;
   let removed = 0;
-  // What is left on disk, counted in the same pass as the deletions. The prune
-  // used to re-walk the whole tree afterwards just to count it again.
+  // What is left on disk, counted in the same pass as the deletions rather
+  // than by a second walk of the whole tree.
   let keptCount = 0;
   let keptBytes = 0;
   try {

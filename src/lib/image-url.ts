@@ -1,11 +1,11 @@
 /**
  * Shared artwork-width vocabulary for the media image proxy.
  *
- * The cache used to bake every image at one 800px variant, but a grid card
- * renders a poster at ~130-190 CSS px and an episode still at ~200-310, so a
- * library page downloaded roughly 5x the bytes it could ever display. Cards now
- * ask for the variant that matches their aspect ratio; detail views keep the
- * 800px default and the hero keeps `CACHE_WIDTH_ART`.
+ * A grid card renders a poster at ~130-190 CSS px and an episode still at
+ * ~200-310, so with one 800px variant for every image a library page would
+ * download roughly 5x the bytes it can display. Cards ask for the variant
+ * that matches their aspect ratio; detail views keep the 800px default and
+ * the hero keeps `CACHE_WIDTH_ART`.
  *
  * The widths are a closed set on purpose: each distinct width is a separate
  * cached file, so an unbounded `?w=` would let a caller spray the cache with

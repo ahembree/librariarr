@@ -29,9 +29,9 @@ const LIBRARY_TYPES = new Set(["MOVIE", "SERIES", "MUSIC"]);
 
 /**
  * The media types none of `metas` applies to (`excludeTypes`: a music track has
- * no video codec or resolution). Their rows hold NULL in the column and were
- * counted anyway, so a Video Codec card's "Unknown" bucket was the library's
- * track count. Validated against `LibraryType` because the SQL form below is
+ * no video codec or resolution). Their rows hold NULL in the column; counted,
+ * they would make a Video Codec card's "Unknown" bucket the library's track
+ * count. Validated against `LibraryType` because the SQL form below is
  * spliced into a statement.
  */
 function excludedTypes(...metas: DimensionMeta[]): string[] {
@@ -233,7 +233,7 @@ async function queryDateBucket(
   const format = granularity === "month" ? "YYYY-MM" : "YYYY";
   const dedupClause = dedupEnabled ? `AND mi."dedupCanonical" = true` : "";
   // Newest bucket first, the null label ("Never Played", "Unknown") LAST:
-  // ordered by the label alone it sorted first, letters after digits. The
+  // ordered by the label alone it would sort first, letters after digits. The
   // cards and the AI re-sort by count with a stable sort, so this is the order
   // of equal counts. The group whose dates are all NULL is the null label's —
   // ORDER BY cannot use the "value" alias inside an expression.

@@ -63,8 +63,8 @@ export async function cleanupOldActions(): Promise<void> {
   // completes an action by updating its PENDING row, so `createdAt` is the
   // detection run that scheduled it — `actionDelayDays` (up to 365) earlier.
   // Keyed on it, every action of a rule set whose delay is at least the
-  // retention ("delete 30 days after it matches" against the default 30) was
-  // purged within 15 minutes of running: its history row, the failure the
+  // retention ("delete 30 days after it matches" against the default 30) would
+  // be purged within 15 minutes of running: its history row, the failure the
   // user should see and retry, the bytes the deletion stats count, and the
   // completed row that stops a non-destructive action re-firing. Only a row
   // that never recorded a run time falls back to `createdAt`.
@@ -90,11 +90,11 @@ export const SYNC_JOB_RETENTION_DAYS = 30;
 
 /**
  * Drop finished sync jobs that are both old and beyond each server's newest
- * `SYNC_JOB_KEEP_PER_SERVER`. Nothing pruned them, so every reader of the
- * table — `/api/sync/status` sorts the recent finished jobs, the server list
- * reads each server's newest — worked over a history that only ever grew
- * (a sync per server per scheduled run, plus one per library change that
- * fell back, plus every manual one). A PENDING or RUNNING row is never
+ * `SYNC_JOB_KEEP_PER_SERVER`. Unpruned, every reader of the table —
+ * `/api/sync/status` sorts the recent finished jobs, the server list reads
+ * each server's newest — works over a history that only ever grows (a sync
+ * per server per scheduled run, plus one per library change that falls
+ * back, plus every manual one). A PENDING or RUNNING row is never
  * touched: it is a sync someone is waiting on.
  */
 export async function pruneSyncJobs(now: Date = new Date()): Promise<number> {

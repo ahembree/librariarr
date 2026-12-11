@@ -207,8 +207,8 @@ export class PlexClient implements MediaServerClient {
     limit: number,
   ): Promise<{ items: PlexMetadataItem[]; total: number | null }> {
     // Always send an explicit metadata type (1=movie, 4=episode, 10=track).
-    // Movies previously sent none, and an untyped `/all` listing includes the
-    // section's collections (type 18) — which the sync then stored as phantom
+    // Movies need one too: an untyped `/all` listing includes the section's
+    // collections (type 18) — which the sync would then store as phantom
     // movies. Filtering server-side (rather than dropping them from the
     // response here) also keeps `totalSize` consistent with the returned page,
     // which the sync's paging and stale-item purge accounting depend on.
@@ -472,17 +472,17 @@ export class PlexClient implements MediaServerClient {
     try {
       // The STRICT account lookup. Every play is attributed through this map,
       // and the lenient one answers a failed `/accounts` (a single 500 — only
-      // 502-504 are retried) with an empty map, which filed every play under
-      // "Unknown": the native full replace then rewrote the server's ENTIRE
-      // history that way and marked it established, so `watchedByUser` rules
-      // saw none of the real users' plays ("delete unless watched by alice"
-      // matched what alice watched). The incremental append was worse — its
-      // dedup key includes the username, so each play in the overlap was stored
-      // again under "Unknown", and again under the real name once `/accounts`
-      // recovered: a permanent `playCount` inflation, since that column is
-      // reconciled monotonically. Throwing makes the sync take its existing
-      // "fetch failed — leave the stored history intact" path. Devices stay
-      // lenient: they only label a row.
+      // 502-504 are retried) with an empty map, which files every play under
+      // "Unknown": the native full replace would then rewrite the server's
+      // ENTIRE history that way and mark it established, so `watchedByUser`
+      // rules would see none of the real users' plays ("delete unless watched
+      // by alice" matching what alice watched). The incremental append is
+      // worse — its dedup key includes the username, so each play in the
+      // overlap would be stored again under "Unknown", and again under the real
+      // name once `/accounts` recovers: a permanent `playCount` inflation, since
+      // that column is reconciled monotonically. Throwing makes the sync take
+      // its existing "fetch failed — leave the stored history intact" path.
+      // Devices stay lenient: they only label a row.
       const [accountMap, deviceMap] = await Promise.all([
         this.fetchAccounts(options?.signal),
         this.getDevices(options?.signal),
@@ -810,8 +810,8 @@ export class PlexClient implements MediaServerClient {
         const media = (item.Media as Array<Record<string, unknown>>) || [];
         // A multi-version item (e.g. a movie with both a 1080p and a 4K copy)
         // reports every version here; `selected` marks the one actually being
-        // played. Taking media[0] blindly reported the wrong resolution,
-        // codec, bitrate and file for those items — which in turn fed the
+        // played. Taking media[0] blindly reports the wrong resolution,
+        // codec, bitrate and file for those items — which in turn feeds the
         // transcode manager's 4K criterion the wrong resolution.
         const firstMedia = media.find((m) => m.selected) ?? media[0] ?? {};
         const parts = (firstMedia.Part as Array<Record<string, unknown>>) || [];
@@ -1049,13 +1049,13 @@ export class PlexClient implements MediaServerClient {
    * Null rather than an empty set, deliberately: the sync writes every Plex
    * item's `isWatchlisted` from this set, and an empty set is a real answer —
    * "nothing is watchlisted" — that clears the flag. Returning it for a
-   * failed fetch made every plex.tv outage, timeout or expired token clear
-   * the flag on every item the sync touched, and with it the "Is Watchlisted"
-   * rule/query criterion. The caller carries the stored flags forward instead.
-   * An incomplete answer — pages that stop before `totalSize`, an offset the
-   * server ignored, a body that is not a MediaContainer — is null for the same
-   * reason: it used to be one 10,000-item request with no paging, so a capped
-   * page cleared the flag on every item past the cap.
+   * failed fetch would make every plex.tv outage, timeout or expired token
+   * clear the flag on every item the sync touches, and with it the "Is
+   * Watchlisted" rule/query criterion. The caller carries the stored flags
+   * forward instead. An incomplete answer — pages that stop before
+   * `totalSize`, an offset the server ignored, a body that is not a
+   * MediaContainer — is null for the same reason: a capped page would clear
+   * the flag on every item past the cap.
    */
   async getWatchlistGuids(): Promise<Set<string> | null> {
     const guids = new Set<string>();

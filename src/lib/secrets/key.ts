@@ -63,7 +63,7 @@ const SYSTEM_PROBES: ContainerProbes = {
  * Whether a file saved in `dir` survives the container being recreated:
  * anywhere outside a container, and inside one only under a mount other than
  * the root filesystem (a bind mount or a volume). When the mounts cannot be
- * read the answer is yes — the same as before this check existed.
+ * read the answer is yes.
  */
 export function isPersistentDirectory(dir: string, probes: ContainerProbes = SYSTEM_PROBES): boolean {
   if (!probes.inContainer()) return true;

@@ -10,10 +10,10 @@
  * schedule-activity.ts`) — what the enforcer acts on — says: an overnight
  * recurring window (e.g. Mon 22:00–06:00) belongs to the day it STARTS and
  * runs into the next morning, and a seasonal schedule repeats every year on
- * its month/day, whole days, whatever year it was saved in. This module used
- * to split an overnight window into two same-day ranges and compare seasonal
- * dates including the year, so it flagged schedules that are never open
- * together and missed ones that are.
+ * its month/day, whole days, whatever year it was saved in. Splitting an
+ * overnight window into two same-day ranges, or comparing seasonal dates
+ * including the year, would flag schedules that are never open together and
+ * miss ones that are.
  *
  * Windows that only touch (one ends as the other starts) are not a conflict.
  */

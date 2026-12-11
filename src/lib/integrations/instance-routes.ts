@@ -36,13 +36,11 @@ import { logSecurityChange } from "@/lib/auth/audit";
  * the edit and delete, the connection tests and (for the Arr apps) the recycle
  * bin probe and the cached metadata — built from one definition per type.
  *
- * The five types' route files were near-copies of each other (~1,100 lines),
- * and the copies had drifted: Seerr and Tracearr reported a failed re-test as
- * "Failed to connect" where the Arr types named the app, and only Tracearr
- * treated the masked key the settings form echoes back as "keep the stored
- * key" — an Arr or Seerr edit that echoed it tested the literal mask and, with
- * the instance disabled, saved it as the key. Every type now does what the
- * best copy did.
+ * One definition so the five types cannot drift apart: every type names the
+ * app in a failed re-test's error, and every type treats the masked key the
+ * settings form echoes back as "keep the stored key" — an edit that tested
+ * the literal mask would fail and, with the instance disabled, save it as the
+ * key.
  *
  * What every route keeps, exactly:
  * - `refuseStoredKeyToNewUrl` before any request that would send the STORED
