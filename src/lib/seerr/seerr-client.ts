@@ -44,10 +44,10 @@ export interface SeerrUser {
  * evaluated against and the rule editor offers, the key the request-stats card
  * aggregates under, and the key the per-user drill-down resolves. All MUST use
  * this one function:
- * the drill-down used to accept a request whenever ANY of plexUsername /
- * username / email equalled the key, so a user whose display name equalled
- * another user's plexUsername had their requests (and watch state) folded
- * into that other user's dialog.
+ * a drill-down that accepts a request whenever ANY of plexUsername /
+ * username / email equals the key folds the requests (and watch state) of a
+ * user whose display name equals another user's plexUsername into that other
+ * user's dialog.
  */
 export function seerrRequesterKey(
   r: Pick<SeerrUser, "plexUsername" | "username" | "email"> | null | undefined,

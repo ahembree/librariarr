@@ -182,7 +182,7 @@ export function DashboardPage() {
   // load and a later visit asks for its own.
   const hydrated = useSyncExternalStore(subscribeNothing, () => true, () => false);
   // The saved layout and the user's name, read by the server layout. Null
-  // outside it or when that read failed: both are then fetched as before.
+  // outside it or when that read failed: both are then fetched.
   const shell = useShellSettings();
   const shellSnapshot = useShellSnapshot();
   // What the server render read, on the visit it rendered (see `page.tsx`):

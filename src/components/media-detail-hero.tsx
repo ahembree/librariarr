@@ -97,7 +97,6 @@ function PlayButton({ playServers }: { playServers: PlayServer[] }) {
       <DropdownMenuContent align="end">
         {playServers.map((server, i) => {
           const colors = getServerColors(server.serverType);
-          // Build a descriptive label for the menu item
           let itemLabel: string;
           if (hasLabels && multiServer) {
             itemLabel = `${server.label} — ${server.serverName}`;

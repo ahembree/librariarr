@@ -99,7 +99,6 @@ export const POST = withSession(async (
   const { rules, type, seriesScope, serverIds } = data;
   const typedRules = rules as unknown as LifecycleRule[] | LifecycleRuleGroup[];
 
-  // Get existing matches from DB
   const existingMatches = await prisma.ruleMatch.findMany({
     where: { ruleSetId: id },
     select: { mediaItemId: true, itemData: true },

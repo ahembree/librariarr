@@ -352,7 +352,7 @@ export const RecentlyAdded = memo(function RecentlyAdded({
   // Reset to the start only when the USER changed the selection. Doing it on
   // every `items` change would yank the shelf back to 0 on each background sync:
   // the full sync emits `sync:completed` unconditionally (and /api/sync/by-type
-  // fans out one job per library, so several land in a row), which now triggers
+  // fans out one job per library, so several land in a row), which triggers
   // a refetch here — scrolling someone out of position while they read.
   useEffect(() => {
     shelfRef.current?.scrollTo({ left: 0 });

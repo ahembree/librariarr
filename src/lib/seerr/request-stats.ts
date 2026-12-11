@@ -31,11 +31,10 @@ export interface CompletedPlayPair {
  *
  * Raw SQL with the keys as ONE array parameter (`= ANY($1::text[])`): the list
  * is every requested episode of every requested show, as long as the library.
- * As a Prisma `in` inside the WatchHistory -> MediaItem relation filter it went
+ * As a Prisma `in` inside the WatchHistory -> MediaItem relation filter it goes
  * out as ~32,766 bind parameters per statement, and under some planner
- * statistics Postgres compared every row against that whole list (over 15 s
- * for one dashboard load at 33k requested episodes). The completed-play
- * predicate is the shared one (`completedPlaySql`).
+ * statistics Postgres compares every row against that whole list. The
+ * completed-play predicate is the shared one (`completedPlaySql`).
  */
 export async function completedPlaysByDedupKey(options: {
   dedupKeys: string[];
@@ -410,7 +409,7 @@ async function buildWatchMaps(
   // with `watched = false` is someone starting it and giving up, which is the
   // opposite answer, and counting it would report a request as satisfied when
   // it demonstrably was not. Native rows carry a null `watched` and still
-  // count, so the shared predicate leaves pre-Tracearr behaviour untouched.
+  // count under the shared predicate.
   if (movieMap.size > 0) {
     const movieDedupKeys = new Set<string>();
     const tmdbByDedupKey = new Map<string, number>();

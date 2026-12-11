@@ -355,9 +355,9 @@ export async function fetchUserInfo(
 /**
  * Resolve the redirect URI used for OIDC callbacks: the app's external origin
  * (X-Forwarded-* aware, via the same `getExternalBaseUrl` every other redirect
- * uses) plus `/api/auth/sso/oidc/callback`. It used to splice the forwarded
- * headers in raw, so a chained proxy's `https, http` or a planted
- * `evil.example/path` host went into the URI sent to the IdP unvalidated.
+ * uses) plus `/api/auth/sso/oidc/callback`. Splicing the forwarded headers in
+ * raw would put a chained proxy's `https, http` or a planted
+ * `evil.example/path` host into the URI sent to the IdP unvalidated.
  */
 export function resolveRedirectUri(request: Request): string {
   return `${getExternalBaseUrl(request)}/api/auth/sso/oidc/callback`;

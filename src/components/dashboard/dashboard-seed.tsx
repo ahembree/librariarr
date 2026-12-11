@@ -45,7 +45,7 @@ export function DashboardSeedProvider({
  * The server render's answer for `url`, for a zone's initial state: present on
  * the server render and the render that hydrates it, undefined on any mount
  * after that (a client-side navigation, a page restored from history), where
- * the zone fetches as before. Read it only to initialise state.
+ * the zone fetches its own. Read it only to initialise state.
  *
  * Deliberately not keyed on `useHydrated`: that would re-render every zone
  * once hydration finishes, for nothing — the seed is marked consumed by the

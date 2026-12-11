@@ -360,7 +360,6 @@ export const POST = withSession(async (session, request: NextRequest) => {
     matches = evaluateAllRulesInMemory(typedRules, evaluated, arrMeta, seerrMeta);
   }
 
-  // Get matched criteria and actual values
   const criteriaMap = getMatchedCriteriaForItems(
     [serialized],
     typedRules,

@@ -13,7 +13,7 @@
  * false-positive match is a data-loss bug. When adding a new field to
  * `CONDITION_FIELDS`, you MUST keep these invariants intact:
  *
- *   1. Either the rule engine's `ruleToWhereClause` produces a non-empty
+ *   1. Either `ruleToWhere` (where-builder.ts) produces a non-empty
  *      Prisma WHERE for the field, OR the field is in one of these
  *      categories so that the engine's `evaluateLifecycleRules` knows to fall back
  *      to in-memory post-filter:

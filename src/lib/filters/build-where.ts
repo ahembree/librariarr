@@ -568,7 +568,7 @@ const RESOLUTION_LABELS = new Set<string>(QUALITY_ORDER);
  * Rows whose resolution carries `label` by `normalizeResolutionLabel`, given
  * the stored values grouped by label. With `otherIncludesNull`, "Other" also
  * takes a row with no resolution, as the series quality chips count it. A
- * value that is not a label at all is matched as a stored value, as before.
+ * value that is not a label at all is matched as a stored value.
  */
 function resolutionLabelClause(
   label: string,

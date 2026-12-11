@@ -617,7 +617,7 @@ export default function QueryPage() {
     fetch("/api/integrations/instances?withMetadata=1")
       .then((r) => (r.ok ? r.json() : null))
       .then((data: IntegrationInstances | null) => {
-        // Set only when an enabled instance exists, as before: with none the
+        // Set only when an enabled instance exists: with none the
         // field stays a free-text input rather than an empty dropdown.
         if (!data || enabledSeerr(data).length === 0) return;
         const users = Array.isArray(data.seerrUsers) ? data.seerrUsers : [];

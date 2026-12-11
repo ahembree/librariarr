@@ -48,7 +48,7 @@ export function isMediaItemNotFound(error: unknown): boolean {
 /**
  * Shared interface for all media server clients (Plex, Jellyfin, Emby).
  * Required methods must be implemented by all server types.
- * Optional methods are Plex-only features.
+ * Optional methods are features only some server types have.
  */
 export interface MediaServerClient {
   /** Whether the bulk listing endpoint may return incomplete metadata requiring per-item enrichment */
@@ -153,7 +153,7 @@ export interface MediaServerClient {
    */
   fetchImage(path: string, options?: { width?: number }): Promise<{ data: Buffer; contentType: string }>;
 
-  // Optional: Plex-only methods
+  // Optional: only some server types implement these
   getAccounts?(): Promise<Map<number, string>>;
   /**
    * Per-version source resolution (Media id → raw resolution string) for a

@@ -185,8 +185,7 @@ export async function computeLibraryStats(serverIds: string[], dedupEnabled: boo
     `,
   ]);
 
-  // One dimension's rows, ordered by value (nulls last) then type, as the
-  // per-dimension group-bys these replaced returned them.
+  // One dimension's rows, ordered by value (nulls last) then type.
   const breakdown = <C extends BreakdownColumn>(column: C): BreakdownEntry<C>[] =>
     breakdownRows
       .filter((row) => row[`g_${column}`] === 0)
@@ -200,7 +199,7 @@ export async function computeLibraryStats(serverIds: string[], dedupEnabled: boo
   } = totals;
 
   // With dedup on, the headline counts and total read the canonical copies.
-  // A total over no canonical rows falls back to every copy's, as it always has.
+  // A total over no canonical rows falls back to every copy's.
   const totalSize = dedupEnabled && totals.canonicalTotalSize !== null
     ? totals.canonicalTotalSize
     : totals.totalSize ?? "0";
@@ -216,10 +215,10 @@ export async function computeLibraryStats(serverIds: string[], dedupEnabled: boo
 
   // The most-played episode/track of each, by `DISTINCT ON` in SQL — a
   // canonical one first, so a show or artist on two servers links its
-  // canonical copy. Prisma's `distinct` is applied in Node: it read every
-  // episode of the ten shows (every track of the ten artists) to keep one
-  // each. `id` breaks a tie in play count, which the unordered pick left to
-  // the heap order.
+  // canonical copy. Prisma's `distinct` is applied in Node: it would read
+  // every episode of the ten shows (every track of the ten artists) to keep
+  // one each. `id` breaks a tie in play count, which an unordered pick leaves
+  // to the heap order.
   const [seriesReps, musicDetails] = await Promise.all([
     topSeriesKeys.length > 0
       ? prisma.$queryRaw<{ id: string; seriesKey: string | null; parentTitle: string | null; parentThumbUrl: string | null }[]>`

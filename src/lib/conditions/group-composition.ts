@@ -4,11 +4,10 @@
  * per-rule WHERE-builder, and combines the resulting clauses using each
  * rule's / sub-group's `condition` (AND | OR) into a single Prisma WHERE.
  *
- * The per-rule builder is the only thing that diverges between the two
- * engines (`ruleToWhereClause` in the rule engine vs `queryRuleToWhere` in
- * the query builder), so it's passed in as a callback. Group-level
- * branching (stream-query groups → `buildStreamQueryClause`, disabled
- * groups, empty groups, single-rule short-circuits) is identical and lives
+ * The per-rule builder is passed in as a callback; both engines pass
+ * `ruleToWhere` (where-builder.ts). Group-level branching (stream-query
+ * groups → `buildStreamQueryClause`, disabled groups, empty groups,
+ * single-rule short-circuits) lives
  * here.
  */
 import { Prisma } from "@/generated/prisma/client";

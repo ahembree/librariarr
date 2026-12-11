@@ -135,7 +135,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
   // artist (a whole-record delete, a quality profile, tags, Lidarr's unmonitor
   // and search, Sonarr's in the grouped view, …) may follow only what every
   // member of a show or artist answers alike — "Resolution = 4K" with Delete
-  // from Sonarr deleted every show with one 4K episode. The predicate and
+  // from Sonarr would delete every show with one 4K episode. The predicate and
   // field list of a rule set with the scope off and this action
   // (`groupScopeViolation`); actions on the matched members only stay free.
   const scopeViolation = queryActionScopeViolation(resolvedType, queryGroups, query.includeEpisodes, {

@@ -82,14 +82,14 @@ if (!state.watching) {
 /**
  * Every enabled server's playback sessions, shared by every reader.
  *
- * Each Stream Manager connection polled every server every 5 seconds by
- * itself, and every refresh of the sessions route polled them again. A poll
+ * Unshared, each Stream Manager connection polls every server every 5 seconds
+ * by itself, and every refresh of the sessions route polls them again. A poll
  * that began within the share window is reused — unless a change was noted
  * since it began (`noteSessionsChanged`): an answer that predates a change it
  * could be asked about is never reused.
  *
  * A poll that fails outright (the server list could not be read) is not kept;
- * a server that cannot be reached is part of the answer, as before.
+ * a server that cannot be reached is part of the answer.
  */
 export function readSessionsSnapshot(userId: string): Promise<SessionsSnapshot> {
   const now = performance.now();

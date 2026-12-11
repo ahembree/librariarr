@@ -11,9 +11,11 @@
  *   evaluate to UNKNOWN under `{ field: { not: X } }` and `{ NOT: { field: ... } }`
  *   and are EXCLUDED from the result.
  *
- *   Phase 2 (in-memory evaluator in engine.ts) coerces NULL → default
- *   (`?? ""` or `?? 0`) before comparing, then `negate ? !match : match`
- *   flips, so NULL rows are INCLUDED for negated positive predicates.
+ *   Phase 2 (the in-memory evaluator in rules/lifecycle-engine.ts) answers
+ *   for a NULL value by operator (`nullValueResult`): a negative-shaped
+ *   operator matches it, a positive one does not, and `negate` then flips
+ *   that. So NULL rows are INCLUDED for negative operators and for negated
+ *   positive predicates.
  *
  *   Without `withNullSafety` / `applyNegateNullable`, Phase 1 drops items
  *   that Phase 2 would have matched — the engine's two phases must agree
@@ -62,9 +64,8 @@ export { escapeLike };
  * rows are correctly INCLUDED in the result. Prisma's `{ field: { not: X } }`
  * and `{ NOT: { field: { contains: X } } }` evaluate to UNKNOWN for NULL
  * rows under PostgreSQL three-valued logic, which excludes them — but the
- * Phase 2 in-memory evaluator coerces NULL to a default (`?? ""` or `?? 0`)
- * and INCLUDES them, so without this wrapper Phase 1 drops items that
- * Phase 2 would have matched. For non-nullable columns the wrapper is a
+ * Phase 2 in-memory evaluator INCLUDES them (`nullValueResult`), so without
+ * this wrapper Phase 1 drops items that Phase 2 would have matched. For non-nullable columns the wrapper is a
  * no-op (no NULL rows exist).
  */
 function withNullSafety(field: string, notClause: Prisma.MediaItemWhereInput): Prisma.MediaItemWhereInput {
@@ -76,10 +77,10 @@ function withNullSafety(field: string, notClause: Prisma.MediaItemWhereInput): P
  * Negate a *positive* Phase 1 predicate (e.g. `{ field: { lt: X } }`,
  * `{ field: { equals: Y } }`) for a specific field, applying NULL-safety on
  * negate. PostgreSQL's three-valued logic excludes NULL rows from both the
- * positive clause AND its NOT — but Phase 2 coerces NULL to a default value
- * (`?? ""` or `?? 0`), evaluates positive→false, then `negate ? !false : false`
- * flips to true. So Phase 2 INCLUDES NULL rows for negated positive predicates,
- * and Phase 1 must match.
+ * positive clause AND its NOT — but Phase 2 answers a positive predicate on
+ * NULL with false (`nullValueResult`), and `negate` flips that to true. So
+ * Phase 2 INCLUDES NULL rows for negated positive predicates, and Phase 1
+ * must match.
  *
  * Use this in field handlers wherever the input clause is a positive predicate.
  * For clauses that are already null-safe (e.g. notEquals after withNullSafety),
@@ -110,7 +111,7 @@ export const UNSATISFIABLE_WHERE: Prisma.MediaItemWhereInput = {
  * An always-true Prisma `WhereInput`. Used for the semantically-correct
  * "matches every row" case — e.g. `isNotNull` on a non-nullable column.
  *
- * Empty `{}` cannot be used: evaluateGroup() at line 843 filters out empty
+ * Empty `{}` cannot be used: `evaluateGroup` (group-composition.ts) filters out empty
  * clauses, and the safety net at evaluateLifecycleRules() returns 0 when all clauses
  * collapsed to empty. A non-empty always-true predicate survives composition
  * and inverts correctly via applyNegate.
@@ -262,7 +263,7 @@ const durationHandler: FieldHandler = (operator, value, _field, negate) => {
 
 const isWatchlistedHandler: FieldHandler = (operator, value, _field, negate) => {
   // Non-nullable Boolean: every row has a value. Same semantics as the
-  // generic isNull/isNotNull handler above.
+  // generic isNull/isNotNull handler (`textGenericHandler`).
   if (operator === "isNull") return applyNegate(UNSATISFIABLE_WHERE, negate);
   if (operator === "isNotNull") return applyNegate(MATCH_ALL_WHERE, negate);
 

@@ -37,8 +37,8 @@ export function wantsListIndex(searchParams: URLSearchParams): boolean {
 
 /**
  * The first row offset of each starting letter, over titles in list order —
- * the same `getLetterForTitle` the rail labels and the pages used when they
- * held the whole list. A row with no title starts no letter.
+ * the same `getLetterForTitle` the rail's labels use. A row with no title
+ * starts no letter.
  */
 export function letterOffsets(titles: Iterable<string | null | undefined>): Record<string, number> {
   const offsets: Record<string, number> = {};

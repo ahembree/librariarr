@@ -541,7 +541,6 @@ async function handlePendingGrouped(request: NextRequest, userId: string) {
     group.count++;
   }
 
-  // Sort items within each group by scheduledFor
   for (const group of groupMap.values()) {
     group.items.sort(
       (a, b) => new Date(a.scheduledFor).getTime() - new Date(b.scheduledFor).getTime()

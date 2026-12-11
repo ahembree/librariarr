@@ -6,7 +6,7 @@ export type AppEventType =
   /**
    * A sync finished and changed the dataset (`meta`: `SyncCompletedMeta` —
    * `serverId`, and `libraryTypes` when the run knows which library types it
-   * touched; absent means "refetch as before").
+   * touched; absent means "refetch whatever type you show").
    */
   | "sync:completed"
   /**

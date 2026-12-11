@@ -461,8 +461,7 @@ export class TracearrClient {
    * added back, so the plays Tracearr recorded under the old key are
    * unreachable by key — which is exactly the case this lookup exists to serve.
    * The API also filters on `tvdb_id`, `tmdb_id` and `imdb_id`, so a provider id
-   * recovers what the rating key cannot. Verified against a live instance: the
-   * tmdb and tvdb queries returned the same records as the rating-key query.
+   * recovers what the rating key cannot.
    *
    * Precedence: the rating key, then TMDB, then IMDB. Never TVDB, which the
    * two catalogues assign differently to the same film, and the caller never
@@ -680,29 +679,27 @@ export class TracearrClient {
    *
    * This exists because a history record's `user.username` is Tracearr's
    * **identity** name — its friendly, cross-server label — and NOT the account
-   * name on the media server. On a real Plex server they disagree for most
-   * users: the same person is "User A" in a history record and "usernamea" in
-   * Plex's own `/accounts`, which is what Librariarr's native watch-history
-   * path stores. Storing the identity name would make the same human two
+   * name on the media server, which is what Plex's own `/accounts` gives and
+   * Librariarr's native watch-history path stores. The two can differ for the
+   * same person. Storing the identity name would make the same human two
    * different people depending on which source a server happens to use —
    * breaking `watchedByUser` rules on a source switch and splitting leaderboards
    * on a mixed setup.
    *
-   * `UserAccount.username` is documented as "Account name on that server", and
-   * on a live instance it matched Plex's `/accounts` name for every account
-   * checked. Keying on `server_user_id` — which every history record carries —
-   * bridges the two vocabularies without a media-server round-trip, and works
-   * the same for Jellyfin and Emby.
+   * `UserAccount.username` is documented as "Account name on that server".
+   * Keying on `server_user_id` — which every history record carries — bridges
+   * the two vocabularies without a media-server round-trip, and works the same
+   * for Jellyfin and Emby.
    *
    * `include_removed=true` is not optional here. Per the published spec the
    * parameter defaults to **false**, which drops every identity whose accounts
    * have all been removed from their server — and departed users are what an
-   * archive is disproportionately made of: someone who left two years ago still
-   * owns two years of plays. Leaving the default would leave exactly their
-   * `server_user_id`s unmapped, so their rows would fall back to Tracearr's
-   * identity name — the vocabulary split this bridge exists to prevent, landing
-   * hardest on the oldest rows. A removed account's name is still the name the
-   * native path stored for them, so it is the right answer, not a stale one.
+   * archive is disproportionately made of. Leaving the default would leave
+   * exactly their `server_user_id`s unmapped, so their rows would fall back to
+   * Tracearr's identity name — the vocabulary split this bridge exists to
+   * prevent, landing hardest on the oldest rows. A removed account's name is
+   * still the name the native path stored for them, so it is the right answer,
+   * not a stale one.
    */
   async getServerAccountNames(
     serverId: string,
@@ -815,10 +812,10 @@ export class TracearrClient {
  * Refuse a history response that is not a history response.
  *
  * Read leniently, a 200 whose body is something else — a reverse proxy's HTML
- * sign-in page, an error document — came back as `{ records: [],
+ * sign-in page, an error document — comes back as `{ records: [],
  * nextCursor: null }`, which is a genuinely EXHAUSTED keyset. The archive walk
  * marks the backfill complete on exactly that, so one such answer mid-archive
- * abandoned every older play for good. A thrown error is a failed fetch
+ * would abandon every older play for good. A thrown error is a failed fetch
  * instead: the walk stops resumably and the backfill task backs off.
  */
 function assertHistoryResponse(

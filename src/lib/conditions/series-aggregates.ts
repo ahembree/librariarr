@@ -68,7 +68,7 @@ type SeriesAggregate<E extends AggregableEpisode> = Omit<E, "fileSize"> & {
 };
 
 /**
- * Group episodes by `libraryId::parentTitle` and roll each group up into a
+ * Group episodes by `libraryId::seriesKey` and roll each group up into a
  * single representative record with computed series-level fields. Episode
  * lists are sorted by `id` for stable representative selection across syncs.
  */

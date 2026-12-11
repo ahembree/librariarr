@@ -90,7 +90,6 @@ export async function archiveLogs() {
 
   const today = startOfDay(new Date());
 
-  // Find the oldest log entry that predates today
   const oldestLog = await prisma.logEntry.findFirst({
     where: { createdAt: { lt: today } },
     orderBy: { createdAt: "asc" },

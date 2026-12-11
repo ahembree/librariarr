@@ -676,7 +676,6 @@ function MediaTableInner<T extends MediaListItem>({ items, onItemClick, sortBy, 
   const totalColumnCount = 1 + (isShowView && !isGroupedShowView ? 1 : 0)
     + (isGroupedShowView ? 1 : 0) + visibleColumns.length;
 
-  // Build column width configs for the resize hook
   const resizeColumns = useMemo(() => {
     const cols: { id: string; defaultWidth: number }[] = [
       { id: "_title", defaultWidth: 280 },

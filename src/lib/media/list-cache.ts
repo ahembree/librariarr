@@ -9,7 +9,7 @@
  *   while pushes are arriving. With the event stream down (or held back by a
  *   proxy) nothing clears the cache, so every entry is treated as past fresh.
  * - An older one, up to `LIST_MAX_AGE_MS`, is shown at once and then
- *   refreshed behind it; past that it is dropped and the page loads as before.
+ *   refreshed behind it; past that it is dropped and the page loads afresh.
  * - Anything that can change a list clears every entry: the pages' own
  *   `sync:completed` refetch, and the shell's subscription to the events that
  *   change the media set while no library page is mounted.

@@ -96,13 +96,13 @@ export function sessionMatchesCriteria(
   const isAnyTranscode = isVideoTranscode || isAudioTranscode;
   // Plex's session `Media` element describes the stream being DELIVERED, not
   // the source file: a 4K movie transcoded down to SD reports 568x320 here, so
-  // reading the session alone would make "4K Transcoding" miss every downscale —
-  // the exact case it exists to catch. Prefer the synced library item's resolution,
-  // which is the source. Jellyfin/Emby report the library item's own
-  // dimensions, so their session values are already the source and the
-  // fallback stays correct for them (and for anything not synced yet). The
-  // fallback classifies with the sync's own tiers, so an unsynced item is 4K
-  // exactly when its synced row would be.
+  // reading the session alone would make "4K Transcoding" miss every
+  // downscale — the exact case it exists to catch. Prefer the synced library
+  // item's resolution, which is the source. Jellyfin/Emby report the library
+  // item's own dimensions, so their session values are already the source and
+  // the fallback stays correct for them (and for anything not synced yet).
+  // The fallback classifies with the sync's own tiers, so an unsynced item is
+  // 4K exactly when its synced row would be.
   const is4K = sourceResolution
     ? normalizeResolutionLabel(sourceResolution) === "4K"
     : normalizeResolutionFromDimensions(session.mediaWidth, session.mediaHeight) === "4k";
@@ -134,8 +134,8 @@ export function isBlackoutActive(schedule: ScheduleWindow): boolean {
 // cleared it), keyed by server id, to avoid redundant Plex API calls. Per
 // server, not per user: keyed by user, a Plex server added or re-enabled while
 // a schedule is active would be skipped as "already applied" until the desired
-// path next changed. `userId` is the server's owner, for the cleanup once that user
-// has no enabled schedule left.
+// path next changed. `userId` is the server's owner, for the cleanup once that
+// user has no enabled schedule left.
 //
 // `serverValue` is what the server reported holding right after the enforcer
 // set `path` — the value a later read is compared with, so a server that
@@ -751,9 +751,10 @@ async function runEnforcerPass() {
                       );
                       // Deliver the actual warning where the server can show one
                       // (Jellyfin/Emby). Without this, warn_then_terminate would
-                      // never warn — the viewer's first and only signal would be
-                      // the stream stopping. On Plex notifySession is undefined and
-                      // the grace delay is the only "warning" possible.
+                      // never warn — the viewer's first and only signal would
+                      // be the stream stopping. On Plex notifySession is
+                      // undefined and the grace delay is the only "warning"
+                      // possible.
                       if (client.notifySession) {
                         client
                           .notifySession(session.sessionId, blackoutMsg)

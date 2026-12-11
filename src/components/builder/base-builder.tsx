@@ -1911,7 +1911,6 @@ export function BaseBuilder<R extends BaseRule, G extends BaseGroup<R>>({
     }
   }, [groups, onChange, findGroupNode, removeGroupFromTree]);
 
-  // Build overlay content for the actively dragged item
   const dragOverlayContent = (() => {
     if (!activeId) return null;
     const parsed = parseItemId(activeId);

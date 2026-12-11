@@ -211,7 +211,6 @@ function processGroups<R extends BaseRule, G extends BaseGroup<R>>(
           opDisplay = opDef.dateLabel;
         }
 
-        // Build value display
         let valueStr = "";
         if (
           !VALUELESS_OPS.has(rule.operator) &&

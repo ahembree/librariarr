@@ -253,7 +253,7 @@ interface SeriesGroupRow {
 }
 
 /**
- * Group matching SERIES episodes by show (parentTitle).
+ * Group matching SERIES episodes by show (`seriesKey`).
  * Returns one row per show with aggregate data.
  * If preFilteredIds is provided, uses those directly instead of querying.
  */
@@ -290,7 +290,7 @@ async function groupSeriesEpisodes(
   // deduplicated stats do; `servers` is still read over every matched copy.
   const countedIds = options.oneCopyPerEpisode ? await oneCopyOfEachEpisode(ids) : ids;
 
-  // Step 2: Group by parentTitle via raw SQL
+  // Step 2: Group by seriesKey via raw SQL
   const rows = await prisma.$queryRaw<SeriesGroupRow[]>`
     SELECT
       mi."seriesKey" as group_key,

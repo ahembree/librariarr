@@ -327,8 +327,8 @@ async function loadSortedSeasons(sf: ServerFilter, searchParams: URLSearchParams
           return (a.episodeCount - b.episodeCount) * dir;
         case "totalSize":
           return (Number(a.totalSize) - Number(b.totalSize)) * dir;
-        // The All Seasons table's Plays column, sorted here now that the table
-        // shows the server's order (it sorted its own copy of the whole list).
+        // The All Seasons table's Plays column, sorted here because the table
+        // shows the server's order.
         case "totalPlayCount":
           return (a.totalPlayCount - b.totalPlayCount) * dir;
         case "lastPlayed": {

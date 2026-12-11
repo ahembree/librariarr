@@ -259,7 +259,7 @@ export function TopPlayed({
   const topSeries = lists?.topSeries ?? [];
   const topMusic = lists?.topMusic ?? [];
 
-  // All time with no plays at all: nothing to show (as before). A window keeps
+  // All time with no plays at all: nothing to show. A window keeps
   // the card, so its range can be changed back.
   const shownEmpty =
     (!showMovies || topMovies.length === 0) &&

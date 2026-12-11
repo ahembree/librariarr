@@ -28,14 +28,14 @@ const LABELS: Record<StreamDecisionKind, StreamDecision["label"]> = {
 
 /**
  * ANY re-encode — video or audio — is a transcode (an audio-only transcode
- * shown as the greener Direct Stream contradicted the enforcer, which
+ * shown as the greener Direct Stream would contradict the enforcer, which
  * terminates it under the Audio/Any criteria); a `copy` decision is a remux
  * (the container changes, nothing is re-encoded); anything else is direct
  * play. Null when nothing is known — every native history row; a live session
  * with no transcode details is direct play, which the caller supplies.
  *
- * The History page decided on `isTranscode` alone, so a row whose flag was
- * false but whose audio decision was "transcode" read as direct.
+ * Deciding on `isTranscode` alone would read a row whose flag is false but
+ * whose audio decision is "transcode" as direct.
  */
 export function streamDecision(input: StreamDecisionInput | null | undefined): StreamDecision | null {
   if (!input) return null;

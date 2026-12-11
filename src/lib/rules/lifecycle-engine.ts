@@ -399,7 +399,8 @@ export function evaluateArrRule(rule: Condition, meta: ArrMetadata | undefined):
     // isNull / isNotNull carry no value, so they must be read as presence
     // checks on the Arr record itself rather than falling into the
     // equals/notEquals path below — there an empty value coerces to
-    // `boolVal = false`, which would make BOTH operators mean "not found in Arr".
+    // `boolVal = false`, which would make BOTH operators mean "not found in
+    // Arr".
     if (rule.operator === "isNull") return rule.negate ? found : !found;
     if (rule.operator === "isNotNull") return rule.negate ? !found : found;
     const boolVal = String(rule.value).toLowerCase() === "true";
@@ -854,7 +855,7 @@ function evaluateRuleAgainstItem(
     // rule under ANY operator — "Unknown" != "English" must not read as true
     // (see the "unknown language filtering" tests). Bypasses `negate`, like
     // every other dead-rule guard. Phase 1 enforces the same thing by ANDing a
-    // "has a known language" conjunct onto the negated operators; without it
+    // "has a known language" conjunct onto the finished clause; without it
     // the two phases would disagree and the same rule would match a different
     // set depending on whether something else in the rule set forces Phase 2.
     if (isLangField && streamValues.length === 0) return false;
@@ -2528,7 +2529,7 @@ export async function evaluateLifecycleRules(
 }
 
 /**
- * Group series-level results by parentTitle+libraryId so that each series
+ * Group series-level results by `libraryId::seriesKey` so that each series
  * appears once instead of once per episode.  Keeps the first matched
  * episode as a representative (for external IDs, etc.) and adds a
  * `matchedEpisodes` count.

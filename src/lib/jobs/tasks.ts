@@ -142,9 +142,10 @@ const syncServer: Task = async (payload) => {
   // alongside the queue serialization and the sync engine's own semaphore).
   // RUNNING only: a PENDING row is a queued sync waiting for its job — usually
   // this very job, whose row the sync route created at enqueue time — and the
-  // run below claims it. Counting PENDING here made every such job skip itself.
-  // A RUNNING row whose run has died (its terminal write threw) is closed
-  // first: counted, it skipped every later sync of the server until a restart.
+  // run below claims it. Counting PENDING here would make every such job skip
+  // itself. A RUNNING row whose run has died (its terminal write threw) is
+  // closed first: counted, it would skip every later sync of the server until
+  // a restart.
   await closeDeadSyncJobs(serverId);
   const running = await prisma.syncJob.findFirst({
     where: { mediaServerId: serverId, status: "RUNNING" },

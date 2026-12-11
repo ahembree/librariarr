@@ -790,8 +790,7 @@ function FileSizePopover({
   const isMobile = useIsMobile();
   const isActive = !!(filters.fileSizeMin || filters.fileSizeMax);
 
-  // Parse existing filter values back to display units
-  const parseToUnit = (bytes: string | undefined, unit: "MB" | "GB") => {
+  const parseToUnit =(bytes: string | undefined, unit: "MB" | "GB") => {
     if (!bytes) return "";
     const divisor = unit === "GB" ? 1024 * MB : MB;
     return (Number(bytes) / divisor).toFixed(unit === "GB" ? 2 : 0);
@@ -1060,7 +1059,6 @@ export function MediaFilters({ onFilterChange, externalFilters, mediaType, prefi
   const filterSearchLower = filterSearch.toLowerCase();
   const isSearching = filterSearchLower.length > 0;
 
-  // Check if a label matches the current filter search
   const matchesFilterSearch = useCallback(
     (label: string) => !isSearching || label.toLowerCase().includes(filterSearchLower),
     [isSearching, filterSearchLower],

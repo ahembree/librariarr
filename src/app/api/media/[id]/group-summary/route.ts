@@ -51,7 +51,7 @@ export const GET = withSession(async (
   }
 
   // SERIES groups by identity (`seriesKey`) so two same-titled shows don't blend;
-  // MUSIC groups by the artist name (`parentTitle`) as before.
+  // MUSIC groups by the artist name (`parentTitle`).
   const groupKey = type === "SERIES" ? repItem.seriesKey : null;
   const cacheDiscriminator =
     groupKey ?? repItem.parentTitle.toLowerCase().trim();

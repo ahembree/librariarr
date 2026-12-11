@@ -2,11 +2,11 @@
  * The page URL's hash as an external store for `useSyncExternalStore` — for
  * pages that keep their open tab in it (Settings, Lifecycle Rules).
  *
- * Reading the hash once, in a `useState` initializer, picked the wrong tab on
+ * Reading the hash once, in a `useState` initializer, picks the wrong tab on
  * a client-side navigation: the router renders the incoming page before it
  * writes the new URL, so a link from another page to
- * `/settings#authentication` rendered with the previous page's hash, opened
- * General, and then rewrote the URL to `#general`. `useSyncExternalStore`
+ * `/settings#authentication` renders with the previous page's hash, opens
+ * General, and then rewrites the URL to `#general`. `useSyncExternalStore`
  * re-reads the snapshot once it has subscribed after mounting, which is after
  * the router's write, so the page re-renders on the right tab.
  *

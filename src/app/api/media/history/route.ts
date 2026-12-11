@@ -236,8 +236,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
   // not catch it and the function's source text would be interpolated into the
   // ORDER BY. Not exploitable (the attacker controls no part of that text, and
   // Postgres just rejects it) but it turns a bogus `sortBy` into a 500 instead
-  // of the documented fallback. Now that the map is user-extensible via the new
-  // Tracearr columns, pin the lookup to own properties.
+  // of the documented fallback. Pin the lookup to own properties.
   const orderCol = Object.hasOwn(SORT_MAP, sortBy)
     ? SORT_MAP[sortBy]
     : 'wh."watchedAt"';

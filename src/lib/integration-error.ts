@@ -29,7 +29,7 @@ export class IntegrationError extends Error {
    * apps answer a refused write with a 400 whose body is an ARRAY of
    * `{ propertyName, errorMessage, … }` rather than an object with `message`,
    * so without this the reason ("This exclusion has already been added.")
-   * never reached `detail` or the action's recorded error.
+   * never reaches `detail` or the action's recorded error.
    */
   readonly validationMessages: string[];
 

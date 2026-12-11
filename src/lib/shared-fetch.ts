@@ -49,10 +49,10 @@ export function runInRequestScope<T>(scope: number, fn: () => T): T {
  *
  * A page load mounts the shell and the page in one flush, and several of them
  * read the same route on mount — the sidebar and the dashboard's status strip
- * both ask for the update check and the active sessions — so each load cost a
- * second identical request. On a plain-HTTP install the browser opens six
- * connections per host and the event stream holds one, so that duplicate
- * queued the page's own requests.
+ * both ask for the update check and the active sessions — so unshared, each
+ * load costs a second identical request. On a plain-HTTP install the browser
+ * opens six connections per host and the event stream holds one, so that
+ * duplicate makes the page's own requests queue.
  *
  * Outside an event the shared request is dropped in a microtask, not on a
  * timer: a call made after an event must never be answered by a request issued
