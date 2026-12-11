@@ -1123,7 +1123,7 @@ export default function TrashSyncPage() {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-card/60 px-3 py-2.5">
           <Server className="h-4 w-4 shrink-0 text-muted-foreground" />
           <Select value={selectedKey} onValueChange={setSelectedKey}>
-            <SelectTrigger className="h-9 w-64">
+            <SelectTrigger className="h-9 min-w-0 flex-1 sm:w-64 sm:flex-none">
               <SelectValue placeholder="Select an app" />
             </SelectTrigger>
             <SelectContent>
@@ -1145,7 +1145,7 @@ export default function TrashSyncPage() {
             <Button
               variant="ghost"
               size="sm"
-              className="ml-auto"
+              className="ml-auto shrink-0"
               onClick={refreshGuides}
               disabled={refreshing || loadingStatus}
             >
@@ -1243,15 +1243,17 @@ export default function TrashSyncPage() {
           </div>
 
           <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-            <TabsList className="w-full justify-start overflow-x-auto">
-              <TabsTrigger value="profilecf">Profile Formats</TabsTrigger>
-              <TabsTrigger value="cf">Custom Formats ({cfItems.length})</TabsTrigger>
-              <TabsTrigger value="qp">Quality Profiles ({qpItems.length})</TabsTrigger>
-              <TabsTrigger value="misc">Sizes &amp; Naming</TabsTrigger>
-              <TabsTrigger value="stale" className={cn(staleCount > 0 && "text-amber")}>
-                Stale ({staleCount})
-              </TabsTrigger>
-            </TabsList>
+            <div className="max-w-full overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <TabsList className="w-max justify-start">
+                <TabsTrigger value="profilecf">Profile Formats</TabsTrigger>
+                <TabsTrigger value="cf">Custom Formats ({cfItems.length})</TabsTrigger>
+                <TabsTrigger value="qp">Quality Profiles ({qpItems.length})</TabsTrigger>
+                <TabsTrigger value="misc">Sizes &amp; Naming</TabsTrigger>
+                <TabsTrigger value="stale" className={cn(staleCount > 0 && "text-amber")}>
+                  Stale ({staleCount})
+                </TabsTrigger>
+              </TabsList>
+            </div>
 
             <TabsContent value="stale">
               <StaleTab
