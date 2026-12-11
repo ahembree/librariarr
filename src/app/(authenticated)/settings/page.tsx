@@ -1816,13 +1816,14 @@ export default function SettingsPage() {
     }
   };
 
-  // Creating, downloading and restoring a backup need a sign-in from the last
-  // 15 minutes (a backup holds the Plex token); `fetchWithReauth` asks the user
-  // to confirm it's them and repeats the request.
+  // Downloading and restoring a backup need a sign-in from the last 15 minutes
+  // (a backup can hold the Plex token); `fetchWithReauth` asks the user to
+  // confirm it's them and repeats the request. Creating one does not: it is the
+  // backup the schedule makes anyway.
   const handleCreateBackup = async (includeMediaData = false) => {
     setCreatingBackup(true);
     try {
-      const res = await fetchWithReauth("/api/backup", {
+      const res = await fetch("/api/backup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ includeMediaData }),

@@ -12,12 +12,13 @@ export const GET = withSession(async (
   { params }: { params: Promise<{ filename: string }> }
 ) => {
   // The file carries the Plex token (User.plexToken) and every server's and
-  // integration's credentials — plaintext in an unencrypted backup, and behind
-  // a passphrase the caller may have chosen in an encrypted one. Whoever holds
-  // the Plex token can sign in with it and pass every recent-login check, so a
-  // download needs a recent sign-in as creating a backup does: scheduled
-  // backups sit in the same directory. Settings renews it in place
-  // (`fetchWithReauth`).
+  // integration's credentials — behind the saved backup password, encrypted
+  // under the install's key, or in the clear where there is neither — along
+  // with the account's password hash. Whoever holds the Plex token can sign in
+  // with it and pass every recent-login check, so taking a copy needs a recent
+  // sign-in, whoever made the file (a scheduled backup sits in the same
+  // directory). Creating one does not: nothing leaves the server. Settings
+  // renews it in place (`fetchWithReauth`).
   if (!hasRecentLogin(session)) {
     return reauthRequired(session.userId, "Downloading a backup");
   }

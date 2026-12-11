@@ -314,8 +314,11 @@ export const backupEncryptionPasswordSchema = z.object({
   backupEncryptionPassword: z.string().min(8, "Password must be at least 8 characters").nullable(),
 });
 
-export const backupCreateSchema = z.object({
-  passphrase: z.string().min(8, "Passphrase must be at least 8 characters").optional(),
+// Strict: a backup is protected by the saved backup encryption password (or,
+// without one, by the install's encryption key) and never by a passphrase the
+// request names. A body that sends one is refused rather than silently written
+// under something else.
+export const backupCreateSchema = z.strictObject({
   includeMediaData: z.boolean().optional(),
 });
 
