@@ -3132,32 +3132,36 @@ function ReportBody({ items, dryRun }: { items: PlanItem[]; dryRun: boolean }) {
     );
   }
   return (
-    <ScrollArea className="max-h-[24rem]">
-      <div className="space-y-4 pr-2">
+    // Radix's viewport wraps its children in a `display: table` box that grows
+    // to the widest line, so a long unbroken diff value (a regex, a JSON spec)
+    // would widen the whole dialog past a phone's screen. Force it to a block
+    // and let the values break anywhere.
+    <ScrollArea className="max-h-[24rem] min-w-0 [&_[data-slot=scroll-area-viewport]>div]:!block">
+      <div className="min-w-0 space-y-4 pr-2">
         {visible.map((item) => {
           const meta = ACTION_META[item.action];
           return (
             <div key={`${item.resourceType}:${item.trashId}`} className="rounded-md border border-white/5 p-3">
-              <div className="mb-2 flex items-center gap-2">
+              <div className="mb-2 flex flex-wrap items-center gap-2">
                 {item.action === "ERROR" ? (
                   <AlertTriangle className="h-4 w-4 text-destructive" />
                 ) : item.applied ? (
                   <CheckCircle2 className="h-4 w-4 text-green" />
                 ) : null}
-                <span className="text-sm font-medium">{item.name}</span>
+                <span className="min-w-0 break-words text-sm font-medium">{item.name}</span>
                 <ColorChip className={meta.className}>{meta.label}</ColorChip>
               </div>
-              {item.error && <p className="text-xs text-destructive">{item.error}</p>}
+              {item.error && <p className="text-xs text-destructive [overflow-wrap:anywhere]">{item.error}</p>}
               {item.warnings.map((w, idx) => (
                 <p key={idx} className="flex items-start gap-1 text-xs text-amber">
                   <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
-                  <span>{w}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{w}</span>
                 </p>
               ))}
               {item.diff.length > 0 && (
                 <div className="mt-2 space-y-1">
                   {item.diff.slice(0, 40).map((d, idx) => (
-                    <div key={idx} className="font-mono text-[11px] leading-relaxed">
+                    <div key={idx} className="font-mono text-[11px] leading-relaxed [overflow-wrap:anywhere]">
                       <span className="text-muted-foreground">{d.path}: </span>
                       {d.kind !== "added" && <span className="text-destructive line-through">{fmt(d.before)}</span>}
                       {d.kind === "changed" && <span className="text-muted-foreground"> → </span>}
