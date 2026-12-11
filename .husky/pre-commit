@@ -1,1 +1,2 @@
 pnpm exec eslint --quiet
+node scripts/check-sensitive-terms.mjs --staged

@@ -1,0 +1,82 @@
+name: Sensitive Terms
+
+# Refuses a push or a pull request that contains a term from the private list
+# of sensitive terms (names and identifiers from a real install). The list is
+# the repository secret SENSITIVE_TERMS, one term per line; it is never stored
+# in the repository, and the scanner never prints a term.
+#
+# A pull request is scanned through the API (its diff, title, body and commit
+# messages), from the base branch's copy of the scanner: its code is never
+# checked out or run, which is what makes `pull_request_target` safe here.
+
+on:
+  push:
+    branches: ["**"]
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: sensitive-terms-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: Sensitive Terms
+    # Forks have no list, and Dependabot's runs are not given the secret.
+    if: github.repository == 'ahembree/librariarr' && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the scanner
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A push scans its own commits; a pull request gets the base branch.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Scan the pushed tree and commit messages
+        if: github.event_name == 'push'
+        env:
+          SENSITIVE_TERMS: ${{ secrets.SENSITIVE_TERMS }}
+          BEFORE: ${{ github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          node scripts/check-sensitive-terms.mjs --require-terms --tree
+          if [ -n "${BEFORE//0/}" ] && git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            range="${BEFORE}..${GITHUB_SHA}"
+          else
+            range="origin/${DEFAULT_BRANCH}..${GITHUB_SHA}"
+          fi
+          node scripts/check-sensitive-terms.mjs --commits "$range"
+
+      - name: Scan the pull request
+        if: github.event_name == 'pull_request_target'
+        env:
+          SENSITIVE_TERMS: ${{ secrets.SENSITIVE_TERMS }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          SAME_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          set -euo pipefail
+          # Title, body, branch name, commit authors and messages.
+          {
+            jq -r '.pull_request.title, (.pull_request.body // ""), .pull_request.head.ref' "$GITHUB_EVENT_PATH"
+            gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}/commits" --paginate \
+              --jq '.[] | .commit.author.name, .commit.author.email, .commit.message'
+          } | node scripts/check-sensitive-terms.mjs --require-terms --stdin
+
+          # The diff. GitHub refuses to serve a very large one; a branch of this
+          # repository was already scanned whole when it was pushed, so only a
+          # fork's oversized pull request fails here.
+          if gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" -H "Accept: application/vnd.github.diff" > "${RUNNER_TEMP}/pr.diff"; then
+            node scripts/check-sensitive-terms.mjs --stdin < "${RUNNER_TEMP}/pr.diff"
+          elif [ "$SAME_REPOSITORY" = "true" ]; then
+            echo "::notice::The diff is too large to fetch; the push to this branch scanned its whole tree."
+          else
+            echo "::error::Could not fetch this pull request's diff to scan it."
+            exit 1
+          fi
