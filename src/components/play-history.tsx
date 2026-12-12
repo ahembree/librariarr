@@ -755,7 +755,9 @@ function PlayRow({ row, currentEpisode, singleItem, multiServer, card }: PlayRow
           <div className="min-w-0 flex-1 basis-48 space-y-0.5">
             <span className="flex min-w-0 items-center gap-1.5 font-medium">
               <UserAvatar name={row.serverUsername} src={mediaServerAvatarUrl(row.serverUsername, row.server.id)} size="sm" />
-              <span className="truncate">{row.serverUsername}</span>
+              {/* Wraps rather than truncates: the card column can be narrower
+                  than a username, and the name is the row's subject. */}
+              <span className="min-w-0 [overflow-wrap:anywhere]">{row.serverUsername}</span>
             </span>
             {(device || serverChip) && (
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
