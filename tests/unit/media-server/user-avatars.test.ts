@@ -172,7 +172,7 @@ describe("getMediaServerUserAvatar", () => {
 
     const { logger } = await import("@/lib/logger");
     expect(await getMediaServerUserAvatar("admin-1", { name: "nobody" })).toBeNull();
-    expect(logger.info).toHaveBeenLastCalledWith(
+    expect(logger.debug).toHaveBeenLastCalledWith(
       "Avatar",
       'No picture listed for "nobody": server plex-1: 0 user(s) with a picture; plex.tv: 1 account(s) with a picture',
     );

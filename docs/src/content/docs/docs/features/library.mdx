@@ -414,5 +414,5 @@ Librariarr fetches the pictures on its own server and serves them from its own a
 - **Plex** account pictures come from `plex.tv` and `assets.plex.tv` (and Gravatar, where Plex sends an account with no picture of its own) over HTTPS. When the server does not list a user's picture, Librariarr looks it up on plex.tv among your own account, your friends and your Plex Home users, using the Plex account you signed in or linked with, or else the server's own Plex token. These need direct outbound HTTPS from the Librariarr container: they are not fetched through an `HTTP_PROXY`/`HTTPS_PROXY`.
 - A user is matched by the name shown on the play. Only PNG, JPEG, GIF and WebP images are accepted; they are resized before serving and cached for an hour.
 - The sidebar shows the picture of the Plex account you signed in or linked with.
-- When a picture cannot be shown, **System Logs** has a line from the `Avatar` source saying why: the server listing no picture for that name, a host that could not be reached, or an address that was refused.
+- When a listed picture cannot be fetched, **System Logs** has a warning from the `Avatar` source saying why: a host that could not be reached, a redirect or address that was refused, or a file that is not an image. With `LOG_DEBUG=true` it also notes each user no server or plex.tv lists a picture for.
 

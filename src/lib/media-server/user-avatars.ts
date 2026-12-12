@@ -78,7 +78,8 @@ async function loadAvatar(ownerId: string, { name, userId, serverId }: AvatarUse
       if (avatar) return await fetchServerUserAvatar(server, avatar);
       looked.push(`server ${server.id}: ${users.summary}`);
     }
-    logger.info(
+    // Debug only: most users with no picture simply have none.
+    logger.debug(
       "Avatar",
       `No picture listed for "${name}"${userId ? ` (user id ${userId})` : ""}: ${looked.length ? looked.join("; ") : "no enabled server"}`,
     );
