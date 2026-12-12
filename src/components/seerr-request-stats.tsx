@@ -11,6 +11,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Tooltip,
   TooltipContent,
@@ -27,6 +28,7 @@ import {
   ArrowUp,
   ArrowDown,
   ArrowUpDown,
+  Search,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { UserAvatar } from "@/components/user-avatar";
@@ -186,6 +188,19 @@ function sortValue(u: UserStats, col: SortColumn): number | string {
   }
 }
 
+function searchNeedle(query: string): string {
+  return query.trim().toLowerCase();
+}
+
+/** A search matches the Seerr name or the linked Plex name, ignoring case. */
+function userMatches(u: UserStats, needle: string): boolean {
+  return (
+    !needle ||
+    u.seerrUsername.toLowerCase().includes(needle) ||
+    (u.plexUsername?.toLowerCase().includes(needle) ?? false)
+  );
+}
+
 // The per-user drill-down loads when a user is first opened: it is most of
 // this card's code, and the card is on the dashboard by default.
 const SeerrUserRequestsDialog = lazyComponent(
@@ -198,6 +213,7 @@ export function SeerrRequestStats() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const [query, setQuery] = useState("");
   const [sortColumn, setSortColumn] = useState<SortColumn>("total");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [openUserKey, setOpenUserKey] = useState<string | null>(null);
@@ -227,9 +243,19 @@ export function SeerrRequestStats() {
     };
   }, []);
 
+  const needle = searchNeedle(query);
+  const matchesQuery = (u: UserStats) => userMatches(u, needle);
+
+  // A user's place by request count, kept while a search narrows the list.
+  const rankOf = useMemo(
+    () => new Map((data?.users ?? []).map((u, i) => [u.userKey, i + 1])),
+    [data],
+  );
+
   const sortedUsers = useMemo(() => {
     if (!data) return [];
-    const arr = [...data.users];
+    const q = searchNeedle(query);
+    const arr = data.users.filter((u) => userMatches(u, q));
     arr.sort((a, b) => {
       const av = sortValue(a, sortColumn);
       const bv = sortValue(b, sortColumn);
@@ -241,7 +267,7 @@ export function SeerrRequestStats() {
       return sortDir === "asc" ? an - bn : bn - an;
     });
     return arr;
-  }, [data, sortColumn, sortDir]);
+  }, [data, sortColumn, sortDir, query]);
 
   // Only users whose watch history can be matched: the totals include every
   // requester's movies, so an unmatchable user's requests counted as unwatched.
@@ -274,9 +300,29 @@ export function SeerrRequestStats() {
       ].join(" · ")
     : undefined;
 
+  const searchable = !!data?.configured && data.users.length > 1;
   const controls =
-    data?.configured && (data.partial || data.users.length > 5) ? (
+    data?.configured && (data.partial || searchable) ? (
       <>
+        {searchable && (
+          <div className="relative w-36 min-w-0 max-w-full">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="search"
+              placeholder="Search users…"
+              aria-label="Search users"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && query) {
+                  e.stopPropagation();
+                  setQuery("");
+                }
+              }}
+              className="h-8 pl-7 text-xs"
+            />
+          </div>
+        )}
         {data.partial && (
           <span
             className="inline-flex h-6 items-center rounded-md border border-amber/25 bg-amber-dim px-2 font-mono text-[10.5px] text-amber"
@@ -386,6 +432,16 @@ export function SeerrRequestStats() {
       </TooltipContent>
     </Tooltip>
   );
+
+  const noMatch = needle !== "" && !data.users.some(matchesQuery);
+  if (noMatch) {
+    return (
+      <>
+        {card(<InsightEmpty icon={Search} message={`No users match "${query.trim()}".`} />)}
+        {dialog}
+      </>
+    );
+  }
 
   if (showAll) {
     const head = (column: SortColumn, label: React.ReactNode, align: "left" | "right" = "right", className?: string) => (
@@ -504,15 +560,16 @@ export function SeerrRequestStats() {
     );
   }
 
-  const topUsers = data.users.slice(0, 5);
-  const maxRequests = topUsers[0]?.requestCount ?? 0;
+  // A search lists its first five matches; bars stay scaled to the top requester.
+  const topUsers = data.users.filter(matchesQuery).slice(0, 5);
+  const maxRequests = data.users[0]?.requestCount ?? 0;
 
   return (
     <>
       {card(
         <TooltipProvider delayDuration={200}>
           <ul className="space-y-0.5">
-            {topUsers.map((u, i) => {
+            {topUsers.map((u) => {
               const score = watchedScores(u);
               const fillPct = maxRequests > 0 ? (u.requestCount / maxRequests) * 100 : 0;
               return (
@@ -529,7 +586,7 @@ export function SeerrRequestStats() {
                     style={{ width: `${fillPct}%` }}
                   />
                   <span className="relative w-5 shrink-0 text-right font-mono text-[11px] text-faint">
-                    {i + 1}
+                    {rankOf.get(u.userKey)}
                   </span>
                   <span className="relative">
                     <UserAvatar name={u.seerrUsername} />
