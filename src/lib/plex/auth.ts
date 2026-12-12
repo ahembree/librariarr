@@ -97,6 +97,61 @@ export async function getPlexResources(
   return response.data;
 }
 
+/** One plex.tv account's picture, with every name it may appear under on a server. */
+export interface PlexAccountPicture {
+  /** plex.tv account id — the id a shared user carries in the server's `/accounts`. */
+  id: string;
+  names: string[];
+  thumb: string;
+  /** The token's own account: the server's `/accounts` lists it as id 1. */
+  owner: boolean;
+}
+
+interface PlexTvAccount {
+  id?: unknown;
+  username?: unknown;
+  title?: unknown;
+  friendlyName?: unknown;
+  thumb?: unknown;
+}
+
+function toPicture(a: PlexTvAccount, owner: boolean): PlexAccountPicture[] {
+  if (typeof a?.thumb !== "string" || !a.thumb) return [];
+  const names = [a.username, a.title, a.friendlyName].filter((n): n is string => typeof n === "string" && n.length > 0);
+  return [{ id: a.id == null ? "" : String(a.id), names, thumb: a.thumb, owner }];
+}
+
+/**
+ * The pictures of the token's own account, its friends and its Plex Home users,
+ * from plex.tv — for the server users whose `/accounts` entry carries none. The
+ * token goes only to plex.tv, as the sign-in flows send it. Each list is read
+ * on its own: one that fails is left out, never the whole answer.
+ */
+export async function getPlexAccountPictures(authToken: string): Promise<PlexAccountPicture[]> {
+  const headers = { ...(await getHeaders()), "X-Plex-Token": authToken };
+  const read = (url: string) =>
+    axios
+      .get(url, { headers, timeout: 10_000 })
+      .then((r) => r.data as unknown)
+      .catch(() => null);
+  const [me, friends, home] = await Promise.all([
+    read("https://plex.tv/api/v2/user"),
+    read("https://plex.tv/api/v2/friends"),
+    read("https://plex.tv/api/v2/home/users"),
+  ]);
+  const list = (data: unknown): PlexTvAccount[] =>
+    Array.isArray(data)
+      ? data
+      : Array.isArray((data as { users?: unknown })?.users)
+        ? (data as { users: PlexTvAccount[] }).users
+        : [];
+  return [
+    ...toPicture(me as PlexTvAccount, true),
+    ...list(friends).flatMap((f) => toPicture(f, false)),
+    ...list(home).flatMap((h) => toPicture(h, false)),
+  ];
+}
+
 interface PlexFriend {
   username?: string;
   title?: string;

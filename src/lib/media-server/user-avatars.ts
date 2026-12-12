@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { appCache } from "@/lib/cache/memory-cache";
 import { logger } from "@/lib/logger";
 import { createMediaServerClient } from "@/lib/media-server/factory";
+import { getPlexAccountPictures, getStoredPlexToken } from "@/lib/plex/auth";
 import { cachedAvatar } from "@/lib/avatars/cached-avatar";
 import {
   AVATAR_MAX_BYTES,
@@ -67,11 +68,15 @@ async function loadAvatar(ownerId: string, { name, userId, serverId }: AvatarUse
       select: { id: true, type: true, url: true, accessToken: true, tlsSkipVerify: true },
     });
     for (const server of servers) {
-      const users = await userAvatars(server);
+      const users = await userAvatars(ownerId, server);
       if (!users) continue;
       const avatar = (serverId && userId ? users.byId.get(userId) : undefined) ?? users.byName.get(nameKey(name));
       if (avatar) return await fetchServerUserAvatar(server, avatar);
     }
+    logger.info(
+      "Avatar",
+      `No picture listed for "${name}" on ${servers.length === 0 ? "any enabled server" : `${servers.length} server(s)`}`,
+    );
     return null;
   } catch (error) {
     // Every failure answers the route's one 404 (and is cached as one).
@@ -92,7 +97,7 @@ interface UserAvatarIndex {
  * per server and URL; null while the server cannot list them, remembered
  * for `USER_LIST_FAILURE_TTL_MS` so a dead server is not waited on per avatar.
  */
-async function userAvatars(server: AvatarServer): Promise<UserAvatarIndex | null> {
+async function userAvatars(ownerId: string, server: AvatarServer): Promise<UserAvatarIndex | null> {
   const key = `${USER_LIST_CACHE_PREFIX}${server.id}:${server.url}`;
   if (appCache.get<true>(`${key}:failed`)) return null;
   try {
@@ -106,15 +111,32 @@ async function userAvatars(server: AvatarServer): Promise<UserAvatarIndex | null
         if (!index.byName.has(nameKey(u.name))) index.byName.set(nameKey(u.name), u.avatar);
         if (u.id) index.byId.set(u.id, u.avatar);
       }
+      if (server.type === "PLEX") await addPlexTvPictures(ownerId, index);
       return index;
     }, USER_LIST_TTL_MS);
   } catch (error) {
     appCache.set(`${key}:failed`, true, USER_LIST_FAILURE_TTL_MS);
-    logger.debug("MediaServer", "User list for avatars unavailable", {
-      serverId: server.id,
-      error: error instanceof Error ? error.message : String(error),
-    });
+    logger.warn(
+      "Avatar",
+      `Could not list the users of server ${server.id} for avatars: ${error instanceof Error ? error.message : String(error)}`,
+    );
     return null;
+  }
+}
+
+/**
+ * Fill in, from plex.tv, the users a Plex server's `/accounts` lists without a
+ * picture (or not at all, under the names a play may carry): the admin's own
+ * account (`/accounts` id 1), friends (same id as `/accounts`) and Home users,
+ * under each of their names. Never replaces a picture the server listed.
+ */
+async function addPlexTvPictures(ownerId: string, index: UserAvatarIndex): Promise<void> {
+  const token = await getStoredPlexToken(ownerId).catch(() => null);
+  if (!token) return;
+  for (const pic of await getPlexAccountPictures(token)) {
+    for (const n of pic.names) if (!index.byName.has(nameKey(n))) index.byName.set(nameKey(n), pic.thumb);
+    if (pic.id && !index.byId.has(pic.id)) index.byId.set(pic.id, pic.thumb);
+    if (pic.owner && !index.byId.has("1")) index.byId.set("1", pic.thumb);
   }
 }
 

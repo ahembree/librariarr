@@ -31,6 +31,7 @@ let checkPlexPin: typeof import("@/lib/plex/auth").checkPlexPin;
 let getPlexUser: typeof import("@/lib/plex/auth").getPlexUser;
 let getPlexResources: typeof import("@/lib/plex/auth").getPlexResources;
 let getPlexFriends: typeof import("@/lib/plex/auth").getPlexFriends;
+let getPlexAccountPictures: typeof import("@/lib/plex/auth").getPlexAccountPictures;
 let getPlexAuthUrl: typeof import("@/lib/plex/auth").getPlexAuthUrl;
 let getPlexClientId: typeof import("@/lib/plex/auth").getPlexClientId;
 let PLEX_PRODUCT: string;
@@ -63,6 +64,7 @@ beforeEach(async () => {
   getPlexUser = auth.getPlexUser;
   getPlexResources = auth.getPlexResources;
   getPlexFriends = auth.getPlexFriends;
+  getPlexAccountPictures = auth.getPlexAccountPictures;
   getPlexAuthUrl = auth.getPlexAuthUrl;
   getPlexClientId = auth.getPlexClientId;
   PLEX_PRODUCT = auth.PLEX_PRODUCT;
@@ -220,6 +222,26 @@ describe("Plex Auth", () => {
           params: { includeHttps: 1, includeRelay: 0 },
         })
       );
+    });
+  });
+
+  describe("getPlexAccountPictures", () => {
+    it("reads the owner, friends and Home users from plex.tv, each list on its own", async () => {
+      mockPrisma.systemConfig.findUniqueOrThrow.mockResolvedValue({ plexClientId: "client-id" });
+      mockAxiosGet.mockImplementation(async (url: string) => {
+        if (url.endsWith("/api/v2/user")) return { data: { id: 99, username: "owner", title: "Owner", thumb: "https://plex.tv/users/o/avatar" } };
+        if (url.endsWith("/api/v2/friends"))
+          return { data: { users: [{ id: 7, username: "bob", friendlyName: "Bob Smith", thumb: "https://plex.tv/users/b/avatar" }, { id: 8, username: "nopic" }] } };
+        throw new Error("home users unavailable");
+      });
+      expect(await getPlexAccountPictures("auth-token")).toEqual([
+        { id: "99", names: ["owner", "Owner"], thumb: "https://plex.tv/users/o/avatar", owner: true },
+        { id: "7", names: ["bob", "Bob Smith"], thumb: "https://plex.tv/users/b/avatar", owner: false },
+      ]);
+      for (const call of mockAxiosGet.mock.calls) {
+        expect(call[0]).toMatch(/^https:\/\/plex\.tv\//);
+        expect(call[1].headers["X-Plex-Token"]).toBe("auth-token");
+      }
     });
   });
 

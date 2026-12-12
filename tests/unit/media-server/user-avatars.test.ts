@@ -7,11 +7,14 @@ const mocks = vi.hoisted(() => ({
   fetchImage: vi.fn(),
   fetchAvatar: vi.fn(),
   createClient: vi.fn(),
+  storedToken: vi.fn(),
+  pictures: vi.fn(),
 }));
 
 vi.mock("@/lib/db", () => ({ prisma: { mediaServer: { findMany: mocks.findMany } } }));
 vi.mock("@/lib/logger", () => ({ logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/media-server/factory", () => ({ createMediaServerClient: mocks.createClient }));
+vi.mock("@/lib/plex/auth", () => ({ getStoredPlexToken: mocks.storedToken, getPlexAccountPictures: mocks.pictures }));
 vi.mock("@/lib/avatars/avatar-proxy", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/avatars/avatar-proxy")>()),
   fetchAvatar: mocks.fetchAvatar,
@@ -35,6 +38,8 @@ describe("getMediaServerUserAvatar", () => {
     });
     mocks.fetchImage.mockResolvedValue({ data: PNG, contentType: "image/png" });
     mocks.fetchAvatar.mockResolvedValue(WEBP);
+    mocks.storedToken.mockResolvedValue(null);
+    mocks.pictures.mockResolvedValue([]);
   });
 
   it("fetches a Jellyfin/Emby user's picture from that server through its own client", async () => {
@@ -122,5 +127,38 @@ describe("getMediaServerUserAvatar", () => {
     await getMediaServerUserAvatar("admin-1", { name: "dave" });
     // Plex is still remembered as failed; only the (cached) Jellyfin list is consulted.
     expect(mocks.listUserAvatars).not.toHaveBeenCalled();
+  });
+
+  it("fills in a Plex user /accounts lists without a picture from plex.tv, by id or any of their names", async () => {
+    mocks.findMany.mockResolvedValue([PLEX]);
+    mocks.listUserAvatars.mockResolvedValue([]);
+    mocks.storedToken.mockResolvedValue("admin-token");
+    mocks.pictures.mockResolvedValue([
+      { id: "999", names: ["owner_login"], thumb: "https://plex.tv/users/o/avatar", owner: true },
+      { id: "7", names: ["bob_login", "Bob Smith"], thumb: "https://plex.tv/users/b/avatar", owner: false },
+    ]);
+    expect(await getMediaServerUserAvatar("admin-1", { name: "Bob Smith" })).toBe(WEBP);
+    expect(mocks.fetchAvatar).toHaveBeenLastCalledWith({ url: new URL("https://plex.tv/users/b/avatar"), pinnedOrigin: null });
+    // The server lists its owner as account 1.
+    expect(await getMediaServerUserAvatar("admin-1", { name: "Owner", serverId: "plex-1", userId: "1" })).toBe(WEBP);
+    expect(mocks.fetchAvatar).toHaveBeenLastCalledWith({ url: new URL("https://plex.tv/users/o/avatar"), pinnedOrigin: null });
+    expect(mocks.pictures).toHaveBeenCalledWith("admin-token");
+  });
+
+  it("keeps the picture the server listed over plex.tv's", async () => {
+    mocks.findMany.mockResolvedValue([PLEX]);
+    mocks.listUserAvatars.mockResolvedValue([{ id: "7", name: "bob", avatar: "https://plex.tv/users/server/avatar" }]);
+    mocks.storedToken.mockResolvedValue("admin-token");
+    mocks.pictures.mockResolvedValue([{ id: "7", names: ["bob"], thumb: "https://plex.tv/users/tv/avatar", owner: false }]);
+    await getMediaServerUserAvatar("admin-1", { name: "bob" });
+    expect(mocks.fetchAvatar).toHaveBeenCalledWith({ url: new URL("https://plex.tv/users/server/avatar"), pinnedOrigin: null });
+  });
+
+  it("does not ask plex.tv for a Jellyfin server", async () => {
+    mocks.findMany.mockResolvedValue([JELLY]);
+    mocks.listUserAvatars.mockResolvedValue([]);
+    mocks.storedToken.mockResolvedValue("admin-token");
+    await getMediaServerUserAvatar("admin-1", { name: "alice" });
+    expect(mocks.pictures).not.toHaveBeenCalled();
   });
 });
