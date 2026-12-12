@@ -143,13 +143,13 @@ async function resolveUserRequests(
         userInfo = {
           seerrUsername: r.username || r.plexUsername || r.jellyfinUsername || r.email,
           plexUsername: r.plexUsername ?? null,
-          avatar: r.avatar ?? null,
+          avatar: r.avatar || null,
         };
       }
       // Adopt identity fields a later requester supplies, so correlation does
       // not depend on which instance or request happened to come first.
       if (userInfo.plexUsername == null && r.plexUsername) userInfo.plexUsername = r.plexUsername;
-      if (userInfo.avatar == null && r.avatar) userInfo.avatar = r.avatar;
+      if (!userInfo.avatar && r.avatar) userInfo.avatar = r.avatar;
       if (mediaUsername == null) mediaUsername = seerrMediaUsername(r);
     }
   }

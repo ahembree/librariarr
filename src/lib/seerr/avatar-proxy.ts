@@ -30,17 +30,26 @@ import { stripTrailingSlashes } from "@/lib/url-normalize";
  * the one that decides where the connection goes.
  */
 
-/** Hosts an absolute avatar URL may name (exact match). */
+/**
+ * Hosts an absolute avatar URL, or a redirect from one, may name (exact match).
+ * Plex sends an account without an uploaded picture to Gravatar with a plex.tv
+ * default, and Gravatar serves a missing picture's default through its image
+ * CDN (`i0.wp.com`–`i3.wp.com`): plex.tv → secure.gravatar.com → i0.wp.com.
+ */
 export const AVATAR_HOSTS: ReadonlySet<string> = new Set([
   "plex.tv",
   "gravatar.com",
   "www.gravatar.com",
   "secure.gravatar.com",
+  "i0.wp.com",
+  "i1.wp.com",
+  "i2.wp.com",
+  "i3.wp.com",
 ]);
 
 export const AVATAR_TIMEOUT_MS = 5_000;
 export const AVATAR_MAX_BYTES = 1024 * 1024;
-export const AVATAR_MAX_REDIRECTS = 2;
+export const AVATAR_MAX_REDIRECTS = 3;
 /** Served avatars are this many pixels square. */
 export const AVATAR_SIZE = 128;
 const MAX_INPUT_PIXELS = 4096 * 4096;
@@ -105,9 +114,12 @@ export interface AvatarSource {
   pinnedOrigin: string | null;
 }
 
-/** A path segment that is `.` or `..`, literally or percent-encoded. */
+/** A path segment that is `.` or `..` (literally or percent-encoded), or an encoded `/` or `\\`. */
 function hasDotSegment(path: string): boolean {
   const pathOnly = path.split(/[?#]/, 1)[0];
+  // An encoded slash or backslash hides a segment boundary from this check,
+  // and a proxy in front of the instance may decode it.
+  if (/%2f|%5c/i.test(pathOnly)) return true;
   return pathOnly.split("/").some((seg) => {
     const s = seg.toLowerCase().replace(/%2e/g, ".");
     return s === "." || s === "..";

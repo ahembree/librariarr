@@ -12,6 +12,8 @@ const { mockPrisma, mockWalk, mockAppCache, mockLogger } = vi.hoisted(() => ({
     getOrSet: vi.fn(<T>(_k: string, compute: () => Promise<T>) => compute()),
     invalidate: vi.fn(),
     invalidatePrefix: vi.fn(),
+    get: vi.fn(),
+    set: vi.fn(),
   },
   mockLogger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
@@ -31,6 +33,7 @@ import {
   completedPlaysByDedupKey,
   getSeerrRequestStats,
   invalidateSeerrCaches,
+  USER_AVATAR_CACHE_PREFIX,
   USER_REQUESTS_CACHE_PREFIX,
 } from "@/lib/seerr/request-stats";
 
@@ -92,10 +95,12 @@ describe("completedPlaysByDedupKey", () => {
 });
 
 describe("invalidateSeerrCaches", () => {
-  it("drops the stats, drill-down and health caches", () => {
+  it("drops the stats, drill-down, avatar and health caches", () => {
     invalidateSeerrCaches();
     expect(mockAppCache.invalidate).toHaveBeenCalledWith("seerr-request-stats");
     expect(mockAppCache.invalidatePrefix).toHaveBeenCalledWith(USER_REQUESTS_CACHE_PREFIX);
+    expect(mockAppCache.invalidatePrefix).toHaveBeenCalledWith(USER_AVATAR_CACHE_PREFIX);
+    expect(mockAppCache.invalidate).toHaveBeenCalledWith("seerr-avatar-sources");
     // The health route's one key (single admin), not a per-user prefix.
     expect(mockAppCache.invalidate).toHaveBeenCalledWith("integrations:health");
     expect(mockAppCache.invalidatePrefix).not.toHaveBeenCalledWith("integrations:health:");

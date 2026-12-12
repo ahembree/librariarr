@@ -59,6 +59,43 @@ describe("getSeerrUserAvatar", () => {
     expect(mocks.fetchAvatar).not.toHaveBeenCalled();
   });
 
+  it("answers null, cached, when the lookup throws", async () => {
+    mocks.getSeerrRequestStats.mockRejectedValue(new Error("database unavailable"));
+    expect(await getSeerrUserAvatar("admin-1", "alice")).toBeNull();
+    expect(await getSeerrUserAvatar("admin-1", "alice")).toBeNull();
+    expect(mocks.getSeerrRequestStats).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not cache a failure that ends after the Seerr caches were dropped", async () => {
+    const { invalidateSeerrCaches } = await import("@/lib/seerr/request-stats");
+    mocks.getSeerrRequestStats.mockResolvedValue(statsWith("/avatarproxy/alice"));
+    let finish!: (v: Buffer | null) => void;
+    mocks.fetchAvatar.mockReturnValueOnce(new Promise((r) => (finish = r)));
+    const pending = getSeerrUserAvatar("admin-1", "alice");
+    await vi.waitFor(() => expect(mocks.fetchAvatar).toHaveBeenCalledTimes(1));
+    invalidateSeerrCaches();
+    finish(null);
+    expect(await pending).toBeNull();
+    expect(await getSeerrUserAvatar("admin-1", "alice")).toBe(WEBP);
+    expect(mocks.fetchAvatar).toHaveBeenCalledTimes(2);
+  });
+
+  it("fetches again once a cached failure is ten minutes old", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      mocks.getSeerrRequestStats.mockResolvedValue(statsWith("/avatarproxy/alice"));
+      mocks.fetchAvatar.mockResolvedValueOnce(null);
+      expect(await getSeerrUserAvatar("admin-1", "alice")).toBeNull();
+      vi.setSystemTime(Date.now() + 5 * 60_000);
+      expect(await getSeerrUserAvatar("admin-1", "alice")).toBeNull();
+      vi.setSystemTime(Date.now() + 6 * 60_000);
+      expect(await getSeerrUserAvatar("admin-1", "alice")).toBe(WEBP);
+      expect(mocks.fetchAvatar).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("caches a fetched avatar and, for a while, a failure", async () => {
     mocks.getSeerrRequestStats.mockResolvedValue(statsWith("/avatarproxy/alice"));
     await getSeerrUserAvatar("admin-1", "alice");

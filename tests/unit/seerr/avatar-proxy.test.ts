@@ -27,6 +27,7 @@ import {
   toAvatarWebp,
   fetchAvatar,
   AVATAR_MAX_BYTES,
+  AVATAR_MAX_REDIRECTS,
   AVATAR_SIZE,
 } from "@/lib/seerr/avatar-proxy";
 
@@ -108,12 +109,16 @@ describe("resolveAvatarSource", () => {
     expect(source?.url.href).toBe("https://plex.tv/users/abc/avatar?c=1");
     expect(source?.pinnedOrigin).toBeNull();
     expect(resolveAvatarSource("https://www.gravatar.com/avatar/abc", internal)).not.toBeNull();
+    // Gravatar serves a missing picture's default through its image CDN.
+    expect(resolveAvatarSource("https://i0.wp.com/plex.tv/avatars/EB9F9F/30/3/80?ssl=1", internal)).not.toBeNull();
   });
 
   it.each([
     ["a protocol-relative path", "//evil.example/x.png"],
     ["a dot segment", "/../admin"],
     ["an encoded dot segment", "/avatarproxy/%2e%2e/%2E%2E/x"],
+    ["an encoded slash", "/..%2f..%2fadmin/logo.png"],
+    ["an encoded backslash", "/avatarproxy%5C..%5Cadmin"],
     ["a dot segment on the instance's own URL", "http://192.168.1.20:5055/a/%2e%2e/x"],
     ["a backslash", "/\\evil.example/x"],
     ["a control character", "/avatar\nproxy"],
@@ -242,7 +247,7 @@ describe("fetchAvatar", () => {
   it("stops after the redirect limit", async () => {
     hits.length = 0;
     expect(await fetchAvatar(pinned("/loop"))).toBeNull();
-    expect(hits.length).toBe(3);
+    expect(hits.length).toBe(AVATAR_MAX_REDIRECTS + 1);
   });
 
   it.each(["/svg-as-png", "/huge", "/not-found"])("returns null for %s", async (path) => {

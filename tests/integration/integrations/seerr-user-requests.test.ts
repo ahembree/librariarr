@@ -634,6 +634,27 @@ describe("GET /api/seerr/users/[userKey]/requests", () => {
     expect(detailLookupUrls).toEqual(["http://up:5055"]);
   });
 
+  it("adopts a later request's avatar when the first one reports an empty avatar", async () => {
+    const user = await createTestUser();
+    await createTestSeerrInstance(user.id);
+    setMockSession({ userId: user.id, isLoggedIn: true });
+    const first = makeRequest(1, "movie", { id: 1, username: "alice", plexUsername: "alice" }, { tmdbId: 100 });
+    const later = makeRequest(2, "movie", { id: 1, username: "alice", plexUsername: "alice" }, { tmdbId: 101 });
+    mockGetRequests.mockResolvedValue({
+      pageInfo: { page: 1, pages: 1, results: 2 },
+      results: [
+        { ...first, requestedBy: { ...first.requestedBy, avatar: "" } },
+        { ...later, requestedBy: { ...later.requestedBy, avatar: "/avatarproxy/alice" } },
+      ],
+    });
+
+    const body = await expectJson<{ user: { avatar: string | null } }>(
+      await callRouteWithParams(GET, { userKey: "alice" }),
+      200,
+    );
+    expect(body.user.avatar).toBe("/avatarproxy/alice");
+  });
+
   it("links each request to its media page on the instance it came from, preferring the external URL", async () => {
     const user = await createTestUser();
     await createTestSeerrInstance(user.id, {

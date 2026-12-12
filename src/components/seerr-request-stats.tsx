@@ -321,8 +321,11 @@ export function SeerrRequestStats({
     : undefined;
 
   const searchable = !!data?.configured && data.users.length > 1;
+  // The view toggle shows whenever there is anyone to list: a saved table view
+  // must stay switchable even once a single requester is left.
+  const hasUsers = !!data?.configured && data.users.length > 0;
   const controls =
-    data?.configured && (data.partial || searchable) ? (
+    data?.configured && (data.partial || hasUsers) ? (
       <>
         {data.partial && (
           <span
@@ -349,7 +352,7 @@ export function SeerrRequestStats({
             </SelectContent>
           </Select>
         )}
-        {searchable && (
+        {hasUsers && (
           <SegmentedToggle
             value={showAll ? "table" : "list"}
             onChange={(next) => updateChoices({ view: next === "table" ? "table" : undefined })}
@@ -468,7 +471,7 @@ export function SeerrRequestStats({
   if (showAll) {
     const head = (column: SortColumn, label: React.ReactNode, align: "left" | "right" = "right", className?: string) => (
       <TableHead
-        className={cn("h-9 font-mono text-[10px] font-normal uppercase tracking-[0.04em] text-faint", align === "right" && "text-right", className)}
+        className={cn("eyebrow h-9 text-[10px]! font-normal! tracking-[0.04em]!", align === "right" && "text-right", className)}
         aria-sort={sortAria(sortColumn === column, sortDir)}
       >
         <SortableHeader column={column} sortColumn={sortColumn} sortDir={sortDir} align={align} onClick={() => toggleSort(column)}>

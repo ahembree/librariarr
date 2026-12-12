@@ -70,6 +70,32 @@ const STATS_CACHE_KEY = "seerr-request-stats";
 export const USER_REQUESTS_CACHE_PREFIX = "seerr-user-requests:";
 /** Each requester's proxied avatar (`/api/seerr/users/[userKey]/avatar`) caches under this prefix. */
 export const USER_AVATAR_CACHE_PREFIX = "seerr-avatar:";
+const AVATAR_SOURCES_CACHE_KEY = "seerr-avatar-sources";
+const AVATAR_SOURCES_TTL_MS = 60 * 60_000;
+
+export interface SeerrAvatarSource {
+  avatar: string;
+  instanceId: string;
+}
+
+/**
+ * Where each requester's avatar comes from, as the last stats computations
+ * found it. Kept apart from the stats (one entry, an hour, merged across
+ * computations, partial ones included) so an avatar request does not have to
+ * recompute the whole stats — which a partial result, never cached, would make
+ * it do every time.
+ */
+export function getSeerrAvatarSource(userKey: string): SeerrAvatarSource | undefined {
+  return appCache.get<Map<string, SeerrAvatarSource>>(AVATAR_SOURCES_CACHE_KEY)?.get(userKey);
+}
+
+function rememberAvatarSources(users: SeerrUserRequestStats[]): void {
+  const sources = new Map(appCache.get<Map<string, SeerrAvatarSource>>(AVATAR_SOURCES_CACHE_KEY) ?? []);
+  for (const u of users) {
+    if (u.avatar && u.avatarInstanceId) sources.set(u.userKey, { avatar: u.avatar, instanceId: u.avatarInstanceId });
+  }
+  appCache.set(AVATAR_SOURCES_CACHE_KEY, sources, AVATAR_SOURCES_TTL_MS);
+}
 
 interface SeerrUserRequestStats {
   /** Stable identity key — see `seerrRequesterKey`. */
@@ -147,6 +173,7 @@ export function invalidateSeerrCaches(): void {
   appCache.invalidate(STATS_CACHE_KEY);
   appCache.invalidatePrefix(USER_REQUESTS_CACHE_PREFIX);
   appCache.invalidatePrefix(USER_AVATAR_CACHE_PREFIX);
+  appCache.invalidate(AVATAR_SOURCES_CACHE_KEY);
   appCache.invalidate(INTEGRATIONS_HEALTH_CACHE_KEY);
   invalidateSeerrMetadataCache();
 }
@@ -314,6 +341,7 @@ async function computeSeerrRequestStats(
   }
 
   users.sort((a, b) => b.requestCount - a.requestCount || a.seerrUsername.localeCompare(b.seerrUsername));
+  rememberAvatarSources(users);
 
   const totals = users.reduce(
     (acc, u) => {

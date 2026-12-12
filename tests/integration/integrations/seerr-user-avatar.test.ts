@@ -19,12 +19,13 @@ vi.mock("@/lib/logger", () => ({
 
 // What each instance (keyed by its configured URL) reports as alice's avatar.
 const avatars = vi.hoisted(() => new Map<string, string | undefined>());
+const walks = vi.hoisted(() => ({ count: 0 }));
 
 vi.mock("@/lib/seerr/seerr-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/seerr/seerr-client")>()),
   SeerrClient: vi.fn().mockImplementation(function (url: string) {
     return {
-      getRequests: vi.fn().mockResolvedValue({
+      getRequests: vi.fn().mockImplementation(async () => (walks.count++, {
         pageInfo: { page: 1, pages: 1, results: 1 },
         results: [
           {
@@ -42,7 +43,7 @@ vi.mock("@/lib/seerr/seerr-client", async (importOriginal) => ({
             rootFolder: "/",
           },
         ],
-      }),
+      })),
     };
   }),
 }));
@@ -119,6 +120,7 @@ describe("GET /api/seerr/users/[userKey]/avatar", () => {
     avatars.clear();
     seerrHits.length = 0;
     otherHits.length = 0;
+    walks.count = 0;
   });
 
   it("returns 401 without a session", async () => {
@@ -186,6 +188,17 @@ describe("GET /api/seerr/users/[userKey]/avatar", () => {
     await setup("/avatarproxy/alice", { enabled: false });
     await expectJson(await get(), 404);
     expect(seerrHits).toEqual([]);
+  });
+
+  it("does not walk Seerr again for an avatar once the stats recorded where it comes from", async () => {
+    await setup("/avatarproxy/alice");
+    expect((await get()).status).toBe(200);
+    expect(walks.count).toBe(1);
+    // The stats' own 60 s cache and the avatar's have both gone.
+    appCache.invalidate("seerr-request-stats");
+    appCache.invalidatePrefix("seerr-avatar:");
+    expect((await get()).status).toBe(200);
+    expect(walks.count).toBe(1);
   });
 
   it("drops cached avatars when Seerr instances change", async () => {
