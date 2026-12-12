@@ -634,6 +634,41 @@ describe("GET /api/seerr/users/[userKey]/requests", () => {
     expect(detailLookupUrls).toEqual(["http://up:5055"]);
   });
 
+  it("links each request to its media page on the instance it came from, preferring the external URL", async () => {
+    const user = await createTestUser();
+    await createTestSeerrInstance(user.id, {
+      name: "A",
+      url: "http://seerr-a:5055",
+      externalUrl: "https://requests.example.com/",
+    });
+    await createTestSeerrInstance(user.id, { name: "B", url: "http://seerr-b:5055" });
+    setMockSession({ userId: user.id, isLoggedIn: true });
+
+    mockGetRequests
+      .mockResolvedValueOnce({
+        pageInfo: { page: 1, pages: 1, results: 1 },
+        results: [makeRequest(1, "movie", { id: 1, username: "alice", plexUsername: "alice" }, { tmdbId: 603 })],
+      })
+      .mockResolvedValueOnce({
+        pageInfo: { page: 1, pages: 1, results: 2 },
+        results: [
+          makeRequest(2, "tv", { id: 1, username: "alice", plexUsername: "alice" }, { tmdbId: 1399, tvdbId: 121361 }),
+          makeRequest(3, "tv", { id: 1, username: "alice", plexUsername: "alice" }, { tmdbId: 0, tvdbId: 81189 }),
+        ],
+      });
+
+    const body = await expectJson<{ requests: { seerrId: number; seerrUrl: string | null }[] }>(
+      await callRouteWithParams(GET, { userKey: "alice" }),
+      200
+    );
+
+    const urlOf = (id: number) => body.requests.find((r) => r.seerrId === id)?.seerrUrl;
+    expect(urlOf(1)).toBe("https://requests.example.com/movie/603");
+    expect(urlOf(2)).toBe("http://seerr-b:5055/tv/1399");
+    // No TMDB id: Seerr has no page to open.
+    expect(urlOf(3)).toBeNull();
+  });
+
   it("accepts a userKey containing '%' (Next has already decoded the param)", async () => {
     const user = await createTestUser();
     await createTestSeerrInstance(user.id);

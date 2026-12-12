@@ -75,7 +75,9 @@ Click any user row to open a dialog with their full request history. Each entry 
 
 Clicking a request that's in your library navigates to the corresponding library page (`/library/movies/[id]` for movies, `/library/series/show/[id]` for series). Requests for media that aren't in your library are shown but not clickable.
 
-The dialog supports filtering (All / Movies / Series / Watched / In progress) and free-text title search.
+Every request also has an **Open in Seerr** button that opens the title's page on the Seerr instance the request came from, in a new tab. It uses the instance's **External URL** when one is set, and its URL otherwise. A request Seerr holds no TMDB id for has no button, since Seerr's pages are keyed by TMDB id.
+
+The dialog supports filtering (All / Movies / Series / Watched / In progress / Not in library) and free-text title search.
 
 ### Watch correlation
 

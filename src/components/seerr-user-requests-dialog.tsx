@@ -10,6 +10,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import {
   Tooltip,
   TooltipContent,
@@ -27,6 +28,7 @@ import {
   Search,
   Loader2,
   ArrowUpRight,
+  ExternalLink,
   Inbox,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -48,6 +50,8 @@ interface ResolvedRequest {
   title: string;
   year: number | null;
   posterUrl: string | null;
+  /** The request's media page on its Seerr instance, or null without a TMDB id. */
+  seerrUrl: string | null;
   mediaItem: { id: string; route: "movie" | "show" } | null;
   /** Library show identity for a TV request in the library. */
   seriesKey: string | null;
@@ -516,7 +520,29 @@ function RequestRow({ req, onClose }: { req: ResolvedRequest; onClose: () => voi
     </>
   );
 
-  const baseClasses = "group flex items-center gap-3 rounded-md px-2 py-1.5 transition-colors";
+  const baseClasses = "group flex min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-1.5 transition-colors";
+
+  // A sibling of the row's own link, never inside it (no <a> in an <a>).
+  const seerrButton = req.seerrUrl ? (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground" asChild>
+          <a
+            href={req.seerrUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Open ${req.title} in Seerr`}
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="top">Open in Seerr</TooltipContent>
+    </Tooltip>
+  ) : (
+    // Keeps the status column aligned with the rows that have a link.
+    <span className="w-8 shrink-0" aria-hidden />
+  );
 
   if (isClickable && req.mediaItem) {
     const href =
@@ -524,7 +550,7 @@ function RequestRow({ req, onClose }: { req: ResolvedRequest; onClose: () => voi
         ? `/library/movies/${req.mediaItem.id}`
         : `/library/series/show/${req.mediaItem.id}`;
     return (
-      <li>
+      <li className="flex items-center gap-1">
         <Link
           href={href}
           onClick={onClose}
@@ -535,12 +561,14 @@ function RequestRow({ req, onClose }: { req: ResolvedRequest; onClose: () => voi
         >
           {inner}
         </Link>
+        {seerrButton}
       </li>
     );
   }
   return (
-    <li>
+    <li className="flex items-center gap-1">
       <div className={baseClasses}>{inner}</div>
+      {seerrButton}
     </li>
   );
 }

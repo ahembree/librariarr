@@ -15,6 +15,7 @@ import {
 import { USER_REQUESTS_CACHE_PREFIX, completedPlaysByDedupKey } from "@/lib/seerr/request-stats";
 import { appCache } from "@/lib/cache/memory-cache";
 import { logger } from "@/lib/logger";
+import { stripTrailingSlashes } from "@/lib/url-normalize";
 
 const CACHE_TTL_MS = 60_000;
 
@@ -31,6 +32,8 @@ interface ResolvedRequest {
   title: string;
   year: number | null;
   posterUrl: string | null;
+  /** The request's media page on its Seerr instance (browser-facing URL), or null without a TMDB id. */
+  seerrUrl: string | null;
   mediaItem: { id: string; route: "movie" | "show" } | null;
   /** Library show identity for a TV request (null for movies / shows not in the library). */
   seriesKey: string | null;
@@ -92,6 +95,15 @@ async function resolveUserRequests(
   // Clients for instances whose walk succeeded — title/poster lookups for
   // requests not in the library go to the instance the request came from.
   const clients = new Map<string, SeerrClient>();
+  // The browser follows these links, so prefer the browser-facing URL (as
+  // seerr-info does). Seerr's media pages are keyed by TMDB id.
+  const linkBases = new Map(
+    instances.map((inst) => [inst.id, stripTrailingSlashes(inst.externalUrl || inst.url || "")]),
+  );
+  const seerrUrlFor = (instanceId: string, type: "movie" | "tv", tmdb: number): string | null => {
+    const base = linkBases.get(instanceId);
+    return base && tmdb > 0 ? `${base}/${type}/${tmdb}` : null;
+  };
 
   // Walked at once and failing fast, like the stats card this drills into (see
   // computeSeerrRequestStats): a dead instance costs one timeout, not its
@@ -320,6 +332,7 @@ async function resolveUserRequests(
         title: local?.title ?? fallback?.title ?? (tmdb > 0 ? `Movie (TMDB ${tmdb})` : "Movie"),
         year: local?.year ?? fallback?.year ?? null,
         posterUrl: local ? `/api/media/${local.id}/image` : fallback?.posterUrl ?? null,
+        seerrUrl: seerrUrlFor(instanceId, "movie", tmdb),
         mediaItem: local ? { id: local.id, route: "movie" } : null,
         seriesKey: null,
         watch: {
@@ -356,6 +369,7 @@ async function resolveUserRequests(
         posterUrl: local?.representativeEpisodeId
           ? `/api/media/${local.representativeEpisodeId}/image?type=parent`
           : fallback?.posterUrl ?? null,
+        seerrUrl: seerrUrlFor(instanceId, "tv", tmdb),
         mediaItem: local?.representativeEpisodeId
           ? { id: local.representativeEpisodeId, route: "show" }
           : null,
