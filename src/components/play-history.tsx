@@ -748,8 +748,11 @@ function PlayRow({ row, currentEpisode, singleItem, multiServer, card }: PlayRow
     return (
       <li className="rounded-lg bg-muted/50 px-3 py-2 text-sm transition-colors hover:bg-muted/70">
         {episode}
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0 space-y-0.5">
+        {/* Wraps: the timestamp can't shrink, so in a narrow column it drops
+            below the user instead of squeezing the name to a character or two.
+            The basis is the room the user/device block needs beside it. */}
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <div className="min-w-0 flex-1 basis-48 space-y-0.5">
             <span className="flex min-w-0 items-center gap-1.5 font-medium">
               <UserAvatar name={row.serverUsername} src={mediaServerAvatarUrl(row.serverUsername, row.server.id)} size="sm" />
               <span className="truncate">{row.serverUsername}</span>
