@@ -1,18 +1,11 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { withSession } from "@/lib/auth/with-session";
+import { avatarResponse } from "@/lib/avatars/avatar-response";
 import { getSeerrUserAvatar } from "@/lib/seerr/user-avatar";
-
-// What an image the app serves may do if opened on its own: nothing.
-const IMAGE_HEADERS = {
-  "X-Content-Type-Options": "nosniff",
-  "Content-Security-Policy": "default-src 'none'; sandbox",
-  "Cache-Control": "private, max-age=3600",
-};
 
 /**
  * A Seerr requester's avatar, fetched and re-encoded on the server
- * (`src/lib/seerr/avatar-proxy.ts`). Every failure answers the same 404, so
- * the route says nothing about what the address it tried holds.
+ * (`src/lib/avatars/avatar-proxy.ts`). Every failure answers the same 404.
  */
 export const GET = withSession(async (
   session,
@@ -21,14 +14,5 @@ export const GET = withSession(async (
 ) => {
   // Already decoded by Next.js (see the sibling requests route).
   const { userKey } = await params;
-  const data = await getSeerrUserAvatar(session.userId, userKey);
-  if (!data) {
-    return NextResponse.json(
-      { error: "Not found" },
-      { status: 404, headers: { ...IMAGE_HEADERS, "Cache-Control": "private, max-age=600" } },
-    );
-  }
-  return new NextResponse(new Uint8Array(data), {
-    headers: { ...IMAGE_HEADERS, "Content-Type": "image/webp", "Content-Disposition": "inline" },
-  });
+  return avatarResponse(await getSeerrUserAvatar(session.userId, userKey));
 });

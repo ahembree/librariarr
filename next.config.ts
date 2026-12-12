@@ -60,6 +60,8 @@ const nextConfig: NextConfig = {
         "/api/v1/media/:id/image",
         "/api/tools/sessions/image",
         "/api/seerr/users/:userKey/avatar",
+        "/api/servers/user-avatar",
+        "/api/auth/me/avatar",
       ].map((source) => ({
         source,
         headers: [{ key: "Content-Security-Policy", value: "default-src 'none'; sandbox" }],

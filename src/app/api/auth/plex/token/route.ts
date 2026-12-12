@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { invalidateAccountAvatar } from "@/lib/plex/account-avatar";
 import { getPlexUser } from "@/lib/plex/auth";
 import { prisma } from "@/lib/db";
 import { rotateSession } from "@/lib/auth/session";
@@ -72,6 +73,8 @@ export const POST = withAuditRequest(async function POST(request: NextRequest) {
           username: plexUser.username,
         },
       });
+      // The account's picture may have changed with it.
+      invalidateAccountAvatar();
 
       attempt.succeeded();
 

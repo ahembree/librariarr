@@ -13,8 +13,9 @@ const SIZES = {
 /**
  * A user's picture, or their initial in a circle coloured by their name when
  * there is none or it fails to load. Decorative: the name is always written
- * beside it. `src` must be one of the app's own routes (the page CSP allows no
- * third-party images) — e.g. `seerrAvatarUrl`.
+ * beside it. `src` is one of the app's own avatar proxies (`seerrAvatarUrl`,
+ * `mediaServerAvatarUrl`), never a third-party URL: the proxies keep viewers'
+ * addresses from Plex and Gravatar and reach pictures on internal hosts.
  */
 export function UserAvatar({
   name,
@@ -53,6 +54,17 @@ export function UserAvatar({
       )}
     </span>
   );
+}
+
+/**
+ * The app's proxied copy of a media-server user's avatar (`/api/servers/user-avatar`),
+ * named as plays and sessions name them; `serverId` limits it to that server.
+ */
+export function mediaServerAvatarUrl(name: string, serverId?: string | null): string | null {
+  if (!name) return null;
+  const params = new URLSearchParams({ name });
+  if (serverId) params.set("serverId", serverId);
+  return `/api/servers/user-avatar?${params}`;
 }
 
 /** The app's proxied copy of a Seerr requester's avatar (`/api/seerr/users/[userKey]/avatar`). */

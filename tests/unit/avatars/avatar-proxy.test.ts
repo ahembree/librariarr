@@ -29,7 +29,7 @@ import {
   AVATAR_MAX_BYTES,
   AVATAR_MAX_REDIRECTS,
   AVATAR_SIZE,
-} from "@/lib/seerr/avatar-proxy";
+} from "@/lib/avatars/avatar-proxy";
 
 const SVG = Buffer.from('<?xml version="1.0"?><!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]><svg xmlns="http://www.w3.org/2000/svg">&e;</svg>');
 let PNG: Buffer;

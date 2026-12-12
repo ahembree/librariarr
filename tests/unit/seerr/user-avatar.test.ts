@@ -12,8 +12,8 @@ vi.mock("@/lib/seerr/request-stats", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/seerr/request-stats")>()),
   getSeerrRequestStats: mocks.getSeerrRequestStats,
 }));
-vi.mock("@/lib/seerr/avatar-proxy", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/seerr/avatar-proxy")>()),
+vi.mock("@/lib/avatars/avatar-proxy", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/avatars/avatar-proxy")>()),
   fetchAvatar: mocks.fetchAvatar,
 }));
 

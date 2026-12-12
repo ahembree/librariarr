@@ -6,12 +6,15 @@ import sharp from "sharp";
 import { stripTrailingSlashes } from "@/lib/url-normalize";
 
 /**
- * Fetches a Seerr user's avatar on the server so the browser never loads a
- * third-party image (the page CSP's `img-src` stays as it is, and viewers' IP
- * addresses are not sent to Plex or Gravatar).
+ * Fetches a user's avatar on the server so the browser never loads a
+ * third-party image: viewers' IP addresses are not sent to Plex or Gravatar,
+ * and an avatar on an internal or plain-http address still shows. Used for
+ * Seerr requesters (`src/lib/seerr/user-avatar.ts`), media-server users
+ * (`src/lib/media-server/user-avatars.ts`) and the admin's Plex account.
  *
- * The avatar address comes from Seerr's request data, so it is untrusted: a
- * misconfigured or compromised instance can return any URL. Two paths only:
+ * The avatar address comes from another system's data, so it is untrusted: a
+ * misconfigured or compromised instance can return any URL. For a Seerr
+ * avatar, two paths only:
  *
  * - **The Seerr instance itself** — a path, or a URL on the instance's own URL
  *   or External URL origin, is fetched from the instance's configured `url`
@@ -124,6 +127,21 @@ function hasDotSegment(path: string): boolean {
     const s = seg.toLowerCase().replace(/%2e/g, ".");
     return s === "." || s === "..";
   });
+}
+
+/**
+ * A path that may be requested from a server the app already talks to: rooted,
+ * not protocol-relative, no dot segments or encoded separators, no backslashes
+ * or control characters. Such a path cannot leave the server it is joined to.
+ */
+export function isSafeServerPath(path: string): boolean {
+  return (
+    path.length <= MAX_AVATAR_URL_LENGTH &&
+    path.startsWith("/") &&
+    !path.startsWith("//") &&
+    !/[\u0000-\u001f\u007f\\]/.test(path) &&
+    !hasDotSegment(path)
+  );
 }
 
 function parseHttpUrl(value: string | null | undefined): URL | null {

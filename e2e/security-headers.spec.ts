@@ -75,6 +75,8 @@ test.describe("security headers", () => {
     "/api/v1/media/some-id/image",
     "/api/tools/sessions/image?serverId=x&path=/a",
     "/api/seerr/users/alice/avatar",
+    "/api/servers/user-avatar?name=alice",
+    "/api/auth/me/avatar",
   ]) {
     test(`${path.split("?")[0]} is served under a policy that runs nothing`, async ({ request }) => {
       const res = await request.get(path);

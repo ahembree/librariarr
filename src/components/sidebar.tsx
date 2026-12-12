@@ -164,9 +164,22 @@ function UserChip({
   withTooltip?: boolean;
 }) {
   const initial = (user?.username?.trim()?.[0] ?? "A").toUpperCase();
+  // The admin's Plex account picture, through the app's own proxy; the
+  // initial stays when there is none (password or SSO sign-in) or it fails.
+  const [pictureFailed, setPictureFailed] = useState(false);
   const avatar = (
-    <span className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-lg bg-[linear-gradient(135deg,var(--brand-bright),var(--brand))] font-display text-[13px] font-semibold text-on-brand">
+    <span className="relative grid h-[30px] w-[30px] shrink-0 place-items-center overflow-hidden rounded-lg bg-[linear-gradient(135deg,var(--brand-bright),var(--brand))] font-display text-[13px] font-semibold text-on-brand">
       {initial}
+      {user && !pictureFailed && (
+        // eslint-disable-next-line @next/next/no-img-element -- a tiny same-origin WebP; next/image adds nothing here
+        <img
+          src="/api/auth/me/avatar"
+          alt=""
+          decoding="async"
+          className="absolute inset-0 h-full w-full object-cover"
+          onError={() => setPictureFailed(true)}
+        />
+      )}
     </span>
   );
 

@@ -620,6 +620,15 @@ export abstract class JellyfinCompatClient implements MediaServerClient {
       .filter((n): n is string => typeof n === "string" && n.length > 0);
   }
 
+  async listUserAvatars(): Promise<Array<{ name: string; avatar: string }>> {
+    const res = await this.client.get<Array<{ Name?: string; Id?: string; PrimaryImageTag?: string }>>("/Users");
+    return (res.data ?? []).flatMap((u) =>
+      u.Name && u.Id && u.PrimaryImageTag && /^[A-Za-z0-9-]+$/.test(u.Id)
+        ? [{ name: u.Name, avatar: `/Users/${u.Id}/Images/Primary?tag=${encodeURIComponent(u.PrimaryImageTag)}` }]
+        : [],
+    );
+  }
+
   async terminateSession(sessionId: string, reason?: string): Promise<void> {
     // Unlike Plex's terminate endpoint, stopping playback on Jellyfin/Emby
     // carries no reason — the stream just dies. Push the configured message to

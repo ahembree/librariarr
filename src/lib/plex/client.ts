@@ -346,6 +346,16 @@ export class PlexClient implements MediaServerClient {
    * can't be the source here. Account id 0 is Plex's "anonymous/local" pseudo
    * account with a blank name — the empty-name filter drops it.
    */
+  async listUserAvatars(): Promise<Array<{ name: string; avatar: string }>> {
+    const response = await this.client.get("/accounts");
+    const accounts: Array<{ name?: unknown; thumb?: unknown }> = response.data?.MediaContainer?.Account ?? [];
+    return accounts.flatMap((a) =>
+      typeof a.name === "string" && a.name && typeof a.thumb === "string" && a.thumb
+        ? [{ name: a.name, avatar: a.thumb }]
+        : [],
+    );
+  }
+
   async listUsernames(): Promise<string[]> {
     const accounts = await this.getAccounts();
     return Array.from(accounts.values()).filter(
