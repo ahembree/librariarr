@@ -1,11 +1,8 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
 import { ColorChip } from "@/components/color-chip";
-import { ExternalLink } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { QualityChip } from "@/components/quality-chips";
-import { INTEGRATION_APP_STYLES } from "@/lib/theme/integration-colors";
+import { IntegrationCard, IntegrationFact } from "@/components/integration-card";
 
 interface SeerrRequestSummary {
   id: number;
@@ -32,8 +29,6 @@ export interface SeerrMatch {
 export interface SeerrInfoResponse {
   matches: SeerrMatch[];
 }
-
-const SEERR_TYPE_STYLE = INTEGRATION_APP_STYLES.seerr;
 
 const STATUS_TONES = {
   amber: "border-amber/25 bg-amber-dim text-amber",
@@ -94,15 +89,6 @@ function earliestDate(requests: SeerrRequestSummary[]): string | null {
   return earliest;
 }
 
-function SeerrDetailRow({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 border-b border-border/30 py-1.5 last:border-0">
-      <span className="text-xs uppercase tracking-wide text-muted-foreground">{label}</span>
-      <span className="truncate text-right text-sm font-medium">{value}</span>
-    </div>
-  );
-}
-
 export function SeerrInstanceCard({ match }: { match: SeerrMatch }) {
   const requesters = summarizeRequesters(match.requests);
   const firstRequested = earliestDate(match.requests);
@@ -123,77 +109,41 @@ export function SeerrInstanceCard({ match }: { match: SeerrMatch }) {
   const mediaStatus4kStyle = match.mediaStatus4k != null ? MEDIA_STATUS_STYLES[match.mediaStatus4k] : null;
 
   return (
-    <div className="rounded-xl border border-white/6 bg-muted/30 p-5 shadow-[inset_0_1px_0_oklch(1_0_0/3%)] space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", SEERR_TYPE_STYLE.dot)} aria-hidden />
-          <p className="truncate text-sm font-semibold">{match.instanceName}</p>
-        </div>
-        {match.seerrUrl && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            asChild
-            title="Open in Seerr"
-            className="-mr-1.5 shrink-0 text-muted-foreground hover:text-foreground"
-          >
-            <a
-              href={match.seerrUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`Open ${match.instanceName} in Seerr`}
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-            </a>
-          </Button>
-        )}
-      </div>
-
-      <div className="text-sm">
-        {mediaStatusStyle && (
-          <SeerrDetailRow
-            label="Media Status"
-            value={<ColorChip className={cn("text-[10px] font-medium", mediaStatusStyle.classes)}>{mediaStatusStyle.label}</ColorChip>}
-          />
-        )}
-        {mediaStatus4kStyle && (
-          <SeerrDetailRow
-            label="4K Media Status"
-            value={<ColorChip className={cn("text-[10px] font-medium", mediaStatus4kStyle.classes)}>{mediaStatus4kStyle.label}</ColorChip>}
-          />
-        )}
-        {(requestStatusStyle || has4k) && (
-          <SeerrDetailRow
-            label="Request Status"
-            value={
-              <span className="flex items-center justify-end gap-1.5">
-                {requestStatusStyle && (
-                  <ColorChip className={cn("text-[10px] font-medium", requestStatusStyle.classes)}>{requestStatusStyle.label}</ColorChip>
-                )}
-                {has4k && <QualityChip chip={{ category: "resolution", label: "4K" }} title="4K request" />}
-              </span>
-            }
-          />
-        )}
-        <SeerrDetailRow
-          label={requestCount === 1 ? "Request" : "Requests"}
-          value={requestCount}
-        />
-        <SeerrDetailRow
-          label="Requested By"
-          value={<span title={requesters.full}>{requesters.display}</span>}
-        />
-        {firstRequested && (
-          <SeerrDetailRow
-            label={requestCount === 1 ? "Requested" : "First Requested"}
-            value={formatDate(firstRequested)}
-          />
-        )}
-        <SeerrDetailRow
-          label={`${match.matchedVia} ID`}
-          value={<span className="font-mono text-xs text-foreground/80">{match.externalId}</span>}
-        />
-      </div>
-    </div>
+    <IntegrationCard
+      app="seerr"
+      instanceName={match.instanceName}
+      href={match.seerrUrl}
+      status={
+        <>
+          {mediaStatusStyle && (
+            <ColorChip className={mediaStatusStyle.classes} title="Media status">{mediaStatusStyle.label}</ColorChip>
+          )}
+          {mediaStatus4kStyle && (
+            <ColorChip className={mediaStatus4kStyle.classes} title="4K media status">4K {mediaStatus4kStyle.label}</ColorChip>
+          )}
+        </>
+      }
+    >
+      {(requestStatusStyle || has4k) && (
+        <IntegrationFact label="Request">
+          <span className="inline-flex items-center justify-end gap-1.5">
+            {requestStatusStyle && (
+              <ColorChip className={requestStatusStyle.classes}>{requestStatusStyle.label}</ColorChip>
+            )}
+            {has4k && <QualityChip chip={{ category: "resolution", label: "4K" }} title="4K request" />}
+          </span>
+        </IntegrationFact>
+      )}
+      <IntegrationFact label="Requested By">
+        <span title={requesters.full}>{requesters.display}</span>
+      </IntegrationFact>
+      {firstRequested && (
+        <IntegrationFact label={requestCount === 1 ? "Requested" : "First Request"}>{formatDate(firstRequested)}</IntegrationFact>
+      )}
+      {requestCount > 1 && <IntegrationFact label="Requests">{requestCount}</IntegrationFact>}
+      <IntegrationFact label={`${match.matchedVia} ID`}>
+        <span className="font-mono text-xs text-foreground/80">{match.externalId}</span>
+      </IntegrationFact>
+    </IntegrationCard>
   );
 }

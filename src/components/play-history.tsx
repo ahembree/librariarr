@@ -15,7 +15,7 @@ import {
 import { ColorChip } from "@/components/color-chip";
 import { PaginationControls } from "@/components/pagination-controls";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { formatDurationClock, formatWatchedAt } from "@/lib/format";
+import { formatDurationClock, formatRelativeDate, formatWatchedAt } from "@/lib/format";
 import { decisionChipClass, streamDecision } from "@/lib/media/stream-decision";
 import { SERVER_TYPE_STYLES, DEFAULT_SERVER_STYLE } from "@/lib/server-styles";
 import { cn } from "@/lib/utils";
@@ -135,6 +135,12 @@ interface PlayHistoryProps {
    * beneath the per-user aggregate showing the same plays.
    */
   variant?: "section" | "card";
+  /**
+   * With `variant="card"`: head the card with the page's section heading
+   * (`<h2>`, above the card) instead of the card's own small label — for a full
+   * detail page, whose other sections are headed the same way.
+   */
+  sectionHeading?: boolean;
 }
 
 function episodeLabel(row: WatchHistoryRow): string | null {
@@ -697,10 +703,9 @@ interface PlayRowProps {
   singleItem: boolean;
   /** Only worth naming the server when the plays actually span more than one. */
   multiServer: boolean;
-  card: boolean;
 }
 
-function PlayRow({ row, currentEpisode, singleItem, multiServer, card }: PlayRowProps) {
+function PlayRow({ row, currentEpisode, singleItem, multiServer }: PlayRowProps) {
   const label = episodeLabel(row);
   const device = row.deviceName || row.platform;
   // Only an episode has somewhere else to go. A movie's or track's own page is
@@ -711,7 +716,7 @@ function PlayRow({ row, currentEpisode, singleItem, multiServer, card }: PlayRow
   // Scoped to one item: every row names the same thing, so the title would just
   // repeat the page heading on every line. The user leads instead.
   const episode = singleItem ? null : (
-    <div className={card ? "mb-1 flex min-w-0 items-center gap-2" : "flex min-w-0 items-center gap-2 sm:flex-1"}>
+    <div className="flex min-w-0 items-center gap-2">
       {label && (
         <ColorChip className="border-border font-mono text-muted-foreground">{label}</ColorChip>
       )}
@@ -735,75 +740,47 @@ function PlayRow({ row, currentEpisode, singleItem, multiServer, card }: PlayRow
       {row.server.name}
     </ColorChip>
   );
-  const watchedAt = (
-    <span className="font-mono tabular-nums" title={row.watchedAt ?? undefined}>
-      {formatWatchedAt(row.watchedAt)}
-    </span>
-  );
 
-  if (card) {
-    // Card columns are narrow, so the row keeps the shape of the other detail
-    // cards' rows: name on the left with a muted secondary line, one mono
-    // value on the right.
-    return (
-      <li className="rounded-lg bg-muted/50 px-3 py-2 text-sm transition-colors hover:bg-muted/70">
-        {episode}
-        {/* Wraps: the timestamp can't shrink, so in a narrow column it drops
-            below the user instead of squeezing the name to a character or two.
-            The basis is the room the user/device block needs beside it. */}
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <div className="min-w-0 flex-1 basis-48 space-y-0.5">
-            <span className="flex min-w-0 items-center gap-1.5 font-medium">
-              <UserAvatar name={row.serverUsername} src={mediaServerAvatarUrl(row.serverUsername, row.server.id)} size="sm" />
-              {/* Wraps rather than truncates: the card column can be narrower
-                  than a username, and the name is the row's subject. */}
-              <span className="min-w-0 [overflow-wrap:anywhere]">{row.serverUsername}</span>
-            </span>
-            {(device || serverChip) && (
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                {device && (
-                  <span className="flex min-w-0 items-center gap-1" title={device}>
-                    <Monitor className="h-3 w-3 shrink-0" />
-                    <span className="truncate">{device}</span>
-                  </span>
-                )}
-                {serverChip}
-              </div>
-            )}
-            {/* Renders nothing at all for a native row (see PlaybackMeta). */}
-            <PlaybackMeta row={row} />
-          </div>
-          <span className="shrink-0 text-xs text-muted-foreground">{watchedAt}</span>
-        </div>
-      </li>
-    );
-  }
-
+  // One shape for every list: the viewer's avatar, who and on what (under the
+  // episode when the list spans several), and when — relative first, the
+  // exact time beneath it. The when column never shrinks; the middle
+  // truncates instead.
   return (
-    <li className="rounded-lg bg-muted/50 px-3 py-2 text-sm transition-colors hover:bg-muted/70">
-      {/* Stacks below `sm`: the metadata block can't shrink (chips and the
-          timestamp don't wrap), so side-by-side on a phone squeezed the title
-          to a single clipped character and overlapped it. */}
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+    <li className="flex items-start gap-3 rounded-lg px-3 py-3 text-sm transition-colors hover:bg-white/3">
+      <UserAvatar
+        name={row.serverUsername}
+        src={mediaServerAvatarUrl(row.serverUsername, row.server.id)}
+        size="lg"
+      />
+      <div className="min-w-0 flex-1 space-y-1">
         {episode}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:shrink-0 sm:flex-nowrap">
-          <span className="flex items-center gap-1.5">
-            <UserAvatar name={row.serverUsername} src={mediaServerAvatarUrl(row.serverUsername, row.server.id)} size="sm" />
-            <span className="font-medium text-foreground/80">{row.serverUsername}</span>
+        <div className={cn("flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5", episode && "text-xs text-muted-foreground")}>
+          {/* Wraps rather than truncates: the name is the row's subject. */}
+          <span className={cn("min-w-0 [overflow-wrap:anywhere]", episode ? "font-medium text-foreground/85" : "font-semibold")}>
+            {row.serverUsername}
           </span>
+          {!episode && (device || serverChip) && <span className="text-muted-foreground/40" aria-hidden>·</span>}
           {device && (
-            <span className="flex items-center gap-1" title={device}>
-              <Monitor className="h-3 w-3" />
-              <span className="max-w-[10rem] truncate">{device}</span>
+            <span className={cn("flex min-w-0 items-center gap-1", !episode && "text-xs text-muted-foreground")} title={device}>
+              <Monitor className="h-3 w-3 shrink-0" />
+              <span className="max-w-[12rem] truncate">{device}</span>
             </span>
           )}
           {serverChip}
-          {watchedAt}
+        </div>
+        {/* Renders nothing at all for a native row (see PlaybackMeta). */}
+        <PlaybackMeta row={row} />
+      </div>
+      <div className="shrink-0 text-right" title={row.watchedAt ? formatWatchedAt(row.watchedAt) : undefined}>
+        {row.watchedAt && (
+          <div className="text-[13px] font-medium text-foreground/85">{formatRelativeDate(row.watchedAt)}</div>
+        )}
+        {/* The exact time stays in the tooltip on a phone, where the column
+            would squeeze the row's detail. */}
+        <div className={cn("font-mono text-[11px] tabular-nums text-muted-foreground", row.watchedAt && "hidden sm:block")}>
+          {formatWatchedAt(row.watchedAt)}
         </div>
       </div>
-      {/* Second line, and only when there is something to put on it — a native
-          row renders nothing here, leaving the `<li>` exactly as it was. */}
-      <PlaybackMeta row={row} className="mt-1.5" />
     </li>
   );
 }
@@ -836,6 +813,7 @@ export function PlayHistory({
   singleItem = false,
   refreshKey = 0,
   variant = "section",
+  sectionHeading = false,
 }: PlayHistoryProps) {
   const [rows, setRows] = useState<WatchHistoryRow[]>([]);
   const [page, setPage] = useState(1);
@@ -962,27 +940,25 @@ export function PlayHistory({
   const multiServer = seenServers.length > 1;
 
   const body = loading ? (
-    <div className="space-y-2">
+    <div className="divide-y divide-white/5">
       {(card ? [0, 1] : [0, 1, 2]).map((i) => (
-        <div
-          key={i}
-          className="flex animate-pulse items-center justify-between rounded-lg bg-muted/50 px-3 py-2.5"
-        >
-          <div className="space-y-1.5">
-            <div className={card ? "h-3 w-20 rounded bg-muted-foreground/20" : "h-3 w-40 rounded bg-muted-foreground/20"} />
-            <div className={card ? "h-2 w-28 rounded bg-muted-foreground/10" : "h-2 w-24 rounded bg-muted-foreground/10"} />
+        <div key={i} className="flex animate-pulse items-center gap-3 px-3 py-3">
+          <div className="h-9 w-9 shrink-0 rounded-full bg-muted" />
+          <div className="flex-1 space-y-1.5">
+            <div className="h-3 w-24 rounded bg-muted-foreground/20" />
+            <div className="h-2 w-36 rounded bg-muted-foreground/10" />
           </div>
-          <div className={card ? "h-2.5 w-12 rounded bg-muted-foreground/10" : "h-2.5 w-20 rounded bg-muted-foreground/10"} />
+          <div className="h-2.5 w-14 rounded bg-muted-foreground/10" />
         </div>
       ))}
     </div>
   ) : error ? (
-    <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-white/5 bg-muted/30 px-3 py-6 text-center">
+    <div className="flex flex-col items-center justify-center gap-2 px-3 py-6 text-center">
       <History className="h-5 w-5 text-muted-foreground/50" />
       <p className="text-xs text-muted-foreground">Could not load watch history</p>
     </div>
   ) : rows.length === 0 ? (
-    <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-white/5 bg-muted/30 px-3 py-6 text-center">
+    <div className="flex flex-col items-center justify-center gap-2 px-3 py-6 text-center">
       <History className="h-5 w-5 text-muted-foreground/50" />
       <p className="text-xs text-muted-foreground">No watch history yet</p>
     </div>
@@ -990,7 +966,7 @@ export function PlayHistory({
     <>
       <ul
         className={cn(
-          card ? "space-y-2" : "space-y-1.5",
+          "divide-y divide-white/5",
           // Dim rather than swap in a skeleton, so the rows don't jump while
           // the next page lands.
           paging && "opacity-60",
@@ -1003,14 +979,13 @@ export function PlayHistory({
             currentEpisode={currentEpisode}
             singleItem={singleItem}
             multiServer={multiServer}
-            card={card}
           />
         ))}
       </ul>
 
       {totalCount > PAGE_SIZE && (
         <PaginationControls
-          className="mt-3"
+          className="mt-2 pb-1"
           page={page}
           totalCount={totalCount}
           pageSize={PAGE_SIZE}
@@ -1022,35 +997,50 @@ export function PlayHistory({
     </>
   );
 
-  if (card) {
-    // Same shell and heading treatment as the other cards in the detail grid.
+  const count = !loading && totalCount > 0 && (
+    <span className="font-mono text-xs tabular-nums text-muted-foreground">{formatPlayCount(totalCount)}</span>
+  );
+  // The rows sit in one card, divided by hairlines, rather than each in a box
+  // of its own.
+  const shell = (children: React.ReactNode, header?: React.ReactNode) => (
+    <div className="rounded-xl border border-white/6 bg-card shadow-[var(--shadow-card)]">
+      {header}
+      <div className="p-2">{children}</div>
+    </div>
+  );
+
+  if (card && sectionHeading) {
     return (
-      <div className="rounded-xl border border-white/6 bg-card p-5 shadow-[var(--shadow-card)] space-y-3">
+      <section>
+        <div className="mb-3 flex items-baseline gap-2">
+          <h2 className="text-xl font-bold font-display">{heading}</h2>
+          {count}
+        </div>
+        {shell(body)}
+      </section>
+    );
+  }
+
+  if (card) {
+    return shell(
+      body,
+      <div className="flex items-center gap-1.5 px-5 pt-4">
         <h3 className="eyebrow flex items-center gap-1.5">
           <History className="h-3.5 w-3.5" />
           {heading}
-          {!loading && totalCount > 0 && (
-            <span className="text-xs font-normal normal-case">({formatPlayCount(totalCount)})</span>
-          )}
         </h3>
-        {body}
-      </div>
+        <span className="ml-auto">{count}</span>
+      </div>,
     );
   }
 
   return (
     <section className="mt-6">
       <div className="mb-3 flex items-center gap-2">
-        <h2 className="eyebrow">
-          {heading}
-        </h2>
-        {!loading && totalCount > 0 && (
-          <span className="font-mono text-xs tabular-nums text-muted-foreground">
-            {formatPlayCount(totalCount)}
-          </span>
-        )}
+        <h2 className="eyebrow">{heading}</h2>
+        {count}
       </div>
-      {body}
+      {shell(body)}
     </section>
   );
 }

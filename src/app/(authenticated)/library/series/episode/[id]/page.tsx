@@ -88,6 +88,7 @@ export default function EpisodeDetailPage() {
           item.parentTitle && item.seasonNumber != null && item.episodeNumber != null ? (
             <PlayHistory
               variant="card"
+              sectionHeading
               seriesKey={item.seriesKey}
               parentTitle={item.parentTitle}
               seasonNumber={item.seasonNumber}

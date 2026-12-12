@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2, Plug } from "lucide-react";
+import { Plug } from "lucide-react";
 import { ArrInstanceCard, type ArrInfoResponse, type ArrMatch } from "@/components/arr-link-button";
 import { SeerrInstanceCard, type SeerrInfoResponse, type SeerrMatch } from "@/components/seerr-section";
 import { cn } from "@/lib/utils";
@@ -49,47 +49,45 @@ export function IntegrationsSection({ itemId, mediaType, hideQualityProfile, com
   const totalCount = arrMatches.length + seerrMatches.length;
   const loading = totalCount === 0 && (arrLoading || seerrLoading);
 
-  if (loading) {
-    return (
-      <section>
-        <h3 className="eyebrow mb-3 flex items-center gap-1.5">
-          <Plug className="h-3.5 w-3.5" />
-          Integrations
-        </h3>
-        <div className="rounded-xl border border-white/6 bg-muted/30 p-5 shadow-[inset_0_1px_0_oklch(1_0_0/3%)]">
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            Loading integration matches…
-          </div>
-        </div>
-      </section>
-    );
-  }
-
-  if (totalCount === 0) return null;
+  if (!loading && totalCount === 0) return null;
 
   return (
     <section>
-      <h3 className="eyebrow mb-3 flex items-center gap-1.5">
-        <Plug className="h-3.5 w-3.5" />
-        Integrations
-        {totalCount > 1 && (
-          <span className="text-xs font-normal normal-case tracking-normal">
-            ({totalCount} matches)
-          </span>
+      <div className="mb-3 flex items-baseline gap-2">
+        {compact ? (
+          <h3 className="eyebrow flex items-center gap-1.5">
+            <Plug className="h-3.5 w-3.5" />
+            Integrations
+          </h3>
+        ) : (
+          <h2 className="text-xl font-bold font-display">Integrations</h2>
         )}
-      </h3>
-      <div className={cn("grid gap-4", compact ? "grid-cols-1" : "grid-cols-1 md:grid-cols-2 xl:grid-cols-4")}>
-        {arrMatches.map((match) => (
-          <ArrInstanceCard
-            key={`arr-${match.instanceId}`}
-            match={match}
-            hideQualityProfile={hideQualityProfile}
-          />
-        ))}
-        {seerrMatches.map((match) => (
-          <SeerrInstanceCard key={`seerr-${match.instanceId}`} match={match} />
-        ))}
+        {!loading && <span className="font-mono text-xs tabular-nums text-muted-foreground">{totalCount}</span>}
+      </div>
+      <div className={cn("grid gap-3", compact ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3")}>
+        {loading ? (
+          // The shape of a card, while the matches are asked for.
+          <div className="flex animate-pulse items-center gap-3 rounded-xl border border-white/6 bg-card p-4" aria-label="Loading integration matches">
+            <div className="h-9 w-9 rounded-lg bg-muted" />
+            <div className="space-y-1.5">
+              <div className="h-2 w-14 rounded bg-muted-foreground/15" />
+              <div className="h-3 w-28 rounded bg-muted-foreground/20" />
+            </div>
+          </div>
+        ) : (
+          <>
+            {arrMatches.map((match) => (
+              <ArrInstanceCard
+                key={`arr-${match.instanceId}`}
+                match={match}
+                hideQualityProfile={hideQualityProfile}
+              />
+            ))}
+            {seerrMatches.map((match) => (
+              <SeerrInstanceCard key={`seerr-${match.instanceId}`} match={match} />
+            ))}
+          </>
+        )}
       </div>
     </section>
   );

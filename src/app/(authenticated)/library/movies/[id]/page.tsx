@@ -66,7 +66,7 @@ export default function MovieDetailPage() {
         // server but without their timestamps, device, or any of the
         // completion/transcode detail a Tracearr-sourced row carries — so the
         // page shows the richer view rather than the same data twice.
-        historySection={<PlayHistory variant="card" mediaItemId={item.id} singleItem refreshKey={syncTick} />}
+        historySection={<PlayHistory variant="card" sectionHeading mediaItemId={item.id} singleItem refreshKey={syncTick} />}
       />
     </MediaDetailHero>
   );
