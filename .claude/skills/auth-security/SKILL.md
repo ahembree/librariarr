@@ -127,5 +127,5 @@ description: Authentication and security — sessions and revocation, rotateSess
   - The page CSP: `script-src 'self' 'nonce-…' 'strict-dynamic' 'unsafe-inline'` (`'unsafe-eval'` in dev only), `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`.
   - Next.js reads the nonce from the request's CSP header, so the root layout calls `connection()` and every page renders per request.
   - `next.config.ts` keeps a nonce-less policy for other responses, plus `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy` and `poweredByHeader: false`.
-  - The artwork routes (`/api/media/:id/image`, `/api/v1/media/:id/image`, `/api/tools/sessions/image`) get `default-src 'none'; sandbox` from a later entry and are `Cache-Control: private`.
+  - The artwork routes (`/api/media/:id/image`, `/api/v1/media/:id/image`, `/api/tools/sessions/image`) and the Seerr avatar proxy (`/api/seerr/users/:userKey/avatar`) get `default-src 'none'; sandbox` from a later entry and are `Cache-Control: private`.
   - `Strict-Transport-Security` is opt-in (`HSTS_MAX_AGE` seconds, `src/lib/security/hsts.ts`, added by `src/proxy.ts` to pages and API responses on https requests only, never `includeSubDomains`): the header binds every port of the host name, so only the operator can know it is safe.

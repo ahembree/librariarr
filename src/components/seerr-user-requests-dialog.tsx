@@ -39,7 +39,7 @@ import {
   Inbox,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { UserAvatar } from "@/components/user-avatar";
+import { UserAvatar, seerrAvatarUrl } from "@/components/user-avatar";
 import { formatRelativeDate } from "@/lib/format";
 import { QualityChip } from "@/components/quality-chips";
 import { ColorChip } from "@/components/color-chip";
@@ -363,7 +363,7 @@ function DialogBody({ userKey, onClose }: { userKey: string; onClose: () => void
     <>
       <DialogHeader className="border-b border-border px-5 pt-5 pb-4 pr-12 text-left">
         <div className="flex min-w-0 items-start gap-3">
-          <UserAvatar name={displayName} size="lg" />
+          <UserAvatar name={displayName} src={seerrAvatarUrl(userKey, data?.user?.avatar)} size="lg" />
           <div className="min-w-0 flex-1">
             <p className="eyebrow">Seerr Requests</p>
             <DialogTitle className="truncate font-display text-lg font-semibold leading-tight tracking-tight">

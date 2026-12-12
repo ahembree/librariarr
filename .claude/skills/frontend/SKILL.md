@@ -132,7 +132,7 @@ The dashboard has its own skill (`dashboard`); realtime subscriptions and fallba
   - `LoadingButton`: size an icon under 16px with `size-*` (`Button` gives every icon without one `size-4`, overriding `h-3.5 w-3.5`).
   - `InlineError` (`multiline`).
   - `ConnectionTestResult` (`banner`/`badge`, `connectionTestLabel`): `label` for a test that is not a connection, as the OIDC discovery check; the badge wraps a long answer.
-  - `UserAvatar` (`src/lib/avatar.ts`).
+  - `UserAvatar` (`src/lib/avatar.ts`): the initial, under a `src` image (same-origin routes only, e.g. `seerrAvatarUrl`) that falls back to it on error.
   - `ListSearchInput` (`list-search-input.tsx`): a search box with its own clear button and Escape-to-clear (stopped there, so a dialog stays open); `size="sm"` for card and dialog toolbars.
   - `DotSeparated` (`dot-separated.tsx`): an inline "a · b · c" line whose wrapped lines never start with a dot.
   - `DayOfWeekPicker` (`type="button"` toggles by `Date.getDay()` index) with `formatScheduleWindow` (`src/lib/schedule-format.ts`).

@@ -45,7 +45,7 @@ import {
   Search,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { UserAvatar } from "@/components/user-avatar";
+import { UserAvatar, seerrAvatarUrl } from "@/components/user-avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { lazyComponent } from "@/components/lazy-component";
 
@@ -506,7 +506,7 @@ export function SeerrRequestStats({
                     >
                       <TableCell className="pl-4 text-[13px] font-medium">
                         <div className="flex min-w-0 items-center gap-2">
-                          <UserAvatar name={u.seerrUsername} size="sm" />
+                          <UserAvatar name={u.seerrUsername} src={seerrAvatarUrl(u.userKey, u.avatar)} size="sm" />
                           <span className="truncate">{u.seerrUsername}</span>
                           {!u.correlatable && unlinkedIcon}
                         </div>
@@ -612,7 +612,7 @@ export function SeerrRequestStats({
                     {rankOf.get(u.userKey)}
                   </span>
                   <span className="relative">
-                    <UserAvatar name={u.seerrUsername} />
+                    <UserAvatar name={u.seerrUsername} src={seerrAvatarUrl(u.userKey, u.avatar)} />
                   </span>
                   <div className="relative min-w-0 flex-1">
                     <div className="flex min-w-0 items-center gap-1.5">

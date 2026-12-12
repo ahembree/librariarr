@@ -68,6 +68,8 @@ const STATS_TTL_MS = 60_000;
 const STATS_CACHE_KEY = "seerr-request-stats";
 /** The per-requester drill-down (`/api/seerr/users/[userKey]/requests`) caches under this prefix. */
 export const USER_REQUESTS_CACHE_PREFIX = "seerr-user-requests:";
+/** Each requester's proxied avatar (`/api/seerr/users/[userKey]/avatar`) caches under this prefix. */
+export const USER_AVATAR_CACHE_PREFIX = "seerr-avatar:";
 
 interface SeerrUserRequestStats {
   /** Stable identity key — see `seerrRequesterKey`. */
@@ -75,6 +77,8 @@ interface SeerrUserRequestStats {
   seerrUsername: string;
   plexUsername: string | null;
   avatar: string | null;
+  /** The instance `avatar` came from — a relative avatar path is fetched from it (`/api/seerr/users/[userKey]/avatar`). */
+  avatarInstanceId: string | null;
   requestCount: number;
   movieCount: number;
   /** TV REQUESTS — Seerr creates one per later batch of seasons, so not shows. */
@@ -115,6 +119,7 @@ interface UserAccumulator {
   /** Account name watch history is matched on — see `seerrMediaUsername`. */
   mediaUsername: string | null;
   avatar: string | null;
+  avatarInstanceId: string | null;
   total: number;
   movies: number;
   series: number;
@@ -141,6 +146,7 @@ export async function getSeerrRequestStats(
 export function invalidateSeerrCaches(): void {
   appCache.invalidate(STATS_CACHE_KEY);
   appCache.invalidatePrefix(USER_REQUESTS_CACHE_PREFIX);
+  appCache.invalidatePrefix(USER_AVATAR_CACHE_PREFIX);
   appCache.invalidate(INTEGRATIONS_HEALTH_CACHE_KEY);
   invalidateSeerrMetadataCache();
 }
@@ -189,7 +195,7 @@ async function computeSeerrRequestStats(
           { instanceName: instance.name, failFast: true },
           (req) => requests.push(req),
         );
-        return requests;
+        return { instanceId: instance.id, requests };
       } catch (error) {
         logger.warn(
           "Seerr",
@@ -201,11 +207,12 @@ async function computeSeerrRequestStats(
     }),
   );
 
-  for (const requests of walks) {
-    if (!requests) {
+  for (const walk of walks) {
+    if (!walk) {
       partial = true;
       continue;
     }
+    const { instanceId, requests } = walk;
     for (const req of requests) {
       const requester = req.requestedBy;
       const key = seerrRequesterKey(requester);
@@ -217,7 +224,8 @@ async function computeSeerrRequestStats(
             requester.username || requester.plexUsername || requester.jellyfinUsername || requester.email,
           plexUsername: requester.plexUsername ?? null,
           mediaUsername: seerrMediaUsername(requester),
-          avatar: requester.avatar ?? null,
+          avatar: requester.avatar || null,
+          avatarInstanceId: requester.avatar ? instanceId : null,
           total: 0,
           movies: 0,
           series: 0,
@@ -231,7 +239,10 @@ async function computeSeerrRequestStats(
       // makes correlation independent of which instance/request came first.
       if (acc.plexUsername == null && requester.plexUsername) acc.plexUsername = requester.plexUsername;
       if (acc.mediaUsername == null) acc.mediaUsername = seerrMediaUsername(requester);
-      if (acc.avatar == null && requester.avatar) acc.avatar = requester.avatar;
+      if (acc.avatar == null && requester.avatar) {
+        acc.avatar = requester.avatar;
+        acc.avatarInstanceId = instanceId;
+      }
       acc.total++;
       if (req.type === "movie") {
         acc.movies++;
@@ -287,6 +298,7 @@ async function computeSeerrRequestStats(
       seerrUsername: acc.seerrUsername,
       plexUsername: acc.plexUsername,
       avatar: acc.avatar,
+      avatarInstanceId: acc.avatarInstanceId,
       requestCount: acc.total,
       movieCount: acc.movies,
       seriesCount: acc.series,
