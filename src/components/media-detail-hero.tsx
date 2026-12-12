@@ -41,7 +41,7 @@ function PlayButton({ playServers }: { playServers: PlayServer[] }) {
   if (playServers.length === 0) return null;
 
   const baseClasses = cn(
-    "inline-flex h-10 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold",
+    "inline-flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold",
     "ring-1 ring-white/10 backdrop-blur-md transition-colors duration-200 shadow-lg",
   );
 
@@ -177,8 +177,8 @@ export function MediaDetailHero({
           style={{
             // Fade the band itself out, so it melts into the page's own
             // atmosphere instead of ending on an edge.
-            maskImage: "linear-gradient(to bottom, black 50%, transparent 100%)",
-            WebkitMaskImage: "linear-gradient(to bottom, black 50%, transparent 100%)",
+            maskImage: "linear-gradient(to bottom, black 65%, transparent 100%)",
+            WebkitMaskImage: "linear-gradient(to bottom, black 65%, transparent 100%)",
           }}
           aria-hidden
         >
@@ -214,8 +214,8 @@ export function MediaDetailHero({
             className="absolute inset-0"
             style={{
               background: [
-                "linear-gradient(to bottom, color-mix(in oklch, var(--background) 45%, transparent) 0%, transparent 28%)",
-                "linear-gradient(to bottom, transparent 40%, color-mix(in oklch, var(--background) 60%, transparent) 100%)",
+                "linear-gradient(to bottom, color-mix(in oklch, var(--background) 30%, transparent) 0%, transparent 22%)",
+                "linear-gradient(to bottom, transparent 55%, color-mix(in oklch, var(--background) 45%, transparent) 100%)",
               ].join(", "),
             }}
           />
@@ -223,7 +223,7 @@ export function MediaDetailHero({
             className="absolute inset-0 hidden sm:block"
             style={{
               background:
-                "linear-gradient(to right, color-mix(in oklch, var(--background) 80%, transparent) 0%, color-mix(in oklch, var(--background) 35%, transparent) 45%, transparent 75%)",
+                "linear-gradient(to right, color-mix(in oklch, var(--background) 55%, transparent) 0%, color-mix(in oklch, var(--background) 15%, transparent) 40%, transparent 65%)",
             }}
           />
         </div>
@@ -234,7 +234,7 @@ export function MediaDetailHero({
             <Link
               href={backHref}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full py-1.5 pl-2.5 pr-3.5 text-sm font-medium",
+                "inline-flex items-center gap-1.5 rounded-lg py-1.5 pl-2.5 pr-3.5 text-sm font-medium",
                 "text-white/85 hover:text-white",
                 "bg-black/30 hover:bg-black/45 ring-1 ring-white/10 backdrop-blur-md",
                 "transition-colors duration-200",
