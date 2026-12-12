@@ -1,12 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { InsightCard, InsightEmpty } from "@/components/dashboard/insight-card";
 import {
   Table,
   TableBody,
@@ -271,131 +266,98 @@ export function SeerrRequestStats() {
     }
   }
 
-  const headerSubtitle = data?.configured ? (
-    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-[10.5px] text-faint">
-      <span>
-        <span className="text-foreground">{data.totals.requestCount.toLocaleString()}</span> requests
-      </span>
-      <span aria-hidden>·</span>
-      <span>
-        <span className="text-foreground">{data.users.length}</span>{" "}
-        {data.users.length === 1 ? "user" : "users"}
-      </span>
-      {overallAvgPct != null && (
-        <>
-          <span aria-hidden>·</span>
-          <span>
-            <span className={cn(pctTone(overallAvgPct))}>{overallAvgPct}%</span> watched
-          </span>
-        </>
-      )}
-      {data.partial && (
-        <>
-          <span aria-hidden>·</span>
+  const sub = data?.configured
+    ? [
+        `${data.totals.requestCount.toLocaleString()} ${data.totals.requestCount === 1 ? "request" : "requests"}`,
+        `${data.users.length} ${data.users.length === 1 ? "user" : "users"}`,
+        ...(overallAvgPct != null ? [`${overallAvgPct}% watched`] : []),
+      ].join(" · ")
+    : undefined;
+
+  const controls =
+    data?.configured && (data.partial || data.users.length > 5) ? (
+      <>
+        {data.partial && (
           <span
-            className="text-amber"
+            className="inline-flex h-6 items-center rounded-md border border-amber/25 bg-amber-dim px-2 font-mono text-[10.5px] text-amber"
             title="A Seerr instance could not be read — these counts cover the others"
           >
-            incomplete
+            Incomplete
           </span>
-        </>
-      )}
-    </div>
-  ) : null;
+        )}
+        {data.users.length > 5 && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-xs"
+            onClick={() => setShowAll((v) => !v)}
+          >
+            {showAll ? (
+              <>
+                <ChevronUp className="h-3.5 w-3.5" />
+                Top 5
+              </>
+            ) : (
+              <>
+                <ChevronDown className="h-3.5 w-3.5" />
+                All {data.users.length}
+              </>
+            )}
+          </Button>
+        )}
+      </>
+    ) : undefined;
 
-  const header = (
-    <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0">
-      <div className="flex min-w-0 items-center gap-2.5">
-        <span className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-[8px] border border-border bg-surface-2 text-muted-foreground">
-          <Inbox className="h-4 w-4" />
-        </span>
-        <div className="min-w-0">
-          <CardTitle className="truncate text-sm font-semibold leading-tight">
-            Seerr Requests
-          </CardTitle>
-          {headerSubtitle}
-        </div>
-      </div>
-      {data?.configured && data.users.length > 5 && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-7 shrink-0 text-xs"
-          onClick={() => setShowAll((v) => !v)}
-        >
-          {showAll ? (
-            <>
-              <ChevronUp className="mr-1 h-3 w-3" />
-              Top 5
-            </>
-          ) : (
-            <>
-              <ChevronDown className="mr-1 h-3 w-3" />
-              All {data.users.length}
-            </>
-          )}
-        </Button>
-      )}
-    </CardHeader>
+  const card = (body: React.ReactNode, contentClassName?: string) => (
+    <InsightCard
+      icon={Inbox}
+      title="Seerr Requests"
+      sub={sub}
+      controls={controls}
+      contentClassName={contentClassName}
+    >
+      {body}
+    </InsightCard>
   );
 
   if (loading) {
-    return (
-      <Card className="h-full flex flex-col gap-3">
-        {header}
-        <CardContent className="flex-1 min-h-0 space-y-2">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="flex items-center gap-3 px-2 py-1.5">
-              <Skeleton className="h-7 w-7 rounded-full" />
-              <Skeleton className="h-3.5 flex-1" />
-              <Skeleton className="h-3.5 w-16" />
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+    return card(
+      <div className="space-y-0.5">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="flex items-center gap-2.5 px-2 py-1.5">
+            <Skeleton className="h-3 w-5" />
+            <Skeleton className="h-7 w-7 rounded-full" />
+            <Skeleton className="h-3.5 flex-1" />
+            <Skeleton className="h-3.5 w-12" />
+          </div>
+        ))}
+      </div>,
     );
   }
 
   if (error) {
-    return (
-      <Card className="h-full flex flex-col gap-3">
-        {header}
-        <CardContent className="flex-1 min-h-0">
-          <p className="text-sm text-muted-foreground">Could not load Seerr stats: {error}</p>
-        </CardContent>
-      </Card>
-    );
+    return card(<InsightEmpty icon={Inbox} message={`Could not load Seerr stats: ${error}`} />);
   }
 
   if (!data?.configured) {
-    return (
-      <Card className="h-full flex flex-col gap-3">
-        {header}
-        <CardContent className="flex-1 min-h-0 flex flex-col items-center justify-center text-center gap-2 py-8">
-          <div className="rounded-full bg-muted/40 p-3">
-            <Inbox className="h-6 w-6 text-muted-foreground" />
-          </div>
-          <p className="text-sm text-muted-foreground max-w-xs">
-            Connect a Seerr instance in{" "}
-            <span className="font-medium text-foreground">Settings → Integrations</span> to see request statistics.
-          </p>
-        </CardContent>
-      </Card>
+    return card(
+      <InsightEmpty
+        icon={Inbox}
+        message="Connect a Seerr instance in Settings → Integrations to see request statistics."
+      />,
     );
   }
 
   if (data.users.length === 0) {
-    return (
-      <Card className="h-full flex flex-col gap-3">
-        {header}
-        <CardContent className="flex-1 min-h-0 flex items-center justify-center py-8">
-          <p className="text-sm text-muted-foreground">
-            {data.partial
-              ? "Couldn't read Seerr's requests — an instance didn't answer. Try again shortly."
-              : "No Seerr requests found yet."}
-          </p>
-        </CardContent>
-      </Card>
+    return card(
+      <InsightEmpty
+        icon={Inbox}
+        message={
+          data.partial
+            ? "Couldn't read Seerr's requests — an instance didn't answer. Try again shortly."
+            : "No Seerr requests found yet."
+        }
+      />,
     );
   }
 
@@ -407,51 +369,49 @@ export function SeerrRequestStats() {
     />
   ) : null;
 
+  const openOnKey = (userKey: string) => (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      setOpenUserKey(userKey);
+    }
+  };
+
+  const unlinkedIcon = (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <EyeOff className="h-3 w-3 shrink-0 text-muted-foreground" />
+      </TooltipTrigger>
+      <TooltipContent>
+        No linked Plex or Jellyfin account — watch history can&apos;t be correlated.
+      </TooltipContent>
+    </Tooltip>
+  );
+
   if (showAll) {
+    const head = (column: SortColumn, label: React.ReactNode, align: "left" | "right" = "right", className?: string) => (
+      <TableHead
+        className={cn("eyebrow h-9", align === "right" && "text-right", className)}
+        aria-sort={sortAria(sortColumn === column, sortDir)}
+      >
+        <SortableHeader column={column} sortColumn={sortColumn} sortDir={sortDir} align={align} onClick={() => toggleSort(column)}>
+          {label}
+        </SortableHeader>
+      </TableHead>
+    );
     return (
       <>
-      <Card className="h-full flex flex-col gap-3">
-        {header}
-        <CardContent className="flex-1 min-h-0 overflow-auto p-0">
+        {card(
           <TooltipProvider delayDuration={200}>
             <Table>
               <TableHeader className="sticky top-0 z-10 bg-card">
-                <TableRow>
-                  <TableHead aria-sort={sortAria(sortColumn === "user", sortDir)}>
-                    <SortableHeader column="user" sortColumn={sortColumn} sortDir={sortDir} onClick={() => toggleSort("user")}>
-                      User
-                    </SortableHeader>
-                  </TableHead>
-                  <TableHead className="text-right" aria-sort={sortAria(sortColumn === "total", sortDir)}>
-                    <SortableHeader column="total" sortColumn={sortColumn} sortDir={sortDir} align="right" onClick={() => toggleSort("total")}>
-                      Total
-                    </SortableHeader>
-                  </TableHead>
-                  <TableHead className="text-right" aria-sort={sortAria(sortColumn === "movies", sortDir)}>
-                    <SortableHeader column="movies" sortColumn={sortColumn} sortDir={sortDir} align="right" onClick={() => toggleSort("movies")}>
-                      <Film className="h-3.5 w-3.5" />
-                    </SortableHeader>
-                  </TableHead>
-                  <TableHead className="text-right" aria-sort={sortAria(sortColumn === "moviePct", sortDir)}>
-                    <SortableHeader column="moviePct" sortColumn={sortColumn} sortDir={sortDir} align="right" onClick={() => toggleSort("moviePct")}>
-                      Movie %
-                    </SortableHeader>
-                  </TableHead>
-                  <TableHead className="text-right" aria-sort={sortAria(sortColumn === "series", sortDir)}>
-                    <SortableHeader column="series" sortColumn={sortColumn} sortDir={sortDir} align="right" onClick={() => toggleSort("series")}>
-                      <Tv className="h-3.5 w-3.5" />
-                    </SortableHeader>
-                  </TableHead>
-                  <TableHead className="text-right" aria-sort={sortAria(sortColumn === "seriesPct", sortDir)}>
-                    <SortableHeader column="seriesPct" sortColumn={sortColumn} sortDir={sortDir} align="right" onClick={() => toggleSort("seriesPct")}>
-                      Series %
-                    </SortableHeader>
-                  </TableHead>
-                  <TableHead className="text-right min-w-[120px]" aria-sort={sortAria(sortColumn === "overallPct", sortDir)}>
-                    <SortableHeader column="overallPct" sortColumn={sortColumn} sortDir={sortDir} align="right" onClick={() => toggleSort("overallPct")}>
-                      Overall
-                    </SortableHeader>
-                  </TableHead>
+                <TableRow className="hover:bg-transparent">
+                  {head("user", "User", "left", "pl-6")}
+                  {head("total", "Total")}
+                  {head("movies", <Film className="h-3.5 w-3.5" aria-label="Movies" />)}
+                  {head("moviePct", "Movie %")}
+                  {head("series", <Tv className="h-3.5 w-3.5" aria-label="Series" />)}
+                  {head("seriesPct", "Series %")}
+                  {head("overallPct", "Overall", "right", "min-w-[120px] pr-6")}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -463,37 +423,23 @@ export function SeerrRequestStats() {
                       role="button"
                       tabIndex={0}
                       onClick={() => setOpenUserKey(u.userKey)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          setOpenUserKey(u.userKey);
-                        }
-                      }}
-                      className="cursor-pointer hover:bg-muted/30 focus:outline-none focus-visible:bg-muted/40 focus-visible:ring-1 focus-visible:ring-ring"
+                      onKeyDown={openOnKey(u.userKey)}
+                      className="cursor-pointer hover:bg-muted/50 focus:outline-none focus-visible:bg-muted/50 focus-visible:ring-1 focus-visible:ring-ring"
                     >
-                      <TableCell className="font-medium">
-                        <div className="flex items-center gap-2 min-w-0">
+                      <TableCell className="pl-6 text-[13px] font-medium">
+                        <div className="flex min-w-0 items-center gap-2">
                           <UserAvatar name={u.seerrUsername} size="sm" />
                           <span className="truncate">{u.seerrUsername}</span>
-                          {!u.correlatable && (
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <EyeOff className="h-3 w-3 text-muted-foreground shrink-0" />
-                              </TooltipTrigger>
-                              <TooltipContent>
-                                No linked Plex or Jellyfin account — watch history can&apos;t be correlated.
-                              </TooltipContent>
-                            </Tooltip>
-                          )}
+                          {!u.correlatable && unlinkedIcon}
                         </div>
                       </TableCell>
-                      <TableCell className="text-right tabular-nums font-medium">
+                      <TableCell className="text-right font-mono text-xs tabular-nums">
                         {u.requestCount.toLocaleString()}
                       </TableCell>
-                      <TableCell className="text-right tabular-nums text-muted-foreground">
+                      <TableCell className="text-right font-mono text-xs tabular-nums text-muted-foreground">
                         {u.movieCount.toLocaleString()}
                       </TableCell>
-                      <TableCell className={cn("text-right tabular-nums", pctTone(score.moviePct))}>
+                      <TableCell className={cn("text-right font-mono text-xs tabular-nums", pctTone(score.moviePct))}>
                         {u.correlatable && u.movieCount > 0 ? (
                           <Tooltip>
                             <TooltipTrigger asChild>
@@ -504,13 +450,13 @@ export function SeerrRequestStats() {
                             </TooltipContent>
                           </Tooltip>
                         ) : (
-                          <span className="text-muted-foreground">—</span>
+                          <span className="text-faint">—</span>
                         )}
                       </TableCell>
-                      <TableCell className="text-right tabular-nums text-muted-foreground">
+                      <TableCell className="text-right font-mono text-xs tabular-nums text-muted-foreground">
                         {u.seriesCount.toLocaleString()}
                       </TableCell>
-                      <TableCell className={cn("text-right tabular-nums", pctTone(score.seriesPct))}>
+                      <TableCell className={cn("text-right font-mono text-xs tabular-nums", pctTone(score.seriesPct))}>
                         {u.correlatable && u.episodesAvailable > 0 ? (
                           <Tooltip>
                             <TooltipTrigger asChild>
@@ -523,16 +469,16 @@ export function SeerrRequestStats() {
                             </TooltipContent>
                           </Tooltip>
                         ) : (
-                          <span className="text-muted-foreground">—</span>
+                          <span className="text-faint">—</span>
                         )}
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="pr-6 text-right">
                         {u.correlatable && score.overallDenom > 0 ? (
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <div className="flex items-center justify-end gap-2 min-w-[110px]">
+                              <div className="flex min-w-[110px] items-center justify-end gap-2">
                                 <ProgressBar value={score.overallPct} className="w-16" />
-                                <span className={cn("tabular-nums text-sm w-9 text-right", pctTone(score.overallPct))}>
+                                <span className={cn("w-9 text-right font-mono text-xs tabular-nums", pctTone(score.overallPct))}>
                                   {fmtPct(score.overallPct)}
                                 </span>
                               </div>
@@ -542,7 +488,7 @@ export function SeerrRequestStats() {
                             </TooltipContent>
                           </Tooltip>
                         ) : (
-                          <span className="text-muted-foreground">—</span>
+                          <span className="font-mono text-xs text-faint">—</span>
                         )}
                       </TableCell>
                     </TableRow>
@@ -550,62 +496,53 @@ export function SeerrRequestStats() {
                 })}
               </TableBody>
             </Table>
-          </TooltipProvider>
-        </CardContent>
-      </Card>
-      {dialog}
+          </TooltipProvider>,
+          "px-0",
+        )}
+        {dialog}
       </>
     );
   }
 
   const topUsers = data.users.slice(0, 5);
+  const maxRequests = topUsers[0]?.requestCount ?? 0;
 
   return (
     <>
-    <Card className="h-full flex flex-col gap-3">
-      {header}
-      <CardContent className="flex-1 min-h-0 overflow-auto">
+      {card(
         <TooltipProvider delayDuration={200}>
-          <ul className="space-y-2">
-            {topUsers.map((u) => {
+          <ul className="space-y-0.5">
+            {topUsers.map((u, i) => {
               const score = watchedScores(u);
+              const fillPct = maxRequests > 0 ? (u.requestCount / maxRequests) * 100 : 0;
               return (
                 <li
                   key={u.userKey}
                   role="button"
                   tabIndex={0}
                   onClick={() => setOpenUserKey(u.userKey)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      setOpenUserKey(u.userKey);
-                    }
-                  }}
-                  className="flex items-center gap-3 rounded-md px-2 py-1.5 cursor-pointer hover:bg-muted/30 transition-colors focus:outline-none focus-visible:bg-muted/40 focus-visible:ring-1 focus-visible:ring-ring"
+                  onKeyDown={openOnKey(u.userKey)}
+                  className="relative flex cursor-pointer items-center gap-2.5 overflow-hidden rounded-md px-2 py-1.5 transition-colors hover:bg-muted/50 focus:outline-none focus-visible:bg-muted/50 focus-visible:ring-1 focus-visible:ring-ring"
                 >
-                  <UserAvatar name={u.seerrUsername} />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate text-sm font-medium">{u.seerrUsername}</span>
-                      {!u.correlatable && (
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <EyeOff className="h-3 w-3 text-muted-foreground shrink-0" />
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            No linked Plex or Jellyfin account — watch history can&apos;t be correlated.
-                          </TooltipContent>
-                        </Tooltip>
-                      )}
-                      <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-                        <span className="font-medium text-foreground">{u.requestCount.toLocaleString()}</span>{" "}
-                        {u.requestCount === 1 ? "request" : "requests"}
-                      </span>
+                  <div
+                    className="absolute inset-y-0 left-0 rounded-md bg-brand-faint"
+                    style={{ width: `${fillPct}%` }}
+                  />
+                  <span className="relative w-5 shrink-0 text-right font-mono text-[11px] text-faint">
+                    {i + 1}
+                  </span>
+                  <span className="relative">
+                    <UserAvatar name={u.seerrUsername} />
+                  </span>
+                  <div className="relative min-w-0 flex-1">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span className="truncate text-[13px] font-medium">{u.seerrUsername}</span>
+                      {!u.correlatable && unlinkedIcon}
                     </div>
-                    <div className="mt-1 flex items-center gap-3 text-xs">
+                    <div className="mt-0.5 flex items-center gap-2.5 font-mono text-[10.5px] text-faint">
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <span className="inline-flex items-center gap-1 text-muted-foreground">
+                          <span className="inline-flex items-center gap-1">
                             <Film className="h-3 w-3" />
                             <span className="tabular-nums">{u.movieCount}</span>
                             {u.correlatable && u.movieCount > 0 && (
@@ -623,7 +560,7 @@ export function SeerrRequestStats() {
                       </Tooltip>
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <span className="inline-flex items-center gap-1 text-muted-foreground">
+                          <span className="inline-flex items-center gap-1">
                             <Tv className="h-3 w-3" />
                             <span className="tabular-nums">{u.seriesCount}</span>
                             {u.correlatable && u.episodesAvailable > 0 && (
@@ -636,34 +573,37 @@ export function SeerrRequestStats() {
                         <TooltipContent>
                           {u.correlatable && u.episodesAvailable > 0
                             ? `${u.episodesWatched} of ${u.episodesAvailable} requested episodes watched`
-                            : `${u.seriesCount} ${u.seriesCount === 1 ? "series" : "series"} requested`}
+                            : `${u.seriesCount} series requested`}
                         </TooltipContent>
                       </Tooltip>
-                      {u.correlatable && score.overallDenom > 0 && (
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <span className="ml-auto inline-flex items-center gap-2">
-                              <ProgressBar value={score.overallPct} className="w-20" />
-                              <span className={cn("tabular-nums w-9 text-right", pctTone(score.overallPct))}>
-                                {fmtPct(score.overallPct)}
-                              </span>
-                            </span>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            Overall: {score.overallNum} of {score.overallDenom} units watched (movies + episodes)
-                          </TooltipContent>
-                        </Tooltip>
-                      )}
                     </div>
                   </div>
+                  {u.correlatable && score.overallDenom > 0 && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span className="relative hidden shrink-0 items-center gap-2 @xs:inline-flex">
+                          <ProgressBar value={score.overallPct} className="w-16" />
+                          <span className={cn("w-9 text-right font-mono text-xs tabular-nums", pctTone(score.overallPct))}>
+                            {fmtPct(score.overallPct)}
+                          </span>
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        Overall: {score.overallNum} of {score.overallDenom} units watched (movies + episodes)
+                      </TooltipContent>
+                    </Tooltip>
+                  )}
+                  <span className="relative flex w-14 shrink-0 items-center justify-end gap-1 font-mono text-xs tabular-nums text-muted-foreground">
+                    <Inbox className="h-3 w-3" />
+                    {u.requestCount.toLocaleString()}
+                  </span>
                 </li>
               );
             })}
           </ul>
-        </TooltipProvider>
-      </CardContent>
-    </Card>
-    {dialog}
+        </TooltipProvider>,
+      )}
+      {dialog}
     </>
   );
 }
