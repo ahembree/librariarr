@@ -131,7 +131,7 @@ export default function SeriesDetailPage() {
     >
       {(seriesSummary || item.summary) && (
         <div className="mt-6">
-          <p className="text-sm text-muted-foreground leading-relaxed">{seriesSummary || item.summary}</p>
+          <p className="max-w-3xl text-[15px] leading-7 text-foreground/80">{seriesSummary || item.summary}</p>
         </div>
       )}
 

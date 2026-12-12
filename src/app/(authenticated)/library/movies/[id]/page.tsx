@@ -53,7 +53,6 @@ export default function MovieDetailPage() {
       }
       ratings={<RatingChips item={item} />}
       genres={genreChips(item.genres)}
-      filePath={item.filePath}
       backHref="/library/movies"
       backLabel="Movies"
       playServers={playServers}

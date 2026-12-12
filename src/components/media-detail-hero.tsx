@@ -24,7 +24,6 @@ interface MediaDetailHeroProps {
   badges?: React.ReactNode;
   ratings?: React.ReactNode;
   genres?: React.ReactNode;
-  filePath?: string | null;
   backHref: string;
   backLabel?: string;
   children?: React.ReactNode;
@@ -42,8 +41,8 @@ function PlayButton({ playServers }: { playServers: PlayServer[] }) {
   if (playServers.length === 0) return null;
 
   const baseClasses = cn(
-    "flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold",
-    "backdrop-blur-sm transition-all duration-200 shadow-lg",
+    "inline-flex h-10 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold",
+    "ring-1 ring-white/10 backdrop-blur-md transition-colors duration-200 shadow-lg",
   );
 
   // Single link — render as a direct button (hover color via CSS vars,
@@ -65,7 +64,7 @@ function PlayButton({ playServers }: { playServers: PlayServer[] }) {
           } as React.CSSProperties
         }
       >
-        <ExternalLink className="h-3 w-3 shrink-0" />
+        <ExternalLink className="h-4 w-4 shrink-0" />
         <span className="truncate">Open in {server.serverName}</span>
       </a>
     );
@@ -89,7 +88,7 @@ function PlayButton({ playServers }: { playServers: PlayServer[] }) {
             } as React.CSSProperties
           }
         >
-          <ExternalLink className="h-3 w-3" />
+          <ExternalLink className="h-4 w-4" />
           Open in…
           <ChevronDown className="h-3 w-3" />
         </button>
@@ -138,7 +137,6 @@ export function MediaDetailHero({
   badges,
   ratings,
   genres,
-  filePath,
   backHref,
   backLabel,
   children,
@@ -155,7 +153,6 @@ export function MediaDetailHero({
     setPosterSrc(imageUrl);
     setPosterFailed(false);
   }
-  const hasPlayServers = !!playServers && playServers.length > 0;
   // The grid card's smaller copy of this poster, when this tab has already
   // loaded it: painted at once under the full-size one, which fades in over it.
   const posterPlaceholder = posterPlaceholderFor(imageUrl);
@@ -171,10 +168,20 @@ export function MediaDetailHero({
 
   return (
     <div className="min-h-dvh">
-      {/* Hero section */}
-      <div className="relative h-[55dvh] min-h-70 sm:min-h-100 max-h-175 w-full overflow-hidden">
-        {/* Background artwork layer */}
-        <div className="absolute inset-0">
+      <section className="relative isolate">
+        {/* Backdrop: a band behind the top of the page that the scrims fade
+            into the page background, so the details below sit on the page
+            itself rather than on the artwork. */}
+        <div
+          className="absolute inset-x-0 top-0 -z-10 h-72 overflow-hidden sm:h-[26rem] lg:h-[34rem]"
+          style={{
+            // Fade the band itself out, so it melts into the page's own
+            // atmosphere instead of ending on an edge.
+            maskImage: "linear-gradient(to bottom, black 50%, transparent 100%)",
+            WebkitMaskImage: "linear-gradient(to bottom, black 50%, transparent 100%)",
+          }}
+          aria-hidden
+        >
           {artFailed ? (
             /* Blur fallback: scaled-up poster with heavy blur */
             <FadeImage
@@ -183,8 +190,8 @@ export function MediaDetailHero({
               aria-hidden
               className="absolute inset-0 h-full w-full object-cover"
               style={{
-                filter: "blur(40px) saturate(1.2)",
-                transform: "scale(1.15)",
+                filter: "blur(48px) saturate(1.3)",
+                transform: "scale(1.2)",
               }}
             />
           ) : (
@@ -195,155 +202,134 @@ export function MediaDetailHero({
               fetchPriority="high"
               loading="eager"
               className="absolute inset-0 h-full w-full object-cover"
-              style={{ objectPosition: "center 20%" }}
+              style={{ objectPosition: "center 25%" }}
               onError={handleArtError}
             />
           )}
-
-          {/* Dark vignette overlay for depth — scrims derive from the
-              background token so they track the active palette. */}
+          {/* Artwork scrims — derived from the background token so they track
+              the active palette: a top shade for the back link, a fade into
+              the page at the bottom and, from sm up, a side shade behind the
+              title column. */}
           <div
             className="absolute inset-0"
             style={{
               background: [
-                "linear-gradient(to bottom, color-mix(in oklch, var(--background) 30%, transparent) 0%, transparent 30%)",
-                "linear-gradient(to bottom, transparent 40%, color-mix(in oklch, var(--background) 70%, transparent) 70%, var(--background) 100%)",
-                "linear-gradient(to right, color-mix(in oklch, var(--background) 50%, transparent) 0%, transparent 50%)",
+                "linear-gradient(to bottom, color-mix(in oklch, var(--background) 45%, transparent) 0%, transparent 28%)",
+                "linear-gradient(to bottom, transparent 40%, color-mix(in oklch, var(--background) 60%, transparent) 100%)",
               ].join(", "),
+            }}
+          />
+          <div
+            className="absolute inset-0 hidden sm:block"
+            style={{
+              background:
+                "linear-gradient(to right, color-mix(in oklch, var(--background) 80%, transparent) 0%, color-mix(in oklch, var(--background) 35%, transparent) 45%, transparent 75%)",
             }}
           />
         </div>
 
-        {/* Top navigation — back button + open button */}
-        <div className="relative z-10 flex items-center p-4 sm:p-6 lg:p-8">
-          <Link
-            href={backHref}
-            className={cn(
-              "inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium",
-              "text-white/80 hover:text-white",
-              "bg-white/5 hover:bg-white/10 backdrop-blur-sm",
-              "transition-all duration-200",
-            )}
-          >
-            <ArrowLeft className="h-4 w-4" />
-            {backLabel || "Back"}
-          </Link>
-        </div>
-
-        {/* Localized dark gradient behind poster + text */}
-        <div
-          className="absolute bottom-0 left-0 z-9 pointer-events-none"
-          style={{
-            width: "min(56rem, 80%)",
-            height: "70%",
-            background: "radial-gradient(ellipse at 10% 100%, color-mix(in oklch, var(--background) 70%, transparent) 0%, color-mix(in oklch, var(--background) 35%, transparent) 40%, transparent 70%)",
-          }}
-        />
-
-        {/* Poster + title area — anchored to the bottom of the hero */}
-        <div className="absolute inset-x-0 bottom-0 z-10 px-4 pb-6 sm:px-6 sm:pb-8 lg:px-8 animate-fade-in-up">
-          <div className="flex items-center gap-5 sm:gap-7">
-            {/* Poster + play button */}
-            <div
+        <div className="mx-auto w-full max-w-screen-2xl px-4 sm:px-6 lg:px-10">
+          {/* Back link */}
+          <div className="pt-4 sm:pt-6">
+            <Link
+              href={backHref}
               className={cn(
-                "shrink-0 w-30 sm:w-40 lg:w-50",
-                // Without a poster the column only ever holds the play
-                // button, which a phone shows beside the details instead.
-                posterFailed && (hasPlayServers ? "hidden sm:block" : "hidden"),
+                "inline-flex items-center gap-1.5 rounded-full py-1.5 pl-2.5 pr-3.5 text-sm font-medium",
+                "text-white/85 hover:text-white",
+                "bg-black/30 hover:bg-black/45 ring-1 ring-white/10 backdrop-blur-md",
+                "transition-colors duration-200",
               )}
             >
-              {!posterFailed && (
-                <div
-                  className="relative overflow-hidden rounded-lg shadow-2xl"
-                  style={{
-                    boxShadow:
-                      "0 25px 50px -12px oklch(0 0 0 / 0.6), 0 0 0 1px oklch(1 0 0 / 0.08)",
-                  }}
-                >
-                  {posterPlaceholder && (
-                    // eslint-disable-next-line @next/next/no-img-element -- a cached grid variant shown under the full poster
-                    <img
-                      src={posterPlaceholder}
-                      alt=""
-                      aria-hidden
-                      className="absolute inset-0 h-full w-full object-cover"
-                    />
-                  )}
-                  <FadeImage
-                    src={imageUrl}
-                    alt={title}
-                    className="relative block h-auto w-full"
-                    style={{ aspectRatio: posterAspectRatio, objectFit: "cover" }}
-                    onError={() => setPosterFailed(true)}
-                  />
-                </div>
-              )}
-              {playServers && playServers.length > 0 && (
-                <div className={cn("hidden w-full overflow-hidden *:w-full *:justify-center sm:block", !posterFailed && "mt-2")}>
-                  <PlayButton playServers={playServers} />
-                </div>
-              )}
-            </div>
+              <ArrowLeft className="h-4 w-4" />
+              {backLabel || "Back"}
+            </Link>
+          </div>
 
-            {/* Title + metadata */}
-            <div className="min-w-0 flex-1">
-              <h1 className="text-2xl sm:text-3xl font-bold font-display tracking-tight text-foreground">
+          {/* Poster + details. The poster rises out of the backdrop; on a
+              phone the details stack under it, full width. */}
+          <div
+            className={cn(
+              "flex flex-col gap-5 pb-2 sm:flex-row sm:items-end sm:gap-8 lg:gap-10 animate-fade-in-up",
+              posterFailed ? "pt-28 sm:pt-52 lg:pt-64" : "pt-16 sm:pt-24 lg:pt-28",
+            )}
+          >
+            {!posterFailed && (
+              <div
+                className={cn(
+                  "relative shrink-0 overflow-hidden rounded-xl",
+                  posterAspectRatio === "1/1" ? "w-36 sm:w-48 lg:w-60" : "w-28 sm:w-44 lg:w-56",
+                )}
+                style={{
+                  boxShadow:
+                    "0 30px 60px -15px oklch(0 0 0 / 0.75), 0 0 0 1px oklch(1 0 0 / 0.1)",
+                }}
+              >
+                {posterPlaceholder && (
+                  // eslint-disable-next-line @next/next/no-img-element -- a cached grid variant shown under the full poster
+                  <img
+                    src={posterPlaceholder}
+                    alt=""
+                    aria-hidden
+                    className="absolute inset-0 h-full w-full object-cover"
+                  />
+                )}
+                <FadeImage
+                  src={imageUrl}
+                  alt={title}
+                  className="relative block h-auto w-full"
+                  style={{ aspectRatio: posterAspectRatio, objectFit: "cover" }}
+                  onError={() => setPosterFailed(true)}
+                />
+              </div>
+            )}
+
+            <div className="min-w-0 flex-1 sm:pb-1">
+              <h1 className="text-2xl sm:text-3xl font-bold font-display tracking-tight text-foreground text-balance">
                 {title}
               </h1>
 
               {tagline && (
-                <p className="mt-1.5 text-sm font-display italic text-white/60 sm:text-base lg:text-lg">
+                <p className="mt-1.5 max-w-2xl text-sm font-display italic text-foreground/60 sm:text-base">
                   &ldquo;{tagline}&rdquo;
                 </p>
               )}
 
               {subtitle && (
-                <div className="mt-1.5 font-mono text-xs text-white/65 sm:text-sm">
+                <div className="mt-2 text-sm text-foreground/75">
                   {subtitle}
                 </div>
               )}
 
-              {badges && (
-                <div className="mt-2 sm:mt-3 flex flex-wrap items-center gap-1.5 sm:gap-2">
-                  {badges}
-                </div>
-              )}
-
               {ratings && (
-                <div className="mt-2 flex items-center gap-4 text-sm">
+                <div className="mt-3.5 flex flex-wrap items-center gap-2 [&>span]:px-2 [&>span]:py-1 [&>span]:text-[13px]">
                   {ratings}
                 </div>
               )}
 
+              {badges && (
+                <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                  {badges}
+                </div>
+              )}
+
               {genres && (
-                <div className="mt-2 flex gap-1.5 overflow-x-auto sm:flex-wrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <div className="mt-2 flex flex-wrap gap-1.5">
                   {genres}
                 </div>
               )}
 
-              {/* On a phone the 120px poster column cannot hold "Open in
-                  <server>", so the button sits under the details instead. */}
               {playServers && playServers.length > 0 && (
-                <div className="mt-3 flex max-w-full *:max-w-full sm:hidden">
+                <div className="mt-5 flex max-w-full *:max-w-full">
                   <PlayButton playServers={playServers} />
                 </div>
-              )}
-
-              {filePath && (
-                <p
-                  className="mt-2.5 hidden max-w-full truncate sm:inline-block rounded-md border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[10.5px] text-white/45"
-                  title={filePath}
-                >
-                  {filePath.substring(0, filePath.lastIndexOf("/"))}
-                </p>
               )}
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
       {/* Content area below the hero */}
-      <div className="relative z-10 px-4 pb-12 sm:px-6 lg:px-8">
+      <div className="relative z-10 mx-auto w-full max-w-screen-2xl px-4 pb-12 sm:px-6 lg:px-10">
         {children}
       </div>
     </div>

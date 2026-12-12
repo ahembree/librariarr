@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/carousel";
 import { IntegrationsSection } from "@/components/integrations-section";
 import { ServerChips } from "@/components/server-chips";
-import { formatFileSize, formatDuration, formatDate, formatDateOnly } from "@/lib/format";
+import { formatFileSize, formatDuration, formatDate, formatDateOnly, formatRelativeDate } from "@/lib/format";
 import { SERVER_TYPE_STYLES, DEFAULT_SERVER_STYLE } from "@/lib/server-styles";
 import { FadeImage } from "@/components/fade-image";
 import type { MediaItemWithRelations } from "@/lib/types";
@@ -48,6 +48,16 @@ function chipValue(category: ChipColorCategory, label: string | null, raw?: stri
       chip={{ category, label }}
       title={raw && raw !== label ? raw : undefined}
     />
+  );
+}
+
+/** One figure in the side column's at-a-glance grid. */
+function StatTile({ label, value, tone, title }: { label: string; value: React.ReactNode; tone?: string; title?: string }) {
+  return (
+    <div className="bg-card px-4 py-3.5" title={title}>
+      <div className="eyebrow">{label}</div>
+      <div className={cn("mt-1 truncate font-display text-xl font-semibold tabular-nums", tone)}>{value}</div>
+    </div>
   );
 }
 
@@ -371,194 +381,191 @@ export function MediaDetailContent({ item, children, hideVideo, compact, matched
   }, [item.id, isAggregate, hasHistorySection, detailLoaded, fetchItemDetail, fetchHistory]);
 
   return (
-    <div className="mt-6 space-y-6">
-      {/* Server chips + correlation */}
-      {merged.servers && merged.servers.length > 1 && (
-        <div className="flex items-center gap-2 flex-wrap">
-          <ServerChips servers={merged.servers} />
-          {merged.matchedBy && (
-            <span className="text-[10px] text-muted-foreground">
-              matched by {merged.matchedBy}
-            </span>
-          )}
-        </div>
-      )}
-
-      {/* Summary */}
-      {merged.summary && (
-        <p className="text-sm text-muted-foreground leading-relaxed">
-          {merged.summary}
-        </p>
-      )}
-
-      {/* Matched criteria (from lifecycle rules, rendered above cast) */}
-      {matchedCriteriaSection}
-
-      {/* Credits & Cast */}
-      {(hasCredits || hasCast) && (
-        <section className="space-y-4">
-          {/* Directors / Writers / Countries — inline */}
-          {hasCredits && (
-            <div className="flex flex-wrap items-center gap-x-4 text-sm text-muted-foreground">
-              {merged.directors && merged.directors.length > 0 && (
-                <span>
-                  <span className="font-medium text-foreground">{merged.directors.length === 1 ? "Director" : "Directors"}:</span>{" "}
-                  {merged.directors.join(", ")}
-                </span>
-              )}
-              {merged.directors && merged.directors.length > 0 && merged.writers && merged.writers.length > 0 && (
-                <span className="text-muted-foreground/40">|</span>
-              )}
-              {merged.writers && merged.writers.length > 0 && (
-                <span>
-                  <span className="font-medium text-foreground">{merged.writers.length === 1 ? "Writer" : "Writers"}:</span>{" "}
-                  {merged.writers.join(", ")}
-                </span>
-              )}
-              {((merged.directors && merged.directors.length > 0) || (merged.writers && merged.writers.length > 0)) && merged.countries && merged.countries.length > 0 && (
-                <span className="text-muted-foreground/40">|</span>
-              )}
-              {merged.countries && merged.countries.length > 0 && (
-                <span>
-                  <span className="font-medium text-foreground">{merged.countries.length === 1 ? "Country" : "Countries"}:</span>{" "}
-                  {merged.countries.join(", ")}
-                </span>
-              )}
-            </div>
-          )}
-
-          {/* Cast carousel */}
-          {hasCast && (
-            <>
-              <h3 className="eyebrow mb-3 flex items-center gap-1.5">
-                <Users className="h-3.5 w-3.5" />
-                Cast
-                <span className="text-xs font-normal normal-case">({castRoles.length})</span>
-              </h3>
-              {hasCredits && <Separator className="mb-4" />}
-              <div className="relative sm:px-10">
-                <Carousel
-                  opts={{ align: "start", dragFree: true }}
-                  className="w-full"
-                >
-                  <CarouselContent className="-ml-3">
-                    {castRoles.map((actor, i) => (
-                      <CarouselItem
-                        key={`${actor.tag}-${i}`}
-                        className={compact ? "basis-16 sm:basis-20 md:basis-24 pl-2" : "basis-28 sm:basis-40 md:basis-44 lg:basis-52 pl-3"}
-                      >
-                        <div className="flex flex-col items-center gap-2 text-center rounded-lg bg-muted/20 p-2 transition-colors hover:bg-muted/40">
-                          <div className={compact ? "h-12 w-12 sm:h-16 sm:w-16 md:h-20 md:w-20 shrink-0 overflow-hidden rounded-full bg-muted ring-1 ring-white/5" : "h-20 w-20 sm:h-28 sm:w-28 md:h-36 md:w-36 lg:h-40 lg:w-40 shrink-0 overflow-hidden rounded-full bg-muted ring-1 ring-white/5"}>
-                            {actor.thumb ? (
-                              <FadeImage
-                                src={`/api/media/${item.id}/image?type=role&index=${i}`}
-                                alt={actor.tag}
-                                className="h-full w-full object-cover"
-                                loading="lazy"
-                                onError={(e) => {
-                                  (e.target as HTMLImageElement).style.display = "none";
-                                }}
-                              />
-                            ) : (
-                              <div className="flex h-full w-full items-center justify-center text-lg font-medium text-muted-foreground">
-                                {actor.tag.charAt(0).toUpperCase()}
-                              </div>
-                            )}
-                          </div>
-                          <div className="w-full min-w-0">
-                            <p className="truncate text-xs font-semibold">{actor.tag}</p>
-                            <p className="truncate text-[11px] text-muted-foreground">
-                              {actor.role || "\u00A0"}
-                            </p>
-                          </div>
-                        </div>
-                      </CarouselItem>
-                    ))}
-                  </CarouselContent>
-                  <CarouselPrevious className="hidden sm:flex -left-2" />
-                  <CarouselNext className="hidden sm:flex -right-2" />
-                </Carousel>
-              </div>
-              {hasCredits && <Separator className="mb-4" />}
-            </>
-          )}
-        </section>
-      )}
-
-      {/* Page-specific children (e.g., horizontal media lists) */}
-      {children}
-
-      {/* Integrations: Arr (Sonarr/Radarr/Lidarr) + Seerr in a single area.
-          Aggregate series/season views also render: episode records carry show-level
-          TVDB/TMDB IDs (propagated by sync), so per-media Arr/Seerr lookups resolve. */}
-      {(!isAggregate || merged.type === "SERIES") && (
-        <IntegrationsSection itemId={item.id} mediaType={merged.type} compact={compact} />
-      )}
-
-      {/* Aggregate items: simplified playback stats (no episode-level detail columns) */}
-      {isAggregate && (
-        <div className="rounded-xl border border-white/6 bg-card p-5 shadow-[var(--shadow-card)] space-y-3">
-          <h3 className="eyebrow mb-2 flex items-center gap-1.5"><Play className="h-3.5 w-3.5" />Playback</h3>
-          <div className="text-sm">
-            <DetailRow
-              label="Total Play Count"
-              value={
-                <span className={merged.playCount > 0 ? "text-green" : "text-muted-foreground"}>
-                  {merged.playCount}
-                </span>
-              }
-            />
-            <DetailRow label="Last Played" value={formatDate(merged.lastPlayedAt, "Never")} />
-            <DetailRow label="Added" value={formatDate(merged.addedAt)} />
-            {merged.fileSize && <DetailRow label="Total Size" value={formatFileSize(merged.fileSize)} />}
-          </div>
-        </div>
-      )}
-
-      {/* ── Detail columns (individual items only) ─────────── */}
-      {!isAggregate && <div className={compact ? "grid grid-cols-1 gap-4" : "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 stagger-children"}>
-        {/* Column 1: Watch/Listen History — the caller's section when given
-            (per-play list on the episode page), else the per-user aggregate */}
-        {historySection ? historySection : <div className="rounded-xl border border-white/6 bg-card p-5 shadow-[var(--shadow-card)] space-y-3">
-          <div className="eyebrow flex items-center gap-1.5">
-            <History className="h-3.5 w-3.5" />
-            {merged.type === "MUSIC" ? "Listen History" : "Watch History"}
-            {!historyLoading && history.length > 0 && (
-              <span className="text-xs font-normal normal-case">
-                ({history.reduce((sum, e) => sum + e.playCount, 0)} plays)
+    <div
+      className={
+        compact
+          ? "mt-6 space-y-6"
+          : "mt-8 grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,25rem)] lg:items-start"
+      }
+    >
+      {/* Main column: the story, the people, the page's own sections and
+          the play history. */}
+      <div className={cn("min-w-0", compact ? "space-y-6" : "space-y-10")}>
+        {/* Server chips + correlation */}
+        {merged.servers && merged.servers.length > 1 && (
+          <div className="flex items-center gap-2 flex-wrap">
+            <ServerChips servers={merged.servers} />
+            {merged.matchedBy && (
+              <span className="text-[10px] text-muted-foreground">
+                matched by {merged.matchedBy}
               </span>
             )}
           </div>
-          {historyLoading ? (
-            <div className="space-y-2">
-              {[0, 1].map((i) => (
-                <div key={i} className="flex animate-pulse items-center justify-between rounded-lg bg-muted/50 px-3 py-2.5">
-                  <div className="space-y-1.5">
-                    <div className="h-3 w-20 rounded bg-muted-foreground/20" />
-                    <div className="h-2 w-28 rounded bg-muted-foreground/10" />
-                  </div>
-                  <div className="h-2.5 w-12 rounded bg-muted-foreground/10" />
+        )}
+
+        {/* Summary */}
+        {merged.summary && (
+          compact ? (
+            <p className="text-sm text-muted-foreground leading-relaxed">{merged.summary}</p>
+          ) : (
+            <section>
+              <h2 className="mb-3 text-xl font-bold font-display">Overview</h2>
+              <p className="max-w-3xl text-[15px] leading-7 text-foreground/80">{merged.summary}</p>
+            </section>
+          )
+        )}
+
+        {/* Matched criteria (from lifecycle rules, rendered above cast) */}
+        {matchedCriteriaSection}
+
+        {/* Credits: who made it, as label / value pairs */}
+        {hasCredits && (
+          <dl className={cn("grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-6 gap-y-2 text-sm", !compact && "max-w-3xl")}>
+            {([
+              [merged.directors, "Director", "Directors"],
+              [merged.writers, "Writer", "Writers"],
+              [merged.countries, "Country", "Countries"],
+            ] as const).map(([values, one, many]) =>
+              values && values.length > 0 ? (
+                <div key={one} className="contents">
+                  <dt className="eyebrow">{values.length === 1 ? one : many}</dt>
+                  <dd className="text-foreground/85">{values.join(", ")}</dd>
                 </div>
-              ))}
+              ) : null,
+            )}
+          </dl>
+        )}
+
+        {/* Cast carousel */}
+        {hasCast && (
+          <section>
+            <div className="mb-3 flex items-baseline gap-2">
+              {compact ? (
+                <h3 className="eyebrow flex items-center gap-1.5">
+                  <Users className="h-3.5 w-3.5" />
+                  Cast
+                </h3>
+              ) : (
+                <h2 className="text-xl font-bold font-display">Cast</h2>
+              )}
+              <span className="font-mono text-xs text-muted-foreground tabular-nums">{castRoles.length}</span>
             </div>
-          ) : history.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-white/5 bg-muted/30 px-3 py-6 text-center">
-              <History className="h-5 w-5 text-muted-foreground/50" />
-              <p className="text-xs text-muted-foreground">
-                {merged.type === "MUSIC" ? "No listen history yet" : "No watch history yet"}
-              </p>
-            </div>
-          ) : serverHistories.length > 1 ? (
-            <div className="space-y-4">
-              {serverHistories.filter((sh) => sh.users.length > 0).map((sh) => (
-                <div key={sh.serverId} className="space-y-2">
-                  <ColorChip className={(SERVER_TYPE_STYLES[sh.serverType] ?? DEFAULT_SERVER_STYLE).classes}>
-                    {sh.serverName}
-                  </ColorChip>
-                  {sh.users.map((entry) => (
-                    <div key={`${sh.serverId}-${entry.username}`} className="flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2 text-sm">
+            <Carousel opts={{ align: "start", dragFree: true }} className="group/cast w-full">
+              <CarouselContent className="-ml-3">
+                {castRoles.map((actor, i) => (
+                  <CarouselItem
+                    key={`${actor.tag}-${i}`}
+                    className={compact ? "basis-20 pl-3" : "basis-[7.5rem] sm:basis-32 lg:basis-36 pl-3"}
+                  >
+                    <div className="group/actor">
+                      <div className="relative aspect-[3/4] overflow-hidden rounded-xl bg-muted ring-1 ring-white/6">
+                        {actor.thumb ? (
+                          <FadeImage
+                            src={`/api/media/${item.id}/image?type=role&index=${i}`}
+                            alt={actor.tag}
+                            className="h-full w-full object-cover transition-transform duration-300 group-hover/actor:scale-105"
+                            loading="lazy"
+                            onError={(e) => {
+                              (e.target as HTMLImageElement).style.display = "none";
+                            }}
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center font-display text-2xl font-semibold text-muted-foreground">
+                            {actor.tag.charAt(0).toUpperCase()}
+                          </div>
+                        )}
+                      </div>
+                      <div className="mt-2 min-w-0 px-0.5">
+                        <p className="truncate text-[13px] font-semibold leading-tight">{actor.tag}</p>
+                        <p className="mt-0.5 truncate text-xs text-muted-foreground">{actor.role || "\u00A0"}</p>
+                      </div>
+                    </div>
+                  </CarouselItem>
+                ))}
+              </CarouselContent>
+              <CarouselPrevious className="hidden sm:flex left-2 top-[38%] opacity-0 transition-opacity group-hover/cast:opacity-100 disabled:hidden" />
+              <CarouselNext className="hidden sm:flex right-2 top-[38%] opacity-0 transition-opacity group-hover/cast:opacity-100 disabled:hidden" />
+            </Carousel>
+          </section>
+        )}
+
+        {/* Page-specific children (e.g., horizontal media lists) */}
+        {children}
+
+        {/* Integrations: Arr (Sonarr/Radarr/Lidarr) + Seerr in a single area.
+            Aggregate series/season views also render: episode records carry show-level
+            TVDB/TMDB IDs (propagated by sync), so per-media Arr/Seerr lookups resolve. */}
+        {(!isAggregate || merged.type === "SERIES") && (
+          <IntegrationsSection itemId={item.id} mediaType={merged.type} compact={compact} />
+        )}
+
+        {/* Column 1: Watch/Listen History — the caller's section when given
+            (per-play list on the episode page), else the per-user aggregate */}
+        {!isAggregate && (
+          <>
+            {historySection ? historySection : <div className="rounded-xl border border-white/6 bg-card p-5 shadow-[var(--shadow-card)] space-y-3">
+              <div className="eyebrow flex items-center gap-1.5">
+                <History className="h-3.5 w-3.5" />
+                {merged.type === "MUSIC" ? "Listen History" : "Watch History"}
+                {!historyLoading && history.length > 0 && (
+                  <span className="text-xs font-normal normal-case">
+                    ({history.reduce((sum, e) => sum + e.playCount, 0)} plays)
+                  </span>
+                )}
+              </div>
+              {historyLoading ? (
+                <div className="space-y-2">
+                  {[0, 1].map((i) => (
+                    <div key={i} className="flex animate-pulse items-center justify-between rounded-lg bg-muted/50 px-3 py-2.5">
+                      <div className="space-y-1.5">
+                        <div className="h-3 w-20 rounded bg-muted-foreground/20" />
+                        <div className="h-2 w-28 rounded bg-muted-foreground/10" />
+                      </div>
+                      <div className="h-2.5 w-12 rounded bg-muted-foreground/10" />
+                    </div>
+                  ))}
+                </div>
+              ) : history.length === 0 ? (
+                <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-white/5 bg-muted/30 px-3 py-6 text-center">
+                  <History className="h-5 w-5 text-muted-foreground/50" />
+                  <p className="text-xs text-muted-foreground">
+                    {merged.type === "MUSIC" ? "No listen history yet" : "No watch history yet"}
+                  </p>
+                </div>
+              ) : serverHistories.length > 1 ? (
+                <div className="space-y-4">
+                  {serverHistories.filter((sh) => sh.users.length > 0).map((sh) => (
+                    <div key={sh.serverId} className="space-y-2">
+                      <ColorChip className={(SERVER_TYPE_STYLES[sh.serverType] ?? DEFAULT_SERVER_STYLE).classes}>
+                        {sh.serverName}
+                      </ColorChip>
+                      {sh.users.map((entry) => (
+                        <div key={`${sh.serverId}-${entry.username}`} className="flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2 text-sm">
+                          <div className="flex min-w-0 items-start gap-2">
+                            <UserAvatar name={entry.username} src={mediaServerAvatarUrl(entry.username, sh.serverId)} />
+                            <div className="min-w-0">
+                              <span className="font-medium">{entry.username}</span>
+                              {entry.lastPlayedAt && (
+                                <p className="text-xs text-muted-foreground">
+                                  Last: {new Date(entry.lastPlayedAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                          <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                            {entry.playCount} {entry.playCount === 1 ? "play" : "plays"}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {history.map((entry) => (
+                    <div key={entry.username} className="flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2 text-sm">
                       <div className="flex min-w-0 items-start gap-2">
-                        <UserAvatar name={entry.username} src={mediaServerAvatarUrl(entry.username, sh.serverId)} />
+                        <UserAvatar name={entry.username} src={mediaServerAvatarUrl(entry.username, serverHistories[0]?.serverId)} />
                         <div className="min-w-0">
                           <span className="font-medium">{entry.username}</span>
                           {entry.lastPlayedAt && (
@@ -574,60 +581,22 @@ export function MediaDetailContent({ item, children, hideVideo, compact, matched
                     </div>
                   ))}
                 </div>
-              ))}
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {history.map((entry) => (
-                <div key={entry.username} className="flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2 text-sm">
-                  <div className="flex min-w-0 items-start gap-2">
-                    <UserAvatar name={entry.username} src={mediaServerAvatarUrl(entry.username, serverHistories[0]?.serverId)} />
-                    <div className="min-w-0">
-                      <span className="font-medium">{entry.username}</span>
-                      {entry.lastPlayedAt && (
-                        <p className="text-xs text-muted-foreground">
-                          Last: {new Date(entry.lastPlayedAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                  <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                    {entry.playCount} {entry.playCount === 1 ? "play" : "plays"}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>}
-
-        {/* Column 2: File, Playback, Subtitles, Metadata */}
-        <div className="rounded-xl border border-white/6 bg-card p-5 shadow-[var(--shadow-card)] space-y-5">
-          {/* File Section */}
-          <section>
-            <h3 className="eyebrow mb-2 flex items-center gap-1.5"><FileText className="h-3.5 w-3.5" />File</h3>
-            <div className="text-sm">
-              <DetailRow label="Size" value={formatFileSize(merged.fileSize)} />
-              <DetailRow label="Duration" value={formatDuration(merged.duration)} />
-              {merged.filePath && (
-                <div className="mt-2 space-y-1">
-                  <span className="eyebrow">Path</span>
-                  <p
-                    className="wrap-break-word rounded-md border border-white/5 bg-muted/50 px-2.5 py-1.5 text-xs font-mono leading-relaxed text-foreground/80"
-                    title={merged.filePath}
-                  >
-                    {merged.filePath}
-                  </p>
-                </div>
               )}
-            </div>
-          </section>
+            </div>}
 
-          {/* Playback Section */}
-          <section>
+          </>
+        )}
+      </div>
+
+      {/* Side column: the file and its streams, at a glance. */}
+      <aside className={cn("min-w-0", compact ? "space-y-4" : "grid grid-cols-1 items-start gap-4 stagger-children")}>
+        {/* Aggregate items: simplified playback stats (no episode-level detail columns) */}
+        {isAggregate && (
+          <div className="rounded-xl border border-white/6 bg-card p-5 shadow-[var(--shadow-card)] space-y-3">
             <h3 className="eyebrow mb-2 flex items-center gap-1.5"><Play className="h-3.5 w-3.5" />Playback</h3>
             <div className="text-sm">
               <DetailRow
-                label="Play Count"
+                label="Total Play Count"
                 value={
                   <span className={merged.playCount > 0 ? "text-green" : "text-muted-foreground"}>
                     {merged.playCount}
@@ -635,284 +604,345 @@ export function MediaDetailContent({ item, children, hideVideo, compact, matched
                 }
               />
               <DetailRow label="Last Played" value={formatDate(merged.lastPlayedAt, "Never")} />
-              {merged.originallyAvailableAt && <DetailRow label="Released" value={formatDateOnly(merged.originallyAvailableAt)} />}
               <DetailRow label="Added" value={formatDate(merged.addedAt)} />
+              {merged.fileSize && <DetailRow label="Total Size" value={formatFileSize(merged.fileSize)} />}
             </div>
-          </section>
+          </div>
+        )}
 
-          {/* Subtitles */}
-          {subtitleStreams.length > 0 && (
-            <section>
-              <h3 className="eyebrow mb-2 flex items-center gap-1.5">
-                <Subtitles className="h-3.5 w-3.5" />
-                Subtitles ({subtitleStreams.length})
-              </h3>
-              <div className="flex flex-wrap gap-2">
-                {subtitleStreams.map((sub) => (
-                  <ColorChip key={sub.id} className="bg-secondary text-secondary-foreground">
-                    {sub.language ?? sub.languageCode ?? "Unknown"}
-                    {sub.forced && " (Forced)"}
-                    {sub.codec && ` [${sub.codec}]`}
-                  </ColorChip>
-                ))}
+        {!isAggregate && (
+          <>
+            {/* At a glance: the four figures people look for first. The
+                File and Playback rows below keep the exact values. */}
+            {!compact && (
+              <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-white/6 bg-white/6 shadow-[var(--shadow-card)] sm:grid-cols-4 lg:grid-cols-2">
+                <StatTile label="Plays" value={merged.playCount} tone={merged.playCount > 0 ? "text-green" : undefined} />
+                <StatTile
+                  label="Last Played"
+                  value={merged.lastPlayedAt ? formatRelativeDate(merged.lastPlayedAt) : "Never"}
+                  title={merged.lastPlayedAt ? formatDate(merged.lastPlayedAt) : undefined}
+                />
+                <StatTile label="Size" value={merged.fileSize ? formatFileSize(merged.fileSize) : "-"} />
+                <StatTile label="Runtime" value={merged.duration ? formatDuration(merged.duration) : "-"} />
               </div>
-            </section>
-          )}
+            )}
 
-          <Separator />
+            {/* Column 2: File, Playback, Subtitles, Metadata */}
+            <div className="rounded-xl border border-white/6 bg-card p-5 shadow-[var(--shadow-card)] space-y-5">
+              {/* File Section */}
+              <section>
+                <h3 className="eyebrow mb-2 flex items-center gap-1.5"><FileText className="h-3.5 w-3.5" />File</h3>
+                <div className="text-sm">
+                  {/* The page's at-a-glance tiles already show these two. */}
+                  {compact && <DetailRow label="Size" value={formatFileSize(merged.fileSize)} />}
+                  {compact && <DetailRow label="Duration" value={formatDuration(merged.duration)} />}
+                  {merged.filePath && (
+                    <div className={cn("space-y-1", compact && "mt-2")}>
+                      <span className="eyebrow">Path</span>
+                      <p
+                        className="wrap-break-word rounded-md border border-white/5 bg-muted/50 px-2.5 py-1.5 text-xs font-mono leading-relaxed text-foreground/80"
+                        title={merged.filePath}
+                      >
+                        {merged.filePath}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </section>
 
-          {/* Database Metadata */}
-          {(() => {
-            const isMultiServer = merged.servers && merged.servers.length > 1;
-            const entries = isMultiServer
-              ? merged.servers!.map((srv) => ({ key: srv.mediaItemId ?? srv.serverId, mediaItemId: srv.mediaItemId ?? merged.id, label: `${srv.serverName} Metadata`, serverType: srv.serverType }))
-              : [{ key: merged.id, mediaItemId: merged.id, label: "All Database Metadata", serverType: null as string | null }];
+              {/* Playback Section */}
+              <section>
+                <h3 className="eyebrow mb-2 flex items-center gap-1.5"><Play className="h-3.5 w-3.5" />Playback</h3>
+                <div className="text-sm">
+                  {compact && <DetailRow
+                    label="Play Count"
+                    value={
+                      <span className={merged.playCount > 0 ? "text-green" : "text-muted-foreground"}>
+                        {merged.playCount}
+                      </span>
+                    }
+                  />}
+                  <DetailRow label="Last Played" value={formatDate(merged.lastPlayedAt, "Never")} />
+                  {merged.originallyAvailableAt && <DetailRow label="Released" value={formatDateOnly(merged.originallyAvailableAt)} />}
+                  <DetailRow label="Added" value={formatDate(merged.addedAt)} />
+                </div>
+              </section>
 
-            /** Renders a single metadata collapsible that fetches + displays data for one mediaItemId */
-            const renderMetadataCollapsible = (entry: typeof entries[0]) => {
-              const isOpen = metadataOpenMap[entry.key] ?? false;
-              const isLoading = metadataLoadingMap[entry.key] ?? false;
-              const metadata = metadataMap[entry.key];
-              const style = entry.serverType ? (SERVER_TYPE_STYLES[entry.serverType] ?? DEFAULT_SERVER_STYLE) : null;
-              return (
-                <Collapsible key={entry.key} open={isOpen} onOpenChange={(open) => {
-                  setMetadataOpenMap((prev) => ({ ...prev, [entry.key]: open }));
-                  // `== null` retries after a failed fetch (entry set to null), not just
-                  // the never-fetched case (undefined) — otherwise it wedges on "Failed to load".
-                  if (open && metadata == null && !isLoading) {
-                    fetchAllMetadata(entry.key, entry.mediaItemId);
-                  }
-                }}>
+              {/* Subtitles */}
+              {subtitleStreams.length > 0 && (
+                <section>
+                  <h3 className="eyebrow mb-2 flex items-center gap-1.5">
+                    <Subtitles className="h-3.5 w-3.5" />
+                    Subtitles ({subtitleStreams.length})
+                  </h3>
+                  <div className="flex flex-wrap gap-2">
+                    {subtitleStreams.map((sub) => (
+                      <ColorChip key={sub.id} className="bg-secondary text-secondary-foreground">
+                        {sub.language ?? sub.languageCode ?? "Unknown"}
+                        {sub.forced && " (Forced)"}
+                        {sub.codec && ` [${sub.codec}]`}
+                      </ColorChip>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              <Separator />
+
+              {/* Database Metadata */}
+              {(() => {
+                const isMultiServer = merged.servers && merged.servers.length > 1;
+                const entries = isMultiServer
+                  ? merged.servers!.map((srv) => ({ key: srv.mediaItemId ?? srv.serverId, mediaItemId: srv.mediaItemId ?? merged.id, label: `${srv.serverName} Metadata`, serverType: srv.serverType }))
+                  : [{ key: merged.id, mediaItemId: merged.id, label: "All Database Metadata", serverType: null as string | null }];
+
+                /** Renders a single metadata collapsible that fetches + displays data for one mediaItemId */
+                const renderMetadataCollapsible = (entry: typeof entries[0]) => {
+                  const isOpen = metadataOpenMap[entry.key] ?? false;
+                  const isLoading = metadataLoadingMap[entry.key] ?? false;
+                  const metadata = metadataMap[entry.key];
+                  const style = entry.serverType ? (SERVER_TYPE_STYLES[entry.serverType] ?? DEFAULT_SERVER_STYLE) : null;
+                  return (
+                    <Collapsible key={entry.key} open={isOpen} onOpenChange={(open) => {
+                      setMetadataOpenMap((prev) => ({ ...prev, [entry.key]: open }));
+                      // `== null` retries after a failed fetch (entry set to null), not just
+                      // the never-fetched case (undefined) — otherwise it wedges on "Failed to load".
+                      if (open && metadata == null && !isLoading) {
+                        fetchAllMetadata(entry.key, entry.mediaItemId);
+                      }
+                    }}>
+                      <CollapsibleTrigger asChild>
+                        <button className="eyebrow flex w-full items-center gap-1.5 hover:text-foreground transition-colors">
+                          {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                          {!isMultiServer && <Database className="h-3.5 w-3.5" />}
+                          {style ? (
+                            <span className="flex items-center gap-1.5">
+                              <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: style.color }}></span>
+                              {entry.label}
+                            </span>
+                          ) : entry.label}
+                        </button>
+                      </CollapsibleTrigger>
+                      <CollapsibleContent>
+                        <div className="mt-2">
+                          {isLoading ? (
+                            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                              Loading...
+                            </div>
+                          ) : metadata ? (
+                            <div className="space-y-1 text-sm">
+                              {Object.entries(metadata)
+                                .filter(([key]) => key !== "streams" && key !== "library" && key !== "externalIds" && key !== "lifecycleActions")
+                                .map(([key, value]) => {
+                                  if (value == null || value === "") return null;
+                                  return <MetadataEntry key={key} label={key} value={value} />;
+                                })}
+                              {Array.isArray(metadata.externalIds) && (metadata.externalIds as Array<{ source: string; externalId: string }>).length > 0 && (
+                                <>
+                                  <p className="eyebrow mt-3 mb-1">External IDs</p>
+                                  {(metadata.externalIds as Array<{ source: string; externalId: string }>).map((ext) => (
+                                    <div key={ext.source} className="flex justify-between gap-4 py-1 border-b border-border/50 last:border-0">
+                                      <span className="text-muted-foreground font-mono text-xs">{ext.source}</span>
+                                      <span className="font-medium text-xs">{ext.externalId}</span>
+                                    </div>
+                                  ))}
+                                </>
+                              )}
+                            </div>
+                          ) : metadata === null ? (
+                            <p className="text-sm text-muted-foreground">Failed to load metadata.</p>
+                          ) : null}
+                        </div>
+                      </CollapsibleContent>
+                    </Collapsible>
+                  );
+                };
+
+                // Single server: one collapsible directly
+                if (!isMultiServer) {
+                  return renderMetadataCollapsible(entries[0]);
+                }
+
+                // Multi-server: outer "All Database Metadata" wrapping per-server collapsibles
+                const outerOpen = metadataOpenMap["__all__"] ?? false;
+                return (
+                  <Collapsible open={outerOpen} onOpenChange={(open) => {
+                    setMetadataOpenMap((prev) => ({ ...prev, ["__all__"]: open }));
+                  }}>
+                    <CollapsibleTrigger asChild>
+                      <button className="eyebrow flex w-full items-center gap-1.5 hover:text-foreground transition-colors">
+                        {outerOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                        <Database className="h-3.5 w-3.5" />
+                        All Database Metadata
+                      </button>
+                    </CollapsibleTrigger>
+                    <CollapsibleContent>
+                      <div className="mt-2 ml-4 space-y-1">
+                        {entries.map(renderMetadataCollapsible)}
+                      </div>
+                    </CollapsibleContent>
+                  </Collapsible>
+                );
+              })()}
+            </div>
+
+            {/* Column 3: Video */}
+            {!hideVideo && merged.type !== "MUSIC" && (
+              <div className="rounded-xl border border-white/6 bg-card p-5 shadow-[var(--shadow-card)] space-y-3">
+                <Collapsible open={videoOpen} onOpenChange={setVideoOpen}>
                   <CollapsibleTrigger asChild>
                     <button className="eyebrow flex w-full items-center gap-1.5 hover:text-foreground transition-colors">
-                      {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                      {!isMultiServer && <Database className="h-3.5 w-3.5" />}
-                      {style ? (
-                        <span className="flex items-center gap-1.5">
-                          <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: style.color }}></span>
-                          {entry.label}
+                      {videoOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                      <Monitor className="h-3.5 w-3.5" />
+                      Video
+                      {videoStreams.length > 0 && (
+                        <span className="text-xs font-normal normal-case">
+                          ({videoStreams.length} {videoStreams.length === 1 ? "stream" : "streams"})
                         </span>
-                      ) : entry.label}
+                      )}
                     </button>
                   </CollapsibleTrigger>
                   <CollapsibleContent>
                     <div className="mt-2">
-                      {isLoading ? (
-                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                          Loading...
-                        </div>
-                      ) : metadata ? (
-                        <div className="space-y-1 text-sm">
-                          {Object.entries(metadata)
-                            .filter(([key]) => key !== "streams" && key !== "library" && key !== "externalIds" && key !== "lifecycleActions")
-                            .map(([key, value]) => {
-                              if (value == null || value === "") return null;
-                              return <MetadataEntry key={key} label={key} value={value} />;
-                            })}
-                          {Array.isArray(metadata.externalIds) && (metadata.externalIds as Array<{ source: string; externalId: string }>).length > 0 && (
-                            <>
-                              <p className="eyebrow mt-3 mb-1">External IDs</p>
-                              {(metadata.externalIds as Array<{ source: string; externalId: string }>).map((ext) => (
-                                <div key={ext.source} className="flex justify-between gap-4 py-1 border-b border-border/50 last:border-0">
-                                  <span className="text-muted-foreground font-mono text-xs">{ext.source}</span>
-                                  <span className="font-medium text-xs">{ext.externalId}</span>
-                                </div>
-                              ))}
-                            </>
+                      {videoStreams.length > 0 ? (
+                        <div className="space-y-3">
+                          {resolutionChipLabel(merged.resolution) && (
+                            <div className="text-sm">
+                              <DetailRow label="Resolution" value={chipValue("resolution", resolutionChipLabel(merged.resolution))} />
+                            </div>
                           )}
+                          {videoStreams.map((vs, i) => (
+                            <div key={vs.id} className={cn(videoStreams.length > 1 && "rounded-lg border border-white/5 bg-muted/50 p-3")}>
+                              {videoStreams.length > 1 && (
+                                <p className="mb-1 text-xs font-medium text-muted-foreground">
+                                  Stream {i + 1}{vs.isDefault ? " (Default)" : ""}
+                                </p>
+                              )}
+                              <div className="text-sm">
+                                {vs.extendedDisplayTitle && <DetailRow label="Title" value={vs.extendedDisplayTitle} />}
+                                <DetailRow
+                                  label="Codec"
+                                  value={vs.codec ? `${vs.codec.toUpperCase()}${vs.profile ? ` (${vs.profile})` : ""}` : "-"}
+                                />
+                                {vs.width && vs.height && <DetailRow label="Dimensions" value={`${vs.width}x${vs.height}`} />}
+                                {vs.bitrate != null && <DetailRow label="Bitrate" value={`${(vs.bitrate / 1000).toFixed(1)} Mbps`} />}
+                                {vs.frameRate != null && <DetailRow label="Frame Rate" value={`${vs.frameRate} fps`} />}
+                                {vs.bitDepth != null && <DetailRow label="Bit Depth" value={`${vs.bitDepth}-bit`} />}
+                                {vs.videoRangeType && (
+                                  // The stream reports the server's own spelling
+                                  // (DOVIWithHDR10, HDR10Plus, PQ); the chip shows the
+                                  // range it names, as the item's does. A value that
+                                  // names no range ("Unknown") keeps its own spelling
+                                  // rather than reading as SDR.
+                                  <DetailRow
+                                    label="Dynamic Range"
+                                    value={chipValue("dynamicRange", streamRangeLabel(vs.videoRangeType, detectStreamDynamicRange(vs)), vs.videoRangeType)}
+                                  />
+                                )}
+                                {vs.chromaSubsampling && <DetailRow label="Chroma" value={vs.chromaSubsampling} />}
+                                {vs.colorPrimaries && <DetailRow label="Color Primaries" value={vs.colorPrimaries} />}
+                                {vs.colorRange && <DetailRow label="Color Range" value={vs.colorRange} />}
+                                {vs.scanType && <DetailRow label="Scan Type" value={vs.scanType} />}
+                              </div>
+                            </div>
+                          ))}
+                          <div className="text-sm">
+                            <DetailRow label="Container" value={merged.container?.toUpperCase() ?? "-"} />
+                          </div>
                         </div>
-                      ) : metadata === null ? (
-                        <p className="text-sm text-muted-foreground">Failed to load metadata.</p>
-                      ) : null}
+                      ) : (
+                        <div className="text-sm">
+                          <DetailRow label="Resolution" value={chipValue("resolution", resolutionChipLabel(merged.resolution))} />
+                          {merged.videoWidth && merged.videoHeight && (
+                            <DetailRow label="Dimensions" value={`${merged.videoWidth}x${merged.videoHeight}`} />
+                          )}
+                          <DetailRow
+                            label="Codec"
+                            value={merged.videoCodec ? `${merged.videoCodec.toUpperCase()}${merged.videoProfile ? ` (${merged.videoProfile})` : ""}` : "-"}
+                          />
+                          <DetailRow label="Bitrate" value={merged.videoBitrate ? `${(merged.videoBitrate / 1000).toFixed(1)} Mbps` : "-"} />
+                          {merged.videoFrameRate && <DetailRow label="Frame Rate" value={merged.videoFrameRate} />}
+                          {merged.videoBitDepth && <DetailRow label="Bit Depth" value={`${merged.videoBitDepth}-bit`} />}
+                          {merged.aspectRatio && <DetailRow label="Aspect Ratio" value={merged.aspectRatio} />}
+                          {dynamicRangeChipLabel(merged.dynamicRange) && (
+                            <DetailRow label="Dynamic Range" value={chipValue("dynamicRange", dynamicRangeChipLabel(merged.dynamicRange))} />
+                          )}
+                          {merged.videoChromaSubsampling && <DetailRow label="Chroma" value={merged.videoChromaSubsampling} />}
+                          <DetailRow label="Container" value={merged.container?.toUpperCase() ?? "-"} />
+                        </div>
+                      )}
                     </div>
                   </CollapsibleContent>
                 </Collapsible>
-              );
-            };
+              </div>
+            )}
 
-            // Single server: one collapsible directly
-            if (!isMultiServer) {
-              return renderMetadataCollapsible(entries[0]);
-            }
-
-            // Multi-server: outer "All Database Metadata" wrapping per-server collapsibles
-            const outerOpen = metadataOpenMap["__all__"] ?? false;
-            return (
-              <Collapsible open={outerOpen} onOpenChange={(open) => {
-                setMetadataOpenMap((prev) => ({ ...prev, ["__all__"]: open }));
-              }}>
+            {/* Column 4: Audio */}
+            <div className="rounded-xl border border-white/6 bg-card p-5 shadow-[var(--shadow-card)] space-y-3">
+              <Collapsible open={audioOpen} onOpenChange={setAudioOpen}>
                 <CollapsibleTrigger asChild>
                   <button className="eyebrow flex w-full items-center gap-1.5 hover:text-foreground transition-colors">
-                    {outerOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                    <Database className="h-3.5 w-3.5" />
-                    All Database Metadata
+                    {audioOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                    <Volume2 className="h-3.5 w-3.5" />
+                    Audio
+                    {audioStreams.length > 0 && (
+                      <span className="text-xs font-normal normal-case">
+                        ({audioStreams.length} {audioStreams.length === 1 ? "track" : "tracks"})
+                      </span>
+                    )}
                   </button>
                 </CollapsibleTrigger>
                 <CollapsibleContent>
-                  <div className="mt-2 ml-4 space-y-1">
-                    {entries.map(renderMetadataCollapsible)}
+                  <div className="mt-2">
+                    {audioStreams.length > 0 ? (
+                      <div className="space-y-3">
+                        {audioStreams.map((as, i) => (
+                          <div key={as.id} className={cn(audioStreams.length > 1 && "rounded-lg border border-white/5 bg-muted/50 p-3")}>
+                            {audioStreams.length > 1 && (
+                              <p className="mb-1 text-xs font-medium text-muted-foreground">
+                                Stream {i + 1}{as.isDefault ? " (Default)" : ""}{as.language ? ` — ${as.language}` : ""}
+                              </p>
+                            )}
+                            <div className="text-sm">
+                              {as.extendedDisplayTitle && <DetailRow label="Title" value={as.extendedDisplayTitle} />}
+                              <DetailRow label="Codec" value={chipValue("audioCodec", audioCodecChipLabel(as.codec))} />
+                              {as.profile && (
+                                // A stream's profile is the codec's own ("LC",
+                                // "ma"); only one naming an audio profile is a chip.
+                                <DetailRow
+                                  label="Profile"
+                                  value={detectStreamAudioProfile(as)
+                                    ? chipValue("audioProfile", detectStreamAudioProfile(as), as.profile)
+                                    : as.profile}
+                                />
+                              )}
+                              <DetailRow label="Channels" value={as.channels ? `${as.channels} ch` : "-"} />
+                              {as.audioChannelLayout && <DetailRow label="Layout" value={as.audioChannelLayout} />}
+                              {as.bitrate != null && <DetailRow label="Bitrate" value={`${as.bitrate} kbps`} />}
+                              {as.samplingRate != null && <DetailRow label="Sample Rate" value={`${(as.samplingRate / 1000).toFixed(1)} kHz`} />}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="text-sm">
+                        <DetailRow label="Codec" value={chipValue("audioCodec", audioCodecChipLabel(merged.audioCodec))} />
+                        {audioProfileChipLabel(merged.audioProfile) && (
+                          <DetailRow label="Profile" value={chipValue("audioProfile", audioProfileChipLabel(merged.audioProfile))} />
+                        )}
+                        <DetailRow label="Channels" value={merged.audioChannels ? `${merged.audioChannels} channels` : "-"} />
+                        {merged.audioBitrate && <DetailRow label="Bitrate" value={`${merged.audioBitrate} kbps`} />}
+                        {merged.audioSamplingRate && <DetailRow label="Sample Rate" value={`${(merged.audioSamplingRate / 1000).toFixed(1)} kHz`} />}
+                      </div>
+                    )}
                   </div>
                 </CollapsibleContent>
               </Collapsible>
-            );
-          })()}
-        </div>
-
-        {/* Column 3: Video */}
-        {!hideVideo && merged.type !== "MUSIC" && (
-          <div className="rounded-xl border border-white/6 bg-card p-5 shadow-[var(--shadow-card)] space-y-3">
-            <Collapsible open={videoOpen} onOpenChange={setVideoOpen}>
-              <CollapsibleTrigger asChild>
-                <button className="eyebrow flex w-full items-center gap-1.5 hover:text-foreground transition-colors">
-                  {videoOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                  <Monitor className="h-3.5 w-3.5" />
-                  Video
-                  {videoStreams.length > 0 && (
-                    <span className="text-xs font-normal normal-case">
-                      ({videoStreams.length} {videoStreams.length === 1 ? "stream" : "streams"})
-                    </span>
-                  )}
-                </button>
-              </CollapsibleTrigger>
-              <CollapsibleContent>
-                <div className="mt-2">
-                  {videoStreams.length > 0 ? (
-                    <div className="space-y-3">
-                      {resolutionChipLabel(merged.resolution) && (
-                        <div className="text-sm">
-                          <DetailRow label="Resolution" value={chipValue("resolution", resolutionChipLabel(merged.resolution))} />
-                        </div>
-                      )}
-                      {videoStreams.map((vs, i) => (
-                        <div key={vs.id} className={cn(videoStreams.length > 1 && "rounded-lg border border-white/5 bg-muted/50 p-3")}>
-                          {videoStreams.length > 1 && (
-                            <p className="mb-1 text-xs font-medium text-muted-foreground">
-                              Stream {i + 1}{vs.isDefault ? " (Default)" : ""}
-                            </p>
-                          )}
-                          <div className="text-sm">
-                            {vs.extendedDisplayTitle && <DetailRow label="Title" value={vs.extendedDisplayTitle} />}
-                            <DetailRow
-                              label="Codec"
-                              value={vs.codec ? `${vs.codec.toUpperCase()}${vs.profile ? ` (${vs.profile})` : ""}` : "-"}
-                            />
-                            {vs.width && vs.height && <DetailRow label="Dimensions" value={`${vs.width}x${vs.height}`} />}
-                            {vs.bitrate != null && <DetailRow label="Bitrate" value={`${(vs.bitrate / 1000).toFixed(1)} Mbps`} />}
-                            {vs.frameRate != null && <DetailRow label="Frame Rate" value={`${vs.frameRate} fps`} />}
-                            {vs.bitDepth != null && <DetailRow label="Bit Depth" value={`${vs.bitDepth}-bit`} />}
-                            {vs.videoRangeType && (
-                              // The stream reports the server's own spelling
-                              // (DOVIWithHDR10, HDR10Plus, PQ); the chip shows the
-                              // range it names, as the item's does. A value that
-                              // names no range ("Unknown") keeps its own spelling
-                              // rather than reading as SDR.
-                              <DetailRow
-                                label="Dynamic Range"
-                                value={chipValue("dynamicRange", streamRangeLabel(vs.videoRangeType, detectStreamDynamicRange(vs)), vs.videoRangeType)}
-                              />
-                            )}
-                            {vs.chromaSubsampling && <DetailRow label="Chroma" value={vs.chromaSubsampling} />}
-                            {vs.colorPrimaries && <DetailRow label="Color Primaries" value={vs.colorPrimaries} />}
-                            {vs.colorRange && <DetailRow label="Color Range" value={vs.colorRange} />}
-                            {vs.scanType && <DetailRow label="Scan Type" value={vs.scanType} />}
-                          </div>
-                        </div>
-                      ))}
-                      <div className="text-sm">
-                        <DetailRow label="Container" value={merged.container?.toUpperCase() ?? "-"} />
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="text-sm">
-                      <DetailRow label="Resolution" value={chipValue("resolution", resolutionChipLabel(merged.resolution))} />
-                      {merged.videoWidth && merged.videoHeight && (
-                        <DetailRow label="Dimensions" value={`${merged.videoWidth}x${merged.videoHeight}`} />
-                      )}
-                      <DetailRow
-                        label="Codec"
-                        value={merged.videoCodec ? `${merged.videoCodec.toUpperCase()}${merged.videoProfile ? ` (${merged.videoProfile})` : ""}` : "-"}
-                      />
-                      <DetailRow label="Bitrate" value={merged.videoBitrate ? `${(merged.videoBitrate / 1000).toFixed(1)} Mbps` : "-"} />
-                      {merged.videoFrameRate && <DetailRow label="Frame Rate" value={merged.videoFrameRate} />}
-                      {merged.videoBitDepth && <DetailRow label="Bit Depth" value={`${merged.videoBitDepth}-bit`} />}
-                      {merged.aspectRatio && <DetailRow label="Aspect Ratio" value={merged.aspectRatio} />}
-                      {dynamicRangeChipLabel(merged.dynamicRange) && (
-                        <DetailRow label="Dynamic Range" value={chipValue("dynamicRange", dynamicRangeChipLabel(merged.dynamicRange))} />
-                      )}
-                      {merged.videoChromaSubsampling && <DetailRow label="Chroma" value={merged.videoChromaSubsampling} />}
-                      <DetailRow label="Container" value={merged.container?.toUpperCase() ?? "-"} />
-                    </div>
-                  )}
-                </div>
-              </CollapsibleContent>
-            </Collapsible>
-          </div>
+            </div>
+          </>
         )}
-
-        {/* Column 4: Audio */}
-        <div className="rounded-xl border border-white/6 bg-card p-5 shadow-[var(--shadow-card)] space-y-3">
-          <Collapsible open={audioOpen} onOpenChange={setAudioOpen}>
-            <CollapsibleTrigger asChild>
-              <button className="eyebrow flex w-full items-center gap-1.5 hover:text-foreground transition-colors">
-                {audioOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                <Volume2 className="h-3.5 w-3.5" />
-                Audio
-                {audioStreams.length > 0 && (
-                  <span className="text-xs font-normal normal-case">
-                    ({audioStreams.length} {audioStreams.length === 1 ? "track" : "tracks"})
-                  </span>
-                )}
-              </button>
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <div className="mt-2">
-                {audioStreams.length > 0 ? (
-                  <div className="space-y-3">
-                    {audioStreams.map((as, i) => (
-                      <div key={as.id} className={cn(audioStreams.length > 1 && "rounded-lg border border-white/5 bg-muted/50 p-3")}>
-                        {audioStreams.length > 1 && (
-                          <p className="mb-1 text-xs font-medium text-muted-foreground">
-                            Stream {i + 1}{as.isDefault ? " (Default)" : ""}{as.language ? ` — ${as.language}` : ""}
-                          </p>
-                        )}
-                        <div className="text-sm">
-                          {as.extendedDisplayTitle && <DetailRow label="Title" value={as.extendedDisplayTitle} />}
-                          <DetailRow label="Codec" value={chipValue("audioCodec", audioCodecChipLabel(as.codec))} />
-                          {as.profile && (
-                            // A stream's profile is the codec's own ("LC",
-                            // "ma"); only one naming an audio profile is a chip.
-                            <DetailRow
-                              label="Profile"
-                              value={detectStreamAudioProfile(as)
-                                ? chipValue("audioProfile", detectStreamAudioProfile(as), as.profile)
-                                : as.profile}
-                            />
-                          )}
-                          <DetailRow label="Channels" value={as.channels ? `${as.channels} ch` : "-"} />
-                          {as.audioChannelLayout && <DetailRow label="Layout" value={as.audioChannelLayout} />}
-                          {as.bitrate != null && <DetailRow label="Bitrate" value={`${as.bitrate} kbps`} />}
-                          {as.samplingRate != null && <DetailRow label="Sample Rate" value={`${(as.samplingRate / 1000).toFixed(1)} kHz`} />}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-sm">
-                    <DetailRow label="Codec" value={chipValue("audioCodec", audioCodecChipLabel(merged.audioCodec))} />
-                    {audioProfileChipLabel(merged.audioProfile) && (
-                      <DetailRow label="Profile" value={chipValue("audioProfile", audioProfileChipLabel(merged.audioProfile))} />
-                    )}
-                    <DetailRow label="Channels" value={merged.audioChannels ? `${merged.audioChannels} channels` : "-"} />
-                    {merged.audioBitrate && <DetailRow label="Bitrate" value={`${merged.audioBitrate} kbps`} />}
-                    {merged.audioSamplingRate && <DetailRow label="Sample Rate" value={`${(merged.audioSamplingRate / 1000).toFixed(1)} kHz`} />}
-                  </div>
-                )}
-              </div>
-            </CollapsibleContent>
-          </Collapsible>
-        </div>
-      </div>}
+      </aside>
     </div>
   );
 }

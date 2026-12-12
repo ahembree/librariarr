@@ -62,7 +62,6 @@ export default function TrackDetailPage() {
           )}
         </>
       }
-      filePath={item.filePath}
       backHref={backOverride?.href ?? `/library/music/album/${item.id}`}
       backLabel={backOverride?.label ?? (item.parentTitle || "Album")}
       useParentArt
