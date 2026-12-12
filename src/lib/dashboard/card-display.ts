@@ -1,7 +1,7 @@
 /**
  * A dashboard card's own display choices — its view, how many values it
- * lists, its type pick, the values left out of its totals and (Top Played)
- * its time range — saved with the
+ * lists, its type pick, the values left out of its totals, (Top Played) its
+ * time range and (Seerr Requests) its table sort — saved with the
  * layout (`CardEntry.display`), so they survive a reload and entering or
  * leaving the layout editor. Only what differs from the defaults is stored.
  */
@@ -13,11 +13,26 @@ export type CardMediaType = "MOVIE" | "SERIES" | "MUSIC";
 /** A card's own type pick: one type, or "ALL" — every type, whatever the Insights filter says. */
 export type CardTypePick = "ALL" | CardMediaType;
 
+/** The Seerr Requests table's sortable columns. */
+export const SEERR_SORT_COLUMNS = ["user", "total", "movies", "moviePct", "series", "seriesPct", "overallPct"] as const;
+export type SeerrSortColumn = (typeof SEERR_SORT_COLUMNS)[number];
+export type SortDir = "asc" | "desc";
+
 export interface CardDisplay {
-  /** Breakdown cards: proportion strips ("bars", the default) or a donut. */
-  view?: "donut";
-  /** Breakdown cards: values listed before the rest fold into "Other" (5 by default); null lists them all. */
+  /**
+   * Breakdown cards: proportion strips ("bars", the default) or a donut.
+   * Seerr Requests: the ranked list (the default) or the full table.
+   */
+  view?: "donut" | "table";
+  /**
+   * Breakdown cards: values listed before the rest fold into "Other"; Seerr
+   * Requests: users its list ranks. 5 by default; null lists them all.
+   */
   topN?: number | null;
+  /** Seerr Requests: the table's sort column; absent is Total. */
+  sortBy?: SeerrSortColumn;
+  /** Seerr Requests: the table's sort direction; absent is the column's own default. */
+  sortDir?: SortDir;
   /**
    * The card's own type pick. Absent, the card follows the Insights type
    * filter; set, it overrides that filter until the filter is changed again
@@ -42,7 +57,21 @@ export const MAX_HIDDEN_VALUES = 30;
 const MAX_HIDDEN_VALUE_LENGTH = 100;
 
 const TYPE_PICKS = new Set<string>(["ALL", "MOVIE", "SERIES", "MUSIC"]);
-const DISPLAY_KEYS = new Set(["view", "topN", "type", "hidden", "range", "click"]);
+const DISPLAY_KEYS = new Set(["view", "topN", "type", "hidden", "range", "click", "sortBy", "sortDir"]);
+const VIEWS = new Set<unknown>(["donut", "table"]);
+
+function isSortBy(value: unknown): value is SeerrSortColumn {
+  return (SEERR_SORT_COLUMNS as readonly unknown[]).includes(value);
+}
+
+function isSortDir(value: unknown): value is SortDir {
+  return value === "asc" || value === "desc";
+}
+
+/** A column's own sort direction: names A–Z, figures highest first. */
+export function defaultSortDir(column: SeerrSortColumn): SortDir {
+  return column === "user" ? "asc" : "desc";
+}
 
 function isTopN(value: unknown): value is number | null {
   return value === null || (TOP_N_CHOICES as readonly unknown[]).includes(value);
@@ -57,7 +86,9 @@ export function isValidCardDisplay(raw: unknown): raw is CardDisplay {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
   const display = raw as Record<string, unknown>;
   for (const key of Object.keys(display)) if (!DISPLAY_KEYS.has(key)) return false;
-  if (display.view !== undefined && display.view !== "donut") return false;
+  if (display.view !== undefined && !VIEWS.has(display.view)) return false;
+  if (display.sortBy !== undefined && !isSortBy(display.sortBy)) return false;
+  if (display.sortDir !== undefined && !isSortDir(display.sortDir)) return false;
   if (display.click !== undefined && display.click !== "search") return false;
   if (display.topN !== undefined && !isTopN(display.topN)) return false;
   if (display.type !== undefined && !(typeof display.type === "string" && TYPE_PICKS.has(display.type))) return false;
@@ -80,7 +111,9 @@ export function normalizeCardDisplay(raw: unknown): CardDisplay | undefined {
     ? [...new Set(display.hidden.filter(isHiddenValue))].slice(0, MAX_HIDDEN_VALUES)
     : [];
   return withDisplay(undefined, {
-    ...(display.view === "donut" && { view: "donut" as const }),
+    ...(VIEWS.has(display.view) && { view: display.view as "donut" | "table" }),
+    ...(isSortBy(display.sortBy) && { sortBy: display.sortBy }),
+    ...(isSortDir(display.sortDir) && { sortDir: display.sortDir }),
     ...(display.click === "search" && { click: "search" as const }),
     ...(isTopN(display.topN) && { topN: display.topN }),
     ...(typeof display.type === "string" && TYPE_PICKS.has(display.type) && { type: display.type as CardTypePick }),
@@ -97,7 +130,12 @@ export function normalizeCardDisplay(raw: unknown): CardDisplay | undefined {
 export function withDisplay(current: CardDisplay | undefined, patch: Partial<CardDisplay>): CardDisplay | undefined {
   const merged: CardDisplay = { ...current, ...patch };
   const next: CardDisplay = {};
-  if (merged.view === "donut") next.view = "donut";
+  if (merged.view === "donut" || merged.view === "table") next.view = merged.view;
+  // A sort is stored only where it differs from the default (Total, highest first).
+  const sortBy = merged.sortBy ?? "total";
+  const sortDir = merged.sortDir ?? defaultSortDir(sortBy);
+  if (sortBy !== "total") next.sortBy = sortBy;
+  if (sortDir !== defaultSortDir(sortBy)) next.sortDir = sortDir;
   if (merged.topN !== undefined && merged.topN !== DEFAULT_TOP_N) next.topN = merged.topN;
   if (merged.type !== undefined) next.type = merged.type;
   if (merged.hidden && merged.hidden.length > 0) next.hidden = merged.hidden;
@@ -118,6 +156,8 @@ export function sameCardDisplay(a: CardDisplay | undefined, b: CardDisplay | und
     a.type === b.type &&
     a.range === b.range &&
     a.click === b.click &&
+    a.sortBy === b.sortBy &&
+    a.sortDir === b.sortDir &&
     hiddenA.length === hiddenB.length &&
     hiddenA.every((v, i) => v === hiddenB[i])
   );

@@ -15,7 +15,7 @@ Real-browser tests in `e2e/*.spec.ts` (Playwright, separate from Vitest; config 
   - Shell, pages and realtime: `navigation`, `sidebar`, `search-palette`, `settings`, `tools`, `logs`, `ai-chat`, `realtime-push`.
   - Library: `library`, `library-filters`, `library-refresh`, `seeded-library`, `seeded-detail-pages`, and `library-paging` (a stubbed library far past one page: the count from the index, page-sized requests only, the A–Z jump and the server-sorted tables).
   - Lifecycle and scrolling: `lifecycle`, `lifecycle-refresh`, and `scroll-position` (a short window: Run Query's results mounting, History's event re-read, Back to top, and Matches' table/cards switch keep or move the page as asked).
-  - Dashboard: `dashboard`, `dashboard-server-render`, `dashboard-refresh`, `dashboard-custom-cards`, `dashboard-insights`, `dashboard-layout-editor`.
+  - Dashboard: `dashboard`, `dashboard-server-render`, `dashboard-refresh`, `dashboard-custom-cards`, `dashboard-insights`, `dashboard-layout-editor`, `dashboard-seerr-requests` (the Seerr Requests card and user dialog, Seerr routes stubbed).
   - Mobile: `mobile`, and `mobile-layout` (every page at 375px and 320px).
   - Sign-in and security: `onboarding`, `logout`, `login-restore`, `reauth-popup`, `unauthenticated`, `api-keys`, `security-headers`.
   - `realtime-push.spec` is the only check that runs the job worker, the realtime manager and the routes as the separate module copies a production build gives them.

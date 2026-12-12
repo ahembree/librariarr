@@ -10,8 +10,22 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { ListSearchInput } from "@/components/list-search-input";
+import { SegmentedToggle } from "@/components/dashboard/insight-card";
+import { useDashboardCardDisplay } from "@/hooks/use-dashboard-card-display";
+import {
+  defaultSortDir,
+  type CardDisplay,
+  type SeerrSortColumn as SortColumn,
+  type SortDir,
+} from "@/lib/dashboard/card-display";
 import {
   Tooltip,
   TooltipContent,
@@ -23,8 +37,8 @@ import {
   Film,
   Tv,
   EyeOff,
-  ChevronDown,
-  ChevronUp,
+  List,
+  Table2,
   ArrowUp,
   ArrowDown,
   ArrowUpDown,
@@ -66,8 +80,6 @@ interface Response {
   };
 }
 
-type SortColumn = "user" | "total" | "movies" | "moviePct" | "series" | "seriesPct" | "overallPct";
-type SortDir = "asc" | "desc";
 
 function pct(num: number, denom: number): number | null {
   return denom > 0 ? Math.round((num / denom) * 100) : null;
@@ -208,14 +220,23 @@ const SeerrUserRequestsDialog = lazyComponent(
   () => null,
 );
 
-export function SeerrRequestStats() {
+export function SeerrRequestStats({
+  display,
+  onDisplayChange,
+}: {
+  /** The card's saved display choices (view, Top N, table sort) and their setter. */
+  display?: CardDisplay;
+  onDisplayChange?: (next: CardDisplay | undefined) => void;
+} = {}) {
+  const [choices, updateChoices] = useDashboardCardDisplay(display, onDisplayChange, undefined);
+  const showAll = choices.view === "table";
+  const topN = choices.topN === undefined ? 5 : choices.topN;
+  const sortColumn: SortColumn = choices.sortBy ?? "total";
+  const sortDir: SortDir = choices.sortDir ?? defaultSortDir(sortColumn);
   const [data, setData] = useState<Response | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showAll, setShowAll] = useState(false);
   const [query, setQuery] = useState("");
-  const [sortColumn, setSortColumn] = useState<SortColumn>("total");
-  const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [openUserKey, setOpenUserKey] = useState<string | null>(null);
   // Mounted from the first open on, so its closing animation plays.
   const [dialogUsed, setDialogUsed] = useState(false);
@@ -285,10 +306,9 @@ export function SeerrRequestStats() {
 
   function toggleSort(col: SortColumn) {
     if (sortColumn === col) {
-      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+      updateChoices({ sortBy: col, sortDir: sortDir === "asc" ? "desc" : "asc" });
     } else {
-      setSortColumn(col);
-      setSortDir(col === "user" ? "asc" : "desc");
+      updateChoices({ sortBy: col, sortDir: defaultSortDir(col) });
     }
   }
 
@@ -304,25 +324,6 @@ export function SeerrRequestStats() {
   const controls =
     data?.configured && (data.partial || searchable) ? (
       <>
-        {searchable && (
-          <div className="relative w-36 min-w-0 max-w-full">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              type="search"
-              placeholder="Search users…"
-              aria-label="Search users"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape" && query) {
-                  e.stopPropagation();
-                  setQuery("");
-                }
-              }}
-              className="h-8 pl-7 text-xs"
-            />
-          </div>
-        )}
         {data.partial && (
           <span
             className="inline-flex h-6 items-center rounded-md border border-amber/25 bg-amber-dim px-2 font-mono text-[10.5px] text-amber"
@@ -331,28 +332,48 @@ export function SeerrRequestStats() {
             Incomplete
           </span>
         )}
-        {data.users.length > 5 && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="text-xs"
-            onClick={() => setShowAll((v) => !v)}
+        {searchable && !showAll && (
+          <Select
+            value={topN === null ? "all" : String(topN)}
+            onValueChange={(v) => updateChoices({ topN: v === "all" ? null : Number(v) })}
           >
-            {showAll ? (
-              <>
-                <ChevronUp className="h-3.5 w-3.5" />
-                Top 5
-              </>
-            ) : (
-              <>
-                <ChevronDown className="h-3.5 w-3.5" />
-                All {data.users.length}
-              </>
-            )}
-          </Button>
+            <SelectTrigger size="sm" className="w-22 min-w-0 max-w-full text-xs" aria-label="Users listed">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="5">Top 5</SelectItem>
+              <SelectItem value="10">Top 10</SelectItem>
+              <SelectItem value="15">Top 15</SelectItem>
+              <SelectItem value="20">Top 20</SelectItem>
+              <SelectItem value="all">All</SelectItem>
+            </SelectContent>
+          </Select>
+        )}
+        {searchable && (
+          <SegmentedToggle
+            value={showAll ? "table" : "list"}
+            onChange={(next) => updateChoices({ view: next === "table" ? "table" : undefined })}
+            options={[
+              { value: "list", icon: List, label: "Ranked list" },
+              { value: "table", icon: Table2, label: "Table of every user" },
+            ]}
+          />
         )}
       </>
     ) : undefined;
+
+  // In the body, not the header: beside the Top N and view controls it left
+  // the summary line and its own placeholder cut short on a half-width card.
+  const searchBox = searchable ? (
+    <ListSearchInput
+      size="sm"
+      value={query}
+      onChange={setQuery}
+      placeholder="Search users…"
+      label="Search users"
+      className="mb-2 shrink-0 sm:w-full"
+    />
+  ) : null;
 
   const card = (body: React.ReactNode, contentClassName?: string) => (
     <InsightCard
@@ -362,6 +383,7 @@ export function SeerrRequestStats() {
       controls={controls}
       contentClassName={contentClassName}
     >
+      {searchBox && contentClassName === "px-0" ? <div className="px-4">{searchBox}</div> : searchBox}
       {body}
     </InsightCard>
   );
@@ -560,8 +582,9 @@ export function SeerrRequestStats() {
     );
   }
 
-  // A search lists its first five matches; bars stay scaled to the top requester.
-  const topUsers = data.users.filter(matchesQuery).slice(0, 5);
+  // A search lists its first Top-N matches; bars stay scaled to the top requester.
+  const matching = data.users.filter(matchesQuery);
+  const topUsers = topN === null ? matching : matching.slice(0, topN);
   const maxRequests = data.users[0]?.requestCount ?? 0;
 
   return (

@@ -26,6 +26,7 @@ description: The dashboard — server-rendered seed figures, hydration-safe text
 - **Per-card display choices** (`src/lib/dashboard/card-display.ts`) live in `CardEntry.display` and are saved with the layout. Cards read and write them through `useDashboardCardDisplay` (`src/hooks/`).
   - A breakdown card: view, Top N, type pick, hidden values and click mode (`click: "search"`; absent = a click hides the value). A custom card: type pick and hidden values.
   - Top Played: its time range (`range`, presets in `src/lib/dashboard/play-range.ts`). Absent = all time, the stats payload's `playCount` lists. A preset reads `GET /api/media/stats/top-played?range=` → `computeTopPlayedInWindow` (`src/lib/media/top-played-window.ts`): completed `WatchHistory` plays in the window, cached under `stats:`, refetched whenever the page's stats change.
+  - Seerr Requests: `view: "table"` (absent = the ranked list), Top N (absent = 5, `null` = every user), and the table's `sortBy`/`sortDir` over `SEERR_SORT_COLUMNS` (absent = by total; a direction is stored only when it differs from `defaultSortDir`).
   - Top Played's lists are those the Insights filter allows and `availableTypes` has, less the types in its `display.hidden` (never all of them; `src/lib/dashboard/top-played-lists.ts`).
   - Saved choices are validated by `isValidCardDisplay` in `isValidLayout` and loaded leniently by `normalizeCardDisplay`; defaults are not stored.
   - Without `onChange` (the custom-card dialog's preview) the choices are local.

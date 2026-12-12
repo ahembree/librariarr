@@ -9,7 +9,15 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { ListSearchInput } from "@/components/list-search-input";
+import { DotSeparated } from "@/components/dot-separated";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -25,7 +33,6 @@ import {
   Check,
   Clock,
   AlertCircle,
-  Search,
   Loader2,
   ArrowUpRight,
   ExternalLink,
@@ -74,7 +81,37 @@ interface ResolveResponse {
   requests: ResolvedRequest[];
 }
 
-type FilterTab = "all" | "movies" | "series" | "watched" | "pending" | "missing";
+type FilterTab = "all" | "movies" | "series" | "watched" | "pending" | "missing" | "refused";
+
+type SortKey = "newest" | "oldest" | "title" | "status";
+const SORT_LABELS: Record<SortKey, string> = {
+  newest: "Newest First",
+  oldest: "Oldest First",
+  title: "Title A–Z",
+  status: "Status",
+};
+
+// Seerr MediaRequestStatus 3 (DECLINED) and 4 (FAILED): requests that will not arrive.
+const isRefused = (r: { status: number }) => r.status === 3 || r.status === 4;
+
+/**
+ * Where a request sorts under "Status": what still needs attention first
+ * (awaiting approval, refused), then what is on its way, then what arrived,
+ * then what is gone. Ties keep the newest first.
+ */
+function statusRank(r: { status: number; mediaStatus: number }): number {
+  if (r.status === 1) return 0; // pending approval
+  if (isRefused(r)) return 1;
+  switch (r.mediaStatus) {
+    case 2: return 2; // pending
+    case 3: return 3; // processing
+    case 4: return 4; // partially available
+    case 5: return 5; // available
+    case 7: return 6; // deleted
+    case 6: return 7; // blocklisted
+    default: return 8;
+  }
+}
 
 interface MediaStatusInfo {
   label: string;
@@ -188,6 +225,7 @@ function DialogBody({ userKey, onClose }: { userKey: string; onClose: () => void
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterTab>("all");
   const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<SortKey>("newest");
 
   useEffect(() => {
     let cancelled = false;
@@ -213,7 +251,7 @@ function DialogBody({ userKey, onClose }: { userKey: string; onClose: () => void
   const filtered = useMemo(() => {
     if (!data) return [];
     const q = search.trim().toLowerCase();
-    return data.requests.filter((r) => {
+    const kept = data.requests.filter((r) => {
       if (filter === "movies" && r.type !== "movie") return false;
       if (filter === "series" && r.type !== "tv") return false;
       if (filter === "watched") {
@@ -226,20 +264,35 @@ function DialogBody({ userKey, onClose }: { userKey: string; onClose: () => void
       }
       if (filter === "pending" && r.mediaStatus !== 2 && r.mediaStatus !== 3) return false;
       if (filter === "missing" && r.mediaItem != null) return false;
+      if (filter === "refused" && !isRefused(r)) return false;
       if (q && !r.title.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [data, filter, search]);
+    // The route answers newest first; every other order starts from that one.
+    const newestFirst = (a: ResolvedRequest, b: ResolvedRequest) =>
+      a.createdAt === b.createdAt ? 0 : a.createdAt < b.createdAt ? 1 : -1;
+    switch (sort) {
+      case "oldest":
+        return kept.sort((a, b) => newestFirst(b, a));
+      case "title":
+        return kept.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }) || newestFirst(a, b));
+      case "status":
+        return kept.sort((a, b) => statusRank(a) - statusRank(b) || newestFirst(a, b));
+      default:
+        return kept.sort(newestFirst);
+    }
+  }, [data, filter, search, sort]);
 
   const stats = useMemo(() => {
     if (!data) {
-      return { total: 0, movies: 0, series: 0, watched: 0, pending: 0, missing: 0, watchedPct: null as number | null };
+      return { total: 0, movies: 0, series: 0, watched: 0, pending: 0, missing: 0, refused: 0, watchedPct: null as number | null };
     }
     let movies = 0;
     let series = 0;
     let watched = 0;
     let pending = 0;
     let missing = 0;
+    let refused = 0;
     let watchNum = 0;
     let watchDenom = 0;
     // A show counts its episodes once however many requests point at it
@@ -269,6 +322,7 @@ function DialogBody({ userKey, onClose }: { userKey: string; onClose: () => void
       }
       if (r.mediaStatus === 2 || r.mediaStatus === 3) pending++;
       if (r.mediaItem == null) missing++;
+      if (isRefused(r)) refused++;
     }
     return {
       total: data.requests.length,
@@ -277,6 +331,7 @@ function DialogBody({ userKey, onClose }: { userKey: string; onClose: () => void
       watched,
       pending,
       missing,
+      refused,
       watchedPct: watchDenom > 0 ? Math.round((watchNum / watchDenom) * 100) : null,
     };
   }, [data]);
@@ -288,6 +343,10 @@ function DialogBody({ userKey, onClose }: { userKey: string; onClose: () => void
     { key: "watched", label: "Watched", count: stats.watched },
     { key: "pending", label: "In progress", count: stats.pending },
     { key: "missing", label: "Not in library", count: stats.missing },
+    // Only offered while there is something to show.
+    ...(stats.refused > 0 || filter === "refused"
+      ? [{ key: "refused" as const, label: "Declined / Failed", count: stats.refused }]
+      : []),
   ];
 
   const displayName = data?.user?.seerrUsername ?? userKey;
@@ -313,41 +372,32 @@ function DialogBody({ userKey, onClose }: { userKey: string; onClose: () => void
             <DialogDescription className="sr-only">
               Seerr request history for {displayName}.
             </DialogDescription>
-            <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-[10.5px] text-faint">
-              {loading ? (
-                <span>loading…</span>
-              ) : !data ? null : (
-                <>
-                  {summary.map((part, i) => (
-                    <span key={part} className="inline-flex items-center gap-1.5">
-                      {i > 0 && <span aria-hidden>·</span>}
-                      {part}
-                    </span>
-                  ))}
-                  {stats.watchedPct != null && (
-                    <span className="inline-flex items-center gap-1.5">
-                      <span aria-hidden>·</span>
-                      <span>
-                        <span className={pctTone(stats.watchedPct)}>{stats.watchedPct}%</span> watched
-                      </span>
-                    </span>
-                  )}
-                  {unlinked && (
-                    <span className="inline-flex items-center gap-1.5">
-                      <span aria-hidden>·</span>
-                      <EyeOff className="h-3 w-3" />
-                      no linked media-server account
-                    </span>
-                  )}
-                </>
-              )}
-            </div>
+            {loading ? (
+              <p className="mt-1 font-mono text-[10.5px] text-faint">loading…</p>
+            ) : data ? (
+              <DotSeparated className="mt-1 font-mono text-[10.5px] text-faint">
+                {summary.map((part) => (
+                  <span key={part}>{part}</span>
+                ))}
+                {stats.watchedPct != null && (
+                  <span>
+                    <span className={pctTone(stats.watchedPct)}>{stats.watchedPct}%</span> watched
+                  </span>
+                )}
+                {unlinked && (
+                  <span className="inline-flex items-center gap-1">
+                    <EyeOff className="h-3 w-3" />
+                    no linked media-server account
+                  </span>
+                )}
+              </DotSeparated>
+            ) : null}
           </div>
         </div>
       </DialogHeader>
 
       {!loading && data && data.requests.length > 0 && (
-        <div className="flex flex-col gap-2 border-b border-border px-5 py-3 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-2 border-b border-border px-5 py-3">
           <div className="-mx-1 flex min-w-0 max-w-full flex-1 items-center gap-1 overflow-x-auto px-1 py-0.5">
             {tabs.map((t) => (
               <button
@@ -367,14 +417,26 @@ function DialogBody({ userKey, onClose }: { userKey: string; onClose: () => void
               </button>
             ))}
           </div>
-          <div className="relative w-full shrink-0 sm:w-52">
-            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Filter by title…"
-              aria-label="Filter by title"
+          <div className="flex items-center gap-2">
+            <Select value={sort} onValueChange={(v) => setSort(v as SortKey)}>
+              <SelectTrigger size="sm" className="w-32 min-w-0 shrink-0 text-xs" aria-label="Sort requests">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => (
+                  <SelectItem key={k} value={k}>
+                    {SORT_LABELS[k]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <ListSearchInput
+              size="sm"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="h-8 pl-7 text-xs"
+              onChange={setSearch}
+              placeholder="Filter by title…"
+              label="Filter by title"
+              className="ml-auto min-w-0 flex-1 sm:w-56 sm:flex-none"
             />
           </div>
         </div>
@@ -472,26 +534,15 @@ function RequestRow({ req, onClose }: { req: ResolvedRequest; onClose: () => voi
             <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-faint transition-colors group-hover:text-primary" />
           )}
         </div>
-        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-[10.5px] text-faint">
+        <DotSeparated className="mt-1 font-mono text-[10.5px] text-faint">
           <span className="inline-flex items-center gap-1">
             <TypeIcon className="h-3 w-3" />
             {req.type === "movie" ? "movie" : "series"}
           </span>
-          <span aria-hidden>·</span>
           <span>{formatRelativeDate(req.createdAt).toLowerCase()}</span>
-          {reqStatus && (
-            <>
-              <span aria-hidden>·</span>
-              <span className="text-amber">{reqStatus.toLowerCase()}</span>
-            </>
-          )}
-          {!isClickable && (
-            <>
-              <span aria-hidden>·</span>
-              <span>not in library</span>
-            </>
-          )}
-        </div>
+          {reqStatus && <span className={req.status === 1 ? "text-amber" : "text-red"}>{reqStatus.toLowerCase()}</span>}
+          {!isClickable && <span>not in library</span>}
+        </DotSeparated>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1.5">
         <ColorChip className={statusInfo.chipClass}>

@@ -133,6 +133,8 @@ The dashboard has its own skill (`dashboard`); realtime subscriptions and fallba
   - `InlineError` (`multiline`).
   - `ConnectionTestResult` (`banner`/`badge`, `connectionTestLabel`): `label` for a test that is not a connection, as the OIDC discovery check; the badge wraps a long answer.
   - `UserAvatar` (`src/lib/avatar.ts`).
+  - `ListSearchInput` (`list-search-input.tsx`): a search box with its own clear button and Escape-to-clear (stopped there, so a dialog stays open); `size="sm"` for card and dialog toolbars.
+  - `DotSeparated` (`dot-separated.tsx`): an inline "a · b · c" line whose wrapped lines never start with a dot.
   - `DayOfWeekPicker` (`type="button"` toggles by `Date.getDay()` index) with `formatScheduleWindow` (`src/lib/schedule-format.ts`).
   - `pagination-controls.tsx`.
 - `src/lib/format.ts`: `formatDateTime`, `formatWatchedAt`, `formatSyncEta`, `formatChannels(n, { verbose })`, `formatRelativeDate(date, { largestUnit })`, `localDateString`, `toDatetimeLocalValue`, `formatDateOnly` — reach for these before formatting a date inline.

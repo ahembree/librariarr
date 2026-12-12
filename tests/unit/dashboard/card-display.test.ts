@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   MAX_HIDDEN_VALUES,
   clearTypePicks,
+  defaultSortDir,
   effectiveCardType,
   isValidCardDisplay,
   normalizeCardDisplay,
@@ -23,6 +24,33 @@ describe("withDisplay", () => {
     expect(withDisplay(current, { type: undefined })).toEqual({ view: "donut", hidden: ["4K"] });
     expect(withDisplay(current, { view: undefined, type: undefined, hidden: [] })).toBeUndefined();
     expect(withDisplay(current, { topN: 20 })).toEqual({ ...current, topN: 20 });
+  });
+});
+
+describe("withDisplay: the Seerr Requests table view and sort", () => {
+  it("stores the table view, and a sort only where it differs from Total, highest first", () => {
+    expect(withDisplay(undefined, { view: "table" })).toEqual({ view: "table" });
+    expect(withDisplay(undefined, { sortBy: "total", sortDir: "desc" })).toBeUndefined();
+    expect(withDisplay(undefined, { sortBy: "total", sortDir: "asc" })).toEqual({ sortDir: "asc" });
+    expect(withDisplay(undefined, { sortBy: "user", sortDir: "asc" })).toEqual({ sortBy: "user" });
+    expect(withDisplay(undefined, { sortBy: "user", sortDir: "desc" })).toEqual({ sortBy: "user", sortDir: "desc" });
+    expect(withDisplay(undefined, { sortBy: "overallPct", sortDir: "desc" })).toEqual({ sortBy: "overallPct" });
+  });
+
+  it("a column's own direction: names A–Z, figures highest first", () => {
+    expect(defaultSortDir("user")).toBe("asc");
+    expect(defaultSortDir("total")).toBe("desc");
+    expect(defaultSortDir("seriesPct")).toBe("desc");
+  });
+
+  it("validates, normalizes and compares the new keys", () => {
+    expect(isValidCardDisplay({ view: "table", sortBy: "moviePct", sortDir: "asc" })).toBe(true);
+    for (const bad of [{ view: "grid" }, { sortBy: "title" }, { sortDir: "up" }]) {
+      expect(isValidCardDisplay(bad), JSON.stringify(bad)).toBe(false);
+    }
+    expect(normalizeCardDisplay({ view: "table", sortBy: "nope", sortDir: "asc" })).toEqual({ view: "table", sortDir: "asc" });
+    expect(sameCardDisplay({ sortBy: "user" }, { sortBy: "user" })).toBe(true);
+    expect(sameCardDisplay({ sortBy: "user" }, { sortBy: "user", sortDir: "desc" })).toBe(false);
   });
 });
 

@@ -57,7 +57,7 @@ Once a Seerr instance is connected, the **Seerr Requests** card can be added fro
 | **Series %** | Episodes watched as a percentage of episodes available across all requested series |
 | **Overall %** | Combined watch percentage across movies and series episodes |
 
-The card has two views: a compact top-5 leaderboard (default) and a full sortable table (toggle via **All**). The search box above them narrows either view to users whose Seerr or Plex username contains what you type; the leaderboard then lists the first five matches, each keeping its overall rank. Stats are fetched live from Seerr and cached for 60 seconds.
+The card has two views, switched with the icons in its header: a ranked list (default) and a full sortable table of every user. The list shows the top 5 requesters; the select beside the icons shows the top 10, 15 or 20, or every user. The view, the number of users listed and the table's sort column are saved with your dashboard layout. The search box above them narrows either view to users whose Seerr or Plex username contains what you type; the list then shows the first matches, each keeping its overall rank. Stats are fetched live from Seerr and cached for 60 seconds.
 
 ### Seerr on a media detail page
 
@@ -77,7 +77,7 @@ Clicking a request that's in your library navigates to the corresponding library
 
 Every request also has an **Open in Seerr** button that opens the title's page on the Seerr instance the request came from, in a new tab. It uses the instance's **External URL** when one is set, and its URL otherwise. A request Seerr holds no TMDB id for has no button, since Seerr's pages are keyed by TMDB id.
 
-The dialog supports filtering (All / Movies / Series / Watched / In progress / Not in library) and free-text title search.
+The dialog supports filtering (All / Movies / Series / Watched / In progress / Not in library, plus Declined / Failed when the user has such requests), sorting (newest or oldest first, title A–Z, or status) and free-text title search.
 
 ### Watch correlation
 
