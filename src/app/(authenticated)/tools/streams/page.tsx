@@ -901,7 +901,7 @@ const SessionCard = memo(function SessionCard({
           </button>
           <UserAvatar
             name={session.username}
-            src={mediaServerAvatarUrl(session.username, session.serverId)}
+            src={mediaServerAvatarUrl(session.username, session.serverId, session.userId)}
             size="sm"
           />
           <span className="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground">

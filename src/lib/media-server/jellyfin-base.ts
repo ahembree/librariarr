@@ -620,11 +620,11 @@ export abstract class JellyfinCompatClient implements MediaServerClient {
       .filter((n): n is string => typeof n === "string" && n.length > 0);
   }
 
-  async listUserAvatars(): Promise<Array<{ name: string; avatar: string }>> {
+  async listUserAvatars(): Promise<Array<{ id: string; name: string; avatar: string }>> {
     const res = await this.client.get<Array<{ Name?: string; Id?: string; PrimaryImageTag?: string }>>("/Users");
     return (res.data ?? []).flatMap((u) =>
       u.Name && u.Id && u.PrimaryImageTag && /^[A-Za-z0-9-]+$/.test(u.Id)
-        ? [{ name: u.Name, avatar: `/Users/${u.Id}/Images/Primary?tag=${encodeURIComponent(u.PrimaryImageTag)}` }]
+        ? [{ id: u.Id, name: u.Name, avatar: `/Users/${u.Id}/Images/Primary?tag=${encodeURIComponent(u.PrimaryImageTag)}` }]
         : [],
     );
   }

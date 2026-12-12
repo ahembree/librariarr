@@ -351,7 +351,7 @@ describe("PlexClient", () => {
           },
         },
       });
-      expect(await client.listUserAvatars()).toEqual([{ name: "Admin", avatar: "https://plex.tv/users/a/avatar?c=1" }]);
+      expect(await client.listUserAvatars()).toEqual([{ id: "1", name: "Admin", avatar: "https://plex.tv/users/a/avatar?c=1" }]);
       expect(mockAxiosInstance.get).toHaveBeenCalledWith("/accounts");
     });
 

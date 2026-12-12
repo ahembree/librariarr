@@ -58,12 +58,18 @@ export function UserAvatar({
 
 /**
  * The app's proxied copy of a media-server user's avatar (`/api/servers/user-avatar`),
- * named as plays and sessions name them; `serverId` limits it to that server.
+ * named as plays and sessions name them; `serverId` limits it to that server, and
+ * `serverUserId` (a session's user id on that server) is matched before the name.
  */
-export function mediaServerAvatarUrl(name: string, serverId?: string | null): string | null {
+export function mediaServerAvatarUrl(
+  name: string,
+  serverId?: string | null,
+  serverUserId?: string | null,
+): string | null {
   if (!name) return null;
   const params = new URLSearchParams({ name });
   if (serverId) params.set("serverId", serverId);
+  if (serverId && serverUserId) params.set("userId", serverUserId);
   return `/api/servers/user-avatar?${params}`;
 }
 

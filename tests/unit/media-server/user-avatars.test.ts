@@ -40,7 +40,7 @@ describe("getMediaServerUserAvatar", () => {
   it("fetches a Jellyfin/Emby user's picture from that server through its own client", async () => {
     mocks.findMany.mockResolvedValue([JELLY]);
     mocks.listUserAvatars.mockResolvedValue([{ name: "Alice", avatar: "/Users/a1/Images/Primary?tag=x" }]);
-    const out = await getMediaServerUserAvatar("admin-1", "alice", "jf-1");
+    const out = await getMediaServerUserAvatar("admin-1", { name: "alice", serverId: "jf-1" });
     expect(out && sniffRasterImage(out)).toBe("webp");
     expect(mocks.createClient).toHaveBeenCalledWith("JELLYFIN", JELLY.url, "t", { skipTlsVerify: true });
     expect(mocks.fetchImage).toHaveBeenCalledWith("/Users/a1/Images/Primary?tag=x", { width: AVATAR_SIZE });
@@ -52,7 +52,7 @@ describe("getMediaServerUserAvatar", () => {
   it("fetches a Plex account's plex.tv picture through the proxy's allowlist", async () => {
     mocks.findMany.mockResolvedValue([PLEX]);
     mocks.listUserAvatars.mockResolvedValue([{ name: "bob", avatar: "https://plex.tv/users/b/avatar?c=1" }]);
-    expect(await getMediaServerUserAvatar("admin-1", "bob")).toBe(WEBP);
+    expect(await getMediaServerUserAvatar("admin-1", { name: "bob" })).toBe(WEBP);
     expect(mocks.fetchAvatar).toHaveBeenCalledWith({ url: new URL("https://plex.tv/users/b/avatar?c=1"), pinnedOrigin: null });
     expect(mocks.fetchImage).not.toHaveBeenCalled();
   });
@@ -66,7 +66,7 @@ describe("getMediaServerUserAvatar", () => {
   ])("fetches nothing for %s", async (_label, avatar) => {
     mocks.findMany.mockResolvedValue([PLEX]);
     mocks.listUserAvatars.mockResolvedValue([{ name: "bob", avatar }]);
-    expect(await getMediaServerUserAvatar("admin-1", "bob")).toBeNull();
+    expect(await getMediaServerUserAvatar("admin-1", { name: "bob" })).toBeNull();
     expect(mocks.fetchAvatar).not.toHaveBeenCalled();
     expect(mocks.fetchImage).not.toHaveBeenCalled();
   });
@@ -76,7 +76,7 @@ describe("getMediaServerUserAvatar", () => {
     mocks.listUserAvatars
       .mockResolvedValueOnce([{ name: "someone", avatar: "https://plex.tv/x" }])
       .mockResolvedValueOnce([{ name: "carol", avatar: "/Users/c3/Images/Primary" }]);
-    expect(await getMediaServerUserAvatar("admin-1", "carol")).not.toBeNull();
+    expect(await getMediaServerUserAvatar("admin-1", { name: "carol" })).not.toBeNull();
     expect(mocks.fetchImage).toHaveBeenCalledWith("/Users/c3/Images/Primary", { width: AVATAR_SIZE });
   });
 
@@ -86,21 +86,41 @@ describe("getMediaServerUserAvatar", () => {
       { name: "alice", avatar: "/Users/a1/Images/Primary" },
       { name: "bob", avatar: "/Users/b2/Images/Primary" },
     ]);
-    await getMediaServerUserAvatar("admin-1", "alice", "jf-1");
-    await getMediaServerUserAvatar("admin-1", "bob", "jf-1");
+    await getMediaServerUserAvatar("admin-1", { name: "alice", serverId: "jf-1" });
+    await getMediaServerUserAvatar("admin-1", { name: "bob", serverId: "jf-1" });
     expect(mocks.listUserAvatars).toHaveBeenCalledTimes(1);
   });
 
   it("answers null for an unknown user, an oversized picture, and a server that fails", async () => {
     mocks.findMany.mockResolvedValue([JELLY]);
     mocks.listUserAvatars.mockResolvedValue([{ name: "alice", avatar: "/Users/a1/Images/Primary" }]);
-    expect(await getMediaServerUserAvatar("admin-1", "nobody")).toBeNull();
+    expect(await getMediaServerUserAvatar("admin-1", { name: "nobody" })).toBeNull();
 
     mocks.fetchImage.mockResolvedValueOnce({ data: Buffer.alloc(AVATAR_MAX_BYTES + 1), contentType: "image/png" });
-    expect(await getMediaServerUserAvatar("admin-1", "alice", "jf-1")).toBeNull();
+    expect(await getMediaServerUserAvatar("admin-1", { name: "alice", serverId: "jf-1" })).toBeNull();
 
     appCache.clear();
     mocks.listUserAvatars.mockRejectedValue(new Error("unreachable"));
-    expect(await getMediaServerUserAvatar("admin-1", "alice", "jf-1")).toBeNull();
+    expect(await getMediaServerUserAvatar("admin-1", { name: "alice", serverId: "jf-1" })).toBeNull();
+  });
+
+  it("matches a session's user by the server's own user id first (a Plex friendly name is not in /accounts)", async () => {
+    mocks.findMany.mockResolvedValue([PLEX]);
+    mocks.listUserAvatars.mockResolvedValue([{ id: "7", name: "bob_login", avatar: "https://plex.tv/users/b/avatar" }]);
+    expect(await getMediaServerUserAvatar("admin-1", { name: "Bob Smith", serverId: "plex-1", userId: "7" })).toBe(WEBP);
+    // Without a server the id means nothing, so only the name is tried.
+    expect(await getMediaServerUserAvatar("admin-1", { name: "Bob Smith", userId: "7" })).toBeNull();
+  });
+
+  it("skips a server that cannot list its users, and does not ask it again for a while", async () => {
+    mocks.findMany.mockResolvedValue([PLEX, JELLY]);
+    mocks.listUserAvatars
+      .mockRejectedValueOnce(new Error("unreachable"))
+      .mockResolvedValueOnce([{ id: "c3", name: "carol", avatar: "/Users/c3/Images/Primary" }]);
+    expect(await getMediaServerUserAvatar("admin-1", { name: "carol" })).not.toBeNull();
+    mocks.listUserAvatars.mockClear();
+    await getMediaServerUserAvatar("admin-1", { name: "dave" });
+    // Plex is still remembered as failed; only the (cached) Jellyfin list is consulted.
+    expect(mocks.listUserAvatars).not.toHaveBeenCalled();
   });
 });

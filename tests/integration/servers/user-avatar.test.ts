@@ -16,7 +16,7 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 const mocks = vi.hoisted(() => ({
-  users: new Map<string, { name: string; avatar: string }[]>(),
+  users: new Map<string, { id?: string; name: string; avatar: string }[]>(),
   fetchImage: vi.fn(),
   fetchAvatar: vi.fn(),
   clientUrls: [] as string[],
@@ -95,6 +95,15 @@ describe("GET /api/servers/user-avatar", () => {
 
     expect((await get({ name: "bob" })).status).toBe(200);
     expect(mocks.fetchAvatar).toHaveBeenCalledWith({ url: new URL("https://plex.tv/users/b/avatar?c=1"), pinnedOrigin: null });
+  });
+
+  it("finds a Plex session's user by account id when the session shows a friendly name", async () => {
+    const user = await signIn();
+    const server = await createTestServer(user.id, { type: "PLEX", url: PLEX_URL });
+    mocks.users.set(PLEX_URL, [{ id: "7", name: "bob", avatar: "https://plex.tv/users/b/avatar?c=1" }]);
+
+    expect((await get({ name: "Bob Smith", serverId: server.id, userId: "7" })).status).toBe(200);
+    await expectJson(await get({ name: "Bob Smith", serverId: server.id, userId: "x".repeat(65) }), 404);
   });
 
   it("refuses a picture a server points at another host", async () => {

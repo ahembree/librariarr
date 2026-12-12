@@ -525,7 +525,7 @@ describe("JellyfinClient", () => {
       const client = new JellyfinClient("http://jellyfin:8096", "jf-token");
 
       expect(await client.listUserAvatars()).toEqual([
-        { name: "alice", avatar: "/Users/a1b2c3/Images/Primary?tag=tag%201" },
+        { id: "a1b2c3", name: "alice", avatar: "/Users/a1b2c3/Images/Primary?tag=tag%201" },
       ]);
       expect(get).toHaveBeenCalledWith("/Users");
     });

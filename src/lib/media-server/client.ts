@@ -169,7 +169,7 @@ export interface MediaServerClient {
    * (Jellyfin/Emby: `/Users/{id}/Images/Primary`). Read by the user avatar
    * proxy (`src/lib/media-server/user-avatars.ts`), never sent to the browser.
    */
-  listUserAvatars?(): Promise<Array<{ name: string; avatar: string }>>;
+  listUserAvatars?(): Promise<Array<{ id: string; name: string; avatar: string }>>;
   getCollections?(sectionKey: string): Promise<MediaCollection[]>;
   createCollection?(
     sectionKey: string,

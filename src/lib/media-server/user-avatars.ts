@@ -16,6 +16,8 @@ import {
 export const SERVER_USER_AVATAR_CACHE_PREFIX = "server-user-avatar:";
 const USER_LIST_CACHE_PREFIX = "server-user-avatar-list:";
 const USER_LIST_TTL_MS = 60 * 60_000;
+/** A server whose user list could not be read is skipped this long, not asked on every avatar. */
+const USER_LIST_FAILURE_TTL_MS = 5 * 60_000;
 
 interface AvatarServer {
   id: string;
@@ -28,11 +30,20 @@ interface AvatarServer {
 /** Plays and sessions name a user as the server does; compare ignoring case. */
 const nameKey = (name: string) => name.trim().toLowerCase();
 
+/** Who to look up: the name plays use, and optionally the server's own user id (a session's `userId`). */
+export interface AvatarUser {
+  name: string;
+  /** Matched first, on `serverId` only: a Plex session names the user by a friendly name `/accounts` lacks. */
+  userId?: string;
+  serverId?: string;
+}
+
 /**
  * A media-server user's avatar as a small WebP, or null when there is none or it
  * cannot be fetched safely. The user is named as plays and sessions name them
- * (`serverUsername`, a session's `username`); with `serverId` only that server
- * is asked, otherwise every enabled server in the order they were added.
+ * (`serverUsername`, a session's `username`), or by `userId` on one server;
+ * with `serverId` only that server is asked, otherwise every enabled server in
+ * the order they were added (one that cannot answer is skipped).
  *
  * Nothing is taken from the request but the name: where the picture is comes
  * from the server's own user list (`listUserAvatars`). A path is fetched from
@@ -40,25 +51,25 @@ const nameKey = (name: string) => name.trim().toLowerCase();
  * absolute URL (Plex's plex.tv avatars) only through the avatar proxy's
  * allowlist and public-address check (`avatar-proxy.ts`).
  */
-export function getMediaServerUserAvatar(
-  userId: string,
-  name: string,
-  serverId?: string,
-): Promise<Buffer | null> {
-  return cachedAvatar(`${SERVER_USER_AVATAR_CACHE_PREFIX}${serverId ?? "*"}:${nameKey(name)}`, () =>
-    loadAvatar(userId, name, serverId),
+export function getMediaServerUserAvatar(ownerId: string, user: AvatarUser): Promise<Buffer | null> {
+  const byId = user.serverId && user.userId ? `:id:${user.userId}` : "";
+  return cachedAvatar(
+    `${SERVER_USER_AVATAR_CACHE_PREFIX}${user.serverId ?? "*"}${byId}:${nameKey(user.name)}`,
+    () => loadAvatar(ownerId, user),
   );
 }
 
-async function loadAvatar(userId: string, name: string, serverId?: string): Promise<Buffer | null> {
+async function loadAvatar(ownerId: string, { name, userId, serverId }: AvatarUser): Promise<Buffer | null> {
   try {
     const servers: AvatarServer[] = await prisma.mediaServer.findMany({
-      where: { userId, enabled: true, ...(serverId ? { id: serverId } : {}) },
+      where: { userId: ownerId, enabled: true, ...(serverId ? { id: serverId } : {}) },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       select: { id: true, type: true, url: true, accessToken: true, tlsSkipVerify: true },
     });
     for (const server of servers) {
-      const avatar = (await userAvatars(server)).get(nameKey(name));
+      const users = await userAvatars(server);
+      if (!users) continue;
+      const avatar = (serverId && userId ? users.byId.get(userId) : undefined) ?? users.byName.get(nameKey(name));
       if (avatar) return await fetchServerUserAvatar(server, avatar);
     }
     return null;
@@ -71,17 +82,40 @@ async function loadAvatar(userId: string, name: string, serverId?: string): Prom
   }
 }
 
-/** The server's users with a picture, name → where it is; cached an hour per server and URL. */
-async function userAvatars(server: AvatarServer): Promise<Map<string, string>> {
-  return appCache.getOrSet(`${USER_LIST_CACHE_PREFIX}${server.id}:${server.url}`, async () => {
-    const client = createMediaServerClient(server.type, server.url, server.accessToken, {
-      skipTlsVerify: server.tlsSkipVerify,
+interface UserAvatarIndex {
+  byName: Map<string, string>;
+  byId: Map<string, string>;
+}
+
+/**
+ * The server's users with a picture (name / id → where it is), cached an hour
+ * per server and URL; null while the server cannot list them, remembered
+ * for `USER_LIST_FAILURE_TTL_MS` so a dead server is not waited on per avatar.
+ */
+async function userAvatars(server: AvatarServer): Promise<UserAvatarIndex | null> {
+  const key = `${USER_LIST_CACHE_PREFIX}${server.id}:${server.url}`;
+  if (appCache.get<true>(`${key}:failed`)) return null;
+  try {
+    return await appCache.getOrSet(key, async () => {
+      const client = createMediaServerClient(server.type, server.url, server.accessToken, {
+        skipTlsVerify: server.tlsSkipVerify,
+      });
+      const users = client.listUserAvatars ? await client.listUserAvatars() : [];
+      const index: UserAvatarIndex = { byName: new Map(), byId: new Map() };
+      for (const u of users) {
+        if (!index.byName.has(nameKey(u.name))) index.byName.set(nameKey(u.name), u.avatar);
+        if (u.id) index.byId.set(u.id, u.avatar);
+      }
+      return index;
+    }, USER_LIST_TTL_MS);
+  } catch (error) {
+    appCache.set(`${key}:failed`, true, USER_LIST_FAILURE_TTL_MS);
+    logger.debug("MediaServer", "User list for avatars unavailable", {
+      serverId: server.id,
+      error: error instanceof Error ? error.message : String(error),
     });
-    const users = client.listUserAvatars ? await client.listUserAvatars() : [];
-    const map = new Map<string, string>();
-    for (const u of users) if (!map.has(nameKey(u.name))) map.set(nameKey(u.name), u.avatar);
-    return map;
-  }, USER_LIST_TTL_MS);
+    return null;
+  }
 }
 
 async function fetchServerUserAvatar(server: AvatarServer, avatar: string): Promise<Buffer | null> {
