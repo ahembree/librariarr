@@ -134,10 +134,16 @@ export async function getPlexAccountPictures(authToken: string): Promise<PlexAcc
       .get(url, { headers, timeout: 10_000 })
       .then((r) => r.data as unknown)
       .catch(() => null);
-  const [me, friends, home] = await Promise.all([
+  const [me, friends, home, sharedXml] = await Promise.all([
     read("https://plex.tv/api/v2/user"),
     read("https://plex.tv/api/v2/friends"),
     read("https://plex.tv/api/v2/home/users"),
+    // The v1 list Seerr and Tautulli read users from (XML only): every account
+    // the token's servers are shared with, each with its `thumb`.
+    axios
+      .get("https://plex.tv/api/users", { headers, timeout: 10_000, responseType: "text", transformResponse: [] })
+      .then((r) => (typeof r.data === "string" ? r.data : ""))
+      .catch(() => ""),
   ]);
   const list = (data: unknown): PlexTvAccount[] =>
     Array.isArray(data)
@@ -149,7 +155,34 @@ export async function getPlexAccountPictures(authToken: string): Promise<PlexAcc
     ...toPicture(me as PlexTvAccount, true),
     ...list(friends).flatMap((f) => toPicture(f, false)),
     ...list(home).flatMap((h) => toPicture(h, false)),
+    ...parseUserTags(sharedXml).flatMap((u) => toPicture(u, false)),
   ];
+}
+
+const XML_ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+
+/**
+ * The attributes of each `<User …>` start tag in plex.tv's v1 users XML. Read
+ * with a pattern, not an XML parser, so no entity or DTD in the response is
+ * ever expanded; only the five predefined entities and numeric references are
+ * decoded in a value.
+ */
+export function parseUserTags(xml: string): PlexTvAccount[] {
+  const users: PlexTvAccount[] = [];
+  for (const tag of xml.slice(0, 5_000_000).match(/<User\s[^>]*>/g) ?? []) {
+    const attrs: Record<string, string> = {};
+    for (const [, key, value] of tag.matchAll(/([A-Za-z_][\w.-]*)="([^"]*)"/g)) {
+      attrs[key] = value.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (m, e: string) => {
+        if (e[0] === "#") {
+          const code = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+          return Number.isFinite(code) && code <= 0x10ffff ? String.fromCodePoint(code) : m;
+        }
+        return XML_ENTITIES[e.toLowerCase()] ?? m;
+      });
+    }
+    users.push({ id: attrs.id, username: attrs.username, title: attrs.title, thumb: attrs.thumb });
+  }
+  return users;
 }
 
 interface PlexFriend {

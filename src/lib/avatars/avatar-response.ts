@@ -16,7 +16,10 @@ export function avatarResponse(data: Buffer | null): NextResponse {
   if (!data) {
     return NextResponse.json(
       { error: "Not found" },
-      { status: 404, headers: { ...IMAGE_HEADERS, "Cache-Control": "private, max-age=600" } },
+      // Not kept by the browser: the server already remembers a failure for
+      // ten minutes, and a browser-cached 404 would outlive a fix (a restart,
+      // a corrected server) for as long again.
+      { status: 404, headers: { ...IMAGE_HEADERS, "Cache-Control": "no-store" } },
     );
   }
   return new NextResponse(new Uint8Array(data), {

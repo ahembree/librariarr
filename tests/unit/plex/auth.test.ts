@@ -232,16 +232,29 @@ describe("Plex Auth", () => {
         if (url.endsWith("/api/v2/user")) return { data: { id: 99, username: "owner", title: "Owner", thumb: "https://plex.tv/users/o/avatar" } };
         if (url.endsWith("/api/v2/friends"))
           return { data: { users: [{ id: 7, username: "bob", friendlyName: "Bob Smith", thumb: "https://plex.tv/users/b/avatar" }, { id: 8, username: "nopic" }] } };
+        if (url.endsWith("/api/users"))
+          return {
+            data: '<?xml version="1.0"?><MediaContainer><User id="12" title="Carol &amp; Co" username="carol" thumb="https://plex.tv/users/c/avatar?c=1&amp;x=2"><Server id="1"/></User><User id="13" title="nopic"/></MediaContainer>',
+          };
         throw new Error("home users unavailable");
       });
       expect(await getPlexAccountPictures("auth-token")).toEqual([
         { id: "99", names: ["owner", "Owner"], thumb: "https://plex.tv/users/o/avatar", owner: true },
         { id: "7", names: ["bob", "Bob Smith"], thumb: "https://plex.tv/users/b/avatar", owner: false },
+        { id: "12", names: ["carol", "Carol & Co"], thumb: "https://plex.tv/users/c/avatar?c=1&x=2", owner: false },
       ]);
       for (const call of mockAxiosGet.mock.calls) {
         expect(call[0]).toMatch(/^https:\/\/plex\.tv\//);
         expect(call[1].headers["X-Plex-Token"]).toBe("auth-token");
       }
+    });
+  });
+
+  describe("parseUserTags", () => {
+    it("reads User attributes without expanding any entity the document declares", async () => {
+      const { parseUserTags } = await import("@/lib/plex/auth");
+      const xml = '<!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]><MediaContainer><User id="1" username="a&e;" title="&#65;&#x42;" thumb="t"/></MediaContainer>';
+      expect(parseUserTags(xml)).toEqual([{ id: "1", username: "a&e;", title: "AB", thumb: "t" }]);
     });
   });
 

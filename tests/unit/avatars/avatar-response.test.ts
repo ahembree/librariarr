@@ -18,6 +18,6 @@ describe("avatarResponse", () => {
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: "Not found" });
     expect(res.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
-    expect(res.headers.get("cache-control")).toBe("private, max-age=600");
+    expect(res.headers.get("cache-control")).toBe("no-store");
   });
 });
