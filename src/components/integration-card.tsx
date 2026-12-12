@@ -1,6 +1,7 @@
 "use client";
 
 import { ExternalLink, Film, Inbox, Music, Tv, type LucideIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { INTEGRATION_APP_STYLES, type IntegrationApp } from "@/lib/theme/integration-colors";
 
@@ -23,8 +24,8 @@ export function IntegrationFact({ label, children }: { label: string; children: 
 
 /**
  * The shell every integration match on a detail page shares: the app's
- * identity tile and the instance's name, an optional status beside them, the
- * facts as label / value pairs, and an "Open in <app>" footer link.
+ * identity tile and the instance's name, an optional status and the "Open in
+ * <app>" button beside them, then the facts as label / value pairs.
  */
 export function IntegrationCard({
   app,
@@ -55,26 +56,30 @@ export function IntegrationCard({
           <p className={cn("eyebrow", style.text)}>{label}</p>
           <p className="truncate text-sm font-semibold" title={instanceName}>{instanceName}</p>
         </div>
-        {status && <div className="flex shrink-0 items-center gap-1.5">{status}</div>}
+        {(status || href) && (
+          <div className="flex shrink-0 items-center gap-1.5">
+            {status}
+            {href && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                asChild
+                title={`Open in ${label}`}
+                className="-mr-1.5 text-muted-foreground hover:text-foreground"
+              >
+                <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`Open ${instanceName} in ${label}`}>
+                  <ExternalLink className="size-3.5" />
+                </a>
+              </Button>
+            )}
+          </div>
+        )}
       </div>
       {children && (
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 px-4 pb-1 pt-4">{children}</dl>
       )}
       {footer && <div className="px-4 pt-3">{footer}</div>}
-      <div className="mt-auto pt-4">
-        {href ? (
-          <a
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`Open ${instanceName} in ${label}`}
-            className="flex items-center justify-center gap-1.5 border-t border-white/6 px-4 py-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-white/3 hover:text-foreground"
-          >
-            Open in {label}
-            <ExternalLink className="h-3.5 w-3.5" />
-          </a>
-        ) : null}
-      </div>
+      <div className="pb-4" />
     </div>
   );
 }
