@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { invalidateAccountAvatar } from "@/lib/plex/account-avatar";
 import { checkPlexPin, getPlexUser } from "@/lib/plex/auth";
 import { prisma } from "@/lib/db";
 import { withSession } from "@/lib/auth/with-session";
@@ -68,6 +69,8 @@ export const POST = withSession(async (session, request: NextRequest) => {
         email: plexUser.email || undefined,
       },
     });
+    // The sidebar's account picture is this Plex account's from now on.
+    invalidateAccountAvatar();
 
     // Refresh the session version, and clear any transient OIDC handshake
     // fields that might be left over from an abandoned SSO init — they should

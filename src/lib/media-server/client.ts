@@ -163,6 +163,13 @@ export interface MediaServerClient {
   getItemMediaResolutions?(ratingKey: string): Promise<Map<string, string>>;
   /** List known usernames on the server (for the excluded-users picker). */
   listUsernames?(): Promise<string[]>;
+  /**
+   * Every user the server lists that has a picture, with where it is: an
+   * absolute URL (Plex: the account's plex.tv avatar) or a path on this server
+   * (Jellyfin/Emby: `/Users/{id}/Images/Primary`). Read by the user avatar
+   * proxy (`src/lib/media-server/user-avatars.ts`), never sent to the browser.
+   */
+  listUserAvatars?(): Promise<Array<{ id: string; name: string; avatar: string }>>;
   getCollections?(sectionKey: string): Promise<MediaCollection[]>;
   createCollection?(
     sectionKey: string,

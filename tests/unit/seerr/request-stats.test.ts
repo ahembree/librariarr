@@ -17,6 +17,8 @@ const mockAppCache = vi.hoisted(() => ({
     <T>(key: string, compute: () => Promise<T>, ttl?: number, opts?: unknown) => Promise<T>
   >((_key, compute) => compute()),
   invalidate: vi.fn(),
+  get: vi.fn(),
+  set: vi.fn(),
 }));
 
 vi.mock("@/lib/db", () => ({ prisma: mockPrisma }));

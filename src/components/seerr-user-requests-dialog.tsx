@@ -9,7 +9,16 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { ListSearchInput } from "@/components/list-search-input";
+import { DotSeparated } from "@/components/dot-separated";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Button } from "@/components/ui/button";
 import {
   Tooltip,
   TooltipContent,
@@ -24,13 +33,13 @@ import {
   Check,
   Clock,
   AlertCircle,
-  Search,
   Loader2,
   ArrowUpRight,
-  Calendar,
+  ExternalLink,
+  Inbox,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { UserAvatar } from "@/components/user-avatar";
+import { UserAvatar, seerrAvatarUrl } from "@/components/user-avatar";
 import { formatRelativeDate } from "@/lib/format";
 import { QualityChip } from "@/components/quality-chips";
 import { ColorChip } from "@/components/color-chip";
@@ -48,6 +57,8 @@ interface ResolvedRequest {
   title: string;
   year: number | null;
   posterUrl: string | null;
+  /** The request's media page on its Seerr instance, or null without a TMDB id. */
+  seerrUrl: string | null;
   mediaItem: { id: string; route: "movie" | "show" } | null;
   /** Library show identity for a TV request in the library. */
   seriesKey: string | null;
@@ -70,7 +81,37 @@ interface ResolveResponse {
   requests: ResolvedRequest[];
 }
 
-type FilterTab = "all" | "movies" | "series" | "watched" | "pending" | "missing";
+type FilterTab = "all" | "movies" | "series" | "watched" | "pending" | "missing" | "refused";
+
+type SortKey = "newest" | "oldest" | "title" | "status";
+const SORT_LABELS: Record<SortKey, string> = {
+  newest: "Newest First",
+  oldest: "Oldest First",
+  title: "Title A–Z",
+  status: "Status",
+};
+
+// Seerr MediaRequestStatus 3 (DECLINED) and 4 (FAILED): requests that will not arrive.
+const isRefused = (r: { status: number }) => r.status === 3 || r.status === 4;
+
+/**
+ * Where a request sorts under "Status": what still needs attention first
+ * (awaiting approval, refused), then what is on its way, then what arrived,
+ * then what is gone. Ties keep the newest first.
+ */
+function statusRank(r: { status: number; mediaStatus: number }): number {
+  if (r.status === 1) return 0; // pending approval
+  if (isRefused(r)) return 1;
+  switch (r.mediaStatus) {
+    case 2: return 2; // pending
+    case 3: return 3; // processing
+    case 4: return 4; // partially available
+    case 5: return 5; // available
+    case 7: return 6; // deleted
+    case 6: return 7; // blocklisted
+    default: return 8;
+  }
+}
 
 interface MediaStatusInfo {
   label: string;
@@ -140,7 +181,7 @@ function PosterThumb({ url, type }: { url: string | null; type: "movie" | "tv" }
   const [errored, setErrored] = useState(false);
   const showImage = url && !errored;
   return (
-    <div className="relative h-20 w-14 shrink-0 overflow-hidden rounded-md bg-muted/40 ring-1 ring-border/40">
+    <div className="relative h-[54px] w-9 shrink-0 overflow-hidden rounded-[5px] border border-white/5 bg-muted">
       {showImage ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -153,7 +194,7 @@ function PosterThumb({ url, type }: { url: string | null; type: "movie" | "tv" }
         />
       ) : (
         <div className="flex h-full w-full items-center justify-center">
-          <Icon className="h-5 w-5 text-muted-foreground" />
+          <Icon className="h-3.5 w-3.5 text-muted-foreground" />
         </div>
       )}
     </div>
@@ -169,7 +210,7 @@ interface Props {
 export function SeerrUserRequestsDialog({ userKey, open, onClose }: Props) {
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="max-w-[75vw] sm:max-w-[75vw] w-[75vw] gap-0 p-0 overflow-hidden">
+      <DialogContent className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
         {userKey ? (
           <DialogBody key={userKey} userKey={userKey} onClose={onClose} />
         ) : null}
@@ -184,6 +225,7 @@ function DialogBody({ userKey, onClose }: { userKey: string; onClose: () => void
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterTab>("all");
   const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<SortKey>("newest");
 
   useEffect(() => {
     let cancelled = false;
@@ -209,7 +251,7 @@ function DialogBody({ userKey, onClose }: { userKey: string; onClose: () => void
   const filtered = useMemo(() => {
     if (!data) return [];
     const q = search.trim().toLowerCase();
-    return data.requests.filter((r) => {
+    const kept = data.requests.filter((r) => {
       if (filter === "movies" && r.type !== "movie") return false;
       if (filter === "series" && r.type !== "tv") return false;
       if (filter === "watched") {
@@ -222,20 +264,35 @@ function DialogBody({ userKey, onClose }: { userKey: string; onClose: () => void
       }
       if (filter === "pending" && r.mediaStatus !== 2 && r.mediaStatus !== 3) return false;
       if (filter === "missing" && r.mediaItem != null) return false;
+      if (filter === "refused" && !isRefused(r)) return false;
       if (q && !r.title.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [data, filter, search]);
+    // The route answers newest first; every other order starts from that one.
+    const newestFirst = (a: ResolvedRequest, b: ResolvedRequest) =>
+      a.createdAt === b.createdAt ? 0 : a.createdAt < b.createdAt ? 1 : -1;
+    switch (sort) {
+      case "oldest":
+        return kept.sort((a, b) => newestFirst(b, a));
+      case "title":
+        return kept.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }) || newestFirst(a, b));
+      case "status":
+        return kept.sort((a, b) => statusRank(a) - statusRank(b) || newestFirst(a, b));
+      default:
+        return kept.sort(newestFirst);
+    }
+  }, [data, filter, search, sort]);
 
   const stats = useMemo(() => {
     if (!data) {
-      return { total: 0, movies: 0, series: 0, watched: 0, pending: 0, missing: 0, watchedPct: null as number | null };
+      return { total: 0, movies: 0, series: 0, watched: 0, pending: 0, missing: 0, refused: 0, watchedPct: null as number | null };
     }
     let movies = 0;
     let series = 0;
     let watched = 0;
     let pending = 0;
     let missing = 0;
+    let refused = 0;
     let watchNum = 0;
     let watchDenom = 0;
     // A show counts its episodes once however many requests point at it
@@ -265,6 +322,7 @@ function DialogBody({ userKey, onClose }: { userKey: string; onClose: () => void
       }
       if (r.mediaStatus === 2 || r.mediaStatus === 3) pending++;
       if (r.mediaItem == null) missing++;
+      if (isRefused(r)) refused++;
     }
     return {
       total: data.requests.length,
@@ -273,6 +331,7 @@ function DialogBody({ userKey, onClose }: { userKey: string; onClose: () => void
       watched,
       pending,
       missing,
+      refused,
       watchedPct: watchDenom > 0 ? Math.round((watchNum / watchDenom) * 100) : null,
     };
   }, [data]);
@@ -284,111 +343,108 @@ function DialogBody({ userKey, onClose }: { userKey: string; onClose: () => void
     { key: "watched", label: "Watched", count: stats.watched },
     { key: "pending", label: "In progress", count: stats.pending },
     { key: "missing", label: "Not in library", count: stats.missing },
+    // Only offered while there is something to show.
+    ...(stats.refused > 0 || filter === "refused"
+      ? [{ key: "refused" as const, label: "Declined / Failed", count: stats.refused }]
+      : []),
   ];
 
   const displayName = data?.user?.seerrUsername ?? userKey;
+  const unlinked = stats.total > 0 && !!data && !data.requests.some((r) => r.watch.correlatable);
+  const summary = data
+    ? [
+        `${stats.total} ${stats.total === 1 ? "request" : "requests"}`,
+        `${stats.movies} ${stats.movies === 1 ? "movie" : "movies"}`,
+        `${stats.series} series`,
+      ]
+    : [];
 
   return (
     <>
-      <DialogHeader className="border-b border-border bg-muted/20 px-6 py-4">
-        <div className="flex items-start gap-3">
-          <UserAvatar name={displayName} size="lg" />
-          <div className="flex-1 min-w-0">
-            <DialogTitle className="text-base/6 font-display tracking-tight flex items-center gap-2">
-              <span className="truncate">{displayName}</span>
-              <span className="text-muted-foreground font-normal">&apos;s requests</span>
+      <DialogHeader className="border-b border-border px-5 pt-5 pb-4 pr-12 text-left">
+        <div className="flex min-w-0 items-start gap-3">
+          <UserAvatar name={displayName} src={seerrAvatarUrl(userKey, data?.user?.avatar)} size="lg" />
+          <div className="min-w-0 flex-1">
+            <p className="eyebrow">Seerr Requests</p>
+            <DialogTitle className="truncate font-display text-lg font-semibold leading-tight tracking-tight">
+              {displayName}
             </DialogTitle>
             <DialogDescription className="sr-only">
               Seerr request history for {displayName}.
             </DialogDescription>
-            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-              {loading ? (
-                <span>Loading…</span>
-              ) : !data ? null : (
-                <>
+            {loading ? (
+              <p className="mt-1 font-mono text-[10.5px] text-faint">loading…</p>
+            ) : data ? (
+              <DotSeparated className="mt-1 font-mono text-[10.5px] text-faint">
+                {summary.map((part) => (
+                  <span key={part}>{part}</span>
+                ))}
+                {stats.watchedPct != null && (
                   <span>
-                    <span className="font-medium text-foreground">{stats.total}</span>{" "}
-                    {stats.total === 1 ? "request" : "requests"}
+                    <span className={pctTone(stats.watchedPct)}>{stats.watchedPct}%</span> watched
                   </span>
+                )}
+                {unlinked && (
                   <span className="inline-flex items-center gap-1">
-                    <Film className="h-3 w-3" />
-                    <span className="font-medium text-foreground">{stats.movies}</span>
+                    <EyeOff className="h-3 w-3" />
+                    no linked media-server account
                   </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Tv className="h-3 w-3" />
-                    <span className="font-medium text-foreground">{stats.series}</span>
-                  </span>
-                  {stats.watchedPct != null && (
-                    <span className="inline-flex items-center gap-1">
-                      <Eye className="h-3 w-3" />
-                      <span
-                        className={cn(
-                          "font-medium",
-                          stats.watchedPct >= 75
-                            ? "text-green"
-                            : stats.watchedPct >= 40
-                              ? "text-foreground"
-                              : "text-amber"
-                        )}
-                      >
-                        {stats.watchedPct}%
-                      </span>{" "}
-                      watched
-                    </span>
-                  )}
-                  {stats.total > 0 && !data.requests.some((r) => r.watch.correlatable) && (
-                    <span className="inline-flex items-center gap-1">
-                      <EyeOff className="h-3 w-3" />
-                      no linked media-server account
-                    </span>
-                  )}
-                </>
-              )}
-            </div>
+                )}
+              </DotSeparated>
+            ) : null}
           </div>
         </div>
       </DialogHeader>
 
       {!loading && data && data.requests.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-border px-6 py-3">
-          {tabs.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => setFilter(t.key)}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
-                filter === t.key
-                  ? "border-primary/70 bg-primary/20 text-foreground"
-                  : "border-border bg-card text-muted-foreground hover:text-foreground hover:bg-muted/40"
-              )}
-            >
-              {t.label}
-              <span
+        <div className="flex flex-col gap-2 border-b border-border px-5 py-3">
+          <div className="-mx-1 flex min-w-0 max-w-full flex-1 items-center gap-1 overflow-x-auto px-1 py-0.5">
+            {tabs.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setFilter(t.key)}
+                aria-pressed={filter === t.key}
                 className={cn(
-                  "tabular-nums",
-                  filter === t.key ? "text-foreground/80" : "text-muted-foreground/70"
+                  "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors",
+                  filter === t.key
+                    ? "bg-secondary text-secondary-foreground"
+                    : "text-muted-foreground hover:bg-accent hover:text-foreground"
                 )}
               >
-                {t.count}
-              </span>
-            </button>
-          ))}
-          <div className="relative ml-auto w-full sm:w-56">
-            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Filter by title…"
+                {t.label}
+                <span className="font-mono text-[10.5px] tabular-nums text-faint">{t.count}</span>
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-2">
+            <Select value={sort} onValueChange={(v) => setSort(v as SortKey)}>
+              <SelectTrigger size="sm" className="w-32 min-w-0 shrink-0 text-xs" aria-label="Sort requests">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => (
+                  <SelectItem key={k} value={k}>
+                    {SORT_LABELS[k]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <ListSearchInput
+              size="sm"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="h-8 pl-7 text-xs"
+              onChange={setSearch}
+              placeholder="Filter by title…"
+              label="Filter by title"
+              className="ml-auto min-w-0 flex-1 sm:w-56 sm:flex-none"
             />
           </div>
         </div>
       )}
 
-      <div className="max-h-[65dvh] overflow-y-auto px-6 py-4">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
         {!loading && !error && data?.partial && data.requests.length > 0 && (
-          <p className="mb-3 flex items-center gap-2 rounded-md border border-amber/30 bg-amber/10 px-3 py-2 text-xs text-amber">
+          <p className="mx-2 mb-3 flex items-center gap-2 rounded-md border border-amber/25 bg-amber-dim px-3 py-2 text-xs text-amber">
             <AlertCircle className="h-3.5 w-3.5 shrink-0" />
             A Seerr instance could not be read — this list may be missing some of this user&apos;s requests.
           </p>
@@ -398,22 +454,20 @@ function DialogBody({ userKey, onClose }: { userKey: string; onClose: () => void
             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
           </div>
         ) : error ? (
-          <p className="py-12 text-center text-sm text-muted-foreground">
-            Could not load requests: {error}
-          </p>
+          <EmptyState message={`Could not load requests: ${error}`} />
         ) : !data || data.requests.length === 0 ? (
-          <p className="py-12 text-center text-sm text-muted-foreground">
-            {data?.partial
-              ? "Couldn't read Seerr's requests — an instance didn't answer. Try again shortly."
-              : "No requests found for this user."}
-          </p>
+          <EmptyState
+            message={
+              data?.partial
+                ? "Couldn't read Seerr's requests — an instance didn't answer. Try again shortly."
+                : "No requests found for this user."
+            }
+          />
         ) : filtered.length === 0 ? (
-          <p className="py-12 text-center text-sm text-muted-foreground">
-            No requests match the current filter.
-          </p>
+          <EmptyState message="No requests match the current filter." />
         ) : (
           <TooltipProvider delayDuration={200}>
-            <ul className="space-y-2">
+            <ul className="space-y-0.5">
               {filtered.map((r) => (
                 <RequestRow key={`${r.seerrInstanceId}:${r.seerrId}`} req={r} onClose={onClose} />
               ))}
@@ -425,18 +479,32 @@ function DialogBody({ userKey, onClose }: { userKey: string; onClose: () => void
   );
 }
 
+function EmptyState({ message }: { message: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-2 py-12 text-muted-foreground">
+      <Inbox className="h-6 w-6" />
+      <p className="text-center text-sm">{message}</p>
+    </div>
+  );
+}
+
+function pctTone(p: number): string {
+  if (p >= 75) return "text-green";
+  if (p >= 40) return "text-foreground";
+  if (p > 0) return "text-amber";
+  return "text-muted-foreground";
+}
+
 function WatchProgress({ watched, total }: { watched: number; total: number }) {
   const pct = total > 0 ? Math.round((watched / total) * 100) : 0;
   const tone =
     pct >= 75 ? "bg-green/70" : pct >= 40 ? "bg-primary/70" : pct > 0 ? "bg-amber/70" : "bg-muted-foreground/30";
-  const textTone =
-    pct >= 75 ? "text-green" : pct >= 40 ? "text-foreground" : pct > 0 ? "text-amber" : "text-muted-foreground";
   return (
     <div className="flex items-center gap-2">
-      <div className="relative h-1.5 w-20 overflow-hidden rounded-full bg-muted/40">
+      <div className="relative hidden h-1.5 w-14 overflow-hidden rounded-full bg-muted/40 sm:block">
         <div className={cn("h-full rounded-full", tone)} style={{ width: `${pct}%` }} />
       </div>
-      <span className={cn("text-xs font-medium tabular-nums", textTone)}>
+      <span className={cn("font-mono text-[11px] tabular-nums", pctTone(pct))}>
         {watched}/{total}
       </span>
     </div>
@@ -451,75 +519,81 @@ function RequestRow({ req, onClose }: { req: ResolvedRequest; onClose: () => voi
   const isClickable = req.mediaItem != null;
 
   const inner = (
-    <div className="flex items-stretch gap-4 min-w-0">
+    <>
       <PosterThumb url={req.posterUrl} type={req.type} />
-      <div className="flex-1 min-w-0 flex flex-col py-0.5">
-        <div className="flex items-start gap-2 min-w-0">
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <TypeIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-              <h4 className="truncate text-sm font-medium font-display tracking-tight">
-                {req.title}
-                {req.year && (
-                  <span className="ml-1.5 font-normal text-muted-foreground">({req.year})</span>
-                )}
-              </h4>
-              {req.is4k && (
-                <QualityChip chip={{ category: "resolution", label: "4K" }} title="Requested in 4K" />
-              )}
-              {isClickable && (
-                <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50 transition-colors group-hover:text-primary" />
-              )}
-            </div>
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-              <span className="inline-flex items-center gap-1">
-                <Calendar className="h-3 w-3" />
-                {formatRelativeDate(req.createdAt)}
-              </span>
-              {reqStatus && (
-                <span className="inline-flex items-center gap-1">
-                  <AlertCircle className="h-3 w-3" />
-                  {reqStatus}
-                </span>
-              )}
-              {!isClickable && (
-                <span className="text-muted-foreground/70 italic">Not in your library</span>
-              )}
-            </div>
-          </div>
-          <div className="flex flex-col items-end gap-1.5 shrink-0">
-            <ColorChip className={statusInfo.chipClass}>
-              <StatusIcon className="mr-1 h-3 w-3" />
-              {statusInfo.label}
-            </ColorChip>
-            {req.watch.correlatable && req.type === "movie" && req.watch.watched && (
-              <span className="inline-flex items-center gap-1 text-xs text-green">
-                <Eye className="h-3 w-3" />
-                Watched
-              </span>
-            )}
-            {req.watch.correlatable && req.type === "tv" && req.watch.episodesAvailable > 0 && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span>
-                    <WatchProgress
-                      watched={req.watch.episodesWatched}
-                      total={req.watch.episodesAvailable}
-                    />
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent side="left">
-                  {req.watch.episodesWatched} of {req.watch.episodesAvailable} episodes watched
-                </TooltipContent>
-              </Tooltip>
-            )}
-          </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate text-[13px] font-medium">
+            {req.title}
+            {req.year && <span className="ml-1 font-normal text-muted-foreground">({req.year})</span>}
+          </span>
+          {req.is4k && (
+            <QualityChip chip={{ category: "resolution", label: "4K" }} title="Requested in 4K" />
+          )}
+          {isClickable && (
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-faint transition-colors group-hover:text-primary" />
+          )}
         </div>
+        <DotSeparated className="mt-1 font-mono text-[10.5px] text-faint">
+          <span className="inline-flex items-center gap-1">
+            <TypeIcon className="h-3 w-3" />
+            {req.type === "movie" ? "movie" : "series"}
+          </span>
+          <span>{formatRelativeDate(req.createdAt).toLowerCase()}</span>
+          {reqStatus && <span className={req.status === 1 ? "text-amber" : "text-red"}>{reqStatus.toLowerCase()}</span>}
+          {!isClickable && <span>not in library</span>}
+        </DotSeparated>
       </div>
-    </div>
+      <div className="flex shrink-0 flex-col items-end gap-1.5">
+        <ColorChip className={statusInfo.chipClass}>
+          <StatusIcon className="mr-1 h-3 w-3" />
+          {statusInfo.label}
+        </ColorChip>
+        {req.watch.correlatable && req.type === "movie" && req.watch.watched && (
+          <span className="inline-flex items-center gap-1 font-mono text-[11px] text-green">
+            <Eye className="h-3 w-3" />
+            watched
+          </span>
+        )}
+        {req.watch.correlatable && req.type === "tv" && req.watch.episodesAvailable > 0 && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span>
+                <WatchProgress watched={req.watch.episodesWatched} total={req.watch.episodesAvailable} />
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="left">
+              {req.watch.episodesWatched} of {req.watch.episodesAvailable} episodes watched
+            </TooltipContent>
+          </Tooltip>
+        )}
+      </div>
+    </>
   );
 
-  const baseClasses = "group block rounded-md bg-card/30 p-3 transition-colors";
+  const baseClasses = "group flex min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-1.5 transition-colors";
+
+  // A sibling of the row's own link, never inside it (no <a> in an <a>).
+  const seerrButton = req.seerrUrl ? (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground" asChild>
+          <a
+            href={req.seerrUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Open ${req.title} in Seerr`}
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="top">Open in Seerr</TooltipContent>
+    </Tooltip>
+  ) : (
+    // Keeps the status column aligned with the rows that have a link.
+    <span className="w-8 shrink-0" aria-hidden />
+  );
 
   if (isClickable && req.mediaItem) {
     const href =
@@ -527,20 +601,25 @@ function RequestRow({ req, onClose }: { req: ResolvedRequest; onClose: () => voi
         ? `/library/movies/${req.mediaItem.id}`
         : `/library/series/show/${req.mediaItem.id}`;
     return (
-      <li>
+      <li className="flex items-center gap-1">
         <Link
           href={href}
           onClick={onClose}
-          className={cn(baseClasses, "hover:bg-muted/40 cursor-pointer")}
+          className={cn(
+            baseClasses,
+            "cursor-pointer hover:bg-muted/50 focus:outline-none focus-visible:bg-muted/50 focus-visible:ring-1 focus-visible:ring-ring",
+          )}
         >
           {inner}
         </Link>
+        {seerrButton}
       </li>
     );
   }
   return (
-    <li>
-      <div className={cn(baseClasses, "opacity-80")}>{inner}</div>
+    <li className="flex items-center gap-1">
+      <div className={baseClasses}>{inner}</div>
+      {seerrButton}
     </li>
   );
 }

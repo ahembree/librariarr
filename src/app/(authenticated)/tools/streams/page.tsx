@@ -93,6 +93,7 @@ import {
   X,
 } from "lucide-react";
 import { FadeImage } from "@/components/fade-image";
+import { UserAvatar, mediaServerAvatarUrl } from "@/components/user-avatar";
 import { MediaDetailSidePanel } from "@/components/media-detail-side-panel";
 import { useMediaDetailPanel } from "@/hooks/use-media-detail-panel";
 import { sessionMediaType } from "@/lib/media/detail-panel-item";
@@ -898,18 +899,11 @@ const SessionCard = memo(function SessionCard({
               <Check className="h-3 w-3" strokeWidth={3} />
             </span>
           </button>
-          {session.userThumb ? (
-            <FadeImage
-              src={session.userThumb}
-              alt=""
-              loading="lazy"
-              className="h-5 w-5 shrink-0 rounded-full object-cover"
-            />
-          ) : (
-            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-primary/15 text-[9px] font-semibold text-primary">
-              {session.username.charAt(0).toUpperCase()}
-            </span>
-          )}
+          <UserAvatar
+            name={session.username}
+            src={mediaServerAvatarUrl(session.username, session.serverId, session.userId)}
+            size="sm"
+          />
           <span className="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground">
             {session.username}
           </span>

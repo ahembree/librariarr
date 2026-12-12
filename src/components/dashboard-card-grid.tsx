@@ -408,7 +408,7 @@ function renderCard(card: CardEntry, ctx: CardContext): React.ReactNode {
         />
       );
     case "seerr-requests":
-      return <SeerrRequestStats />;
+      return <SeerrRequestStats display={display} onDisplayChange={onDisplayChange} />;
     default:
       return null;
   }

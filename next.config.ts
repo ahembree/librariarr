@@ -53,8 +53,16 @@ const nextConfig: NextConfig = {
       // 'unsafe-inline' on the app's origin when opened directly. Nothing in
       // an image response ever needs to run, so these get a policy that
       // forbids everything; `<img>` loads are not affected by it. Listed after
-      // the catch-all so this header replaces its policy for these paths.
-      ...["/api/media/:id/image", "/api/v1/media/:id/image", "/api/tools/sessions/image"].map((source) => ({
+      // the catch-all so this header replaces its policy for these paths. The
+      // Seerr avatar proxy re-encodes what it fetches, but gets the same policy.
+      ...[
+        "/api/media/:id/image",
+        "/api/v1/media/:id/image",
+        "/api/tools/sessions/image",
+        "/api/seerr/users/:userKey/avatar",
+        "/api/servers/user-avatar",
+        "/api/auth/me/avatar",
+      ].map((source) => ({
         source,
         headers: [{ key: "Content-Security-Policy", value: "default-src 'none'; sandbox" }],
       })),

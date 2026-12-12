@@ -33,6 +33,7 @@ import { SERVER_TYPE_STYLES, DEFAULT_SERVER_STYLE } from "@/lib/server-styles";
 import { FadeImage } from "@/components/fade-image";
 import type { MediaItemWithRelations } from "@/lib/types";
 import { detailPrefetch, mediaRecordUrl } from "@/lib/media/detail-prefetch";
+import { UserAvatar, mediaServerAvatarUrl } from "@/components/user-avatar";
 
 /** The detected range, or the stream's own value when it names none. */
 function streamRangeLabel(raw: string, detected: string): string {
@@ -556,13 +557,16 @@ export function MediaDetailContent({ item, children, hideVideo, compact, matched
                   </ColorChip>
                   {sh.users.map((entry) => (
                     <div key={`${sh.serverId}-${entry.username}`} className="flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2 text-sm">
-                      <div>
-                        <span className="font-medium">{entry.username}</span>
-                        {entry.lastPlayedAt && (
-                          <p className="text-xs text-muted-foreground">
-                            Last: {new Date(entry.lastPlayedAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}
-                          </p>
-                        )}
+                      <div className="flex min-w-0 items-start gap-2">
+                        <UserAvatar name={entry.username} src={mediaServerAvatarUrl(entry.username, sh.serverId)} />
+                        <div className="min-w-0">
+                          <span className="font-medium">{entry.username}</span>
+                          {entry.lastPlayedAt && (
+                            <p className="text-xs text-muted-foreground">
+                              Last: {new Date(entry.lastPlayedAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}
+                            </p>
+                          )}
+                        </div>
                       </div>
                       <span className="font-mono text-xs tabular-nums text-muted-foreground">
                         {entry.playCount} {entry.playCount === 1 ? "play" : "plays"}
@@ -576,13 +580,16 @@ export function MediaDetailContent({ item, children, hideVideo, compact, matched
             <div className="space-y-2">
               {history.map((entry) => (
                 <div key={entry.username} className="flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2 text-sm">
-                  <div>
-                    <span className="font-medium">{entry.username}</span>
-                    {entry.lastPlayedAt && (
-                      <p className="text-xs text-muted-foreground">
-                        Last: {new Date(entry.lastPlayedAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}
-                      </p>
-                    )}
+                  <div className="flex min-w-0 items-start gap-2">
+                    <UserAvatar name={entry.username} src={mediaServerAvatarUrl(entry.username, serverHistories[0]?.serverId)} />
+                    <div className="min-w-0">
+                      <span className="font-medium">{entry.username}</span>
+                      {entry.lastPlayedAt && (
+                        <p className="text-xs text-muted-foreground">
+                          Last: {new Date(entry.lastPlayedAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}
+                        </p>
+                      )}
+                    </div>
                   </div>
                   <span className="font-mono text-xs tabular-nums text-muted-foreground">
                     {entry.playCount} {entry.playCount === 1 ? "play" : "plays"}

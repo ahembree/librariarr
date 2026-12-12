@@ -57,7 +57,9 @@ Once a Seerr instance is connected, the **Seerr Requests** card can be added fro
 | **Series %** | Episodes watched as a percentage of episodes available across all requested series |
 | **Overall %** | Combined watch percentage across movies and series episodes |
 
-The card has two views: a compact top-5 leaderboard (default) and a full sortable table (toggle via "View all"). Stats are fetched live from Seerr and cached for 60 seconds.
+The card has two views, switched with the icons in its header: a ranked list (default) and a full sortable table of every user. The list shows the top 5 requesters; the select beside the icons shows the top 10, 15 or 20, or every user. The view, the number of users listed and the table's sort column are saved with your dashboard layout. The search box above them narrows either view to users whose Seerr or Plex username contains what you type; the list then shows the first matches, each keeping its overall rank. Stats are fetched live from Seerr and cached for 60 seconds.
+
+Each requester shows the avatar Seerr has for them, or their initial when there is none. Librariarr fetches avatars on its own server and serves them from its own address, so your browser never loads images from Plex or Gravatar. It fetches only from the Seerr instance the avatar came from (at the **URL** you configured, not the External URL) or, for Plex and Gravatar avatars, from `plex.tv` and Gravatar (including Gravatar's image CDN) over HTTPS, and only accepts PNG, JPEG, GIF or WebP images, which it resizes before serving. Plex and Gravatar avatars need direct outbound HTTPS from the Librariarr container: they are not fetched through an `HTTP_PROXY`/`HTTPS_PROXY`, and an avatar on any other host (a Jellyfin server's own address, for example) shows the initial instead. Avatars are cached for an hour.
 
 ### Seerr on a media detail page
 
@@ -75,7 +77,9 @@ Click any user row to open a dialog with their full request history. Each entry 
 
 Clicking a request that's in your library navigates to the corresponding library page (`/library/movies/[id]` for movies, `/library/series/show/[id]` for series). Requests for media that aren't in your library are shown but not clickable.
 
-The dialog supports filtering (All / Movies / Series / Watched / In progress) and free-text title search.
+Every request also has an **Open in Seerr** button that opens the title's page on the Seerr instance the request came from, in a new tab. It uses the instance's **External URL** when one is set, and its URL otherwise. A request Seerr holds no TMDB id for has no button, since Seerr's pages are keyed by TMDB id.
+
+The dialog supports filtering (All / Movies / Series / Watched / In progress / Not in library, plus Declined / Failed when the user has such requests), sorting (newest or oldest first, title A–Z, or status) and free-text title search.
 
 ### Watch correlation
 

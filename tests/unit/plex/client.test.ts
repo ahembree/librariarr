@@ -337,6 +337,30 @@ describe("PlexClient", () => {
     });
   });
 
+  describe("listUserAvatars", () => {
+    it("lists each named account's picture from /accounts", async () => {
+      mockAxiosInstance.get.mockResolvedValueOnce({
+        data: {
+          MediaContainer: {
+            Account: [
+              { id: 0, name: "", thumb: "https://plex.tv/users/x/avatar" },
+              { id: 1, name: "Admin", thumb: "https://plex.tv/users/a/avatar?c=1" },
+              { id: 2, name: "User1" },
+              { id: 3, name: "User2", thumb: "" },
+            ],
+          },
+        },
+      });
+      expect(await client.listUserAvatars()).toEqual([{ id: "1", name: "Admin", avatar: "https://plex.tv/users/a/avatar?c=1" }]);
+      expect(mockAxiosInstance.get).toHaveBeenCalledWith("/accounts");
+    });
+
+    it("throws when /accounts cannot be read, so a failure is not mistaken for no pictures", async () => {
+      mockAxiosInstance.get.mockRejectedValueOnce(new Error("fail"));
+      await expect(client.listUserAvatars()).rejects.toThrow("fail");
+    });
+  });
+
   describe("getWatchHistory", () => {
     /** Answers the item's history and `/accounts` by URL, as the two run in parallel. */
     function serveHistory(history: unknown[], accounts: unknown[]) {

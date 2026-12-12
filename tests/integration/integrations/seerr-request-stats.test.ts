@@ -139,6 +139,7 @@ describe("GET /api/seerr/request-stats", () => {
 
     const nothingInLibrary = {
       avatar: null,
+      avatarInstanceId: null,
       moviesWatched: 0,
       seriesWithAnyEpisodeWatched: 0,
       episodesWatched: 0,

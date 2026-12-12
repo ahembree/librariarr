@@ -53,6 +53,7 @@ import { formatEpisodeCode } from "@/lib/media/display-title";
 import { dynamicRangeChipLabel, qualityChips, resolutionChipLabel } from "@/lib/media/quality-chips";
 import { MEDIA_TYPE_BADGE_COLORS, MEDIA_TYPE_LABELS } from "@/lib/theme/media-type-colors";
 import { EmptyState } from "@/components/empty-state";
+import { UserAvatar, mediaServerAvatarUrl } from "@/components/user-avatar";
 
 // ── Types ────────────────────────────────────────────────────────
 
@@ -344,7 +345,12 @@ export default function HistoryPage() {
       group: "playback",
       defaultVisible: true,
       className: "text-muted-foreground",
-      accessor: (item) => item.serverUsername,
+      accessor: (item) => (
+        <span className="flex min-w-0 items-center gap-1.5">
+          <UserAvatar name={item.serverUsername} src={mediaServerAvatarUrl(item.serverUsername, item.server.id)} size="sm" />
+          <span className="truncate">{item.serverUsername}</span>
+        </span>
+      ),
       sortValue: (item) => item.serverUsername,
     },
     {
@@ -1045,6 +1051,11 @@ export default function HistoryPage() {
                       <Checkbox
                         checked={selectedUsernames.has(u)}
                         onCheckedChange={() => usernameSelection.toggle(u)}
+                      />
+                      <UserAvatar
+                        name={u}
+                        src={mediaServerAvatarUrl(u, selectedServerId !== "all" ? selectedServerId : null)}
+                        size="sm"
                       />
                       {u}
                     </label>

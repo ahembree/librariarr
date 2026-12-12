@@ -510,6 +510,27 @@ describe("JellyfinClient", () => {
     });
   });
 
+  describe("listUserAvatars", () => {
+    it("points each user with a picture at its image on the server", async () => {
+      new JellyfinClient("http://jellyfin:8096", "jf-token");
+      const get = (mockAxiosCreate.mock.results[0].value as { get: ReturnType<typeof vi.fn> }).get;
+      get.mockResolvedValue({
+        data: [
+          { Name: "alice", Id: "a1b2c3", PrimaryImageTag: "tag 1" },
+          { Name: "bob", Id: "d4e5f6" },
+          { Name: "carol", Id: "../../x", PrimaryImageTag: "t" },
+          { Id: "g7", PrimaryImageTag: "t" },
+        ],
+      });
+      const client = new JellyfinClient("http://jellyfin:8096", "jf-token");
+
+      expect(await client.listUserAvatars()).toEqual([
+        { id: "a1b2c3", name: "alice", avatar: "/Users/a1b2c3/Images/Primary?tag=tag%201" },
+      ]);
+      expect(get).toHaveBeenCalledWith("/Users");
+    });
+  });
+
   describe("resolveLibraryKey", () => {
     function newClient(ancestors: unknown) {
       const client = new JellyfinClient("http://jellyfin:8096", "jf-token");

@@ -11,7 +11,6 @@ import {
   Monitor,
   MonitorPlay,
   Repeat,
-  User,
 } from "lucide-react";
 import { ColorChip } from "@/components/color-chip";
 import { PaginationControls } from "@/components/pagination-controls";
@@ -20,6 +19,7 @@ import { formatDurationClock, formatWatchedAt } from "@/lib/format";
 import { decisionChipClass, streamDecision } from "@/lib/media/stream-decision";
 import { SERVER_TYPE_STYLES, DEFAULT_SERVER_STYLE } from "@/lib/server-styles";
 import { cn } from "@/lib/utils";
+import { UserAvatar, mediaServerAvatarUrl } from "@/components/user-avatar";
 
 /** How many plays one page shows; the footer steps between pages. */
 const PAGE_SIZE = PLAY_HISTORY_PAGE_SIZE;
@@ -750,7 +750,10 @@ function PlayRow({ row, currentEpisode, singleItem, multiServer, card }: PlayRow
         {episode}
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 space-y-0.5">
-            <span className="font-medium">{row.serverUsername}</span>
+            <span className="flex min-w-0 items-center gap-1.5 font-medium">
+              <UserAvatar name={row.serverUsername} src={mediaServerAvatarUrl(row.serverUsername, row.server.id)} size="sm" />
+              <span className="truncate">{row.serverUsername}</span>
+            </span>
             {(device || serverChip) && (
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                 {device && (
@@ -779,8 +782,8 @@ function PlayRow({ row, currentEpisode, singleItem, multiServer, card }: PlayRow
       <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
         {episode}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:shrink-0 sm:flex-nowrap">
-          <span className="flex items-center gap-1">
-            <User className="h-3 w-3" />
+          <span className="flex items-center gap-1.5">
+            <UserAvatar name={row.serverUsername} src={mediaServerAvatarUrl(row.serverUsername, row.server.id)} size="sm" />
             <span className="font-medium text-foreground/80">{row.serverUsername}</span>
           </span>
           {device && (

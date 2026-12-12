@@ -427,7 +427,7 @@ export async function createTestLidarrInstance(
 
 export async function createTestSeerrInstance(
   userId: string,
-  overrides?: Partial<{ name: string; url: string; apiKey: string; enabled: boolean }>
+  overrides?: Partial<{ name: string; url: string; externalUrl: string | null; apiKey: string; enabled: boolean }>
 ) {
   const prisma = getTestPrisma();
   return prisma.seerrInstance.create({
@@ -435,6 +435,7 @@ export async function createTestSeerrInstance(
       userId,
       name: overrides?.name ?? "Test Seerr",
       url: overrides?.url ?? "http://seerr.test:5055",
+      externalUrl: overrides?.externalUrl ?? null,
       apiKey: overrides?.apiKey ?? "test-api-key",
       enabled: overrides?.enabled ?? true,
     },
