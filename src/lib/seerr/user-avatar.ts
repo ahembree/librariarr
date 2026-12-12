@@ -38,15 +38,24 @@ async function loadAvatar(userId: string, userKey: string): Promise<Buffer | nul
 
     const resolved = resolveAvatarSource(source.avatar, instance);
     if (!resolved) {
-      logger.debug("Seerr", "Avatar address refused", { userKey });
+      logger.warn("Seerr", `Avatar for ${userKey} not fetched: its address is not on the Seerr instance or an allowed avatar host (${avatarHostOf(source.avatar)})`);
       return null;
     }
-    const data = await fetchAvatar(resolved);
-    if (!data) logger.debug("Seerr", "Avatar could not be fetched", { userKey, host: resolved.url.host });
-    return data;
+    return await fetchAvatar(resolved);
   } catch (error) {
     // Every failure answers the route's one 404 (and is cached as one).
     logger.warn("Seerr", "Avatar lookup failed", { userKey, error: error instanceof Error ? error.message : String(error) });
     return null;
+  }
+}
+
+/** The host an avatar value names, for a log line (never its path or query). */
+function avatarHostOf(avatar: string): string {
+  if (avatar.startsWith("/") && !avatar.startsWith("//")) return "a path";
+  try {
+    const url = new URL(avatar.startsWith("//") ? `https:${avatar}` : avatar);
+    return `${url.protocol}//${url.host}`;
+  } catch {
+    return "unparseable";
   }
 }

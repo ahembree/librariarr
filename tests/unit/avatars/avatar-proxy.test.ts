@@ -4,6 +4,9 @@ import type { AddressInfo } from "node:net";
 import sharp from "sharp";
 
 const dnsAnswers = vi.hoisted(() => new Map<string, { address: string; family: number }[]>());
+const warn = vi.hoisted(() => vi.fn());
+
+vi.mock("@/lib/logger", () => ({ logger: { debug: vi.fn(), info: vi.fn(), warn, error: vi.fn() } }));
 
 vi.mock("node:dns", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:dns")>();
@@ -231,6 +234,15 @@ describe("fetchAvatar", () => {
   it("fetches a path from an internal Seerr instance and returns WebP", async () => {
     const out = await fetchAvatar(pinned("/png"));
     expect(out && sniffRasterImage(out)).toBe("webp");
+  });
+
+  it("logs why an avatar was not fetched, naming only the host", async () => {
+    expect(await fetchAvatar(pinned("/not-found"))).toBeNull();
+    expect(warn).toHaveBeenCalledWith("Avatar", `Avatar not fetched from ${new URL(base).host}: HTTP 404`);
+    expect(await fetchAvatar(pinned("/cross-origin-redirect"))).toBeNull();
+    expect(warn).toHaveBeenLastCalledWith("Avatar", expect.stringMatching(/redirect to http:\/\/127\.0\.0\.1:\d+ refused$/));
+    expect(await fetchAvatar(pinned("/svg-as-png"))).toBeNull();
+    expect(warn).toHaveBeenLastCalledWith("Avatar", expect.stringContaining("not a PNG, JPEG, GIF or WebP image"));
   });
 
   it("follows a redirect on the same origin", async () => {

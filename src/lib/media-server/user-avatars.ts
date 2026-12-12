@@ -125,7 +125,9 @@ async function fetchServerUserAvatar(server: AvatarServer, avatar: string): Prom
       skipTlsVerify: server.tlsSkipVerify,
     });
     const image = await client.fetchImage(avatar, { width: AVATAR_SIZE });
-    return image.data.length <= AVATAR_MAX_BYTES ? toAvatarWebp(image.data) : null;
+    const webp = image.data.length <= AVATAR_MAX_BYTES ? await toAvatarWebp(image.data) : null;
+    if (!webp) logger.warn("Avatar", `Avatar from server ${server.id} not usable (${image.contentType}, ${image.data.length} bytes)`);
+    return webp;
   }
   let url: URL;
   try {
@@ -133,5 +135,9 @@ async function fetchServerUserAvatar(server: AvatarServer, avatar: string): Prom
   } catch {
     return null;
   }
-  return isAllowedAvatarHostUrl(url) ? fetchAvatar({ url, pinnedOrigin: null }) : null;
+  if (!isAllowedAvatarHostUrl(url)) {
+    logger.warn("Avatar", `Avatar on ${url.protocol}//${url.host} not fetched: not an allowed avatar host`);
+    return null;
+  }
+  return fetchAvatar({ url, pinnedOrigin: null });
 }

@@ -4,6 +4,7 @@ import dns from "node:dns";
 import net from "node:net";
 import sharp from "sharp";
 import { stripTrailingSlashes } from "@/lib/url-normalize";
+import { logger } from "@/lib/logger";
 
 /**
  * Fetches a user's avatar on the server so the browser never loads a
@@ -255,7 +256,7 @@ export async function toAvatarWebp(buf: Buffer): Promise<Buffer | null> {
   }
 }
 
-type Hop = { kind: "body"; data: Buffer } | { kind: "redirect"; location: string } | { kind: "fail" };
+type Hop = { kind: "body"; data: Buffer } | { kind: "redirect"; location: string } | { kind: "fail"; reason: string };
 
 function requestOnce(url: URL, guarded: boolean, signal: AbortSignal): Promise<Hop> {
   return new Promise((resolve) => {
@@ -283,9 +284,13 @@ function requestOnce(url: URL, guarded: boolean, signal: AbortSignal): Promise<H
           return done({ kind: "redirect", location: res.headers.location });
         }
         const declared = Number(res.headers["content-length"]);
-        if (status !== 200 || (Number.isFinite(declared) && declared > AVATAR_MAX_BYTES)) {
+        if (status !== 200) {
           res.resume();
-          return done({ kind: "fail" });
+          return done({ kind: "fail", reason: `HTTP ${status}` });
+        }
+        if (Number.isFinite(declared) && declared > AVATAR_MAX_BYTES) {
+          res.resume();
+          return done({ kind: "fail", reason: "larger than the avatar size limit" });
         }
         const chunks: Buffer[] = [];
         let size = 0;
@@ -293,17 +298,33 @@ function requestOnce(url: URL, guarded: boolean, signal: AbortSignal): Promise<H
           size += chunk.length;
           if (size > AVATAR_MAX_BYTES) {
             req.destroy();
-            return done({ kind: "fail" });
+            return done({ kind: "fail", reason: "larger than the avatar size limit" });
           }
           chunks.push(chunk);
         });
         res.on("end", () => done({ kind: "body", data: Buffer.concat(chunks) }));
-        res.on("error", () => done({ kind: "fail" }));
+        res.on("error", (error) => done({ kind: "fail", reason: networkReason(error) }));
       },
     );
-    req.on("error", () => done({ kind: "fail" }));
+    req.on("error", (error) => done({ kind: "fail", reason: networkReason(error) }));
     req.end();
   });
+}
+
+function networkReason(error: unknown): string {
+  const e = error as { name?: string; code?: string; message?: string };
+  if (e?.name === "AbortError" || e?.name === "TimeoutError") return "timed out";
+  if (e?.code === "EAVATARBLOCKED") return "the host resolves to a non-public address";
+  return e?.code ?? e?.message ?? "network error";
+}
+
+/**
+ * Why an avatar was not served, logged once per attempt (failures are cached,
+ * so at most every `AVATAR_FAILURE_TTL_MS` per user). Names the host only —
+ * never the path or query, which can carry an account hash.
+ */
+function logAvatarFailure(url: URL, reason: string): void {
+  logger.warn("Avatar", `Avatar not fetched from ${url.host}: ${reason}`);
 }
 
 /**
@@ -316,16 +337,28 @@ export async function fetchAvatar(source: AvatarSource): Promise<Buffer | null> 
   let url = source.url;
   for (let hop = 0; hop <= AVATAR_MAX_REDIRECTS; hop++) {
     const result = await requestOnce(url, guarded, signal);
-    if (result.kind === "fail") return null;
-    if (result.kind === "body") return toAvatarWebp(result.data);
+    if (result.kind === "fail") {
+      logAvatarFailure(url, result.reason);
+      return null;
+    }
+    if (result.kind === "body") {
+      const webp = await toAvatarWebp(result.data);
+      if (!webp) logAvatarFailure(url, `not a PNG, JPEG, GIF or WebP image (${result.data.length} bytes)`);
+      return webp;
+    }
     let next: URL;
     try {
       next = new URL(result.location, url);
     } catch {
+      logAvatarFailure(url, "unparseable redirect");
       return null;
     }
-    if (!redirectAllowed(source, next)) return null;
+    if (!redirectAllowed(source, next)) {
+      logAvatarFailure(url, `redirect to ${next.protocol}//${next.host} refused`);
+      return null;
+    }
     url = next;
   }
+  logAvatarFailure(url, "too many redirects");
   return null;
 }
