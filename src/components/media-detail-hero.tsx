@@ -227,6 +227,18 @@ export function MediaDetailHero({
             }}
           />
         </div>
+        {/* A shade behind the poster and details alone, outside the band's
+            fade so it holds where they sit: the chips are translucent, and
+            bright, busy artwork behind them would swallow their text. The
+            rest of the artwork stays as it is. */}
+        <div
+          className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[30rem] sm:h-[34rem] lg:h-[42rem]"
+          style={{
+            background:
+              "radial-gradient(ellipse 70% 65% at 22% 75%, color-mix(in oklch, var(--background) 92%, transparent) 0%, color-mix(in oklch, var(--background) 82%, transparent) 35%, color-mix(in oklch, var(--background) 45%, transparent) 65%, transparent 88%)",
+          }}
+          aria-hidden
+        />
 
         <div className="mx-auto w-full max-w-screen-2xl px-4 sm:px-6 lg:px-10">
           {/* Back link */}
@@ -289,13 +301,13 @@ export function MediaDetailHero({
               </h1>
 
               {tagline && (
-                <p className="mt-1.5 max-w-2xl text-sm font-display italic text-foreground/60 sm:text-base">
+                <p className="mt-1.5 max-w-2xl text-sm font-display italic text-foreground/75 sm:text-base">
                   &ldquo;{tagline}&rdquo;
                 </p>
               )}
 
               {subtitle && (
-                <div className="mt-2 text-sm text-foreground/75">
+                <div className="mt-2 text-sm text-foreground/85">
                   {subtitle}
                 </div>
               )}
