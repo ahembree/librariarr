@@ -67,15 +67,20 @@ async function loadAvatar(ownerId: string, { name, userId, serverId }: AvatarUse
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       select: { id: true, type: true, url: true, accessToken: true, tlsSkipVerify: true },
     });
+    const looked: string[] = [];
     for (const server of servers) {
       const users = await userAvatars(ownerId, server);
-      if (!users) continue;
+      if (!users) {
+        looked.push(`server ${server.id}: user list unavailable`);
+        continue;
+      }
       const avatar = (serverId && userId ? users.byId.get(userId) : undefined) ?? users.byName.get(nameKey(name));
       if (avatar) return await fetchServerUserAvatar(server, avatar);
+      looked.push(`server ${server.id}: ${users.summary}`);
     }
     logger.info(
       "Avatar",
-      `No picture listed for "${name}" on ${servers.length === 0 ? "any enabled server" : `${servers.length} server(s)`}`,
+      `No picture listed for "${name}"${userId ? ` (user id ${userId})` : ""}: ${looked.length ? looked.join("; ") : "no enabled server"}`,
     );
     return null;
   } catch (error) {
@@ -90,6 +95,8 @@ async function loadAvatar(ownerId: string, { name, userId, serverId }: AvatarUse
 interface UserAvatarIndex {
   byName: Map<string, string>;
   byId: Map<string, string>;
+  /** What the server (and plex.tv) listed, for the log line of a name that matched nothing. */
+  summary: string;
 }
 
 /**
@@ -106,12 +113,13 @@ async function userAvatars(ownerId: string, server: AvatarServer): Promise<UserA
         skipTlsVerify: server.tlsSkipVerify,
       });
       const users = client.listUserAvatars ? await client.listUserAvatars() : [];
-      const index: UserAvatarIndex = { byName: new Map(), byId: new Map() };
+      const index: UserAvatarIndex = { byName: new Map(), byId: new Map(), summary: "" };
       for (const u of users) {
         if (!index.byName.has(nameKey(u.name))) index.byName.set(nameKey(u.name), u.avatar);
         if (u.id) index.byId.set(u.id, u.avatar);
       }
-      if (server.type === "PLEX") await addPlexTvPictures(ownerId, index);
+      index.summary = `${users.length} user(s) with a picture`;
+      if (server.type === "PLEX") index.summary += `; plex.tv: ${await addPlexTvPictures(ownerId, server, index)}`;
       return index;
     }, USER_LIST_TTL_MS);
   } catch (error) {
@@ -126,18 +134,24 @@ async function userAvatars(ownerId: string, server: AvatarServer): Promise<UserA
 
 /**
  * Fill in, from plex.tv, the users a Plex server's `/accounts` lists without a
- * picture (or not at all, under the names a play may carry): the admin's own
+ * picture (or not at all, under the names a play may carry): the token's own
  * account (`/accounts` id 1), friends (same id as `/accounts`) and Home users,
  * under each of their names. Never replaces a picture the server listed.
+ *
+ * The token is the admin's stored Plex token, else the server's own — a
+ * plex.tv-issued token either way, sent only to plex.tv. Returns what it did,
+ * for the log.
  */
-async function addPlexTvPictures(ownerId: string, index: UserAvatarIndex): Promise<void> {
-  const token = await getStoredPlexToken(ownerId).catch(() => null);
-  if (!token) return;
-  for (const pic of await getPlexAccountPictures(token)) {
+async function addPlexTvPictures(ownerId: string, server: AvatarServer, index: UserAvatarIndex): Promise<string> {
+  const token = (await getStoredPlexToken(ownerId).catch(() => null)) || server.accessToken;
+  if (!token) return "no Plex token";
+  const pictures = await getPlexAccountPictures(token);
+  for (const pic of pictures) {
     for (const n of pic.names) if (!index.byName.has(nameKey(n))) index.byName.set(nameKey(n), pic.thumb);
     if (pic.id && !index.byId.has(pic.id)) index.byId.set(pic.id, pic.thumb);
     if (pic.owner && !index.byId.has("1")) index.byId.set("1", pic.thumb);
   }
+  return `${pictures.length} account(s) with a picture`;
 }
 
 async function fetchServerUserAvatar(server: AvatarServer, avatar: string): Promise<Buffer | null> {

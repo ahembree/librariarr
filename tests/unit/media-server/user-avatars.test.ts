@@ -161,4 +161,20 @@ describe("getMediaServerUserAvatar", () => {
     await getMediaServerUserAvatar("admin-1", { name: "alice" });
     expect(mocks.pictures).not.toHaveBeenCalled();
   });
+
+  it("asks plex.tv with the server's own token when no Plex account is linked, and says what it found", async () => {
+    mocks.findMany.mockResolvedValue([PLEX]);
+    mocks.listUserAvatars.mockResolvedValue([]);
+    mocks.storedToken.mockResolvedValue(null);
+    mocks.pictures.mockResolvedValue([{ id: "7", names: ["bob"], thumb: "https://plex.tv/users/b/avatar", owner: false }]);
+    expect(await getMediaServerUserAvatar("admin-1", { name: "bob" })).toBe(WEBP);
+    expect(mocks.pictures).toHaveBeenCalledWith("t");
+
+    const { logger } = await import("@/lib/logger");
+    expect(await getMediaServerUserAvatar("admin-1", { name: "nobody" })).toBeNull();
+    expect(logger.info).toHaveBeenLastCalledWith(
+      "Avatar",
+      'No picture listed for "nobody": server plex-1: 0 user(s) with a picture; plex.tv: 1 account(s) with a picture',
+    );
+  });
 });

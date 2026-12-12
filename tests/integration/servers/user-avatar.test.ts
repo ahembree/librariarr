@@ -32,6 +32,11 @@ vi.mock("@/lib/media-server/factory", () => ({
   }),
 }));
 
+vi.mock("@/lib/plex/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/plex/auth")>()),
+  getPlexAccountPictures: vi.fn().mockResolvedValue([]),
+}));
+
 vi.mock("@/lib/avatars/avatar-proxy", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/avatars/avatar-proxy")>()),
   fetchAvatar: mocks.fetchAvatar,
