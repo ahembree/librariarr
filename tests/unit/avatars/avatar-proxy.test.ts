@@ -26,6 +26,7 @@ import {
   isBlockedAddress,
   publicOnlyLookup,
   resolveAvatarSource,
+  isAllowedAvatarHostUrl,
   sniffRasterImage,
   toAvatarWebp,
   fetchAvatar,
@@ -80,6 +81,30 @@ describe("publicOnlyLookup", () => {
   });
 });
 
+describe("isAllowedAvatarHostUrl", () => {
+  // A Plex account's thumb redirects: an uploaded picture to Plex's image CDN,
+  // an account without one through Gravatar to Gravatar's image CDN. Every hop
+  // must be allowed, or the picture is refused at the redirect.
+  it.each([
+    ["an uploaded Plex picture", ["https://plex.tv/users/0123456789abcdef/avatar?c=1", "https://assets.plex.tv/avatars/0123456789abcdef.jpg?c=1"]],
+    [
+      "a Plex account without a picture",
+      [
+        "https://plex.tv/users/fedcba9876543210/avatar?c=1",
+        "https://secure.gravatar.com/avatar/fedcba9876543210?d=https%3A%2F%2Fplex.tv%2Favatars%2FEB9F9F%2F30%2F3",
+        "https://i0.wp.com/plex.tv/avatars/EB9F9F/30/3/80?ssl=1",
+      ],
+    ],
+  ])("allows every hop of %s", (_label, hops) => {
+    for (const hop of hops) expect(isAllowedAvatarHostUrl(new URL(hop))).toBe(true);
+  });
+
+  it("refuses other Plex sub-domains", () => {
+    expect(isAllowedAvatarHostUrl(new URL("https://evil.plex.tv/avatars/x.jpg"))).toBe(false);
+    expect(isAllowedAvatarHostUrl(new URL("https://assets.plex.tv.evil.example/avatars/x.jpg"))).toBe(false);
+  });
+});
+
 describe("resolveAvatarSource", () => {
   const internal = { url: "http://192.168.1.20:5055/", externalUrl: "https://requests.example.com" };
 
@@ -114,6 +139,8 @@ describe("resolveAvatarSource", () => {
     expect(resolveAvatarSource("https://www.gravatar.com/avatar/abc", internal)).not.toBeNull();
     // Gravatar serves a missing picture's default through its image CDN.
     expect(resolveAvatarSource("https://i0.wp.com/plex.tv/avatars/EB9F9F/30/3/80?ssl=1", internal)).not.toBeNull();
+    // plex.tv redirects an uploaded picture to its image CDN.
+    expect(resolveAvatarSource("https://assets.plex.tv/avatars/0123456789abcdef.jpg?c=1", internal)).not.toBeNull();
   });
 
   it.each([

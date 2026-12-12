@@ -36,12 +36,15 @@ import { logger } from "@/lib/logger";
 
 /**
  * Hosts an absolute avatar URL, or a redirect from one, may name (exact match).
- * Plex sends an account without an uploaded picture to Gravatar with a plex.tv
- * default, and Gravatar serves a missing picture's default through its image
- * CDN (`i0.wp.com`–`i3.wp.com`): plex.tv → secure.gravatar.com → i0.wp.com.
+ * A Plex account's `thumb` is a plex.tv URL that redirects: a picture the user
+ * uploaded is served from Plex's image CDN (plex.tv → assets.plex.tv), and an
+ * account without one goes to Gravatar with a plex.tv default, which Gravatar
+ * serves through its image CDN (`i0.wp.com`–`i3.wp.com`):
+ * plex.tv → secure.gravatar.com → i0.wp.com.
  */
 export const AVATAR_HOSTS: ReadonlySet<string> = new Set([
   "plex.tv",
+  "assets.plex.tv",
   "gravatar.com",
   "www.gravatar.com",
   "secure.gravatar.com",
