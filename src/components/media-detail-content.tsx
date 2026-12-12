@@ -238,10 +238,6 @@ interface MediaDetailContentProps {
   record?: MediaItemWithRelations | null;
 }
 
-function audioStreamCount(streams: MediaItemWithRelations["streams"] | undefined): number {
-  return (streams ?? []).filter((s) => s.streamType === 2).length;
-}
-
 export function MediaDetailContent({ item, children, hideVideo, compact, matchedCriteriaSection, isAggregate, historySection, detailLoaded, record }: MediaDetailContentProps) {
 
   // Fetch full detail data (summary, tagline, genres, directors, etc.)
@@ -253,8 +249,11 @@ export function MediaDetailContent({ item, children, hideVideo, compact, matched
   const [history, setHistory] = useState<WatchHistoryEntry[]>([]);
   const [serverHistories, setServerHistories] = useState<ServerHistoryEntry[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
-  const [videoOpen, setVideoOpen] = useState(!compact);
-  const [audioOpen, setAudioOpen] = useState(() => (detailLoaded ? audioStreamCount(item.streams) <= 2 : !compact));
+  // The file, video and audio cards start collapsed: the at-a-glance tiles
+  // and the hero's chips carry the headline figures, the cards the detail.
+  const [fileOpen, setFileOpen] = useState(false);
+  const [videoOpen, setVideoOpen] = useState(false);
+  const [audioOpen, setAudioOpen] = useState(false);
   const [metadataMap, setMetadataMap] = useState<Record<string, Record<string, unknown> | null>>({});
   const [metadataLoadingMap, setMetadataLoadingMap] = useState<Record<string, boolean>>({});
   const [metadataOpenMap, setMetadataOpenMap] = useState<Record<string, boolean>>({});
@@ -285,7 +284,6 @@ export function MediaDetailContent({ item, children, hideVideo, compact, matched
       if (data?.item) {
         const itemStreams = data.item.streams ?? [];
         setStreams(itemStreams);
-        setAudioOpen(audioStreamCount(itemStreams) <= 2);
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
         const { streams: _st, library: _l, ...rest } = data.item;
         setDetailData(rest as Partial<MediaItemWithRelations>);
@@ -352,15 +350,6 @@ export function MediaDetailContent({ item, children, hideVideo, compact, matched
     setMetadataMap({});
     setMetadataLoadingMap({});
     setMetadataOpenMap({});
-  }
-
-  // The audio card opens when there are few tracks to list. With the streams
-  // read off `item`, that is decided again whenever they change — the full
-  // record landing over a seed that carried none, or another item.
-  const [prevStreams, setPrevStreams] = useState(item.streams);
-  if (detailLoaded && prevStreams !== item.streams) {
-    setPrevStreams(item.streams);
-    setAudioOpen(audioStreamCount(item.streams) <= 2);
   }
 
   // A boolean, not the node itself: a fresh element every render would re-run
@@ -628,163 +617,175 @@ export function MediaDetailContent({ item, children, hideVideo, compact, matched
             )}
 
             {/* Column 2: File, Playback, Subtitles, Metadata */}
-            <div className="rounded-xl border border-white/6 bg-card p-5 shadow-[var(--shadow-card)] space-y-5">
-              {/* File Section */}
-              <section>
-                <h3 className="eyebrow mb-2 flex items-center gap-1.5"><FileText className="h-3.5 w-3.5" />File</h3>
-                <div className="text-sm">
-                  {/* The page's at-a-glance tiles already show these two. */}
-                  {compact && <DetailRow label="Size" value={formatFileSize(merged.fileSize)} />}
-                  {compact && <DetailRow label="Duration" value={formatDuration(merged.duration)} />}
-                  {merged.filePath && (
-                    <div className={cn("space-y-1", compact && "mt-2")}>
-                      <span className="eyebrow">Path</span>
-                      <p
-                        className="wrap-break-word rounded-md border border-white/5 bg-muted/50 px-2.5 py-1.5 text-xs font-mono leading-relaxed text-foreground/80"
-                        title={merged.filePath}
-                      >
-                        {merged.filePath}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              </section>
-
-              {/* Playback Section */}
-              <section>
-                <h3 className="eyebrow mb-2 flex items-center gap-1.5"><Play className="h-3.5 w-3.5" />Playback</h3>
-                <div className="text-sm">
-                  {compact && <DetailRow
-                    label="Play Count"
-                    value={
-                      <span className={merged.playCount > 0 ? "text-green" : "text-muted-foreground"}>
-                        {merged.playCount}
-                      </span>
-                    }
-                  />}
-                  <DetailRow label="Last Played" value={formatDate(merged.lastPlayedAt, "Never")} />
-                  {merged.originallyAvailableAt && <DetailRow label="Released" value={formatDateOnly(merged.originallyAvailableAt)} />}
-                  <DetailRow label="Added" value={formatDate(merged.addedAt)} />
-                </div>
-              </section>
-
-              {/* Subtitles */}
-              {subtitleStreams.length > 0 && (
-                <section>
-                  <h3 className="eyebrow mb-2 flex items-center gap-1.5">
-                    <Subtitles className="h-3.5 w-3.5" />
-                    Subtitles ({subtitleStreams.length})
-                  </h3>
-                  <div className="flex flex-wrap gap-2">
-                    {subtitleStreams.map((sub) => (
-                      <ColorChip key={sub.id} className="bg-secondary text-secondary-foreground">
-                        {sub.language ?? sub.languageCode ?? "Unknown"}
-                        {sub.forced && " (Forced)"}
-                        {sub.codec && ` [${sub.codec}]`}
-                      </ColorChip>
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              <Separator />
-
-              {/* Database Metadata */}
-              {(() => {
-                const isMultiServer = merged.servers && merged.servers.length > 1;
-                const entries = isMultiServer
-                  ? merged.servers!.map((srv) => ({ key: srv.mediaItemId ?? srv.serverId, mediaItemId: srv.mediaItemId ?? merged.id, label: `${srv.serverName} Metadata`, serverType: srv.serverType }))
-                  : [{ key: merged.id, mediaItemId: merged.id, label: "All Database Metadata", serverType: null as string | null }];
-
-                /** Renders a single metadata collapsible that fetches + displays data for one mediaItemId */
-                const renderMetadataCollapsible = (entry: typeof entries[0]) => {
-                  const isOpen = metadataOpenMap[entry.key] ?? false;
-                  const isLoading = metadataLoadingMap[entry.key] ?? false;
-                  const metadata = metadataMap[entry.key];
-                  const style = entry.serverType ? (SERVER_TYPE_STYLES[entry.serverType] ?? DEFAULT_SERVER_STYLE) : null;
-                  return (
-                    <Collapsible key={entry.key} open={isOpen} onOpenChange={(open) => {
-                      setMetadataOpenMap((prev) => ({ ...prev, [entry.key]: open }));
-                      // `== null` retries after a failed fetch (entry set to null), not just
-                      // the never-fetched case (undefined) — otherwise it wedges on "Failed to load".
-                      if (open && metadata == null && !isLoading) {
-                        fetchAllMetadata(entry.key, entry.mediaItemId);
-                      }
-                    }}>
-                      <CollapsibleTrigger asChild>
-                        <button className="eyebrow flex w-full items-center gap-1.5 hover:text-foreground transition-colors">
-                          {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                          {!isMultiServer && <Database className="h-3.5 w-3.5" />}
-                          {style ? (
-                            <span className="flex items-center gap-1.5">
-                              <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: style.color }}></span>
-                              {entry.label}
-                            </span>
-                          ) : entry.label}
-                        </button>
-                      </CollapsibleTrigger>
-                      <CollapsibleContent>
-                        <div className="mt-2">
-                          {isLoading ? (
-                            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                              Loading...
-                            </div>
-                          ) : metadata ? (
-                            <div className="space-y-1 text-sm">
-                              {Object.entries(metadata)
-                                .filter(([key]) => key !== "streams" && key !== "library" && key !== "externalIds" && key !== "lifecycleActions")
-                                .map(([key, value]) => {
-                                  if (value == null || value === "") return null;
-                                  return <MetadataEntry key={key} label={key} value={value} />;
-                                })}
-                              {Array.isArray(metadata.externalIds) && (metadata.externalIds as Array<{ source: string; externalId: string }>).length > 0 && (
-                                <>
-                                  <p className="eyebrow mt-3 mb-1">External IDs</p>
-                                  {(metadata.externalIds as Array<{ source: string; externalId: string }>).map((ext) => (
-                                    <div key={ext.source} className="flex justify-between gap-4 py-1 border-b border-border/50 last:border-0">
-                                      <span className="text-muted-foreground font-mono text-xs">{ext.source}</span>
-                                      <span className="font-medium text-xs">{ext.externalId}</span>
-                                    </div>
-                                  ))}
-                                </>
-                              )}
-                            </div>
-                          ) : metadata === null ? (
-                            <p className="text-sm text-muted-foreground">Failed to load metadata.</p>
-                          ) : null}
-                        </div>
-                      </CollapsibleContent>
-                    </Collapsible>
-                  );
-                };
-
-                // Single server: one collapsible directly
-                if (!isMultiServer) {
-                  return renderMetadataCollapsible(entries[0]);
-                }
-
-                // Multi-server: outer "All Database Metadata" wrapping per-server collapsibles
-                const outerOpen = metadataOpenMap["__all__"] ?? false;
-                return (
-                  <Collapsible open={outerOpen} onOpenChange={(open) => {
-                    setMetadataOpenMap((prev) => ({ ...prev, ["__all__"]: open }));
-                  }}>
-                    <CollapsibleTrigger asChild>
-                      <button className="eyebrow flex w-full items-center gap-1.5 hover:text-foreground transition-colors">
-                        {outerOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                        <Database className="h-3.5 w-3.5" />
-                        All Database Metadata
-                      </button>
-                    </CollapsibleTrigger>
-                    <CollapsibleContent>
-                      <div className="mt-2 ml-4 space-y-1">
-                        {entries.map(renderMetadataCollapsible)}
+            <div className="rounded-xl border border-white/6 bg-card p-5 shadow-[var(--shadow-card)]">
+              <Collapsible open={fileOpen} onOpenChange={setFileOpen}>
+                <CollapsibleTrigger asChild>
+                  <button className="eyebrow flex w-full items-center gap-1.5 hover:text-foreground transition-colors">
+                    {fileOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                    <FileText className="h-3.5 w-3.5" />
+                    File
+                  </button>
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <div className="mt-3 space-y-5">
+                    {/* File Section */}
+                    <section>
+                      <div className="text-sm">
+                        {/* The page's at-a-glance tiles already show these two. */}
+                        {compact && <DetailRow label="Size" value={formatFileSize(merged.fileSize)} />}
+                        {compact && <DetailRow label="Duration" value={formatDuration(merged.duration)} />}
+                        {merged.filePath && (
+                          <div className={cn("space-y-1", compact && "mt-2")}>
+                            <span className="eyebrow">Path</span>
+                            <p
+                              className="wrap-break-word rounded-md border border-white/5 bg-muted/50 px-2.5 py-1.5 text-xs font-mono leading-relaxed text-foreground/80"
+                              title={merged.filePath}
+                            >
+                              {merged.filePath}
+                            </p>
+                          </div>
+                        )}
                       </div>
-                    </CollapsibleContent>
-                  </Collapsible>
-                );
-              })()}
+                    </section>
+
+                    {/* Playback Section */}
+                    <section>
+                      <h3 className="eyebrow mb-2 flex items-center gap-1.5"><Play className="h-3.5 w-3.5" />Playback</h3>
+                      <div className="text-sm">
+                        {compact && <DetailRow
+                          label="Play Count"
+                          value={
+                            <span className={merged.playCount > 0 ? "text-green" : "text-muted-foreground"}>
+                              {merged.playCount}
+                            </span>
+                          }
+                        />}
+                        <DetailRow label="Last Played" value={formatDate(merged.lastPlayedAt, "Never")} />
+                        {merged.originallyAvailableAt && <DetailRow label="Released" value={formatDateOnly(merged.originallyAvailableAt)} />}
+                        <DetailRow label="Added" value={formatDate(merged.addedAt)} />
+                      </div>
+                    </section>
+
+                    {/* Subtitles */}
+                    {subtitleStreams.length > 0 && (
+                      <section>
+                        <h3 className="eyebrow mb-2 flex items-center gap-1.5">
+                          <Subtitles className="h-3.5 w-3.5" />
+                          Subtitles ({subtitleStreams.length})
+                        </h3>
+                        <div className="flex flex-wrap gap-2">
+                          {subtitleStreams.map((sub) => (
+                            <ColorChip key={sub.id} className="bg-secondary text-secondary-foreground">
+                              {sub.language ?? sub.languageCode ?? "Unknown"}
+                              {sub.forced && " (Forced)"}
+                              {sub.codec && ` [${sub.codec}]`}
+                            </ColorChip>
+                          ))}
+                        </div>
+                      </section>
+                    )}
+
+                    <Separator />
+
+                    {/* Database Metadata */}
+                    {(() => {
+                      const isMultiServer = merged.servers && merged.servers.length > 1;
+                      const entries = isMultiServer
+                        ? merged.servers!.map((srv) => ({ key: srv.mediaItemId ?? srv.serverId, mediaItemId: srv.mediaItemId ?? merged.id, label: `${srv.serverName} Metadata`, serverType: srv.serverType }))
+                        : [{ key: merged.id, mediaItemId: merged.id, label: "All Database Metadata", serverType: null as string | null }];
+
+                      /** Renders a single metadata collapsible that fetches + displays data for one mediaItemId */
+                      const renderMetadataCollapsible = (entry: typeof entries[0]) => {
+                        const isOpen = metadataOpenMap[entry.key] ?? false;
+                        const isLoading = metadataLoadingMap[entry.key] ?? false;
+                        const metadata = metadataMap[entry.key];
+                        const style = entry.serverType ? (SERVER_TYPE_STYLES[entry.serverType] ?? DEFAULT_SERVER_STYLE) : null;
+                        return (
+                          <Collapsible key={entry.key} open={isOpen} onOpenChange={(open) => {
+                            setMetadataOpenMap((prev) => ({ ...prev, [entry.key]: open }));
+                            // `== null` retries after a failed fetch (entry set to null), not just
+                            // the never-fetched case (undefined) — otherwise it wedges on "Failed to load".
+                            if (open && metadata == null && !isLoading) {
+                              fetchAllMetadata(entry.key, entry.mediaItemId);
+                            }
+                          }}>
+                            <CollapsibleTrigger asChild>
+                              <button className="eyebrow flex w-full items-center gap-1.5 hover:text-foreground transition-colors">
+                                {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                                {!isMultiServer && <Database className="h-3.5 w-3.5" />}
+                                {style ? (
+                                  <span className="flex items-center gap-1.5">
+                                    <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: style.color }}></span>
+                                    {entry.label}
+                                  </span>
+                                ) : entry.label}
+                              </button>
+                            </CollapsibleTrigger>
+                            <CollapsibleContent>
+                              <div className="mt-2">
+                                {isLoading ? (
+                                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                    Loading...
+                                  </div>
+                                ) : metadata ? (
+                                  <div className="space-y-1 text-sm">
+                                    {Object.entries(metadata)
+                                      .filter(([key]) => key !== "streams" && key !== "library" && key !== "externalIds" && key !== "lifecycleActions")
+                                      .map(([key, value]) => {
+                                        if (value == null || value === "") return null;
+                                        return <MetadataEntry key={key} label={key} value={value} />;
+                                      })}
+                                    {Array.isArray(metadata.externalIds) && (metadata.externalIds as Array<{ source: string; externalId: string }>).length > 0 && (
+                                      <>
+                                        <p className="eyebrow mt-3 mb-1">External IDs</p>
+                                        {(metadata.externalIds as Array<{ source: string; externalId: string }>).map((ext) => (
+                                          <div key={ext.source} className="flex justify-between gap-4 py-1 border-b border-border/50 last:border-0">
+                                            <span className="text-muted-foreground font-mono text-xs">{ext.source}</span>
+                                            <span className="font-medium text-xs">{ext.externalId}</span>
+                                          </div>
+                                        ))}
+                                      </>
+                                    )}
+                                  </div>
+                                ) : metadata === null ? (
+                                  <p className="text-sm text-muted-foreground">Failed to load metadata.</p>
+                                ) : null}
+                              </div>
+                            </CollapsibleContent>
+                          </Collapsible>
+                        );
+                      };
+
+                      // Single server: one collapsible directly
+                      if (!isMultiServer) {
+                        return renderMetadataCollapsible(entries[0]);
+                      }
+
+                      // Multi-server: outer "All Database Metadata" wrapping per-server collapsibles
+                      const outerOpen = metadataOpenMap["__all__"] ?? false;
+                      return (
+                        <Collapsible open={outerOpen} onOpenChange={(open) => {
+                          setMetadataOpenMap((prev) => ({ ...prev, ["__all__"]: open }));
+                        }}>
+                          <CollapsibleTrigger asChild>
+                            <button className="eyebrow flex w-full items-center gap-1.5 hover:text-foreground transition-colors">
+                              {outerOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                              <Database className="h-3.5 w-3.5" />
+                              All Database Metadata
+                            </button>
+                          </CollapsibleTrigger>
+                          <CollapsibleContent>
+                            <div className="mt-2 ml-4 space-y-1">
+                              {entries.map(renderMetadataCollapsible)}
+                            </div>
+                          </CollapsibleContent>
+                        </Collapsible>
+                      );
+                    })()}
+                  </div>
+                </CollapsibleContent>
+              </Collapsible>
             </div>
 
             {/* Column 3: Video */}
