@@ -27,7 +27,7 @@ import {
   Search,
   Loader2,
   ArrowUpRight,
-  Calendar,
+  Inbox,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { UserAvatar } from "@/components/user-avatar";
@@ -140,7 +140,7 @@ function PosterThumb({ url, type }: { url: string | null; type: "movie" | "tv" }
   const [errored, setErrored] = useState(false);
   const showImage = url && !errored;
   return (
-    <div className="relative h-20 w-14 shrink-0 overflow-hidden rounded-md bg-muted/40 ring-1 ring-border/40">
+    <div className="relative h-[54px] w-9 shrink-0 overflow-hidden rounded-[5px] border border-white/5 bg-muted">
       {showImage ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -153,7 +153,7 @@ function PosterThumb({ url, type }: { url: string | null; type: "movie" | "tv" }
         />
       ) : (
         <div className="flex h-full w-full items-center justify-center">
-          <Icon className="h-5 w-5 text-muted-foreground" />
+          <Icon className="h-3.5 w-3.5 text-muted-foreground" />
         </div>
       )}
     </div>
@@ -169,7 +169,7 @@ interface Props {
 export function SeerrUserRequestsDialog({ userKey, open, onClose }: Props) {
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="max-w-[75vw] sm:max-w-[75vw] w-[75vw] gap-0 p-0 overflow-hidden">
+      <DialogContent className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
         {userKey ? (
           <DialogBody key={userKey} userKey={userKey} onClose={onClose} />
         ) : null}
@@ -287,57 +287,50 @@ function DialogBody({ userKey, onClose }: { userKey: string; onClose: () => void
   ];
 
   const displayName = data?.user?.seerrUsername ?? userKey;
+  const unlinked = stats.total > 0 && !!data && !data.requests.some((r) => r.watch.correlatable);
+  const summary = data
+    ? [
+        `${stats.total} ${stats.total === 1 ? "request" : "requests"}`,
+        `${stats.movies} ${stats.movies === 1 ? "movie" : "movies"}`,
+        `${stats.series} series`,
+      ]
+    : [];
 
   return (
     <>
-      <DialogHeader className="border-b border-border bg-muted/20 px-6 py-4">
-        <div className="flex items-start gap-3">
+      <DialogHeader className="border-b border-border px-5 pt-5 pb-4 pr-12 text-left">
+        <div className="flex min-w-0 items-start gap-3">
           <UserAvatar name={displayName} size="lg" />
-          <div className="flex-1 min-w-0">
-            <DialogTitle className="text-base/6 font-display tracking-tight flex items-center gap-2">
-              <span className="truncate">{displayName}</span>
-              <span className="text-muted-foreground font-normal">&apos;s requests</span>
+          <div className="min-w-0 flex-1">
+            <p className="eyebrow">Seerr Requests</p>
+            <DialogTitle className="truncate font-display text-lg font-semibold leading-tight tracking-tight">
+              {displayName}
             </DialogTitle>
             <DialogDescription className="sr-only">
               Seerr request history for {displayName}.
             </DialogDescription>
-            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-[10.5px] text-faint">
               {loading ? (
-                <span>Loading…</span>
+                <span>loading…</span>
               ) : !data ? null : (
                 <>
-                  <span>
-                    <span className="font-medium text-foreground">{stats.total}</span>{" "}
-                    {stats.total === 1 ? "request" : "requests"}
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Film className="h-3 w-3" />
-                    <span className="font-medium text-foreground">{stats.movies}</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Tv className="h-3 w-3" />
-                    <span className="font-medium text-foreground">{stats.series}</span>
-                  </span>
+                  {summary.map((part, i) => (
+                    <span key={part} className="inline-flex items-center gap-1.5">
+                      {i > 0 && <span aria-hidden>·</span>}
+                      {part}
+                    </span>
+                  ))}
                   {stats.watchedPct != null && (
-                    <span className="inline-flex items-center gap-1">
-                      <Eye className="h-3 w-3" />
-                      <span
-                        className={cn(
-                          "font-medium",
-                          stats.watchedPct >= 75
-                            ? "text-green"
-                            : stats.watchedPct >= 40
-                              ? "text-foreground"
-                              : "text-amber"
-                        )}
-                      >
-                        {stats.watchedPct}%
-                      </span>{" "}
-                      watched
+                    <span className="inline-flex items-center gap-1.5">
+                      <span aria-hidden>·</span>
+                      <span>
+                        <span className={pctTone(stats.watchedPct)}>{stats.watchedPct}%</span> watched
+                      </span>
                     </span>
                   )}
-                  {stats.total > 0 && !data.requests.some((r) => r.watch.correlatable) && (
-                    <span className="inline-flex items-center gap-1">
+                  {unlinked && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span aria-hidden>·</span>
                       <EyeOff className="h-3 w-3" />
                       no linked media-server account
                     </span>
@@ -350,34 +343,31 @@ function DialogBody({ userKey, onClose }: { userKey: string; onClose: () => void
       </DialogHeader>
 
       {!loading && data && data.requests.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-border px-6 py-3">
-          {tabs.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => setFilter(t.key)}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
-                filter === t.key
-                  ? "border-primary/70 bg-primary/20 text-foreground"
-                  : "border-border bg-card text-muted-foreground hover:text-foreground hover:bg-muted/40"
-              )}
-            >
-              {t.label}
-              <span
+        <div className="flex flex-col gap-2 border-b border-border px-5 py-3 sm:flex-row sm:items-center">
+          <div className="-mx-1 flex min-w-0 max-w-full flex-1 items-center gap-1 overflow-x-auto px-1 py-0.5">
+            {tabs.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setFilter(t.key)}
+                aria-pressed={filter === t.key}
                 className={cn(
-                  "tabular-nums",
-                  filter === t.key ? "text-foreground/80" : "text-muted-foreground/70"
+                  "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors",
+                  filter === t.key
+                    ? "bg-secondary text-secondary-foreground"
+                    : "text-muted-foreground hover:bg-accent hover:text-foreground"
                 )}
               >
-                {t.count}
-              </span>
-            </button>
-          ))}
-          <div className="relative ml-auto w-full sm:w-56">
+                {t.label}
+                <span className="font-mono text-[10.5px] tabular-nums text-faint">{t.count}</span>
+              </button>
+            ))}
+          </div>
+          <div className="relative w-full shrink-0 sm:w-52">
             <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
               placeholder="Filter by title…"
+              aria-label="Filter by title"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="h-8 pl-7 text-xs"
@@ -386,9 +376,9 @@ function DialogBody({ userKey, onClose }: { userKey: string; onClose: () => void
         </div>
       )}
 
-      <div className="max-h-[65dvh] overflow-y-auto px-6 py-4">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
         {!loading && !error && data?.partial && data.requests.length > 0 && (
-          <p className="mb-3 flex items-center gap-2 rounded-md border border-amber/30 bg-amber/10 px-3 py-2 text-xs text-amber">
+          <p className="mx-2 mb-3 flex items-center gap-2 rounded-md border border-amber/25 bg-amber-dim px-3 py-2 text-xs text-amber">
             <AlertCircle className="h-3.5 w-3.5 shrink-0" />
             A Seerr instance could not be read — this list may be missing some of this user&apos;s requests.
           </p>
@@ -398,22 +388,20 @@ function DialogBody({ userKey, onClose }: { userKey: string; onClose: () => void
             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
           </div>
         ) : error ? (
-          <p className="py-12 text-center text-sm text-muted-foreground">
-            Could not load requests: {error}
-          </p>
+          <EmptyState message={`Could not load requests: ${error}`} />
         ) : !data || data.requests.length === 0 ? (
-          <p className="py-12 text-center text-sm text-muted-foreground">
-            {data?.partial
-              ? "Couldn't read Seerr's requests — an instance didn't answer. Try again shortly."
-              : "No requests found for this user."}
-          </p>
+          <EmptyState
+            message={
+              data?.partial
+                ? "Couldn't read Seerr's requests — an instance didn't answer. Try again shortly."
+                : "No requests found for this user."
+            }
+          />
         ) : filtered.length === 0 ? (
-          <p className="py-12 text-center text-sm text-muted-foreground">
-            No requests match the current filter.
-          </p>
+          <EmptyState message="No requests match the current filter." />
         ) : (
           <TooltipProvider delayDuration={200}>
-            <ul className="space-y-2">
+            <ul className="space-y-0.5">
               {filtered.map((r) => (
                 <RequestRow key={`${r.seerrInstanceId}:${r.seerrId}`} req={r} onClose={onClose} />
               ))}
@@ -425,18 +413,32 @@ function DialogBody({ userKey, onClose }: { userKey: string; onClose: () => void
   );
 }
 
+function EmptyState({ message }: { message: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-2 py-12 text-muted-foreground">
+      <Inbox className="h-6 w-6" />
+      <p className="text-center text-sm">{message}</p>
+    </div>
+  );
+}
+
+function pctTone(p: number): string {
+  if (p >= 75) return "text-green";
+  if (p >= 40) return "text-foreground";
+  if (p > 0) return "text-amber";
+  return "text-muted-foreground";
+}
+
 function WatchProgress({ watched, total }: { watched: number; total: number }) {
   const pct = total > 0 ? Math.round((watched / total) * 100) : 0;
   const tone =
     pct >= 75 ? "bg-green/70" : pct >= 40 ? "bg-primary/70" : pct > 0 ? "bg-amber/70" : "bg-muted-foreground/30";
-  const textTone =
-    pct >= 75 ? "text-green" : pct >= 40 ? "text-foreground" : pct > 0 ? "text-amber" : "text-muted-foreground";
   return (
     <div className="flex items-center gap-2">
-      <div className="relative h-1.5 w-20 overflow-hidden rounded-full bg-muted/40">
+      <div className="relative hidden h-1.5 w-14 overflow-hidden rounded-full bg-muted/40 sm:block">
         <div className={cn("h-full rounded-full", tone)} style={{ width: `${pct}%` }} />
       </div>
-      <span className={cn("text-xs font-medium tabular-nums", textTone)}>
+      <span className={cn("font-mono text-[11px] tabular-nums", pctTone(pct))}>
         {watched}/{total}
       </span>
     </div>
@@ -451,75 +453,70 @@ function RequestRow({ req, onClose }: { req: ResolvedRequest; onClose: () => voi
   const isClickable = req.mediaItem != null;
 
   const inner = (
-    <div className="flex items-stretch gap-4 min-w-0">
+    <>
       <PosterThumb url={req.posterUrl} type={req.type} />
-      <div className="flex-1 min-w-0 flex flex-col py-0.5">
-        <div className="flex items-start gap-2 min-w-0">
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <TypeIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-              <h4 className="truncate text-sm font-medium font-display tracking-tight">
-                {req.title}
-                {req.year && (
-                  <span className="ml-1.5 font-normal text-muted-foreground">({req.year})</span>
-                )}
-              </h4>
-              {req.is4k && (
-                <QualityChip chip={{ category: "resolution", label: "4K" }} title="Requested in 4K" />
-              )}
-              {isClickable && (
-                <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50 transition-colors group-hover:text-primary" />
-              )}
-            </div>
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-              <span className="inline-flex items-center gap-1">
-                <Calendar className="h-3 w-3" />
-                {formatRelativeDate(req.createdAt)}
-              </span>
-              {reqStatus && (
-                <span className="inline-flex items-center gap-1">
-                  <AlertCircle className="h-3 w-3" />
-                  {reqStatus}
-                </span>
-              )}
-              {!isClickable && (
-                <span className="text-muted-foreground/70 italic">Not in your library</span>
-              )}
-            </div>
-          </div>
-          <div className="flex flex-col items-end gap-1.5 shrink-0">
-            <ColorChip className={statusInfo.chipClass}>
-              <StatusIcon className="mr-1 h-3 w-3" />
-              {statusInfo.label}
-            </ColorChip>
-            {req.watch.correlatable && req.type === "movie" && req.watch.watched && (
-              <span className="inline-flex items-center gap-1 text-xs text-green">
-                <Eye className="h-3 w-3" />
-                Watched
-              </span>
-            )}
-            {req.watch.correlatable && req.type === "tv" && req.watch.episodesAvailable > 0 && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span>
-                    <WatchProgress
-                      watched={req.watch.episodesWatched}
-                      total={req.watch.episodesAvailable}
-                    />
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent side="left">
-                  {req.watch.episodesWatched} of {req.watch.episodesAvailable} episodes watched
-                </TooltipContent>
-              </Tooltip>
-            )}
-          </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate text-[13px] font-medium">
+            {req.title}
+            {req.year && <span className="ml-1 font-normal text-muted-foreground">({req.year})</span>}
+          </span>
+          {req.is4k && (
+            <QualityChip chip={{ category: "resolution", label: "4K" }} title="Requested in 4K" />
+          )}
+          {isClickable && (
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-faint transition-colors group-hover:text-primary" />
+          )}
+        </div>
+        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-[10.5px] text-faint">
+          <span className="inline-flex items-center gap-1">
+            <TypeIcon className="h-3 w-3" />
+            {req.type === "movie" ? "movie" : "series"}
+          </span>
+          <span aria-hidden>·</span>
+          <span>{formatRelativeDate(req.createdAt).toLowerCase()}</span>
+          {reqStatus && (
+            <>
+              <span aria-hidden>·</span>
+              <span className="text-amber">{reqStatus.toLowerCase()}</span>
+            </>
+          )}
+          {!isClickable && (
+            <>
+              <span aria-hidden>·</span>
+              <span>not in library</span>
+            </>
+          )}
         </div>
       </div>
-    </div>
+      <div className="flex shrink-0 flex-col items-end gap-1.5">
+        <ColorChip className={statusInfo.chipClass}>
+          <StatusIcon className="mr-1 h-3 w-3" />
+          {statusInfo.label}
+        </ColorChip>
+        {req.watch.correlatable && req.type === "movie" && req.watch.watched && (
+          <span className="inline-flex items-center gap-1 font-mono text-[11px] text-green">
+            <Eye className="h-3 w-3" />
+            watched
+          </span>
+        )}
+        {req.watch.correlatable && req.type === "tv" && req.watch.episodesAvailable > 0 && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span>
+                <WatchProgress watched={req.watch.episodesWatched} total={req.watch.episodesAvailable} />
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="left">
+              {req.watch.episodesWatched} of {req.watch.episodesAvailable} episodes watched
+            </TooltipContent>
+          </Tooltip>
+        )}
+      </div>
+    </>
   );
 
-  const baseClasses = "group block rounded-md bg-card/30 p-3 transition-colors";
+  const baseClasses = "group flex items-center gap-3 rounded-md px-2 py-1.5 transition-colors";
 
   if (isClickable && req.mediaItem) {
     const href =
@@ -531,7 +528,10 @@ function RequestRow({ req, onClose }: { req: ResolvedRequest; onClose: () => voi
         <Link
           href={href}
           onClick={onClose}
-          className={cn(baseClasses, "hover:bg-muted/40 cursor-pointer")}
+          className={cn(
+            baseClasses,
+            "cursor-pointer hover:bg-muted/50 focus:outline-none focus-visible:bg-muted/50 focus-visible:ring-1 focus-visible:ring-ring",
+          )}
         >
           {inner}
         </Link>
@@ -540,7 +540,7 @@ function RequestRow({ req, onClose }: { req: ResolvedRequest; onClose: () => voi
   }
   return (
     <li>
-      <div className={cn(baseClasses, "opacity-80")}>{inner}</div>
+      <div className={baseClasses}>{inner}</div>
     </li>
   );
 }
