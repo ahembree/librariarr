@@ -171,9 +171,15 @@ describe("evaluateArrRule — dates", () => {
     expect(arr(field, "before", "2030-01-01", nullMeta(), true)).toBe(false);
   });
 
-  it("an unparseable stored date reads as empty", () => {
-    expect(arr("arrDateAdded", "isNull", "", meta({ dateAdded: "garbage" }))).toBe(true);
-    expect(arr("arrDateAdded", "after", "2000-01-01", meta({ dateAdded: "garbage" }))).toBe(false);
+  it("an unparseable stored date matches no operator, negated or not", () => {
+    const unreadable = meta({ dateAdded: "garbage" });
+    for (const [op, value] of [
+      ["isNull", ""], ["isNotNull", ""], ["after", "2000-01-01"], ["before", "2030-01-01"],
+      ["notEquals", "2000-01-01"], ["notInLastDays", "30"],
+    ] as const) {
+      expect(arr("arrDateAdded", op, value, unreadable), op).toBe(false);
+      expect(arr("arrDateAdded", op, value, unreadable, true), `NOT ${op}`).toBe(false);
+    }
   });
 
   it("comparisons on arrDateAdded (2024-01-10)", () => {
@@ -334,6 +340,12 @@ describe("evaluateSeerrRule", () => {
     expect(seerr("seerrApprovalDate", "notEquals", "2024-03-11")).toBe(false);
     expect(seerr("seerrRequestDate", "between", "2024-3-1,2024-3-31")).toBe(true);
     expect(seerr("seerrRequestDate", "isNull")).toBe(false);
+    // A request date that does not parse is unknown: no operator matches it.
+    const unreadable = seerrMeta({ requestDate: "garbage" });
+    for (const [op, value] of [["isNull", ""], ["isNotNull", ""], ["notEquals", "2000-01-01"], ["notInLastDays", "30"]] as const) {
+      expect(seerr("seerrRequestDate", op, value, unreadable), op).toBe(false);
+      expect(seerr("seerrRequestDate", op, value, unreadable, true), `NOT ${op}`).toBe(false);
+    }
     expect(seerr("seerrRequestDate", "isNotNull")).toBe(true);
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2024-03-20T00:00:00Z"));

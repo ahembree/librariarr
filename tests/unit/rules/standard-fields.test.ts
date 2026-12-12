@@ -770,15 +770,13 @@ describe("Date fields (lastPlayedAt as representative)", () => {
     expect(matched(items, neRules).get("3")).toHaveLength(1);
   });
 
-  it("invalid date returns false for positive operators, true for notEquals", () => {
-    const positive = ["before", "after", "equals", "inLastDays", "notInLastDays"] as const;
-    for (const op of positive) {
+  it("an invalid date matches no operator", () => {
+    const operators = ["before", "after", "equals", "notEquals", "inLastDays", "notInLastDays", "isNull", "isNotNull"] as const;
+    for (const op of operators) {
       const val = op === "inLastDays" || op === "notInLastDays" ? 30 : "2024-06-15";
       const rules: LifecycleRuleGroup[] = [makeGroup([makeRule({ field: "lastPlayedAt", operator: op, value: val })])];
       expect(matched(items, rules).get("4") ?? [], `invalid date should not match ${op}`).toHaveLength(0);
     }
-    const neRules: LifecycleRuleGroup[] = [makeGroup([makeRule({ field: "lastPlayedAt", operator: "notEquals", value: "2024-06-15" })])];
-    expect(matched(items, neRules).get("4")).toHaveLength(1);
   });
 });
 
