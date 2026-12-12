@@ -124,8 +124,8 @@ function ProgressBar({ value, className }: { value: number | null; className?: s
 }
 
 function SortIcon({ column, active, dir }: { column: SortColumn; active: SortColumn | null; dir: SortDir }) {
-  if (active !== column) return <ArrowUpDown className="ml-1 inline h-3 w-3 opacity-40" />;
-  return dir === "asc" ? <ArrowUp className="ml-1 inline h-3 w-3" /> : <ArrowDown className="ml-1 inline h-3 w-3" />;
+  if (active !== column) return <ArrowUpDown className="inline h-3 w-3 opacity-40" />;
+  return dir === "asc" ? <ArrowUp className="inline h-3 w-3" /> : <ArrowDown className="inline h-3 w-3" />;
 }
 
 function SortableHeader({
@@ -390,7 +390,7 @@ export function SeerrRequestStats() {
   if (showAll) {
     const head = (column: SortColumn, label: React.ReactNode, align: "left" | "right" = "right", className?: string) => (
       <TableHead
-        className={cn("eyebrow h-9", align === "right" && "text-right", className)}
+        className={cn("h-9 font-mono text-[10px] font-normal uppercase tracking-[0.04em] text-faint", align === "right" && "text-right", className)}
         aria-sort={sortAria(sortColumn === column, sortDir)}
       >
         <SortableHeader column={column} sortColumn={sortColumn} sortDir={sortDir} align={align} onClick={() => toggleSort(column)}>
@@ -405,13 +405,13 @@ export function SeerrRequestStats() {
             <Table>
               <TableHeader className="sticky top-0 z-10 bg-card">
                 <TableRow className="hover:bg-transparent">
-                  {head("user", "User", "left", "pl-6")}
+                  {head("user", "User", "left", "pl-4")}
                   {head("total", "Total")}
                   {head("movies", <Film className="h-3.5 w-3.5" aria-label="Movies" />)}
                   {head("moviePct", "Movie %")}
                   {head("series", <Tv className="h-3.5 w-3.5" aria-label="Series" />)}
                   {head("seriesPct", "Series %")}
-                  {head("overallPct", "Overall", "right", "min-w-[120px] pr-6")}
+                  {head("overallPct", "Overall", "right", "pr-4")}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -426,7 +426,7 @@ export function SeerrRequestStats() {
                       onKeyDown={openOnKey(u.userKey)}
                       className="cursor-pointer hover:bg-muted/50 focus:outline-none focus-visible:bg-muted/50 focus-visible:ring-1 focus-visible:ring-ring"
                     >
-                      <TableCell className="pl-6 text-[13px] font-medium">
+                      <TableCell className="pl-4 text-[13px] font-medium">
                         <div className="flex min-w-0 items-center gap-2">
                           <UserAvatar name={u.seerrUsername} size="sm" />
                           <span className="truncate">{u.seerrUsername}</span>
@@ -472,12 +472,12 @@ export function SeerrRequestStats() {
                           <span className="text-faint">—</span>
                         )}
                       </TableCell>
-                      <TableCell className="pr-6 text-right">
+                      <TableCell className="pr-4 text-right">
                         {u.correlatable && score.overallDenom > 0 ? (
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <div className="flex min-w-[110px] items-center justify-end gap-2">
-                                <ProgressBar value={score.overallPct} className="w-16" />
+                              <div className="flex items-center justify-end gap-2">
+                                <ProgressBar value={score.overallPct} className="hidden w-12 @2xl:block" />
                                 <span className={cn("w-9 text-right font-mono text-xs tabular-nums", pctTone(score.overallPct))}>
                                   {fmtPct(score.overallPct)}
                                 </span>
@@ -581,9 +581,9 @@ export function SeerrRequestStats() {
                   {u.correlatable && score.overallDenom > 0 && (
                     <Tooltip>
                       <TooltipTrigger asChild>
-                        <span className="relative hidden shrink-0 items-center gap-2 @xs:inline-flex">
+                        <span className="relative hidden shrink-0 items-center gap-2 @md:inline-flex">
                           <ProgressBar value={score.overallPct} className="w-16" />
-                          <span className={cn("w-9 text-right font-mono text-xs tabular-nums", pctTone(score.overallPct))}>
+                          <span className={cn("w-10 text-right font-mono text-xs tabular-nums", pctTone(score.overallPct))}>
                             {fmtPct(score.overallPct)}
                           </span>
                         </span>
