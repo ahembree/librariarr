@@ -25,6 +25,7 @@ import {
   CarouselItem,
   CarouselNext,
   CarouselPrevious,
+  type CarouselApi,
 } from "@/components/ui/carousel";
 import { IntegrationsSection } from "@/components/integrations-section";
 import { ServerChips } from "@/components/server-chips";
@@ -350,7 +351,34 @@ export function MediaDetailContent({ item, children, hideVideo, compact, matched
     setMetadataMap({});
     setMetadataLoadingMap({});
     setMetadataOpenMap({});
+    // Each item's cards start collapsed, also when the side panel moves on to
+    // another item.
+    setFileOpen(false);
+    setVideoOpen(false);
+    setAudioOpen(false);
   }
+
+  // Which ways the cast row can still scroll: the arrows show, and the right
+  // edge fades, only while there is more of it.
+  const [castApi, setCastApi] = useState<CarouselApi>();
+  const [castScroll, setCastScroll] = useState({ prev: false, next: false });
+  useEffect(() => {
+    if (!castApi) return;
+    const update = () => {
+      setCastScroll((was) => {
+        const prev = castApi.canScrollPrev();
+        const next = castApi.canScrollNext();
+        return was.prev === prev && was.next === next ? was : { prev, next };
+      });
+    };
+    castApi.on("init", update).on("reInit", update).on("select", update).on("scroll", update).on("settle", update);
+    // The first reading, a frame after mount (the carousel measures first).
+    const frame = requestAnimationFrame(update);
+    return () => {
+      cancelAnimationFrame(frame);
+      castApi.off("init", update).off("reInit", update).off("select", update).off("scroll", update).off("settle", update);
+    };
+  }, [castApi]);
 
   // A boolean, not the node itself: a fresh element every render would re-run
   // the effect (and refetch) on every parent render.
@@ -434,7 +462,7 @@ export function MediaDetailContent({ item, children, hideVideo, compact, matched
             <section>
               {/* The arrows sit by the heading, always visible: the row runs
                   past its column's edge, and they say there is more. */}
-              <Carousel opts={{ align: "start", dragFree: true }} className="w-full">
+              <Carousel opts={{ align: "start", dragFree: true }} setApi={setCastApi} className="w-full">
                 <div className="mb-3 flex items-center gap-2">
                   {compact ? (
                     <h3 className="eyebrow flex items-center gap-1.5">
@@ -445,14 +473,16 @@ export function MediaDetailContent({ item, children, hideVideo, compact, matched
                     <h2 className="text-xl font-bold font-display">Cast</h2>
                   )}
                   <span className="font-mono text-xs text-muted-foreground tabular-nums">{castRoles.length}</span>
-                  <div className="ml-auto flex items-center gap-1.5">
-                    <CarouselPrevious className="static size-8 translate-y-0 rounded-lg" />
-                    <CarouselNext className="static size-8 translate-y-0 rounded-lg" />
-                  </div>
+                  {(castScroll.prev || castScroll.next) && (
+                    <div className="ml-auto flex items-center gap-1.5">
+                      <CarouselPrevious className="static size-8 translate-y-0 rounded-lg" />
+                      <CarouselNext className="static size-8 translate-y-0 rounded-lg" />
+                    </div>
+                  )}
                 </div>
                 {/* A fade at the right edge: the row scrolls, and a card
                     cut by the edge reads as more to come. */}
-                <div className="[mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)]">
+                <div className={cn(castScroll.next && "[mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)]")}>
                   <CarouselContent className="-ml-3">
                     {castRoles.map((actor, i) => (
                       <CarouselItem

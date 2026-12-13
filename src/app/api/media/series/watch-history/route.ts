@@ -40,7 +40,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
   // `view=users`: who watched — one entry per viewer — instead of the plays.
   const answer = (mediaItemIds: string[]) =>
     view === "users"
-      ? fetchPlayHistoryViewers({ userId: session.userId, mediaItemIds, serverId })
+      ? fetchPlayHistoryViewers({ userId: session.userId, mediaItemIds, serverId, page, limit })
       : fetchPlayHistory({ userId: session.userId, mediaItemIds, serverId, username, page, limit });
 
   // A season/episode number of 0 is real (Specials, and some servers number a

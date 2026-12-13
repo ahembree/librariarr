@@ -144,9 +144,12 @@ export function mediaPlaysUrl(id: string, page: number, serverId?: string, usern
   return `/api/media/${id}/plays?${params}`;
 }
 
-/** Who played one item — the viewers the play history card lists first. */
-export function mediaPlayViewersUrl(id: string, serverId?: string): string {
-  const params = new URLSearchParams({ view: "users" });
+/** How many viewers the play history card lists a page. */
+export const PLAY_HISTORY_VIEWER_PAGE_SIZE = 10;
+
+/** Who played one item — a page of the viewers the play history card lists first. */
+export function mediaPlayViewersUrl(id: string, page = 1, serverId?: string): string {
+  const params = new URLSearchParams({ view: "users", page: String(page), limit: String(PLAY_HISTORY_VIEWER_PAGE_SIZE) });
   if (serverId) params.set("serverId", serverId);
   return `/api/media/${id}/plays?${params}`;
 }

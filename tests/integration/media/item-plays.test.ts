@@ -283,7 +283,8 @@ describe("GET /api/media/[id]/plays", () => {
   describe("grouped by viewer", () => {
     interface ViewersResponse {
       viewers: Array<{ username: string; server: { id: string; name: string }; playCount: number; lastWatchedAt: string | null }>;
-      totalCount: number;
+      totalPlays: number;
+      pagination: { page: number; limit: number; hasMore: boolean; totalCount: number };
     }
 
     it("answers one entry per viewer and server with their play count and latest play, most recent first", async () => {
@@ -303,7 +304,8 @@ describe("GET /api/media/[id]/plays", () => {
       });
 
       const body = await expectJson<ViewersResponse>(await get(movie.id, "?view=users"), 200);
-      expect(body.totalCount).toBe(4);
+      expect(body.totalPlays).toBe(4);
+      expect(body.pagination).toEqual({ page: 1, limit: 50, hasMore: false, totalCount: 3 });
       expect(body.viewers.map((v) => [v.username, v.server.name, v.playCount, v.lastWatchedAt])).toEqual([
         ["bob", server.name, 1, "2025-05-01T00:00:00.000Z"],
         // A partial play is counted, as in the play list.
@@ -319,7 +321,46 @@ describe("GET /api/media/[id]/plays", () => {
       const { user, movie } = await fixture();
       setMockSession({ isLoggedIn: true, userId: user.id });
       const body = await expectJson<ViewersResponse>(await get(movie.id, "?view=users"), 200);
-      expect(body).toEqual({ viewers: [], totalCount: 0 });
+      expect(body).toEqual({ viewers: [], totalPlays: 0, pagination: { page: 1, limit: 50, hasMore: false, totalCount: 0 } });
+    });
+
+    it("pages the viewers, counting every viewer's plays", async () => {
+      const { prisma, user, server, movie } = await fixture();
+      setMockSession({ isLoggedIn: true, userId: user.id });
+      await prisma.watchHistory.createMany({
+        data: ["u1", "u2", "u3"].map((name, i) => ({
+          mediaItemId: movie.id,
+          mediaServerId: server.id,
+          serverUsername: name,
+          watchedAt: new Date(Date.UTC(2025, 0, 1 + i)),
+        })),
+      });
+
+      const first = await expectJson<ViewersResponse>(await get(movie.id, "?view=users&page=1&limit=2"), 200);
+      expect(first.viewers.map((v) => v.username)).toEqual(["u3", "u2"]);
+      expect(first.pagination).toEqual({ page: 1, limit: 2, hasMore: true, totalCount: 3 });
+      expect(first.totalPlays).toBe(3);
+
+      const second = await expectJson<ViewersResponse>(await get(movie.id, "?view=users&page=2&limit=2"), 200);
+      expect(second.viewers.map((v) => v.username)).toEqual(["u1"]);
+      expect(second.pagination.hasMore).toBe(false);
+    });
+
+    it("expands a viewer stored under an empty name", async () => {
+      const { prisma, user, server, movie } = await fixture();
+      setMockSession({ isLoggedIn: true, userId: user.id });
+      await prisma.watchHistory.createMany({
+        data: [
+          { mediaItemId: movie.id, mediaServerId: server.id, serverUsername: "", watchedAt: new Date("2025-01-01T00:00:00Z") },
+          { mediaItemId: movie.id, mediaServerId: server.id, serverUsername: "alice", watchedAt: new Date("2025-02-01T00:00:00Z") },
+        ],
+      });
+
+      const viewers = await expectJson<ViewersResponse>(await get(movie.id, "?view=users"), 200);
+      expect(viewers.viewers.map((v) => v.username)).toEqual(["alice", ""]);
+
+      const plays = await expectJson<PlaysResponse>(await get(movie.id, `?username=&serverId=${server.id}`), 200);
+      expect(plays.items.map((i) => i.serverUsername)).toEqual([""]);
     });
 
     it("pages one viewer's plays with username and serverId", async () => {
@@ -345,11 +386,10 @@ describe("GET /api/media/[id]/plays", () => {
       expect(body.pagination.hasMore).toBe(true);
     });
 
-    it("refuses an unknown view or an empty or over-long username", async () => {
+    it("refuses an unknown view or an over-long username", async () => {
       const { user, movie } = await fixture();
       setMockSession({ isLoggedIn: true, userId: user.id });
       await expectJson(await get(movie.id, "?view=everything"), 400);
-      await expectJson(await get(movie.id, "?username="), 400);
       await expectJson(await get(movie.id, `?username=${"a".repeat(257)}`), 400);
     });
   });

@@ -544,13 +544,13 @@ describe("GET /api/media/series/watch-history", () => {
     // Season 2 is out of a season-1 scope.
     await addWatch(s2e1, { serverUsername: "carol", watchedAt: new Date("2024-06-04T20:00:00Z") });
 
-    const viewers = await expectJson<{ viewers: Array<{ username: string; playCount: number }>; totalCount: number }>(
+    const viewers = await expectJson<{ viewers: Array<{ username: string; playCount: number }>; totalPlays: number }>(
       await callRoute(GET, {
         url: "/api/media/series/watch-history",
         searchParams: { parentTitle: "Adventure Time", seasonNumber: "1", view: "users" },
       }),
     );
-    expect(viewers.totalCount).toBe(3);
+    expect(viewers.totalPlays).toBe(3);
     expect(viewers.viewers.map((v) => [v.username, v.playCount])).toEqual([["bob", 1], ["alice", 2]]);
 
     const plays = await expectJson<HistoryResponse>(

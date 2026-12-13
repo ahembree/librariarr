@@ -56,7 +56,7 @@ describe("useMediaDetailRecord", () => {
       "/api/media/m1",
       "/api/media/m1/arr-info",
       "/api/media/m1/seerr-info",
-      "/api/media/m1/plays?page=1&limit=5",
+      "/api/media/m1/plays?view=users&page=1&limit=10",
     ]);
     expect(result.current.playServers).toHaveLength(1);
   });
@@ -74,7 +74,7 @@ describe("useMediaDetailRecord", () => {
     );
     await waitFor(() => expect(result.current.item).not.toBeNull());
     expect(result.current.playServers.length).toBeGreaterThan(0);
-    expect(urls()).not.toContain("/api/media/e1/plays?page=1&limit=5");
+    expect(urls()).not.toContain("/api/media/e1/plays?view=users&page=1&limit=10");
   });
 
   it("ticks on its events, re-reading the record only when told to", async () => {

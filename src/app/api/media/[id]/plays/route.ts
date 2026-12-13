@@ -49,7 +49,7 @@ export const GET = withSession(async (
   // `view=users`: who played it — one entry per viewer — instead of the plays.
   if (view === "users") {
     return NextResponse.json(
-      await fetchPlayHistoryViewers({ userId: session.userId, mediaItemIds: [item.id], serverId }),
+      await fetchPlayHistoryViewers({ userId: session.userId, mediaItemIds: [item.id], serverId, page, limit }),
     );
   }
 

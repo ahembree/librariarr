@@ -271,25 +271,23 @@ Every detail page shows its own watch history, so you can see who has been watch
 
 | Page | Shows |
 |-|-|
-| **Series** | Every play of every episode in the series, newest first — with the user, the date and time, and which episode |
+| **Series** | Everyone who watched any episode of the series, and each one's plays — with the date and time and which episode |
 | **Season** | The same, narrowed to episodes in that season |
-| **Episode** | Every play of that one episode — the episode it belongs to, the user, the date and time, and the device — shown as the **Watch History** card beside the file and playback details |
-| **Movie** | Every play of that film — the user, the date and time, and the device — as its **Watch History** card |
-| **Track** | Every play of that track, as its **Listen History** card |
-| **Detail side panel** | The same per-play list for whichever item you opened from a library or lifecycle list, without leaving the list |
+| **Episode** | Everyone who watched that one episode, and each one's plays with the date, time and device |
+| **Movie** | Everyone who watched that film, and each one's plays |
+| **Track** | The same for a track, under **Listen History** |
+| **Detail side panel** | The same list for whichever item you opened from a library or lifecycle list, without leaving the list |
 
 **Every user on the server is included** — not just the account Librariarr connects with. Plays are read from the server's full, per-user history, so anyone in your household who watched an episode appears by name.
 
-What a row shows depends on the page:
+The list is **grouped by viewer**: one row per person, with how many times they played it and when they last did. Click a row to open that person's plays beneath it, and click it again to close them. When only one person has played it, their row starts open. The heading counts the plays and the viewers.
 
-- On the series and season pages every row names the episode that was played and links to it.
-- On an episode's own page the name is plain text since you are already there.
-- On a movie or track page the rows omit the title entirely (every play is of the thing you are looking at) and lead with the user instead.
-- Each row also names the device or platform where available.
+- A person's plays list the newest first, **five per page**, with controls that step a page at a time, jump to the first or last page, and take a page number typed straight into the box — the same controls the main history page uses. A long list of viewers pages the same way, ten at a time.
+- On the series and season pages every play names the episode and links to it; on an episode's own page the name is plain text since you are already there; on a movie or track page the plays omit the title (every play is of the thing you are looking at).
+- Each play names the device or platform where available, and a play imported from [Tracearr](/docs/integrations/tracearr/) adds how far it got, whether it was transcoded, the player and the stream quality.
+- Partial plays are listed and counted like any other play here.
 
-Every one of these lists shows **five plays per page**, so a heavily-watched item stays one card rather than a long scroll. The controls beneath it step a page at a time, jump to the first or last page, and take a page number typed straight into the box — the same controls the main history page uses.
-
-When a show exists on more than one server, plays from *every* server are listed and each row is tagged with its server name.
+When a show exists on more than one server, plays from *every* server are listed. The same account name on two servers counts as two viewers (it may be two people), and each viewer row then names its server.
 
 - A play is a real event on the copy that was actually played, so nothing is hidden by [deduplication](#multi-server-deduplication).
 - The series is matched the same way the library groups shows: by series identity (its TVDB/TMDB id, falling back to the title). A server that spells the title differently still contributes its plays, and two different shows that share a title never blend their history.

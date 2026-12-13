@@ -6,6 +6,7 @@ import {
   dropMediaDerivedPrefetches,
   mediaPlaysUrl,
   mediaPlayViewersUrl,
+  PLAY_HISTORY_VIEWER_PAGE_SIZE,
   prefetchMediaDetail,
   prefetchMediaRecord,
   PLAY_HISTORY_PAGE_SIZE,
@@ -126,8 +127,9 @@ describe("detail prefetches", () => {
     expect(mediaPlaysUrl("m1", 1)).toBe(`/api/media/m1/plays?page=1&limit=${PLAY_HISTORY_PAGE_SIZE}`);
     expect(mediaPlaysUrl("m1", 2, "s1")).toBe(`/api/media/m1/plays?page=2&limit=${PLAY_HISTORY_PAGE_SIZE}&serverId=s1`);
     expect(mediaPlaysUrl("m1", 1, "s1", "a b")).toBe(`/api/media/m1/plays?page=1&limit=${PLAY_HISTORY_PAGE_SIZE}&serverId=s1&username=a+b`);
-    expect(mediaPlayViewersUrl("m1")).toBe("/api/media/m1/plays?view=users");
-    expect(mediaPlayViewersUrl("m1", "s1")).toBe("/api/media/m1/plays?view=users&serverId=s1");
+    expect(mediaPlayViewersUrl("m1")).toBe(`/api/media/m1/plays?view=users&page=1&limit=${PLAY_HISTORY_VIEWER_PAGE_SIZE}`);
+    expect(mediaPlayViewersUrl("m1", 2, "s1")).toBe(`/api/media/m1/plays?view=users&page=2&limit=${PLAY_HISTORY_VIEWER_PAGE_SIZE}&serverId=s1`);
+    expect(mediaPlaysUrl("m1", 1, "s1", "")).toBe(`/api/media/m1/plays?page=1&limit=${PLAY_HISTORY_PAGE_SIZE}&serverId=s1&username=`);
   });
 
   it("prefetchMediaRecord warms only the record", () => {

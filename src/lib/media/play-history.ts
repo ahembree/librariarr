@@ -209,9 +209,13 @@ export async function fetchPlayHistoryViewers(options: {
   userId: string;
   mediaItemIds: string[];
   serverId?: string | null;
+  page: number;
+  limit: number;
 }) {
-  const { userId, mediaItemIds, serverId } = options;
-  if (mediaItemIds.length === 0) return { viewers: [], totalCount: 0 };
+  const { userId, mediaItemIds, serverId, page, limit } = options;
+  if (mediaItemIds.length === 0) {
+    return { viewers: [], totalPlays: 0, pagination: { page, limit, hasMore: false, totalCount: 0 } };
+  }
 
   const groups = await prisma.watchHistory.groupBy({
     by: ["serverUsername", "mediaServerId"],
@@ -247,7 +251,15 @@ export async function fetchPlayHistoryViewers(options: {
         a.server.id.localeCompare(b.server.id),
     );
 
-  return { viewers, totalCount: viewers.reduce((sum, v) => sum + v.playCount, 0) };
+  // Paged like the plays: a server shared with many accounts can have a long
+  // list of viewers for a popular show. `totalCount` counts viewers;
+  // `totalPlays` the plays across all of them.
+  const start = clampSkip((page - 1) * limit);
+  return {
+    viewers: viewers.slice(start, start + limit),
+    totalPlays: viewers.reduce((sum, v) => sum + v.playCount, 0),
+    pagination: { page, limit, hasMore: start + limit < viewers.length, totalCount: viewers.length },
+  };
 }
 
 /** The longest `username` a play list accepts — far past any media-server account name. */
@@ -255,8 +267,8 @@ export const MAX_PLAY_HISTORY_USERNAME_LENGTH = 256;
 
 /**
  * Parse and clamp the shared query params: `page`, `limit`, `serverId`,
- * `username` (one viewer's plays) and `view` (`users` for the viewers
- * instead of the plays). `error` is set, a message for a 400, when one of them
+ * `username` (one viewer's plays; may be empty) and `view` (`users` for the
+ * viewers instead of the plays, paged by the same `page`/`limit`). `error` is set, a message for a 400, when one of them
  * cannot be answered.
  */
 export function parsePlayHistoryQuery(searchParams: URLSearchParams) {
@@ -265,8 +277,10 @@ export function parsePlayHistoryQuery(searchParams: URLSearchParams) {
   const view = searchParams.get("view") ?? "plays";
   let error: string | null = null;
   if (view !== "plays" && view !== "users") error = "view must be plays or users";
-  else if (username != null && (username.length === 0 || username.length > MAX_PLAY_HISTORY_USERNAME_LENGTH)) {
-    error = `username must be 1 to ${MAX_PLAY_HISTORY_USERNAME_LENGTH} characters`;
+  // An empty name is a real value: a play can be stored under one, and its
+  // viewer must still expand into their plays.
+  else if (username != null && username.length > MAX_PLAY_HISTORY_USERNAME_LENGTH) {
+    error = `username must be at most ${MAX_PLAY_HISTORY_USERNAME_LENGTH} characters`;
   }
   return { ...paging, username, view: view as "plays" | "users", error };
 }

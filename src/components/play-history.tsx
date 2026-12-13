@@ -1,7 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { detailPrefetch, mediaPlaysUrl, mediaPlayViewersUrl, PLAY_HISTORY_PAGE_SIZE } from "@/lib/media/detail-prefetch";
+import {
+  detailPrefetch,
+  mediaPlaysUrl,
+  mediaPlayViewersUrl,
+  PLAY_HISTORY_PAGE_SIZE,
+  PLAY_HISTORY_VIEWER_PAGE_SIZE,
+} from "@/lib/media/detail-prefetch";
 import Link from "next/link";
 import {
   ChevronRight,
@@ -24,6 +30,8 @@ import { UserAvatar, mediaServerAvatarUrl } from "@/components/user-avatar";
 
 /** How many plays one page shows; the footer steps between pages. */
 const PAGE_SIZE = PLAY_HISTORY_PAGE_SIZE;
+/** How many viewers one page lists. */
+const VIEWER_PAGE_SIZE = PLAY_HISTORY_VIEWER_PAGE_SIZE;
 
 interface WatchHistoryRow {
   id: string;
@@ -801,7 +809,8 @@ interface Viewer {
 
 interface ViewersResponse {
   viewers: Viewer[];
-  totalCount: number;
+  totalPlays: number;
+  pagination: { page: number; limit: number; hasMore: boolean; totalCount: number };
 }
 
 /** What the list is scoped to — the props `PlayHistory` takes for it. */
@@ -822,16 +831,18 @@ interface PlayScope {
  */
 function playHistoryUrl(
   scope: PlayScope,
-  request: { view: "users" } | { view: "plays"; page: number; username: string; serverId: string },
+  request: { view: "users"; page: number } | { view: "plays"; page: number; username: string; serverId: string },
 ): string {
   if (scope.mediaItemId) {
     return request.view === "users"
-      ? mediaPlayViewersUrl(scope.mediaItemId, scope.serverId ?? undefined)
+      ? mediaPlayViewersUrl(scope.mediaItemId, request.page, scope.serverId ?? undefined)
       : mediaPlaysUrl(scope.mediaItemId, request.page, request.serverId, request.username);
   }
   const params = new URLSearchParams();
   if (request.view === "users") {
     params.set("view", "users");
+    params.set("page", String(request.page));
+    params.set("limit", String(VIEWER_PAGE_SIZE));
     if (scope.serverId) params.set("serverId", scope.serverId);
   } else {
     params.set("page", String(request.page));
@@ -945,29 +956,29 @@ function ViewerPlays({
   }
   return (
     <>
-      <ul className={cn("divide-y divide-white/5", paging && "opacity-60")}>
-        {rows.map((row) => (
-          <PlayRow
-            key={row.id}
-            row={row}
-            currentEpisode={currentEpisode}
-            singleItem={singleItem}
-            multiServer={false}
-            hideViewer
+        <ul className={cn("divide-y divide-white/5", paging && "opacity-60")}>
+          {rows.map((row) => (
+            <PlayRow
+              key={row.id}
+              row={row}
+              currentEpisode={currentEpisode}
+              singleItem={singleItem}
+              multiServer={false}
+              hideViewer
+            />
+          ))}
+        </ul>
+        {totalCount > PAGE_SIZE && (
+          <PaginationControls
+            className="mt-1 pb-2"
+            page={page}
+            totalCount={totalCount}
+            pageSize={PAGE_SIZE}
+            onPageChange={goToPage}
+            busy={paging}
+            compact={compact}
           />
-        ))}
-      </ul>
-      {totalCount > PAGE_SIZE && (
-        <PaginationControls
-          className="mt-1 pb-2"
-          page={page}
-          totalCount={totalCount}
-          pageSize={PAGE_SIZE}
-          onPageChange={goToPage}
-          busy={paging}
-          compact={compact}
-        />
-      )}
+        )}
     </>
   );
 }
@@ -1003,7 +1014,10 @@ export function PlayHistory({
 }: PlayHistoryProps) {
   const scope: PlayScope = { mediaItemId, seriesKey, parentTitle, seasonNumber, episodeNumber, serverId };
   const [viewers, setViewers] = useState<Viewer[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
+  const [totalPlays, setTotalPlays] = useState(0);
+  const [viewerCount, setViewerCount] = useState(0);
+  const [viewerPage, setViewerPage] = useState(1);
+  const [paging, setPaging] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   // Expanded viewers by key; `null` until the viewers first load, when a lone
@@ -1019,33 +1033,65 @@ export function PlayHistory({
   if (prevScopeKey !== scopeKey) {
     setPrevScopeKey(scopeKey);
     setViewers([]);
-    setTotalCount(0);
+    setTotalPlays(0);
+    setViewerCount(0);
+    setViewerPage(1);
     setExpanded(null);
     setError(false);
     setLoading(true);
   }
 
-  useEffect(() => {
-    const token = ++reqToken.current;
-    void (async () => {
-      try {
+  const loadViewers = useCallback(
+    async (target: number, token: number) => {
+      const read = async (page: number) => {
         const res = await detailPrefetch.fetch<ViewersResponse>(
-          playHistoryUrl({ mediaItemId, seriesKey, parentTitle, seasonNumber, episodeNumber, serverId }, { view: "users" }),
+          playHistoryUrl({ mediaItemId, seriesKey, parentTitle, seasonNumber, episodeNumber, serverId }, { view: "users", page }),
         );
-        if (token !== reqToken.current) return;
         if (!res.ok || !res.body) throw new Error("Failed to load watch history");
-        const list = res.body.viewers;
+        return res.body;
+      };
+      try {
+        let data = await read(target);
+        let applied = target;
+        if (token !== reqToken.current) return;
+        // The list shrank under us: fall back to the first page.
+        if (data.viewers.length === 0 && target > 1) {
+          data = await read(1);
+          applied = 1;
+          if (token !== reqToken.current) return;
+        }
+        const list = data.viewers;
         setViewers(list);
-        setTotalCount(res.body.totalCount);
+        setTotalPlays(data.totalPlays);
+        setViewerCount(data.pagination.totalCount);
+        setViewerPage(applied);
         setError(false);
-        setExpanded((prev) => prev ?? new Set(list.length === 1 ? [viewerKey(list[0])] : []));
+        setExpanded((prev) => prev ?? new Set(data.pagination.totalCount === 1 ? [viewerKey(list[0])] : []));
       } catch {
         if (token === reqToken.current) setError(true);
       } finally {
-        if (token === reqToken.current) setLoading(false);
+        if (token === reqToken.current) {
+          setLoading(false);
+          setPaging(false);
+        }
       }
+    },
+    [mediaItemId, seriesKey, parentTitle, seasonNumber, episodeNumber, serverId],
+  );
+
+  // The first page, on a new scope and on `refreshKey`.
+  useEffect(() => {
+    const token = ++reqToken.current;
+    void (async () => {
+      await loadViewers(1, token);
     })();
-  }, [mediaItemId, seriesKey, parentTitle, seasonNumber, episodeNumber, serverId, refreshKey]);
+  }, [loadViewers, refreshKey]);
+
+  const goToViewerPage = (target: number) => {
+    if (paging) return;
+    setPaging(true);
+    void loadViewers(target, ++reqToken.current);
+  };
 
   const toggle = (key: string) =>
     setExpanded((prev) => {
@@ -1083,7 +1129,8 @@ export function PlayHistory({
       <p className="text-xs text-muted-foreground">No watch history yet</p>
     </div>
   ) : (
-    <ul className="divide-y divide-white/5">
+    <>
+    <ul className={cn("divide-y divide-white/5", paging && "opacity-60")}>
       {viewers.map((viewer) => {
         const key = viewerKey(viewer);
         const open = expanded?.has(key) ?? false;
@@ -1134,12 +1181,24 @@ export function PlayHistory({
         );
       })}
     </ul>
+    {viewerCount > VIEWER_PAGE_SIZE && (
+      <PaginationControls
+        className="mt-1 pb-2"
+        page={viewerPage}
+        totalCount={viewerCount}
+        pageSize={VIEWER_PAGE_SIZE}
+        onPageChange={goToViewerPage}
+        busy={paging}
+        compact={card}
+      />
+    )}
+    </>
   );
 
-  const count = !loading && totalCount > 0 && (
+  const count = !loading && totalPlays > 0 && (
     <span className="font-mono text-xs tabular-nums text-muted-foreground">
-      {formatPlayCount(totalCount)}
-      {viewers.length > 1 && ` · ${viewers.length} viewers`}
+      {formatPlayCount(totalPlays)}
+      {viewerCount > 1 && ` · ${viewerCount} viewers`}
     </span>
   );
   // The viewers sit in one card, divided by hairlines.

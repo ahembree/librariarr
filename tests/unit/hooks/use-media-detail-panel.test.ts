@@ -84,10 +84,10 @@ describe("useMediaDetailPanel", () => {
     const urls = () => fetchMock.mock.calls.map(([url]) => url);
 
     act(() => void result.current.open({ id: "m", mediaType: "MOVIE" }));
-    expect(urls()).toEqual(["/api/media/m", "/api/media/m/arr-info", "/api/media/m/seerr-info", "/api/media/m/plays?page=1&limit=5"]);
+    expect(urls()).toEqual(["/api/media/m", "/api/media/m/arr-info", "/api/media/m/seerr-info", "/api/media/m/plays?view=users&page=1&limit=10"]);
     // The content's own reads take them instead of asking again.
     expect(detailPrefetch.take("/api/media/m/arr-info")).not.toBeNull();
-    expect(detailPrefetch.take("/api/media/m/plays?page=1&limit=5")).not.toBeNull();
+    expect(detailPrefetch.take("/api/media/m/plays?view=users&page=1&limit=10")).not.toBeNull();
 
     // An episode's plays are scoped by series identity, which only its record carries.
     fetchMock.mockClear();
@@ -97,7 +97,7 @@ describe("useMediaDetailPanel", () => {
     // A track: no Seerr.
     fetchMock.mockClear();
     act(() => void result.current.open({ id: "t", mediaType: "MUSIC" }));
-    expect(urls()).toEqual(["/api/media/t", "/api/media/t/arr-info", "/api/media/t/plays?page=1&limit=5"]);
+    expect(urls()).toEqual(["/api/media/t", "/api/media/t/arr-info", "/api/media/t/plays?view=users&page=1&limit=10"]);
 
     // An artist group: no per-item plays and no Arr/Seerr cards.
     fetchMock.mockClear();
