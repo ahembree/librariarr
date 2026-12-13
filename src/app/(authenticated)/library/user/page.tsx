@@ -310,7 +310,7 @@ function RecentHistorySection({ username, serverId, multiServer }: { username: s
         <ul className="divide-y divide-white/5 overflow-hidden rounded-xl border border-white/6 bg-card shadow-[var(--shadow-card)]">
           {plays.map((play) => (
             <li key={play.id} className="flex min-w-0 items-center gap-3 px-4 py-2.5 text-sm">
-              <ColorChip className={cn("shrink-0 text-xs", MEDIA_TYPE_BADGE_COLORS[play.mediaItem.type])}>
+              <ColorChip className={MEDIA_TYPE_BADGE_COLORS[play.mediaItem.type]}>
                 {MEDIA_TYPE_LABELS[play.mediaItem.type] ?? play.mediaItem.type}
               </ColorChip>
               <div className="min-w-0 flex-1">
@@ -561,7 +561,7 @@ function UserView({ username, serverId }: { username: string; serverId: string |
           ))
         )}
         {typeChips.map(({ type, plays }) => (
-          <ColorChip key={type} className={cn("text-xs", MEDIA_TYPE_BADGE_COLORS[type])}>
+          <ColorChip key={type} className={MEDIA_TYPE_BADGE_COLORS[type]}>
             {MEDIA_TYPE_LABELS[type] ?? type}
             <span className="ml-1.5 font-mono tabular-nums opacity-80">{plays.toLocaleString()}</span>
           </ColorChip>
