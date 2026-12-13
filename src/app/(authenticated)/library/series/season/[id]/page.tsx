@@ -1,6 +1,5 @@
 "use client";
 
-import { MediaStatTiles } from "@/components/media-stat-tiles";
 import { useState, useCallback, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useLocalStorage } from "@/hooks/use-local-storage";
@@ -10,6 +9,7 @@ import { qualityChips, qualitySegments } from "@/lib/media/quality-chips";
 import { normalizeResolutionLabel } from "@/lib/resolution";
 import { cn } from "@/lib/utils";
 import { MediaDetailHero } from "@/components/media-detail-hero";
+import { MediaStatTiles } from "@/components/media-stat-tiles";
 import { DetailPageStates, DetailSections, SectionHeading, genreChips } from "@/components/media-detail-parts";
 import { MediaTable } from "@/components/media-table";
 import { MediaCard } from "@/components/media-card";

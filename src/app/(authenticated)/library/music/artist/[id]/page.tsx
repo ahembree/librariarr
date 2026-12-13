@@ -1,6 +1,5 @@
 "use client";
 
-import { MediaStatTiles } from "@/components/media-stat-tiles";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { useChipColors } from "@/components/chip-color-provider";
@@ -8,6 +7,7 @@ import { QualityChip } from "@/components/quality-chips";
 import { QualityBar } from "@/components/media-card";
 import { qualityChips, qualitySegments } from "@/lib/media/quality-chips";
 import { MediaDetailHero } from "@/components/media-detail-hero";
+import { MediaStatTiles } from "@/components/media-stat-tiles";
 import { DetailPageStates, DetailSections, OverviewSection, SectionHeading, genreChips } from "@/components/media-detail-parts";
 import { FadeImage } from "@/components/fade-image";
 import { ColorChip } from "@/components/color-chip";
