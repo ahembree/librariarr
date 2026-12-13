@@ -593,24 +593,27 @@ function UserView({ username, serverId, range }: { username: string; serverId: s
     <div className="p-4 sm:p-6 lg:p-8">
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {backButton}
-        <div role="group" aria-label="Time" className="inline-flex h-9 max-w-full items-center gap-1 overflow-x-auto rounded-lg border p-1">
-          {USER_RANGES.map((r) => (
-            <Segment key={r.key} active={range === r.key} href={mediaUserUrl(username, serverId, r.key) ?? ""}>
-              {r.label}
-            </Segment>
-          ))}
-        </div>
-        {multiServer && (
-          <div role="group" aria-label="Server" className="inline-flex h-9 max-w-full items-center gap-1 overflow-x-auto rounded-lg border p-1">
-            <Segment active={serverId == null} href={mediaUserUrl(username, null, range) ?? ""}>All Servers</Segment>
-            {profile.servers.map((server) => (
-              <Segment key={server.id} active={serverId === server.id} href={mediaUserUrl(username, server.id, range) ?? ""}>
-                {server.name}
-                <span className="font-mono text-[11px] tabular-nums opacity-70">{server.plays.toLocaleString()}</span>
+        {/* The page's filters, at the top right: the server switch (several servers), then the time filter. */}
+        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+          {multiServer && (
+            <div role="group" aria-label="Server" className="inline-flex h-9 max-w-full items-center gap-1 overflow-x-auto rounded-lg border p-1">
+              <Segment active={serverId == null} href={mediaUserUrl(username, null, range) ?? ""}>All Servers</Segment>
+              {profile.servers.map((server) => (
+                <Segment key={server.id} active={serverId === server.id} href={mediaUserUrl(username, server.id, range) ?? ""}>
+                  {server.name}
+                  <span className="font-mono text-[11px] tabular-nums opacity-70">{server.plays.toLocaleString()}</span>
+                </Segment>
+              ))}
+            </div>
+          )}
+          <div role="group" aria-label="Time" className="inline-flex h-9 max-w-full items-center gap-1 overflow-x-auto rounded-lg border p-1">
+            {USER_RANGES.map((r) => (
+              <Segment key={r.key} active={range === r.key} href={mediaUserUrl(username, serverId, r.key) ?? ""}>
+                {r.label}
               </Segment>
             ))}
           </div>
-        )}
+        </div>
       </div>
       <PageHeader
         className="mb-4"
