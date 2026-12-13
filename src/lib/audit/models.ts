@@ -50,6 +50,7 @@ export const AUDIT_POLICIES: Record<Prisma.ModelName, AuditPolicy> = {
       "lastSeenVersion",
       "dashboardLayoutRevision",
       "columnPreferencesRevision",
+      "userPageLayoutRevision",
     ],
   },
   MediaServer: {

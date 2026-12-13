@@ -50,6 +50,7 @@ import {
   type TimelineBin,
 } from "@/lib/dashboard/card-registry";
 import { CustomCardSlot } from "@/components/dashboard/custom-card-slot";
+import type { CustomCardUserScope } from "@/lib/dashboard/custom-card-data";
 
 const CHART_TYPES: { type: CustomChartType; label: string; icon: typeof BarChart3 }[] = [
   { type: "bar", label: "Bar", icon: BarChart3 },
@@ -74,6 +75,8 @@ interface CustomCardDialogProps {
   serverId?: string;
   filterType?: "MOVIE" | "SERIES" | "MUSIC";
   availableTypes?: string[];
+  /** On a media-server user's page: the preview counts only what that account played. */
+  userScope?: CustomCardUserScope;
 }
 
 export function CustomCardDialog({
@@ -84,6 +87,7 @@ export function CustomCardDialog({
   serverId,
   filterType,
   availableTypes,
+  userScope,
 }: CustomCardDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -95,6 +99,7 @@ export function CustomCardDialog({
           serverId={serverId}
           filterType={filterType}
           availableTypes={availableTypes}
+          userScope={userScope}
         />
       )}
     </Dialog>
@@ -109,6 +114,7 @@ function CustomCardDialogContent({
   serverId,
   filterType,
   availableTypes,
+  userScope,
 }: {
   initialConfig?: CustomCardConfig;
   onConfirm: (config: CustomCardConfig) => void;
@@ -116,6 +122,7 @@ function CustomCardDialogContent({
   serverId?: string;
   filterType?: "MOVIE" | "SERIES" | "MUSIC";
   availableTypes?: string[];
+  userScope?: CustomCardUserScope;
 }) {
   const [chartType, setChartType] = useState<CustomChartType>(
     initialConfig?.chartType ?? "bar"
@@ -508,6 +515,7 @@ function CustomCardDialogContent({
               filterType={filterType}
               serverId={serverId}
               availableTypes={availableTypes}
+              userScope={userScope}
             />
           ) : (
             <div className="flex h-full items-center justify-center rounded-xl border border-dashed px-6 text-center text-sm text-muted-foreground">

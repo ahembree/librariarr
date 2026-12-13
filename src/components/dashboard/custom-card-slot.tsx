@@ -14,6 +14,7 @@ import {
   customCardRequest,
   customCardRequestKey,
   type CustomCardData,
+  type CustomCardUserScope,
 } from "@/lib/dashboard/custom-card-data";
 
 // Loaded on demand: it is the only dashboard card built on recharts (~500 KB
@@ -38,6 +39,8 @@ interface CustomCardSlotProps {
   onDisplayChange?: (next: CardDisplay | undefined) => void;
   /** Open the Query page for clicked values (search mode); without it the card offers no search mode. */
   onSearch?: (filters: BreakdownFilter[], mediaTypes: BreakdownMediaType[]) => void;
+  /** On a media-server user's page: count only what that account played. */
+  userScope?: CustomCardUserScope;
 }
 
 const ALL_TYPES: BreakdownMediaType[] = ["MOVIE", "SERIES", "MUSIC"];
@@ -62,6 +65,7 @@ export function CustomCardSlot({
   display,
   onDisplayChange,
   onSearch,
+  userScope,
 }: CustomCardSlotProps) {
   // The card follows the Insights type selector, as the built-in cards do;
   // its own pick overrides it until the Insights one changes again. A pick of
@@ -72,7 +76,7 @@ export function CustomCardSlot({
   const localFilter = localType ?? "ALL";
   const filterType = lockedFilterType ? externalFilterType : localType;
 
-  const request = customCardRequest(config, { serverId, filterType });
+  const request = customCardRequest(config, { serverId, filterType, user: userScope });
   const requestKey = customCardRequestKey(request);
   // The answer and the request it answers. Keyed so an older request's slow
   // answer never lands under an edited card's new title, and a failed load

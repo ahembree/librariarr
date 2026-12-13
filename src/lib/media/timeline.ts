@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import type { DimensionMeta } from "@/lib/dashboard/custom-dimensions";
-import { excludedTypesSql } from "./breakdown";
+import { excludedTypesSql, itemRestrictionSql } from "./breakdown";
 import { escapeSqlLiteral } from "./sql-literal";
 import { appCache } from "@/lib/cache/memory-cache";
 
@@ -220,8 +220,10 @@ export async function computeTimeline(params: {
   typeFilter: string | null;
   topN: number | null;
   dedupEnabled: boolean;
+  /** Count only these items (a user page's card); null or absent counts every item. */
+  itemIds?: readonly string[] | null;
 }): Promise<{ points: TimelinePoint[]; series: string[] }> {
-  const { dateField, bin, measure, breakdownMeta, serverIds, typeFilter, topN, dedupEnabled } = params;
+  const { dateField, bin, measure, breakdownMeta, serverIds, typeFilter, topN, dedupEnabled, itemIds } = params;
   const col = `mi."${dateField}"`;
   const bucketExpr = dateBucketExpr(col, bin);
   const aggExpr = aggregateExpr(measure);
@@ -231,7 +233,8 @@ export async function computeTimeline(params: {
   // standard_conforming_strings on.
   const typeWhere = typeFilter ? ` AND mi.type = $2::"LibraryType"` : "";
   const queryParams: unknown[] = typeFilter ? [serverIds, typeFilter] : [serverIds];
-  const dedupWhere = dedupEnabled ? ` AND mi."dedupCanonical" = true` : "";
+  const itemClause = itemRestrictionSql(itemIds, queryParams);
+  const dedupWhere = (dedupEnabled ? ` AND mi."dedupCanonical" = true` : "") + (itemClause ? ` ${itemClause}` : "");
 
   if (!breakdownMeta) {
     // Simple timeline: just date buckets with aggregated totals
@@ -356,9 +359,20 @@ type TimelineParams = Parameters<typeof computeTimeline>[0];
  * one cached figure.
  */
 export function getTimelineCached(
-  params: TimelineParams & { breakdownDim?: string | null },
+  params: Omit<TimelineParams, "itemIds"> & {
+    breakdownDim?: string | null;
+    /**
+     * A user page's card: the items to count, read on a cache miss, and the
+     * key part (`playedByCacheKey`) telling that account's figures apart.
+     */
+    items?: { key: string; load: () => Promise<readonly string[]> };
+  },
 ): Promise<{ points: TimelinePoint[]; series: string[] }> {
-  const { breakdownDim, ...timeline } = params;
-  const cacheKey = `timeline:${timeline.dateField}:${timeline.bin}:${timeline.measure}:${breakdownDim ?? ""}:${timeline.typeFilter ?? ""}:${timeline.topN ?? ""}:${[...timeline.serverIds].sort().join(",")}:${timeline.dedupEnabled ? "dedup" : "raw"}`;
-  return appCache.getOrSet(cacheKey, () => computeTimeline(timeline), 60_000);
+  const { breakdownDim, items, ...timeline } = params;
+  const cacheKey = `timeline:${timeline.dateField}:${timeline.bin}:${timeline.measure}:${breakdownDim ?? ""}:${timeline.typeFilter ?? ""}:${timeline.topN ?? ""}:${[...timeline.serverIds].sort().join(",")}:${timeline.dedupEnabled ? "dedup" : "raw"}${items?.key ?? ""}`;
+  return appCache.getOrSet(
+    cacheKey,
+    async () => computeTimeline({ ...timeline, itemIds: items ? await items.load() : null }),
+    60_000,
+  );
 }

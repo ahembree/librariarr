@@ -335,7 +335,8 @@ const VALID_DIMENSIONS = new Set<string>([
   "addedAt", "lastPlayedAt", "originallyAvailableAt",
 ]);
 
-function isValidCustomConfig(config: unknown): config is CustomCardConfig {
+/** Whether `config` is a custom card's config every chart and route accepts (also the user page's custom cards). */
+export function isValidCustomConfig(config: unknown): config is CustomCardConfig {
   if (!config || typeof config !== "object") return false;
   const c = config as Record<string, unknown>;
   if (!VALID_CHART_TYPES.has(c.chartType as string)) return false;
@@ -378,7 +379,8 @@ export function getDefaultLayout(): DashboardLayout {
   };
 }
 
-function clampHeight(raw: unknown): number | undefined {
+/** A saved card height inside the editor's bounds, or undefined when there is none to keep. */
+export function clampCardHeight(raw: unknown): number | undefined {
   if (typeof raw !== "number" || !Number.isFinite(raw)) return undefined;
   return Math.max(MIN_CARD_HEIGHT, Math.min(MAX_CARD_HEIGHT, Math.round(raw)));
 }
@@ -418,7 +420,7 @@ function normalizeTab(raw: unknown[], tab: DashboardTab): CardEntry[] {
         typeof entry.size === "number"
           ? Math.max(CUSTOM_CARD_DEFINITION.minSize, Math.min(CUSTOM_CARD_DEFINITION.maxSize, entry.size))
           : CUSTOM_CARD_DEFINITION.defaultSize;
-      const heightPx = clampHeight(entry.heightPx);
+      const heightPx = clampCardHeight(entry.heightPx);
       const display = normalizeCardDisplay(entry.display);
       result.push({
         id: entry.id,
@@ -439,7 +441,7 @@ function normalizeTab(raw: unknown[], tab: DashboardTab): CardEntry[] {
       typeof entry.size === "number" && def
         ? Math.max(def.minSize, Math.min(def.maxSize, entry.size))
         : CARD_DEFAULTS.get(entry.id) ?? 12;
-    const heightPx = clampHeight(entry.heightPx);
+    const heightPx = clampCardHeight(entry.heightPx);
     const display = normalizeCardDisplay(entry.display);
     result.push({ id: entry.id, size, ...(heightPx != null && { heightPx }), ...(display && { display }) });
   }

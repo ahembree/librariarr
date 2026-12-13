@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { withSession } from "@/lib/auth/with-session";
 import { getDimensionMeta, supportsTimelineBreakdown } from "@/lib/dashboard/custom-dimensions";
 import { resolveStatsScope } from "@/lib/media/stats-scope";
+import { parsePlayedBy, playedByCacheKey, userPlayedItemIds } from "@/lib/media/user-played-items";
 import {
   getTimelineCached,
   ALLOWED_DATE_COLUMNS,
@@ -50,6 +51,12 @@ export const GET = withSession(async (session, request: NextRequest) => {
     );
   }
 
+  // A user page's card: only the items that account played (`user`, `since`).
+  const playedBy = parsePlayedBy(searchParams);
+  if (playedBy === "invalid") {
+    return NextResponse.json({ error: "Invalid since" }, { status: 400 });
+  }
+
   const scope = await resolveStatsScope(session.userId, serverId);
   if (scope === "server-not-found") {
     return NextResponse.json({ error: "Server not found" }, { status: 404 });
@@ -68,7 +75,14 @@ export const GET = withSession(async (session, request: NextRequest) => {
     serverIds: scope.serverIds,
     typeFilter,
     topN,
-    dedupEnabled: scope.dedupEnabled,
+    // A play belongs to the copy that was played: one account's items are never deduplicated.
+    dedupEnabled: scope.dedupEnabled && !playedBy,
+    ...(playedBy && {
+      items: {
+        key: playedByCacheKey(playedBy),
+        load: () => userPlayedItemIds(session.userId, playedBy, scope.serverIds),
+      },
+    }),
   });
 
   return NextResponse.json(result);

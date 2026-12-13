@@ -36,6 +36,16 @@ const MAX_TOP_N = 10_000;
 export const CUSTOM_CARD_BATCH_URL = "/api/media/stats/custom-batch";
 
 /**
+ * A custom card on a media-server user's page: it counts the items that
+ * account (`username`, as plays record it) played, since `since` (ISO 8601;
+ * null for all time).
+ */
+export interface CustomCardUserScope {
+  username: string;
+  since: string | null;
+}
+
+/**
  * The request a custom card makes for `config` under the dashboard's scope:
  * the same parameters its own route was sent. Only a timeline is filtered by
  * type on the server; breakdowns and cross-tabs return every type and the card
@@ -44,9 +54,13 @@ export const CUSTOM_CARD_BATCH_URL = "/api/media/stats/custom-batch";
  */
 export function customCardRequest(
   config: CustomCardConfig,
-  scope: { serverId?: string; filterType?: string },
+  scope: { serverId?: string; filterType?: string; user?: CustomCardUserScope },
 ): CustomCardRequest {
-  const server = scope.serverId ? { serverId: scope.serverId } : {};
+  const server = {
+    ...(scope.serverId ? { serverId: scope.serverId } : {}),
+    // A user page's card counts only what that account played, since its time filter.
+    ...(scope.user ? { user: scope.user.username, ...(scope.user.since ? { since: scope.user.since } : {}) } : {}),
+  };
   if (config.chartType === "timeline") {
     const topN = config.topN;
     return {

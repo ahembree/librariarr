@@ -10,15 +10,28 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import type { LucideIcon } from "lucide-react";
 import {
   CARD_REGISTRY,
   type DashboardTab,
   type CustomCardConfig,
 } from "@/lib/dashboard/card-registry";
 import { CustomCardDialog } from "@/components/custom-card-dialog";
+import type { CustomCardUserScope } from "@/lib/dashboard/custom-card-data";
+
+/** One built-in card the menu offers. */
+export interface AddCardOption {
+  id: string;
+  label: string;
+  description: string;
+  icon: LucideIcon;
+}
 
 interface AddCardDropdownProps {
-  tab: DashboardTab;
+  /** The dashboard tab whose cards are offered; ignored with `options`. */
+  tab?: DashboardTab;
+  /** The built-in cards to offer in place of the dashboard's (the user page's). */
+  options?: AddCardOption[];
   existingCards: string[];
   onAdd: (cardId: string) => void;
   onAddCustom: (config: CustomCardConfig) => void;
@@ -26,23 +39,26 @@ interface AddCardDropdownProps {
   serverId?: string;
   filterType?: "MOVIE" | "SERIES" | "MUSIC";
   availableTypes?: string[];
+  /** On a media-server user's page: the custom card preview counts only what that account played. */
+  userScope?: CustomCardUserScope;
 }
 
 export function AddCardDropdown({
-  tab,
+  tab = "main",
+  options,
   existingCards,
   onAdd,
   onAddCustom,
   serverId,
   filterType,
   availableTypes,
+  userScope,
 }: AddCardDropdownProps) {
   const [dialogOpen, setDialogOpen] = useState(false);
 
   const existingSet = new Set(existingCards);
-  const available = CARD_REGISTRY.filter(
-    (card) =>
-      card.allowedTabs.includes(tab) && !existingSet.has(card.id)
+  const available: AddCardOption[] = (options ?? CARD_REGISTRY.filter((card) => card.allowedTabs.includes(tab))).filter(
+    (card) => !existingSet.has(card.id),
   );
 
   return (
@@ -100,6 +116,7 @@ export function AddCardDropdown({
         serverId={serverId}
         filterType={filterType}
         availableTypes={availableTypes}
+        userScope={userScope}
       />
     </>
   );

@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import type { DimensionMeta } from "@/lib/dashboard/custom-dimensions";
-import { excludedTypesSql } from "./breakdown";
+import { excludedTypesSql, itemRestrictionSql } from "./breakdown";
 
 export type CrossTabRow = { dim1: string | null; dim2: string | null; type: string; _count: number };
 
@@ -15,6 +15,8 @@ export async function computeCrossTab(
   meta2: DimensionMeta,
   serverIds: string[],
   dedupEnabled: boolean,
+  /** Count only these items (a user page's card); null or absent counts every item. */
+  itemIds: readonly string[] | null = null,
 ): Promise<CrossTabRow[]> {
   // A type either dimension does not apply to (a track has no video codec)
   // would only add NULL cells, as in the single-dimension breakdown.
@@ -22,11 +24,11 @@ export async function computeCrossTab(
 
   // Fast path: both dimensions are simple direct fields on MediaItem
   if (meta1.category === "direct" && meta2.category === "direct") {
-    return queryDirectDirect(meta1.dbField, meta2.dbField, serverIds, dedupEnabled, typeClause);
+    return queryDirectDirect(meta1.dbField, meta2.dbField, serverIds, dedupEnabled, typeClause, itemIds);
   }
 
   // General path: fetch raw items, resolve labels in JS, cross-tabulate
-  return queryGeneral(meta1, meta2, serverIds, dedupEnabled, typeClause);
+  return queryGeneral(meta1, meta2, serverIds, dedupEnabled, typeClause, itemIds);
 }
 
 /** Most cells returned for any one media type. */
@@ -50,8 +52,11 @@ async function queryDirectDirect(
   serverIds: string[],
   dedupEnabled: boolean,
   typeClause: string,
+  itemIds: readonly string[] | null,
 ): Promise<CrossTabRow[]> {
   const dedupClause = dedupEnabled ? `AND mi."dedupCanonical" = true` : "";
+  const params: unknown[] = [serverIds];
+  const itemClause = itemRestrictionSql(itemIds, params);
   // Capped per TYPE, not overall: the card filters to one type after the
   // fact, so a global cap would let a large library's cells crowd a small
   // one's out entirely (a Music filter would then read "No data available").
@@ -64,12 +69,13 @@ async function queryDirectDirect(
        JOIN "Library" l ON mi."libraryId" = l.id
        WHERE l."mediaServerId" = ANY($1)
          ${dedupClause}
+         ${itemClause}
          ${typeClause}
        GROUP BY mi."${field1}", mi."${field2}", mi.type
      ) ranked
      WHERE "rank" <= ${MAX_ROWS_PER_TYPE}
      ORDER BY "_count" DESC`,
-    serverIds
+    ...params
   );
 }
 
@@ -86,8 +92,9 @@ async function queryGeneral(
   serverIds: string[],
   dedupEnabled: boolean,
   typeClause: string,
+  itemIds: readonly string[] | null,
 ): Promise<CrossTabRow[]> {
-  const items = await fetchItems(meta1, meta2, serverIds, dedupEnabled, typeClause);
+  const items = await fetchItems(meta1, meta2, serverIds, dedupEnabled, typeClause, itemIds);
 
   // Cross-tabulate: for each item, resolve labels for both dimensions and count
   const countMap = new Map<string, number>();
@@ -122,6 +129,7 @@ async function fetchItems(
   serverIds: string[],
   dedupEnabled: boolean,
   typeClause: string,
+  itemIds: readonly string[] | null,
 ): Promise<RawItem[]> {
   // If either dimension is stream_group, we need a JOIN to MediaStream
   const streamMeta = meta1.category === "stream_group" ? meta1
@@ -130,7 +138,7 @@ async function fetchItems(
 
   if (streamMeta) {
     const otherMeta = streamMeta === meta1 ? meta2 : meta1;
-    return fetchWithStreamJoin(streamMeta, otherMeta, streamMeta === meta1, serverIds, dedupEnabled, typeClause);
+    return fetchWithStreamJoin(streamMeta, otherMeta, streamMeta === meta1, serverIds, dedupEnabled, typeClause, itemIds);
   }
 
   // All other combos: select from MediaItem with both fields
@@ -140,6 +148,8 @@ async function fetchItems(
 
   const selectCols = [...fields].map((f) => `mi."${f}"`).join(", ");
   const dedupClause = dedupEnabled ? `AND mi."dedupCanonical" = true` : "";
+  const params: unknown[] = [serverIds];
+  const itemClause = itemRestrictionSql(itemIds, params);
 
   return prisma.$queryRawUnsafe<RawItem[]>(
     `SELECT ${selectCols}
@@ -147,8 +157,9 @@ async function fetchItems(
      JOIN "Library" l ON mi."libraryId" = l.id
      WHERE l."mediaServerId" = ANY($1)
        ${dedupClause}
+       ${itemClause}
        ${typeClause}`,
-    serverIds
+    ...params
   );
 }
 
@@ -165,6 +176,7 @@ async function fetchWithStreamJoin(
   serverIds: string[],
   dedupEnabled: boolean,
   typeClause: string,
+  itemIds: readonly string[] | null,
 ): Promise<RawItem[]> {
   const otherFields = new Set<string>();
   addRequiredFields(otherMeta, otherFields);
@@ -173,6 +185,8 @@ async function fetchWithStreamJoin(
   const streamCol = `ms."${streamMeta.streamField!}"`;
   const streamAlias = isStreamDim1 ? "dim1_stream" : "dim2_stream";
   const dedupClause = dedupEnabled ? `AND mi."dedupCanonical" = true` : "";
+  const params: unknown[] = [serverIds, streamMeta.streamType!];
+  const itemClause = itemRestrictionSql(itemIds, params);
 
   // DISTINCT per item: an item with two English audio tracks (main and
   // commentary) is one English item, as in the breakdown's
@@ -186,9 +200,9 @@ async function fetchWithStreamJoin(
      WHERE l."mediaServerId" = ANY($1)
        AND ms."streamType" = $2
        ${dedupClause}
+       ${itemClause}
        ${typeClause}`,
-    serverIds,
-    streamMeta.streamType!
+    ...params
   );
 }
 

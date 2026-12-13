@@ -47,6 +47,17 @@ export function excludedTypesSql(...metas: DimensionMeta[]): string {
 }
 
 /**
+ * `AND mi.id = ANY($n::text[])` restricting a raw statement to `itemIds` (a
+ * user page's card: the items one account played), with the array appended to
+ * `params` as one parameter; "" when every item counts.
+ */
+export function itemRestrictionSql(itemIds: readonly string[] | null | undefined, params: unknown[]): string {
+  if (!itemIds) return "";
+  params.push(itemIds);
+  return `AND mi.id = ANY($${params.length}::text[])`;
+}
+
+/**
  * Compute a single-dimension distribution over the given servers. Shared by
  * `GET /api/media/stats/custom` and the AI analysis `get_breakdown` tool so the
  * six aggregation strategies (direct / value_map / json_unnest / numeric_bucket
@@ -56,6 +67,8 @@ export function computeBreakdown(
   meta: DimensionMeta,
   serverIds: string[],
   dedupEnabled: boolean,
+  /** Count only these items (a user page's card); null or absent counts every item. */
+  itemIds: readonly string[] | null = null,
 ): Promise<BreakdownRow[]> {
   const excluded = excludedTypes(meta);
   const serverFilter = {
@@ -67,19 +80,24 @@ export function computeBreakdown(
   // exclusion, after its own dedup clause.
   const typeClause = excludedTypesSql(meta);
 
+  // A list of items goes to a statement as one array parameter, so the
+  // Prisma groupBy (which would bind every id) gives way to its SQL twin.
+  const direct = (): Promise<BreakdownRow[]> =>
+    itemIds ? queryDirectRaw(meta.dbField, serverIds, typeClause, itemIds) : queryDirect(meta.dbField, serverFilter);
+
   switch (meta.category) {
     case "direct":
-      return queryDirect(meta.dbField, serverFilter);
+      return direct();
     case "value_map":
-      return queryValueMap(meta.dbField, meta.valueMapFn!, serverFilter);
+      return direct().then((rows) => remapValues(rows, meta.valueMapFn!));
     case "json_unnest":
-      return queryJsonUnnest(meta.dbField, serverIds, dedupEnabled, typeClause);
+      return queryJsonUnnest(meta.dbField, serverIds, dedupEnabled, typeClause, itemIds);
     case "numeric_bucket":
-      return queryNumericBucket(meta.dbField, meta.nullLabel, meta.bucketConfig!.ranges, serverIds, dedupEnabled, typeClause);
+      return queryNumericBucket(meta.dbField, meta.nullLabel, meta.bucketConfig!.ranges, serverIds, dedupEnabled, typeClause, itemIds);
     case "stream_group":
-      return queryStreamGroup(meta.streamType!, meta.streamField!, meta.nullLabel, serverIds, dedupEnabled, typeClause);
+      return queryStreamGroup(meta.streamType!, meta.streamField!, meta.nullLabel, serverIds, dedupEnabled, typeClause, itemIds);
     case "date_bucket":
-      return queryDateBucket(meta.dbField, meta.nullLabel, meta.dateBucketGranularity!, serverIds, dedupEnabled, typeClause);
+      return queryDateBucket(meta.dbField, meta.nullLabel, meta.dateBucketGranularity!, serverIds, dedupEnabled, typeClause, itemIds);
   }
 }
 
@@ -100,14 +118,30 @@ async function queryDirect(
   }));
 }
 
-async function queryValueMap(
+/** `queryDirect` in SQL over the given items only (dedup never applies to one account's plays). */
+async function queryDirectRaw(
   dbField: string,
-  mapFn: (raw: string | null) => string,
-  serverFilter: Record<string, unknown>
+  serverIds: string[],
+  typeClause: string,
+  itemIds: readonly string[],
 ): Promise<BreakdownRow[]> {
-  const raw = await queryDirect(dbField, serverFilter);
+  assertAllowedColumn(dbField, ALLOWED_MEDIA_ITEM_COLUMNS);
+  const params: unknown[] = [serverIds];
+  const itemClause = itemRestrictionSql(itemIds, params);
+  return prisma.$queryRawUnsafe<BreakdownRow[]>(
+    `SELECT mi."${dbField}"::text AS "value", mi.type::text AS "type", COUNT(*)::int AS "_count"
+     FROM "MediaItem" mi
+     JOIN "Library" l ON mi."libraryId" = l.id
+     WHERE l."mediaServerId" = ANY($1)
+       ${itemClause}
+       ${typeClause}
+     GROUP BY mi."${dbField}", mi.type`,
+    ...params,
+  );
+}
 
-  // Apply mapping and re-aggregate
+/** A direct breakdown's rows through a dimension's value map, re-aggregated. */
+function remapValues(raw: BreakdownRow[], mapFn: (raw: string | null) => string): BreakdownRow[] {
   const agg = new Map<string, Map<string, number>>();
   for (const row of raw) {
     const mapped = mapFn(row.value);
@@ -130,6 +164,7 @@ async function queryJsonUnnest(
   serverIds: string[],
   dedupEnabled: boolean,
   typeClause: string,
+  itemIds: readonly string[] | null,
 ): Promise<BreakdownRow[]> {
   assertAllowedColumn(dbField, ALLOWED_MEDIA_ITEM_COLUMNS);
   return prisma.$queryRaw<BreakdownRow[]>`
@@ -142,6 +177,7 @@ async function queryJsonUnnest(
       AND mi.${Prisma.raw(`"${dbField}"`)} IS NOT NULL
       AND jsonb_typeof(mi.${Prisma.raw(`"${dbField}"`)}) = 'array'
       ${dedupEnabled ? Prisma.sql`AND mi."dedupCanonical" = true` : Prisma.empty}
+      ${itemIds ? Prisma.sql`AND mi.id = ANY(${[...itemIds]}::text[])` : Prisma.empty}
       ${Prisma.raw(typeClause)}
     GROUP BY g.val, mi.type
     ORDER BY "_count" DESC
@@ -155,6 +191,7 @@ async function queryNumericBucket(
   serverIds: string[],
   dedupEnabled: boolean,
   typeClause: string,
+  itemIds: readonly string[] | null,
 ): Promise<BreakdownRow[]> {
   assertAllowedColumn(dbField, ALLOWED_MEDIA_ITEM_COLUMNS);
   const col = `mi."${dbField}"`;
@@ -176,6 +213,8 @@ async function queryNumericBucket(
 
   const caseExpr = `CASE ${caseBranches.join(" ")} END`;
   const dedupClause = dedupEnabled ? `AND mi."dedupCanonical" = true` : "";
+  const params: unknown[] = [serverIds];
+  const itemClause = itemRestrictionSql(itemIds, params);
 
   return prisma.$queryRawUnsafe<BreakdownRow[]>(
     `SELECT ${caseExpr} AS "value", mi.type::text AS "type",
@@ -184,10 +223,11 @@ async function queryNumericBucket(
      JOIN "Library" l ON mi."libraryId" = l.id
      WHERE l."mediaServerId" = ANY($1)
        ${dedupClause}
+       ${itemClause}
        ${typeClause}
      GROUP BY "value", mi.type
      ORDER BY "_count" DESC`,
-    serverIds
+    ...params
   );
 }
 
@@ -198,10 +238,13 @@ async function queryStreamGroup(
   serverIds: string[],
   dedupEnabled: boolean,
   typeClause: string,
+  itemIds: readonly string[] | null,
 ): Promise<BreakdownRow[]> {
   assertAllowedColumn(streamField, ALLOWED_STREAM_COLUMNS);
   const safeNullLabel = escapeSqlLiteral(nullLabel);
   const dedupClause = dedupEnabled ? `AND mi."dedupCanonical" = true` : "";
+  const params: unknown[] = [serverIds, streamType];
+  const itemClause = itemRestrictionSql(itemIds, params);
   return prisma.$queryRawUnsafe<BreakdownRow[]>(
     `SELECT COALESCE(ms."${streamField}", '${safeNullLabel}') AS "value",
        mi.type::text AS "type",
@@ -212,11 +255,11 @@ async function queryStreamGroup(
      WHERE l."mediaServerId" = ANY($1)
        AND ms."streamType" = $2
        ${dedupClause}
+       ${itemClause}
        ${typeClause}
      GROUP BY ms."${streamField}", mi.type
      ORDER BY "_count" DESC`,
-    serverIds,
-    streamType
+    ...params
   );
 }
 
@@ -227,11 +270,14 @@ async function queryDateBucket(
   serverIds: string[],
   dedupEnabled: boolean,
   typeClause: string,
+  itemIds: readonly string[] | null,
 ): Promise<BreakdownRow[]> {
   assertAllowedColumn(dbField, ALLOWED_MEDIA_ITEM_COLUMNS);
   const safeNullLabel = escapeSqlLiteral(nullLabel);
   const format = granularity === "month" ? "YYYY-MM" : "YYYY";
   const dedupClause = dedupEnabled ? `AND mi."dedupCanonical" = true` : "";
+  const params: unknown[] = [serverIds];
+  const itemClause = itemRestrictionSql(itemIds, params);
   // Newest bucket first, the null label ("Never Played", "Unknown") LAST:
   // ordered by the label alone it would sort first, letters after digits. The
   // cards and the AI re-sort by count with a stable sort, so this is the order
@@ -249,9 +295,10 @@ async function queryDateBucket(
      JOIN "Library" l ON mi."libraryId" = l.id
      WHERE l."mediaServerId" = ANY($1)
        ${dedupClause}
+       ${itemClause}
        ${typeClause}
      GROUP BY "value", mi.type
      ORDER BY MAX(mi."${dbField}") IS NULL, "value" DESC, "type"`,
-    serverIds
+    ...params
   );
 }

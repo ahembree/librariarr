@@ -43,6 +43,33 @@ describe("customCardRequest", () => {
     expect(customCardRequest({ ...config, topN: null }, {})).not.toHaveProperty("topN");
   });
 
+  it("asks for one account's played items on a user page", () => {
+    const user = { username: "alice", since: "2025-01-01T00:00:00.000Z" };
+    const breakdown: CustomCardConfig = { chartType: "bar", dimension: "genre" };
+    expect(customCardRequest(breakdown, { serverId: "srv-1", user })).toEqual({
+      kind: "custom",
+      dimension: "genre",
+      serverId: "srv-1",
+      user: "alice",
+      since: "2025-01-01T00:00:00.000Z",
+    });
+    const heatmap: CustomCardConfig = { chartType: "heatmap", dimension: "genre", dimension2: "resolution" };
+    expect(customCardRequest(heatmap, { user: { username: "", since: null } })).toEqual({
+      kind: "crossTab",
+      dimension1: "genre",
+      dimension2: "resolution",
+      user: "",
+    });
+    const timeline: CustomCardConfig = { chartType: "timeline", dimension: "addedAt", timelineBin: "year" };
+    const request = customCardRequest(timeline, { filterType: "MOVIE", user });
+    expect(request).toMatchObject({ kind: "timeline", type: "MOVIE", user: "alice", since: user.since });
+    // Another user's card is another question, and every one is a card the batch takes.
+    expect(customCardRequestKey(request)).not.toBe(customCardRequestKey(customCardRequest(timeline, { filterType: "MOVIE" })));
+    for (const card of [breakdown, heatmap, timeline]) {
+      expect(customStatsBatchSchema.safeParse({ cards: [customCardRequest(card, { user })] }).success).toBe(true);
+    }
+  });
+
   it("sends a top-N the route would have read with parseInt as an integer the batch accepts", () => {
     const config = { chartType: "timeline", dimension: "addedAt", timelineBin: "month" } as CustomCardConfig;
     expect(customCardRequest({ ...config, topN: 7.9 }, {})).toMatchObject({ topN: 7 });

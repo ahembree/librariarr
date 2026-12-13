@@ -4,6 +4,7 @@ import { getDimensionMeta } from "@/lib/dashboard/custom-dimensions";
 import { appCache } from "@/lib/cache/memory-cache";
 import { resolveStatsScope } from "@/lib/media/stats-scope";
 import { computeBreakdown } from "@/lib/media/breakdown";
+import { parsePlayedBy, playedByCacheKey, userPlayedItemIds } from "@/lib/media/user-played-items";
 
 export const GET = withSession(async (session, request: NextRequest) => {
   const { searchParams } = request.nextUrl;
@@ -19,6 +20,12 @@ export const GET = withSession(async (session, request: NextRequest) => {
     return NextResponse.json({ error: "Invalid dimension" }, { status: 400 });
   }
 
+  // A user page's card: only the items that account played (`user`, `since`).
+  const playedBy = parsePlayedBy(searchParams);
+  if (playedBy === "invalid") {
+    return NextResponse.json({ error: "Invalid since" }, { status: 400 });
+  }
+
   const scope = await resolveStatsScope(session.userId, serverId);
   if (scope === "server-not-found") {
     return NextResponse.json({ error: "Server not found" }, { status: 404 });
@@ -28,10 +35,18 @@ export const GET = withSession(async (session, request: NextRequest) => {
     return NextResponse.json({ breakdown: [] });
   }
 
-  const cacheKey = `custom-stats:${dimensionId}:${[...scope.serverIds].sort().join(",")}:${scope.dedupEnabled ? "dedup" : "raw"}`;
+  // A play belongs to the copy that was played: one account's items are never deduplicated.
+  const dedupEnabled = scope.dedupEnabled && !playedBy;
+  const cacheKey = `custom-stats:${dimensionId}:${[...scope.serverIds].sort().join(",")}:${dedupEnabled ? "dedup" : "raw"}${playedByCacheKey(playedBy)}`;
   const breakdown = await appCache.getOrSet(
     cacheKey,
-    () => computeBreakdown(meta, scope.serverIds, scope.dedupEnabled),
+    async () =>
+      computeBreakdown(
+        meta,
+        scope.serverIds,
+        dedupEnabled,
+        playedBy ? await userPlayedItemIds(session.userId, playedBy, scope.serverIds) : null,
+      ),
     60_000,
   );
 
