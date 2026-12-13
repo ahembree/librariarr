@@ -130,15 +130,26 @@ const DETAIL_PREFETCH_TTL_MS = 30_000;
 
 export const detailPrefetch = createPrefetchStore(DETAIL_PREFETCH_TTL_MS, 100);
 
-/** The play history card's first page — the URL `PlayHistory` asks for. */
+/** How many of one viewer's plays the play history card shows a page. */
 export const PLAY_HISTORY_PAGE_SIZE = 5;
 
 export function mediaRecordUrl(id: string): string {
   return `/api/media/${id}`;
 }
 
-export function mediaPlaysUrl(id: string, page: number, serverId?: string): string {
+export function mediaPlaysUrl(id: string, page: number, serverId?: string, username?: string): string {
   const params = new URLSearchParams({ page: String(page), limit: String(PLAY_HISTORY_PAGE_SIZE) });
+  if (serverId) params.set("serverId", serverId);
+  if (username != null) params.set("username", username);
+  return `/api/media/${id}/plays?${params}`;
+}
+
+/** How many viewers the play history card lists a page. */
+export const PLAY_HISTORY_VIEWER_PAGE_SIZE = 10;
+
+/** Who played one item — a page of the viewers the play history card lists first. */
+export function mediaPlayViewersUrl(id: string, page = 1, serverId?: string): string {
+  const params = new URLSearchParams({ view: "users", page: String(page), limit: String(PLAY_HISTORY_VIEWER_PAGE_SIZE) });
   if (serverId) params.set("serverId", serverId);
   return `/api/media/${id}/plays?${params}`;
 }
@@ -222,5 +233,5 @@ export function prefetchMediaDetail(
     detailPrefetch.prefetch(arrInfoUrl(id));
     if (options.mediaType !== "MUSIC") detailPrefetch.prefetch(seerrInfoUrl(id));
   }
-  if (options.plays) detailPrefetch.prefetch(mediaPlaysUrl(id, 1));
+  if (options.plays) detailPrefetch.prefetch(mediaPlayViewersUrl(id));
 }

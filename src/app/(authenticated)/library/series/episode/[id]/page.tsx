@@ -71,7 +71,6 @@ export default function EpisodeDetailPage() {
       }
       ratings={<RatingChips item={item} />}
       genres={genreChips(item.genres)}
-      filePath={item.filePath}
       artUrl={`/api/media/${item.id}/image`}
       backHref={backOverride?.href ?? `/library/series/show/${item.id}`}
       backLabel={backOverride?.label ?? (item.parentTitle || "Series")}
@@ -89,6 +88,7 @@ export default function EpisodeDetailPage() {
           item.parentTitle && item.seasonNumber != null && item.episodeNumber != null ? (
             <PlayHistory
               variant="card"
+              sectionHeading
               seriesKey={item.seriesKey}
               parentTitle={item.parentTitle}
               seasonNumber={item.seasonNumber}

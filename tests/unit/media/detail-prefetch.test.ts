@@ -5,6 +5,8 @@ import {
   detailPrefetch,
   dropMediaDerivedPrefetches,
   mediaPlaysUrl,
+  mediaPlayViewersUrl,
+  PLAY_HISTORY_VIEWER_PAGE_SIZE,
   prefetchMediaDetail,
   prefetchMediaRecord,
   PLAY_HISTORY_PAGE_SIZE,
@@ -124,6 +126,10 @@ describe("detail prefetches", () => {
   it("names the play history card's first page the way PlayHistory asks for it", () => {
     expect(mediaPlaysUrl("m1", 1)).toBe(`/api/media/m1/plays?page=1&limit=${PLAY_HISTORY_PAGE_SIZE}`);
     expect(mediaPlaysUrl("m1", 2, "s1")).toBe(`/api/media/m1/plays?page=2&limit=${PLAY_HISTORY_PAGE_SIZE}&serverId=s1`);
+    expect(mediaPlaysUrl("m1", 1, "s1", "a b")).toBe(`/api/media/m1/plays?page=1&limit=${PLAY_HISTORY_PAGE_SIZE}&serverId=s1&username=a+b`);
+    expect(mediaPlayViewersUrl("m1")).toBe(`/api/media/m1/plays?view=users&page=1&limit=${PLAY_HISTORY_VIEWER_PAGE_SIZE}`);
+    expect(mediaPlayViewersUrl("m1", 2, "s1")).toBe(`/api/media/m1/plays?view=users&page=2&limit=${PLAY_HISTORY_VIEWER_PAGE_SIZE}&serverId=s1`);
+    expect(mediaPlaysUrl("m1", 1, "s1", "")).toBe(`/api/media/m1/plays?page=1&limit=${PLAY_HISTORY_PAGE_SIZE}&serverId=s1&username=`);
   });
 
   it("prefetchMediaRecord warms only the record", () => {
@@ -136,7 +142,7 @@ describe("detail prefetches", () => {
     fetchMock.mockResolvedValue(respond({}));
     prefetchMediaDetail("m1", { mediaType: "MOVIE", plays: true });
     expect(fetchMock.mock.calls.map((c) => c[0]).sort()).toEqual(
-      ["/api/media/m1", "/api/media/m1/arr-info", "/api/media/m1/seerr-info", mediaPlaysUrl("m1", 1)].sort(),
+      ["/api/media/m1", "/api/media/m1/arr-info", "/api/media/m1/seerr-info", mediaPlayViewersUrl("m1")].sort(),
     );
   });
 
@@ -186,7 +192,7 @@ describe("detail prefetches", () => {
     prefetchMediaDetail("m1", { mediaType: "MOVIE", plays: true });
     dropMediaDerivedPrefetches();
     expect(detailPrefetch.take("/api/media/m1")).toBeNull();
-    expect(detailPrefetch.take(mediaPlaysUrl("m1", 1))).toBeNull();
+    expect(detailPrefetch.take(mediaPlayViewersUrl("m1"))).toBeNull();
     expect(detailPrefetch.take("/api/media/m1/arr-info")).not.toBeNull();
     expect(detailPrefetch.take("/api/media/m1/seerr-info")).not.toBeNull();
   });

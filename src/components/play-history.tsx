@@ -1,9 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { detailPrefetch, mediaPlaysUrl, PLAY_HISTORY_PAGE_SIZE } from "@/lib/media/detail-prefetch";
+import {
+  detailPrefetch,
+  mediaPlaysUrl,
+  mediaPlayViewersUrl,
+  PLAY_HISTORY_PAGE_SIZE,
+  PLAY_HISTORY_VIEWER_PAGE_SIZE,
+} from "@/lib/media/detail-prefetch";
 import Link from "next/link";
 import {
+  ChevronRight,
   CircleCheck,
   CircleDashed,
   History,
@@ -15,7 +22,8 @@ import {
 import { ColorChip } from "@/components/color-chip";
 import { PaginationControls } from "@/components/pagination-controls";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { formatDurationClock, formatWatchedAt } from "@/lib/format";
+import { intentHandlers } from "@/lib/intent-prefetch";
+import { formatDurationClock, formatRelativeDate, formatWatchedAt } from "@/lib/format";
 import { decisionChipClass, streamDecision } from "@/lib/media/stream-decision";
 import { SERVER_TYPE_STYLES, DEFAULT_SERVER_STYLE } from "@/lib/server-styles";
 import { cn } from "@/lib/utils";
@@ -23,6 +31,8 @@ import { UserAvatar, mediaServerAvatarUrl } from "@/components/user-avatar";
 
 /** How many plays one page shows; the footer steps between pages. */
 const PAGE_SIZE = PLAY_HISTORY_PAGE_SIZE;
+/** How many viewers one page lists. */
+const VIEWER_PAGE_SIZE = PLAY_HISTORY_VIEWER_PAGE_SIZE;
 
 interface WatchHistoryRow {
   id: string;
@@ -135,6 +145,12 @@ interface PlayHistoryProps {
    * beneath the per-user aggregate showing the same plays.
    */
   variant?: "section" | "card";
+  /**
+   * With `variant="card"`: head the card with the page's section heading
+   * (`<h2>`, above the card) instead of the card's own small label — for a full
+   * detail page, whose other sections are headed the same way.
+   */
+  sectionHeading?: boolean;
 }
 
 function episodeLabel(row: WatchHistoryRow): string | null {
@@ -697,10 +713,11 @@ interface PlayRowProps {
   singleItem: boolean;
   /** Only worth naming the server when the plays actually span more than one. */
   multiServer: boolean;
-  card: boolean;
+  /** Under a viewer's heading: their avatar and name would repeat it. */
+  hideViewer?: boolean;
 }
 
-function PlayRow({ row, currentEpisode, singleItem, multiServer, card }: PlayRowProps) {
+function PlayRow({ row, currentEpisode, singleItem, multiServer, hideViewer = false }: PlayRowProps) {
   const label = episodeLabel(row);
   const device = row.deviceName || row.platform;
   // Only an episode has somewhere else to go. A movie's or track's own page is
@@ -711,7 +728,7 @@ function PlayRow({ row, currentEpisode, singleItem, multiServer, card }: PlayRow
   // Scoped to one item: every row names the same thing, so the title would just
   // repeat the page heading on every line. The user leads instead.
   const episode = singleItem ? null : (
-    <div className={card ? "mb-1 flex min-w-0 items-center gap-2" : "flex min-w-0 items-center gap-2 sm:flex-1"}>
+    <div className="flex min-w-0 items-center gap-2">
       {label && (
         <ColorChip className="border-border font-mono text-muted-foreground">{label}</ColorChip>
       )}
@@ -735,94 +752,335 @@ function PlayRow({ row, currentEpisode, singleItem, multiServer, card }: PlayRow
       {row.server.name}
     </ColorChip>
   );
-  const watchedAt = (
-    <span className="font-mono tabular-nums" title={row.watchedAt ?? undefined}>
-      {formatWatchedAt(row.watchedAt)}
-    </span>
-  );
 
-  if (card) {
-    // Card columns are narrow, so the row keeps the shape of the other detail
-    // cards' rows: name on the left with a muted secondary line, one mono
-    // value on the right.
-    return (
-      <li className="rounded-lg bg-muted/50 px-3 py-2 text-sm transition-colors hover:bg-muted/70">
-        {episode}
-        {/* Wraps: the timestamp can't shrink, so in a narrow column it drops
-            below the user instead of squeezing the name to a character or two.
-            The basis is the room the user/device block needs beside it. */}
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <div className="min-w-0 flex-1 basis-48 space-y-0.5">
-            <span className="flex min-w-0 items-center gap-1.5 font-medium">
-              <UserAvatar name={row.serverUsername} src={mediaServerAvatarUrl(row.serverUsername, row.server.id)} size="sm" />
-              {/* Wraps rather than truncates: the card column can be narrower
-                  than a username, and the name is the row's subject. */}
-              <span className="min-w-0 [overflow-wrap:anywhere]">{row.serverUsername}</span>
-            </span>
-            {(device || serverChip) && (
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                {device && (
-                  <span className="flex min-w-0 items-center gap-1" title={device}>
-                    <Monitor className="h-3 w-3 shrink-0" />
-                    <span className="truncate">{device}</span>
-                  </span>
-                )}
-                {serverChip}
-              </div>
-            )}
-            {/* Renders nothing at all for a native row (see PlaybackMeta). */}
-            <PlaybackMeta row={row} />
-          </div>
-          <span className="shrink-0 text-xs text-muted-foreground">{watchedAt}</span>
-        </div>
-      </li>
-    );
-  }
-
+  // One shape for every list: the viewer's avatar, who and on what (under the
+  // episode when the list spans several), and when — relative first, the
+  // exact time beneath it. The when column never shrinks; the middle
+  // truncates instead.
   return (
-    <li className="rounded-lg bg-muted/50 px-3 py-2 text-sm transition-colors hover:bg-muted/70">
-      {/* Stacks below `sm`: the metadata block can't shrink (chips and the
-          timestamp don't wrap), so side-by-side on a phone squeezed the title
-          to a single clipped character and overlapped it. */}
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+    <li className="flex items-start gap-3 rounded-lg px-3 py-3 text-sm transition-colors hover:bg-white/3">
+      {!hideViewer && (
+        <UserAvatar
+          name={row.serverUsername}
+          src={mediaServerAvatarUrl(row.serverUsername, row.server.id)}
+          size="lg"
+        />
+      )}
+      <div className="min-w-0 flex-1 space-y-1">
         {episode}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:shrink-0 sm:flex-nowrap">
-          <span className="flex items-center gap-1.5">
-            <UserAvatar name={row.serverUsername} src={mediaServerAvatarUrl(row.serverUsername, row.server.id)} size="sm" />
-            <span className="font-medium text-foreground/80">{row.serverUsername}</span>
-          </span>
+        <div className={cn("flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5", (episode || hideViewer) && "text-xs text-muted-foreground")}>
+          {/* Wraps rather than truncates: the name is the row's subject. */}
+          {!hideViewer && (
+            <span className={cn("min-w-0 [overflow-wrap:anywhere]", episode ? "font-medium text-foreground/85" : "font-semibold")}>
+              {row.serverUsername}
+            </span>
+          )}
+          {!episode && !hideViewer && (device || serverChip) && <span className="text-muted-foreground/40" aria-hidden>·</span>}
           {device && (
-            <span className="flex items-center gap-1" title={device}>
-              <Monitor className="h-3 w-3" />
-              <span className="max-w-[10rem] truncate">{device}</span>
+            <span className={cn("flex min-w-0 items-center gap-1", !episode && !hideViewer && "text-xs text-muted-foreground")} title={device}>
+              <Monitor className="h-3 w-3 shrink-0" />
+              <span className="max-w-[12rem] truncate">{device}</span>
             </span>
           )}
           {serverChip}
-          {watchedAt}
+        </div>
+        {/* Renders nothing at all for a native row (see PlaybackMeta). */}
+        <PlaybackMeta row={row} />
+      </div>
+      <div className="shrink-0 text-right" title={row.watchedAt ? formatWatchedAt(row.watchedAt) : undefined}>
+        {row.watchedAt && (
+          <div className="text-[13px] font-medium text-foreground/85">{formatRelativeDate(row.watchedAt)}</div>
+        )}
+        {/* The exact time stays in the tooltip on a phone, where the column
+            would squeeze the row's detail. */}
+        <div className={cn("font-mono text-[11px] tabular-nums text-muted-foreground", row.watchedAt && "hidden sm:block")}>
+          {formatWatchedAt(row.watchedAt)}
         </div>
       </div>
-      {/* Second line, and only when there is something to put on it — a native
-          row renders nothing here, leaving the `<li>` exactly as it was. */}
-      <PlaybackMeta row={row} className="mt-1.5" />
+    </li>
+  );
+}
+
+interface Viewer {
+  username: string;
+  server: { id: string; name: string; type: string };
+  playCount: number;
+  lastWatchedAt: string | null;
+}
+
+interface ViewersResponse {
+  viewers: Viewer[];
+  totalPlays: number;
+  pagination: { page: number; limit: number; hasMore: boolean; totalCount: number };
+}
+
+/** What the list is scoped to — the props `PlayHistory` takes for it. */
+interface PlayScope {
+  mediaItemId?: string | null;
+  seriesKey?: string | null;
+  parentTitle?: string | null;
+  seasonNumber?: number | null;
+  episodeNumber?: number | null;
+  serverId?: string | null;
+}
+
+/**
+ * The URL for this scope's viewers (`view: "users"`) or one viewer's page of
+ * plays. An item id is the narrower and more certain scope, so it wins when
+ * both are somehow supplied; for an item it is the URL `prefetchMediaDetail`
+ * starts, so a detail page's first read is taken from that request.
+ */
+function playHistoryUrl(
+  scope: PlayScope,
+  request: { view: "users"; page: number } | { view: "plays"; page: number; username: string; serverId: string },
+): string {
+  if (scope.mediaItemId) {
+    return request.view === "users"
+      ? mediaPlayViewersUrl(scope.mediaItemId, request.page, scope.serverId ?? undefined)
+      : mediaPlaysUrl(scope.mediaItemId, request.page, request.serverId, request.username);
+  }
+  const params = new URLSearchParams();
+  if (request.view === "users") {
+    params.set("view", "users");
+    params.set("page", String(request.page));
+    params.set("limit", String(VIEWER_PAGE_SIZE));
+    if (scope.serverId) params.set("serverId", scope.serverId);
+  } else {
+    params.set("page", String(request.page));
+    params.set("limit", String(PAGE_SIZE));
+    params.set("serverId", request.serverId);
+    params.set("username", request.username);
+  }
+  if (scope.seriesKey) params.set("seriesKey", scope.seriesKey);
+  else if (scope.parentTitle) params.set("parentTitle", scope.parentTitle);
+  if (scope.seasonNumber != null) params.set("seasonNumber", String(scope.seasonNumber));
+  if (scope.episodeNumber != null) params.set("episodeNumber", String(scope.episodeNumber));
+  return `/api/media/series/watch-history?${params}`;
+}
+
+const viewerKey = (v: Viewer) => `${v.server.id}::${v.username}`;
+
+/**
+ * One viewer's plays, a page at a time — read when their row is first
+ * expanded, again on `refreshKey`.
+ */
+function ViewerPlays({
+  scope,
+  viewer,
+  currentEpisode,
+  singleItem,
+  refreshKey,
+  compact,
+}: {
+  scope: PlayScope;
+  viewer: Viewer;
+  currentEpisode: boolean;
+  singleItem: boolean;
+  refreshKey: number;
+  compact: boolean;
+}) {
+  const [rows, setRows] = useState<WatchHistoryRow[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [paging, setPaging] = useState(false);
+  const [error, setError] = useState(false);
+  // Guards against a slow page landing after a later one was asked for.
+  const reqToken = useRef(0);
+
+  const { mediaItemId, seriesKey, parentTitle, seasonNumber, episodeNumber } = scope;
+  const { username, server } = viewer;
+  const fetchPage = useCallback(
+    async (target: number) => {
+      const res = await detailPrefetch.fetch<WatchHistoryResponse>(
+        playHistoryUrl(
+          { mediaItemId, seriesKey, parentTitle, seasonNumber, episodeNumber },
+          { view: "plays", page: target, username, serverId: server.id },
+        ),
+      );
+      if (!res.ok || !res.body) throw new Error("Failed to load plays");
+      return res.body;
+    },
+    [mediaItemId, seriesKey, parentTitle, seasonNumber, episodeNumber, username, server.id],
+  );
+
+  const load = useCallback(
+    async (target: number, token: number) => {
+      try {
+        let data = await fetchPage(target);
+        let applied = target;
+        if (token !== reqToken.current) return;
+        // The list shrank under us (plays purged): fall back to the first page.
+        if (data.items.length === 0 && target > 1) {
+          data = await fetchPage(1);
+          applied = 1;
+          if (token !== reqToken.current) return;
+        }
+        setRows(data.items);
+        setTotalCount(data.pagination.totalCount);
+        setPage(applied);
+        pageRef.current = applied;
+        setError(false);
+      } catch {
+        if (token === reqToken.current) setError(true);
+      } finally {
+        if (token === reqToken.current) {
+          setLoading(false);
+          setPaging(false);
+        }
+      }
+    },
+    [fetchPage],
+  );
+
+  // The first page on mount; on `refreshKey` the page on screen, read again.
+  const pageRef = useRef(1);
+  useEffect(() => {
+    const token = ++reqToken.current;
+    void load(pageRef.current, token);
+  }, [load, refreshKey]);
+
+  const goToPage = (target: number) => {
+    if (paging) return;
+    setPaging(true);
+    void load(target, ++reqToken.current);
+  };
+
+  if (loading) {
+    return (
+      <div className="space-y-2 px-3 py-3" aria-label="Loading plays">
+        {[0, 1].map((i) => (
+          <div key={i} className="h-3 w-2/3 animate-pulse rounded bg-muted-foreground/15" />
+        ))}
+      </div>
+    );
+  }
+  if (error) {
+    return <p className="px-3 py-3 text-xs text-muted-foreground">Could not load these plays</p>;
+  }
+  return (
+    <>
+        {/* Keyed by play, so another page's rows fade up as they replace these. */}
+        <ul className={cn("divide-y divide-white/5 stagger-children", paging && "opacity-60")}>
+          {rows.map((row) => (
+            <PlayRow
+              key={row.id}
+              row={row}
+              currentEpisode={currentEpisode}
+              singleItem={singleItem}
+              multiServer={false}
+              hideViewer
+            />
+          ))}
+        </ul>
+        {totalCount > PAGE_SIZE && (
+          <PaginationControls
+            className="mt-1 pb-2"
+            page={page}
+            totalCount={totalCount}
+            pageSize={PAGE_SIZE}
+            onPageChange={goToPage}
+            busy={paging}
+            compact={compact}
+          />
+        )}
+    </>
+  );
+}
+
+/**
+ * One viewer in the grouped watch history: the row that opens and closes
+ * their plays (`children`), and the plays themselves.
+ *
+ * The plays slide open and shut by a grid row going 0fr ↔ 1fr, which follows
+ * their own height as they load (a height measured on opening would be the
+ * loading placeholder's). Once opened (`mounted`) they stay mounted, so
+ * reopening shows them at once without asking again; closed, they are inert.
+ */
+function ViewerRow({
+  viewer,
+  open,
+  mounted,
+  multiServer,
+  onToggle,
+  onWarm,
+  children,
+}: {
+  viewer: Viewer;
+  open: boolean;
+  mounted: boolean;
+  multiServer: boolean;
+  onToggle: () => void;
+  /** Warm the viewer's first page: the pointer rests on the row, or it is pressed or focused. */
+  onWarm: () => void;
+  children: React.ReactNode;
+}) {
+  const panelId = `viewer-plays-${viewerKey(viewer).replace(/[^\w-]/g, "_")}`;
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        aria-controls={panelId}
+        {...intentHandlers(onWarm)}
+        className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm transition-colors hover:bg-white/3"
+      >
+        <ChevronRight
+          className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none", open && "rotate-90")}
+        />
+        <UserAvatar name={viewer.username} src={mediaServerAvatarUrl(viewer.username, viewer.server.id)} size="lg" />
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{viewer.username}</span>
+            {multiServer && (
+              <ColorChip className={(SERVER_TYPE_STYLES[viewer.server.type] ?? DEFAULT_SERVER_STYLE).classes}>
+                {viewer.server.name}
+              </ColorChip>
+            )}
+          </div>
+          <div className="text-xs text-muted-foreground">{formatPlayCount(viewer.playCount)}</div>
+        </div>
+        {viewer.lastWatchedAt && (
+          <div className="shrink-0 text-right" title={formatWatchedAt(viewer.lastWatchedAt)}>
+            <div className="text-[13px] font-medium text-foreground/85">{formatRelativeDate(viewer.lastWatchedAt)}</div>
+            <div className="hidden font-mono text-[11px] tabular-nums text-muted-foreground sm:block">Last played</div>
+          </div>
+        )}
+      </button>
+      <div
+        id={panelId}
+        inert={!open}
+        className={cn(
+          "grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none",
+          open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+        )}
+      >
+        <div className="min-h-0 overflow-hidden">
+          {mounted && (
+            // Indented under the viewer's name, past the chevron and avatar.
+            <div className="mb-2 ml-9 border-l border-white/6 pl-2 sm:ml-[4.25rem]">{children}</div>
+          )}
+        </div>
+      </div>
     </li>
   );
 }
 
 /**
- * Per-play watch history for a series, a single season, or a single episode —
- * who watched, when, and which episode.
+ * Watch history for a series, a single season, a single episode or one item,
+ * grouped by viewer: each media-server account (per server) with their play
+ * count and latest play, expanding into their own plays — device, completion
+ * and stream detail — a page at a time.
  *
- * Reads `/api/media/series/watch-history` (the stored `WatchHistory` table).
+ * Reads the stored `WatchHistory` table through `/api/media/series/watch-history`
+ * (series scopes) or `/api/media/[id]/plays` (an item): `view=users` for the
+ * viewers, `username` + `serverId` for one viewer's plays.
  * `MediaDetailContent`'s built-in history card answers a different question
- * (how many plays per user, fetched live from the server) and has no per-play
- * timestamps, so it can't stand in for this — which is why the episode page
- * swaps that card for this component (`variant="card"`) instead of showing
- * both.
+ * (plays per user, fetched live from the server, no per-play detail), which is
+ * why the detail pages pass this one in its place.
  *
- * Paged, not appended: one page is `PAGE_SIZE` plays under a shared
- * `PaginationControls` footer (first / prev / typed page number / next / last).
- * The card variant renders in a narrow detail-grid column and in the media
- * detail side panel, where an ever-growing list buries the cards beside it.
+ * A lone viewer starts expanded: there is nothing to choose between.
  */
 export function PlayHistory({
   mediaItemId,
@@ -836,221 +1094,251 @@ export function PlayHistory({
   singleItem = false,
   refreshKey = 0,
   variant = "section",
+  sectionHeading = false,
 }: PlayHistoryProps) {
-  const [rows, setRows] = useState<WatchHistoryRow[]>([]);
-  const [page, setPage] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const scope: PlayScope = { mediaItemId, seriesKey, parentTitle, seasonNumber, episodeNumber, serverId };
+  const [viewers, setViewers] = useState<Viewer[]>([]);
+  const [totalPlays, setTotalPlays] = useState(0);
+  const [viewerCount, setViewerCount] = useState(0);
+  const [viewerPage, setViewerPage] = useState(1);
   const [paging, setPaging] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-  // Every server seen so far in this scope, not just on the page on screen: a
-  // page whose five plays happen to share a server must not drop the server
-  // names the previous page showed. Cleared with the rest of the scope state.
-  const [seenServers, setSeenServers] = useState<string[]>([]);
-  // Guards against a stale slow response landing after the scope changed and
-  // overwriting the current series'/season's rows.
+  // Expanded viewers by key; `null` until the viewers first load, when a lone
+  // viewer is opened.
+  const [expanded, setExpanded] = useState<Set<string> | null>(null);
+  // Every viewer opened so far in this scope: their plays stay mounted (and
+  // loaded) after they are closed.
+  const [opened, setOpened] = useState<Set<string>>(() => new Set());
+  // The same, for the warm-up below: its hover timer can fire after a click
+  // has already opened the row (and its plays taken the warmed answer).
+  const openedRef = useRef<Set<string>>(new Set());
   const reqToken = useRef(0);
 
-  const fetchPage = useCallback(
-    async (target: number): Promise<WatchHistoryResponse> => {
-      // Two scopes, two endpoints. An item id is the narrower and more
-      // certain of the two, so it wins when both are somehow supplied.
-      let url: string;
-      if (mediaItemId) {
-        // The same URL `prefetchMediaDetail` starts, so a detail page's first
-        // page is taken from that request rather than asked for again — the
-        // one builder for this endpoint's paging parameters.
-        url = mediaPlaysUrl(mediaItemId, target, serverId ?? undefined);
-      } else {
-        const params = new URLSearchParams({
-          page: String(target),
-          limit: String(PAGE_SIZE),
-        });
-        if (serverId) params.set("serverId", serverId);
-        if (seriesKey) params.set("seriesKey", seriesKey);
-        else if (parentTitle) params.set("parentTitle", parentTitle);
-        if (seasonNumber != null) params.set("seasonNumber", String(seasonNumber));
-        if (episodeNumber != null) params.set("episodeNumber", String(episodeNumber));
-        url = `/api/media/series/watch-history?${params}`;
-      }
-
-      const res = await detailPrefetch.fetch<WatchHistoryResponse>(url);
-      if (!res.ok || !res.body) throw new Error("Failed to load watch history");
-      return res.body;
-    },
-    [mediaItemId, seriesKey, parentTitle, seasonNumber, episodeNumber, serverId],
-  );
-
-  const loadPage = useCallback(
-    async (target: number, token: number) => {
-      const apply = (data: WatchHistoryResponse, applied: number) => {
-        setRows(data.items);
-        setPage(applied);
-        // A page that lands after a failed one clears the error card, so a
-        // transient failure doesn't outlive the request that recovered from it.
-        setError(false);
-        setTotalCount(data.pagination.totalCount);
-        setSeenServers((prev) => {
-          const next = new Set(prev);
-          for (const row of data.items) next.add(row.server.id);
-          return next.size === prev.length ? prev : [...next];
-        });
-      };
-
-      try {
-        const data = await fetchPage(target);
-        if (token !== reqToken.current) return;
-
-        // The list shrank under us — plays purged, or a refresh landed on a
-        // shorter history — so this page no longer exists. Fall back to the
-        // first rather than stranding the user on an empty one.
-        if (data.items.length === 0 && target > 1) {
-          const first = await fetchPage(1);
-          if (token !== reqToken.current) return;
-          apply(first, 1);
-          return;
-        }
-
-        apply(data, target);
-      } catch {
-        if (token === reqToken.current) setError(true);
-      } finally {
-        if (token !== reqToken.current) return;
-        setLoading(false);
-        setPaging(false);
-      }
-    },
-    [fetchPage],
-  );
-
-  // Reset to the loading state when the scope changes, so a new series/season
-  // never shows the previous one's plays while its own request is in flight.
-  // (set-state-during-render is React 19's idiom for "reset state on prop change" —
-  // https://react.dev/learn/you-might-not-need-an-effect#adjusting-state-when-a-prop-changes)
   const scopeKey = `${mediaItemId ?? ""}|${seriesKey ?? parentTitle ?? ""}|${seasonNumber ?? ""}|${episodeNumber ?? ""}|${serverId ?? ""}`;
+  // A new scope starts over: never the previous series' viewers while its own
+  // request is in flight. (set-state-during-render is React 19's idiom for
+  // resetting state on a prop change.)
   const [prevScopeKey, setPrevScopeKey] = useState(scopeKey);
   if (prevScopeKey !== scopeKey) {
     setPrevScopeKey(scopeKey);
-    setRows([]);
-    setPage(1);
-    setTotalCount(0);
-    setSeenServers([]);
+    setViewers([]);
+    setTotalPlays(0);
+    setViewerCount(0);
+    setViewerPage(1);
+    setExpanded(null);
+    setOpened(new Set());
     setError(false);
     setLoading(true);
   }
 
-  useEffect(() => {
-    const token = ++reqToken.current;
-    void (async () => {
-      await loadPage(1, token);
-    })();
-  }, [loadPage, refreshKey]);
-
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
-
-  const goToPage = useCallback(
-    (target: number) => {
-      if (paging || target < 1 || target > totalPages) return;
-      setPaging(true);
-      void loadPage(target, reqToken.current);
+  const loadViewers = useCallback(
+    async (target: number, token: number) => {
+      const read = async (page: number) => {
+        const res = await detailPrefetch.fetch<ViewersResponse>(
+          playHistoryUrl({ mediaItemId, seriesKey, parentTitle, seasonNumber, episodeNumber, serverId }, { view: "users", page }),
+        );
+        if (!res.ok || !res.body) throw new Error("Failed to load watch history");
+        return res.body;
+      };
+      try {
+        let data = await read(target);
+        let applied = target;
+        if (token !== reqToken.current) return;
+        // The list shrank under us: fall back to the first page.
+        if (data.viewers.length === 0 && target > 1) {
+          data = await read(1);
+          applied = 1;
+          if (token !== reqToken.current) return;
+        }
+        const list = data.viewers;
+        setViewers(list);
+        setTotalPlays(data.totalPlays);
+        setViewerCount(data.pagination.totalCount);
+        setViewerPage(applied);
+        viewerPageRef.current = applied;
+        setError(false);
+        if (data.pagination.totalCount === 1) {
+          const only = viewerKey(list[0]);
+          openedRef.current.add(only);
+          setOpened((prev) => (prev.has(only) ? prev : new Set([...prev, only])));
+        }
+        setExpanded((prev) => prev ?? new Set(data.pagination.totalCount === 1 ? [viewerKey(list[0])] : []));
+      } catch {
+        if (token === reqToken.current) setError(true);
+      } finally {
+        if (token === reqToken.current) {
+          setLoading(false);
+          setPaging(false);
+        }
+      }
     },
-    [loadPage, paging, totalPages],
+    [mediaItemId, seriesKey, parentTitle, seasonNumber, episodeNumber, serverId],
   );
 
+  // The first page on a new scope; on `refreshKey` the page on screen, read
+  // again (a page that no longer exists falls back to the first).
+  const viewerPageRef = useRef(1);
+  const loadedScopeRef = useRef<string | null>(null);
+  useEffect(() => {
+    const token = ++reqToken.current;
+    const sameScope = loadedScopeRef.current === scopeKey;
+    const target = sameScope ? viewerPageRef.current : 1;
+    if (!sameScope) openedRef.current = new Set();
+    loadedScopeRef.current = scopeKey;
+    void (async () => {
+      await loadViewers(target, token);
+    })();
+  }, [loadViewers, refreshKey, scopeKey]);
+
+  const goToViewerPage = (target: number) => {
+    if (paging) return;
+    setPaging(true);
+    void loadViewers(target, ++reqToken.current);
+  };
+
+  // A viewer's first page, warmed when the pointer rests on their row or it is
+  // pressed or focused, so it is usually in before the row opens.
+  const warmViewer = useCallback(
+    (viewer: Viewer) => {
+      if (openedRef.current.has(viewerKey(viewer))) return;
+      detailPrefetch.prefetch(
+        playHistoryUrl(
+          { mediaItemId, seriesKey, parentTitle, seasonNumber, episodeNumber },
+          { view: "plays", page: 1, username: viewer.username, serverId: viewer.server.id },
+        ),
+      );
+    },
+    [mediaItemId, seriesKey, parentTitle, seasonNumber, episodeNumber],
+  );
+
+  const toggle = (key: string) => {
+    openedRef.current.add(key);
+    setOpened((prev) => (prev.has(key) ? prev : new Set([...prev, key])));
+    setExpanded((prev) => {
+      const next = new Set(prev ?? []);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
   const card = variant === "card";
-  // Only worth naming the server when the plays actually span more than one.
-  const multiServer = seenServers.length > 1;
+  // Only worth naming the server when the viewers span more than one.
+  const multiServer = new Set(viewers.map((v) => v.server.id)).size > 1;
 
   const body = loading ? (
-    <div className="space-y-2">
+    <div className="divide-y divide-white/5">
       {(card ? [0, 1] : [0, 1, 2]).map((i) => (
-        <div
-          key={i}
-          className="flex animate-pulse items-center justify-between rounded-lg bg-muted/50 px-3 py-2.5"
-        >
-          <div className="space-y-1.5">
-            <div className={card ? "h-3 w-20 rounded bg-muted-foreground/20" : "h-3 w-40 rounded bg-muted-foreground/20"} />
-            <div className={card ? "h-2 w-28 rounded bg-muted-foreground/10" : "h-2 w-24 rounded bg-muted-foreground/10"} />
+        <div key={i} className="flex animate-pulse items-center gap-3 px-3 py-3">
+          <div className="h-9 w-9 shrink-0 rounded-full bg-muted" />
+          <div className="flex-1 space-y-1.5">
+            <div className="h-3 w-24 rounded bg-muted-foreground/20" />
+            <div className="h-2 w-36 rounded bg-muted-foreground/10" />
           </div>
-          <div className={card ? "h-2.5 w-12 rounded bg-muted-foreground/10" : "h-2.5 w-20 rounded bg-muted-foreground/10"} />
+          <div className="h-2.5 w-14 rounded bg-muted-foreground/10" />
         </div>
       ))}
     </div>
   ) : error ? (
-    <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-white/5 bg-muted/30 px-3 py-6 text-center">
+    <div className="flex flex-col items-center justify-center gap-2 px-3 py-6 text-center">
       <History className="h-5 w-5 text-muted-foreground/50" />
       <p className="text-xs text-muted-foreground">Could not load watch history</p>
     </div>
-  ) : rows.length === 0 ? (
-    <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-white/5 bg-muted/30 px-3 py-6 text-center">
+  ) : viewers.length === 0 ? (
+    <div className="flex flex-col items-center justify-center gap-2 px-3 py-6 text-center">
       <History className="h-5 w-5 text-muted-foreground/50" />
       <p className="text-xs text-muted-foreground">No watch history yet</p>
     </div>
   ) : (
     <>
-      <ul
-        className={cn(
-          card ? "space-y-2" : "space-y-1.5",
-          // Dim rather than swap in a skeleton, so the rows don't jump while
-          // the next page lands.
-          paging && "opacity-60",
-        )}
-      >
-        {rows.map((row) => (
-          <PlayRow
-            key={row.id}
-            row={row}
-            currentEpisode={currentEpisode}
-            singleItem={singleItem}
+    {/* Rows fade up one after another when they arrive: on the first load
+        and, keyed by viewer, when another page replaces them. */}
+    <ul className={cn("divide-y divide-white/5 stagger-children", paging && "opacity-60")}>
+      {viewers.map((viewer) => {
+        const key = viewerKey(viewer);
+        return (
+          <ViewerRow
+            key={key}
+            viewer={viewer}
+            open={expanded?.has(key) ?? false}
+            mounted={opened.has(key)}
             multiServer={multiServer}
-            card={card}
-          />
-        ))}
-      </ul>
-
-      {totalCount > PAGE_SIZE && (
-        <PaginationControls
-          className="mt-3"
-          page={page}
-          totalCount={totalCount}
-          pageSize={PAGE_SIZE}
-          onPageChange={goToPage}
-          busy={paging}
-          compact={card}
-        />
-      )}
+            onToggle={() => toggle(key)}
+            onWarm={() => warmViewer(viewer)}
+          >
+            <ViewerPlays
+              scope={scope}
+              viewer={viewer}
+              currentEpisode={currentEpisode}
+              singleItem={singleItem}
+              refreshKey={refreshKey}
+              compact={card}
+            />
+          </ViewerRow>
+        );
+      })}
+    </ul>
+    {viewerCount > VIEWER_PAGE_SIZE && (
+      <PaginationControls
+        className="mt-1 pb-2"
+        page={viewerPage}
+        totalCount={viewerCount}
+        pageSize={VIEWER_PAGE_SIZE}
+        onPageChange={goToViewerPage}
+        busy={paging}
+        compact={card}
+      />
+    )}
     </>
   );
 
-  if (card) {
-    // Same shell and heading treatment as the other cards in the detail grid.
+  const count = !loading && totalPlays > 0 && (
+    <span className="font-mono text-xs tabular-nums text-muted-foreground">
+      {formatPlayCount(totalPlays)}
+      {viewerCount > 1 && ` · ${viewerCount} viewers`}
+    </span>
+  );
+  // The viewers sit in one card, divided by hairlines.
+  const shell = (children: React.ReactNode, header?: React.ReactNode) => (
+    <div className="rounded-xl border border-white/6 bg-card shadow-[var(--shadow-card)]">
+      {header}
+      <div className="p-2">{children}</div>
+    </div>
+  );
+
+  if (card && sectionHeading) {
     return (
-      <div className="rounded-xl border border-white/6 bg-card p-5 shadow-[var(--shadow-card)] space-y-3">
+      <section>
+        <div className="mb-3 flex items-baseline gap-2">
+          <h2 className="text-xl font-bold font-display">{heading}</h2>
+          {count}
+        </div>
+        {shell(body)}
+      </section>
+    );
+  }
+
+  if (card) {
+    return shell(
+      body,
+      <div className="flex items-center gap-1.5 px-5 pt-4">
         <h3 className="eyebrow flex items-center gap-1.5">
           <History className="h-3.5 w-3.5" />
           {heading}
-          {!loading && totalCount > 0 && (
-            <span className="text-xs font-normal normal-case">({formatPlayCount(totalCount)})</span>
-          )}
         </h3>
-        {body}
-      </div>
+        <span className="ml-auto">{count}</span>
+      </div>,
     );
   }
 
   return (
     <section className="mt-6">
       <div className="mb-3 flex items-center gap-2">
-        <h2 className="eyebrow">
-          {heading}
-        </h2>
-        {!loading && totalCount > 0 && (
-          <span className="font-mono text-xs tabular-nums text-muted-foreground">
-            {formatPlayCount(totalCount)}
-          </span>
-        )}
+        <h2 className="eyebrow">{heading}</h2>
+        {count}
       </div>
-      {body}
+      {shell(body)}
     </section>
   );
 }

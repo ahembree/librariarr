@@ -155,10 +155,12 @@ export async function fetchPlayHistory(options: {
   userId: string;
   mediaItemIds: string[];
   serverId?: string | null;
+  /** Only this media-server account's plays (exact match). */
+  username?: string | null;
   page: number;
   limit: number;
 }) {
-  const { userId, mediaItemIds, serverId, page, limit } = options;
+  const { userId, mediaItemIds, serverId, username, page, limit } = options;
 
   if (mediaItemIds.length === 0) {
     return { items: [], pagination: { page, limit, hasMore: false, totalCount: 0 } };
@@ -166,6 +168,7 @@ export async function fetchPlayHistory(options: {
 
   const where: Prisma.WatchHistoryWhereInput = {
     mediaItemId: { in: mediaItemIds },
+    ...(username != null ? { serverUsername: username } : {}),
     // Ownership guard: only history recorded on this user's servers.
     mediaServer: { userId, ...(serverId ? { id: serverId } : {}) },
   };
@@ -190,6 +193,96 @@ export async function fetchPlayHistory(options: {
     items: rows.map(serializePlayRow),
     pagination: { page, limit, hasMore, totalCount },
   };
+}
+
+/**
+ * The plays in scope grouped by viewer: one entry per media-server account on
+ * each server (the same name on two servers may be two people, so a viewer is
+ * the pair), with their play count and latest play — what the detail pages
+ * list before a viewer is expanded into their plays (`fetchPlayHistory` with
+ * `username` and `serverId`).
+ *
+ * Every play counts, partial ones included, as in the per-play list: this is
+ * display data, not the completed-play predicate's business.
+ */
+export async function fetchPlayHistoryViewers(options: {
+  userId: string;
+  mediaItemIds: string[];
+  serverId?: string | null;
+  page: number;
+  limit: number;
+}) {
+  const { userId, mediaItemIds, serverId, page, limit } = options;
+  if (mediaItemIds.length === 0) {
+    return { viewers: [], totalPlays: 0, pagination: { page, limit, hasMore: false, totalCount: 0 } };
+  }
+
+  const groups = await prisma.watchHistory.groupBy({
+    by: ["serverUsername", "mediaServerId"],
+    where: {
+      mediaItemId: { in: mediaItemIds },
+      // Ownership guard, as in fetchPlayHistory.
+      mediaServer: { userId, ...(serverId ? { id: serverId } : {}) },
+    },
+    _count: { _all: true },
+    _max: { watchedAt: true },
+  });
+
+  const servers = await prisma.mediaServer.findMany({
+    where: { id: { in: [...new Set(groups.map((g) => g.mediaServerId))] }, userId },
+    select: { id: true, name: true, type: true },
+  });
+  const serverById = new Map(servers.map((s) => [s.id, s]));
+
+  const viewers = groups
+    .filter((g) => serverById.has(g.mediaServerId))
+    .map((g) => ({
+      username: g.serverUsername,
+      server: serverById.get(g.mediaServerId)!,
+      playCount: g._count._all,
+      lastWatchedAt: g._max.watchedAt?.toISOString() ?? null,
+    }))
+    // Most recent viewer first; a viewer with no dated play last; then by
+    // name and server so the order is total.
+    .sort(
+      (a, b) =>
+        (b.lastWatchedAt ?? "").localeCompare(a.lastWatchedAt ?? "") ||
+        a.username.localeCompare(b.username) ||
+        a.server.id.localeCompare(b.server.id),
+    );
+
+  // Paged like the plays: a server shared with many accounts can have a long
+  // list of viewers for a popular show. `totalCount` counts viewers;
+  // `totalPlays` the plays across all of them.
+  const start = clampSkip((page - 1) * limit);
+  return {
+    viewers: viewers.slice(start, start + limit),
+    totalPlays: viewers.reduce((sum, v) => sum + v.playCount, 0),
+    pagination: { page, limit, hasMore: start + limit < viewers.length, totalCount: viewers.length },
+  };
+}
+
+/** The longest `username` a play list accepts — far past any media-server account name. */
+export const MAX_PLAY_HISTORY_USERNAME_LENGTH = 256;
+
+/**
+ * Parse and clamp the shared query params: `page`, `limit`, `serverId`,
+ * `username` (one viewer's plays; may be empty) and `view` (`users` for the
+ * viewers instead of the plays, paged by the same `page`/`limit`). `error` is set, a message for a 400, when one of them
+ * cannot be answered.
+ */
+export function parsePlayHistoryQuery(searchParams: URLSearchParams) {
+  const paging = parsePlayHistoryPaging(searchParams);
+  const username = searchParams.get("username");
+  const view = searchParams.get("view") ?? "plays";
+  let error: string | null = null;
+  if (view !== "plays" && view !== "users") error = "view must be plays or users";
+  // An empty name is a real value: a play can be stored under one, and its
+  // viewer must still expand into their plays.
+  else if (username != null && username.length > MAX_PLAY_HISTORY_USERNAME_LENGTH) {
+    error = `username must be at most ${MAX_PLAY_HISTORY_USERNAME_LENGTH} characters`;
+  }
+  return { ...paging, username, view: view as "plays" | "users", error };
 }
 
 /** Parse and clamp the shared `page`/`limit`/`serverId` query params. */

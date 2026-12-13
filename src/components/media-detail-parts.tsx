@@ -73,7 +73,7 @@ export function GenreChips({ genres }: { genres: readonly string[] }) {
   return (
     <>
       {genres.map((genre) => (
-        <ColorChip key={genre} className="bg-white/10 text-white/80 border-white/20">
+        <ColorChip key={genre} className="border-white/10 bg-white/6 px-2 py-1 text-foreground/80">
           {genre}
         </ColorChip>
       ))}
