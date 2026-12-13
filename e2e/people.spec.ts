@@ -39,6 +39,26 @@ test.describe("people", () => {
     await expect(page.getByText("as Regular")).toBeVisible();
   });
 
+  test("the table view lists the same titles with how the person is credited, and is remembered", async ({ page }) => {
+    await page.goto(`/library/person/${S.actor.id}`);
+    await page.getByRole("button", { name: "Table view" }).click();
+
+    await expect(page.getByRole("columnheader", { name: "Credit" })).toBeVisible();
+    const row = page.getByRole("row").filter({ hasText: S.movies[0].title });
+    await expect(row).toContainText("as Lead");
+    await expect(page.getByRole("row").filter({ hasText: S.movies[1].title })).toHaveCount(0);
+
+    // The series tab opens in the view chosen, and so does the page next time.
+    await page.getByRole("button", { name: /^Series/ }).click();
+    await expect(page.getByRole("row").filter({ hasText: S.showTitle })).toContainText("as Regular");
+    await page.reload();
+    await expect(page.getByRole("columnheader", { name: "Credit" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Card view" }).click();
+    await expect(page.getByRole("columnheader", { name: "Credit" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: new RegExp(S.showTitle) })).toBeVisible();
+  });
+
   test("a person with a namesake links to them, and each keeps their own titles", async ({ page }) => {
     await page.goto(`/library/person/${S.actor.id}`);
     await expect(page.getByText("Others with this name")).toBeVisible();

@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Calendar, Clapperboard, Film, HardDrive, Layers, List, PenLine, Tv, UserRound, UserRoundSearch } from "lucide-react";
+import { ArrowLeft, Calendar, Clapperboard, Film, HardDrive, Layers, LayoutGrid, List, PenLine, TableProperties, Tv, UserRound, UserRoundSearch } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
@@ -13,16 +13,20 @@ import { MediaCard, MediaCardPlaceholder } from "@/components/media-card";
 import { MediaHoverPopover, hoverDataFromListItem, hoverDataFromSeriesGroup, hoverSummaryUrl } from "@/components/media-hover-popover";
 import { MetadataLine, MetadataItem } from "@/components/metadata-line";
 import { MediaGridSkeleton } from "@/components/skeletons";
+import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { QualityChips } from "@/components/quality-chips";
 import { VirtualCardGrid, type GridCardContext } from "@/components/virtual-card-grid";
 import { useChipColors } from "@/components/chip-color-provider";
 import { qualityChips, qualitySegments } from "@/lib/media/quality-chips";
-import { formatFileSize } from "@/lib/format";
+import { formatDate, formatDuration, formatFileSize } from "@/lib/format";
 import { selectListItems } from "@/lib/media/paged-list";
 import { useApiResource } from "@/hooks/use-api-resource";
 import { useCardSize } from "@/hooks/use-card-size";
 import { useCardDisplay } from "@/hooks/use-card-display";
 import { useHashTab } from "@/hooks/use-hash-tab";
+import { useLocalStorage } from "@/hooks/use-local-storage";
 import { useLibraryList } from "@/hooks/use-library-list";
+import type { LibraryViewMode } from "@/hooks/use-library-list-state";
 import { useScrollRestoration } from "@/hooks/use-scroll-restoration";
 import { useServers } from "@/hooks/use-servers";
 import { useVirtualPosterGrid, POSTER_ASPECT } from "@/hooks/use-virtual-poster-grid";
@@ -75,6 +79,57 @@ const movieKey = (movie: PersonMovie) => movie.id;
 const seriesKeyOf = (s: PersonSeries) => s.seriesKey ?? s.parentTitle;
 const POSTER_PLACEHOLDER = <MediaCardPlaceholder aspectRatio="poster" />;
 
+type SortOrder = "asc" | "desc";
+
+const muted = "text-muted-foreground";
+
+/** How the person is credited on the row's title: "as Lead", "Director", "Guest · 3 ep". */
+function creditText(credit: TitleCredit[] | undefined): string {
+  return credit && credit.length > 0 ? formatTitleCredits(credit) : "-";
+}
+
+// Module-level: built inline, the columns would be new on every render. Each
+// sortable column's id is a sort its route answers: the table shows the
+// server's order, since the page holds only the pages read.
+const MOVIE_TABLE_COLUMNS: DataTableColumn<PersonMovie>[] = [
+  { id: "title", header: "Title", defaultWidth: 260, accessor: (m) => <span className="font-medium">{m.title}</span>, sortValue: (m) => m.title, className: "max-w-[320px] truncate" },
+  { id: "credit", header: "Credit", defaultWidth: 200, accessor: (m) => creditText(m.credit), className: `max-w-[260px] truncate ${muted}` },
+  { id: "year", header: "Year", defaultWidth: 80, accessor: (m) => m.year ?? "-", sortValue: (m) => m.year ?? 0, className: muted },
+  { id: "duration", header: "Duration", defaultWidth: 100, accessor: (m) => formatDuration(m.duration) || "-", sortValue: (m) => m.duration ?? 0, className: muted },
+  { id: "fileSize", header: "Size", defaultWidth: 100, accessor: (m) => formatFileSize(m.fileSize) || "-", sortValue: (m) => Number(m.fileSize ?? 0), className: muted },
+  { id: "quality", header: "Quality", defaultWidth: 200, accessor: (m) => <QualityChips chips={qualityChips(m, "video")} /> },
+  { id: "lastPlayedAt", header: "Last Played", defaultWidth: 120, accessor: (m) => formatDate(m.lastPlayedAt, "Never"), sortValue: (m) => (m.lastPlayedAt ? new Date(m.lastPlayedAt).getTime() : 0), className: muted },
+  { id: "addedAt", header: "Added", defaultWidth: 100, accessor: (m) => formatDate(m.addedAt), sortValue: (m) => (m.addedAt ? new Date(m.addedAt).getTime() : 0), className: muted },
+];
+
+const SERIES_TABLE_COLUMNS: DataTableColumn<PersonSeries>[] = [
+  { id: "parentTitle", header: "Title", defaultWidth: 260, accessor: (s) => <span className="font-medium">{s.parentTitle}</span>, sortValue: (s) => s.parentTitle, className: "max-w-[320px] truncate" },
+  { id: "credit", header: "Credit", defaultWidth: 200, accessor: (s) => creditText(s.credit), className: `max-w-[260px] truncate ${muted}` },
+  { id: "seasonCount", header: "Seasons", defaultWidth: 90, accessor: (s) => s.seasonCount, sortValue: (s) => s.seasonCount, className: muted },
+  { id: "episodeCount", header: "Episodes", defaultWidth: 90, accessor: (s) => s.episodeCount, sortValue: (s) => s.episodeCount, className: muted },
+  { id: "totalSize", header: "Size", defaultWidth: 100, accessor: (s) => formatFileSize(s.totalSize), sortValue: (s) => Number(s.totalSize), className: muted },
+  { id: "quality", header: "Quality", defaultWidth: 200, accessor: (s) => <QualityChips chips={qualityChips({ qualityCounts: s.qualityCounts }, "video")} /> },
+  { id: "lastPlayed", header: "Last Watched", defaultWidth: 120, accessor: (s) => formatDate(s.lastPlayed, "Never"), sortValue: (s) => (s.lastPlayed ? new Date(s.lastPlayed).getTime() : 0), className: muted },
+  { id: "addedAt", header: "Added", defaultWidth: 100, accessor: (s) => formatDate(s.addedAt), sortValue: (s) => (s.addedAt ? new Date(s.addedAt).getTime() : 0), className: muted },
+];
+
+// The table's popover carries the poster as its hero, since a row shows none;
+// the card's passes the same fields.
+function movieTableHover(movie: PersonMovie) {
+  return <MediaHoverPopover summaryUrl={hoverSummaryUrl(movie.id)} imageUrl={`/api/media/${movie.id}/image`} data={hoverDataFromListItem(movie)} />;
+}
+function seriesTableHover(s: PersonSeries) {
+  return <MediaHoverPopover imageUrl={`/api/media/${s.mediaItemId}/image?type=parent`} data={hoverDataFromSeriesGroup(s)} />;
+}
+
+interface PersonListProps {
+  personId: string;
+  role: CreditKind | null;
+  serverId: string;
+  multiServer: boolean;
+  viewMode: LibraryViewMode;
+}
+
 const KIND_ICONS: Record<CreditKind, typeof UserRound> = { ACTOR: UserRound, DIRECTOR: Clapperboard, WRITER: PenLine };
 
 /** How the person is credited on the card's title, as its first line. */
@@ -103,21 +158,43 @@ function Segment({ active, onClick, disabled, children }: { active: boolean; onC
   );
 }
 
-function listParamsFor(personId: string, role: CreditKind | null, serverId: string, sort: Record<string, string>) {
-  const params = new URLSearchParams({ personId, ...sort });
+/** One side of the card/table switch, drawn as the library toolbar draws its own. */
+function ViewButton({ active, onClick, label, children }: { active: boolean; onClick: () => void; label: string; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className={cn(
+        "rounded-md p-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        active ? "bg-brand-dim text-brand-bright" : "text-muted-foreground hover:bg-surface-2 hover:text-foreground",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+function listParamsFor(personId: string, role: CreditKind | null, serverId: string, sort: { sortBy: string; sortOrder: SortOrder }) {
+  const params = new URLSearchParams({ personId, sortBy: sort.sortBy, sortOrder: sort.sortOrder });
   if (role) params.set("creditKind", role);
   if (serverId !== "all") params.set("serverId", serverId);
   return params;
 }
 
-function PersonMovies({ personId, role, serverId, multiServer }: { personId: string; role: CreditKind | null; serverId: string; multiServer: boolean }) {
+function PersonMovies({ personId, role, serverId, multiServer, viewMode }: PersonListProps) {
+  const router = useRouter();
   const { columns } = useCardSize();
+  // A filmography: newest first, until a table header asks otherwise.
+  const [sort, setSort] = useState<{ sortBy: string; sortOrder: SortOrder }>({ sortBy: "year", sortOrder: "desc" });
+  const onSortChange = useCallback((sortBy: string, sortOrder: SortOrder) => setSort({ sortBy, sortOrder }), []);
   const { getHex } = useChipColors();
   const { show, showServers } = useCardDisplay("MOVIE");
-  // A filmography: newest first.
   const { items, loading, requestRange } = useLibraryList({
     url: "/api/media/movies",
-    params: listParamsFor(personId, role, serverId, { sortBy: "year", sortOrder: "desc" }),
+    params: listParamsFor(personId, role, serverId, sort),
     select: selectListItems<PersonMovie>,
     syncScope: { types: "MOVIE", serverId },
     debounceMs: 0,
@@ -128,7 +205,8 @@ function PersonMovies({ personId, role, serverId, multiServer }: { personId: str
     aspect: POSTER_ASPECT,
     contentHeight: LIBRARY_CARD_CONTENT_HEIGHT,
     scrollElement: "main",
-    layoutKey: `movies:${loading}`,
+    // The grid remounts behind the skeleton and on a view switch.
+    layoutKey: `movies:${viewMode}:${loading}`,
   });
   const { markChildNavigation } = useScrollRestoration(`/library/person/${personId}#movies`, !loading && items.length > 0, undefined, undefined, {
     getFirstVisibleIndex: grid.getFirstVisibleIndex,
@@ -160,8 +238,32 @@ function PersonMovies({ personId, role, serverId, multiServer }: { personId: str
     [show, getHex, serverChips, markChildNavigation],
   );
 
+  const openMovie = useCallback(
+    (movie: PersonMovie) => {
+      markChildNavigation();
+      router.push(`/library/movies/${movie.id}`);
+    },
+    [markChildNavigation, router],
+  );
+
   if (loading) return <MediaGridSkeleton />;
   if (items.length === 0) return <EmptyState icon={Film} title="No movies found." />;
+  if (viewMode === "table") {
+    return (
+      <DataTable<PersonMovie>
+        columns={MOVIE_TABLE_COLUMNS}
+        data={items}
+        keyExtractor={movieKey}
+        defaultSortId={sort.sortBy}
+        defaultSortOrder={sort.sortOrder}
+        onSortChange={onSortChange}
+        resizeStorageKey="dt-widths-person-movies"
+        onRowClick={openMovie}
+        renderHoverContent={movieTableHover}
+        onVisibleRange={requestRange}
+      />
+    );
+  }
   return (
     <VirtualCardGrid
       grid={grid}
@@ -174,13 +276,16 @@ function PersonMovies({ personId, role, serverId, multiServer }: { personId: str
   );
 }
 
-function PersonShows({ personId, role, serverId, multiServer }: { personId: string; role: CreditKind | null; serverId: string; multiServer: boolean }) {
+function PersonShows({ personId, role, serverId, multiServer, viewMode }: PersonListProps) {
+  const router = useRouter();
   const { columns } = useCardSize();
+  const [sort, setSort] = useState<{ sortBy: string; sortOrder: SortOrder }>({ sortBy: "parentTitle", sortOrder: "asc" });
+  const onSortChange = useCallback((sortBy: string, sortOrder: SortOrder) => setSort({ sortBy, sortOrder }), []);
   const { getHex } = useChipColors();
   const { show, showServers } = useCardDisplay("SERIES");
   const { items, loading, requestRange } = useLibraryList({
     url: "/api/media/series/grouped",
-    params: listParamsFor(personId, role, serverId, { sortBy: "parentTitle", sortOrder: "asc" }),
+    params: listParamsFor(personId, role, serverId, sort),
     select: selectSeries,
     syncScope: { types: "SERIES", serverId },
     debounceMs: 0,
@@ -191,7 +296,7 @@ function PersonShows({ personId, role, serverId, multiServer }: { personId: stri
     aspect: POSTER_ASPECT,
     contentHeight: LIBRARY_CARD_CONTENT_HEIGHT,
     scrollElement: "main",
-    layoutKey: `series:${loading}`,
+    layoutKey: `series:${viewMode}:${loading}`,
   });
   const { markChildNavigation } = useScrollRestoration(`/library/person/${personId}#series`, !loading && items.length > 0, undefined, undefined, {
     getFirstVisibleIndex: grid.getFirstVisibleIndex,
@@ -229,8 +334,32 @@ function PersonShows({ personId, role, serverId, multiServer }: { personId: stri
     [show, getHex, serverChips, markChildNavigation],
   );
 
+  const openShow = useCallback(
+    (s: PersonSeries) => {
+      markChildNavigation();
+      router.push(`/library/series/show/${s.mediaItemId}`);
+    },
+    [markChildNavigation, router],
+  );
+
   if (loading) return <MediaGridSkeleton />;
   if (items.length === 0) return <EmptyState icon={Tv} title="No series found." />;
+  if (viewMode === "table") {
+    return (
+      <DataTable<PersonSeries>
+        columns={SERIES_TABLE_COLUMNS}
+        data={items}
+        keyExtractor={seriesKeyOf}
+        defaultSortId={sort.sortBy}
+        defaultSortOrder={sort.sortOrder}
+        onSortChange={onSortChange}
+        resizeStorageKey="dt-widths-person-series"
+        onRowClick={openShow}
+        renderHoverContent={seriesTableHover}
+        onVisibleRange={requestRange}
+      />
+    );
+  }
   return (
     <VirtualCardGrid
       grid={grid}
@@ -256,6 +385,9 @@ function PersonView({ id }: { id: string }) {
   const requestedRole = searchParams.get("role");
   const [role, setRole] = useState<CreditKind | null>(isCreditKind(requestedRole) ? requestedRole : null);
   const [hashTab, setTab] = useHashTab<Tab>(TABS, "movies");
+  // Cards or a table, remembered as the library pages remember theirs.
+  const [storedViewMode, setViewMode] = useLocalStorage<LibraryViewMode>("person-view-mode", "cards");
+  const viewMode: LibraryViewMode = storedViewMode === "table" ? "table" : "cards";
 
   const goBack = useCallback(() => {
     // A page opened directly has nowhere to go back to.
@@ -350,6 +482,14 @@ function PersonView({ id }: { id: string }) {
             <span className="font-mono text-[11px] tabular-nums opacity-70">{counts.series.toLocaleString()}</span>
           </Segment>
         </div>
+        <div role="group" aria-label="View" className="flex h-9 items-center gap-1 rounded-lg border p-1">
+          <ViewButton active={viewMode === "cards"} onClick={() => setViewMode("cards")} label="Card view">
+            <LayoutGrid className="h-4 w-4" />
+          </ViewButton>
+          <ViewButton active={viewMode === "table"} onClick={() => setViewMode("table")} label="Table view">
+            <TableProperties className="h-4 w-4" />
+          </ViewButton>
+        </div>
         {roles.length > 1 && (
           <div role="group" aria-label="Credit" className="inline-flex h-9 max-w-full items-center gap-1 overflow-x-auto rounded-lg border p-1">
             <Segment active={activeRole === null} onClick={() => setRole(null)}>All</Segment>
@@ -361,9 +501,9 @@ function PersonView({ id }: { id: string }) {
       </div>
 
       {tab === "movies" ? (
-        <PersonMovies personId={person.id} role={activeRole} serverId={selectedServerId} multiServer={multiServer} />
+        <PersonMovies personId={person.id} role={activeRole} serverId={selectedServerId} multiServer={multiServer} viewMode={viewMode} />
       ) : (
-        <PersonShows personId={person.id} role={activeRole} serverId={selectedServerId} multiServer={multiServer} />
+        <PersonShows personId={person.id} role={activeRole} serverId={selectedServerId} multiServer={multiServer} viewMode={viewMode} />
       )}
     </div>
   );
