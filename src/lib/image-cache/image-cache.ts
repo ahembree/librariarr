@@ -1,7 +1,7 @@
 import fs from "fs/promises";
 import { createReadStream } from "fs";
 import path from "path";
-import { createHash } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import sharp from "sharp";
 import { logger } from "@/lib/logger";
 import { ALL_CACHE_WIDTHS, CACHE_WIDTH_DEFAULT } from "@/lib/image-url";
@@ -97,9 +97,24 @@ async function readStatsFile(): Promise<{ fileCount: number; totalSize: number }
   }
 }
 
+/**
+ * Write the stats atomically: to a temporary file beside it, then renamed over
+ * it. `fs.writeFile` truncates first, so a reader landing mid-write saw an
+ * empty file, `readStatsFile` read that as zero, and the next update saved the
+ * zero. The temporary name starts with `_stats.json` so `clearImageCache`
+ * leaves an in-flight one alone; the scan counts only `.webp` files.
+ */
 async function writeStatsFile(s: { fileCount: number; totalSize: number }): Promise<void> {
   await ensureCacheDir();
-  await fs.writeFile(STATS_FILE, JSON.stringify(s));
+  // A random suffix, not a counter: module state here would be one per bundle.
+  const tmp = `${STATS_FILE}.${randomUUID()}.tmp`;
+  try {
+    await fs.writeFile(tmp, JSON.stringify(s));
+    await fs.rename(tmp, STATS_FILE);
+  } catch (error) {
+    await fs.rm(tmp, { force: true }).catch(() => {});
+    throw error;
+  }
 }
 
 /** Fire-and-forget stats update, serialized via lock to prevent races. */
@@ -394,7 +409,8 @@ export async function clearImageCache(): Promise<void> {
     const entries = await fs.readdir(/* turbopackIgnore: true */ IMAGE_CACHE_DIR);
     await Promise.all(
       entries
-        .filter((entry) => entry !== "_stats.json")
+        // The stats file, and a stats write's temporary file in flight.
+        .filter((entry) => !entry.startsWith("_stats.json"))
         .map((entry) =>
           fs.rm(path.join(/* turbopackIgnore: true */ IMAGE_CACHE_DIR, entry), { recursive: true, force: true }),
         ),

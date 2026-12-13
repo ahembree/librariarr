@@ -181,6 +181,13 @@ describe("clearImageCache", () => {
     expect(statsOnDisk()).toEqual({ fileCount: 0, totalSize: 0 });
   });
 
+  it("leaves a stats write's temporary file in flight alone", async () => {
+    const inFlight = path.join(cacheDir, "_stats.json.123.1.tmp");
+    writeFileSync(inFlight, "{}");
+    await ic.clearImageCache();
+    expect(existsSync(inFlight)).toBe(true);
+  });
+
   it("logs and rethrows when the cache directory cannot be read", async () => {
     rmSync(cacheDir, { recursive: true, force: true });
     await expect(ic.clearImageCache()).rejects.toThrow(/ENOENT/);
@@ -312,5 +319,42 @@ describe("pruneImageCache", () => {
     expect(await ic.pruneImageCache()).toEqual({ removed: 0 });
     // Not reconciled: nothing was removed.
     expect(statsOnDisk()).toEqual({ fileCount: 42, totalSize: 42 });
+  });
+});
+
+describe("stats file", () => {
+  // A stats update used to truncate the file and then write it, so a reader
+  // landing in between read an empty file (and the cache's own reader took it
+  // for zero). Every read during a burst of updates must see whole JSON.
+  it("is replaced whole on every update, never seen half-written, and leaves no temporary file", async () => {
+    let reads = 0;
+    let torn = 0;
+    let done = false;
+    const poll = (async () => {
+      while (!done) {
+        const fp = path.join(cacheDir, "_stats.json");
+        if (existsSync(fp)) {
+          reads++;
+          try {
+            JSON.parse(readFileSync(fp, "utf-8"));
+          } catch {
+            torn++;
+          }
+        }
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    })();
+
+    for (let i = 0; i < 25; i++) {
+      await ic.cacheImage(LIB, `/library/metadata/${i}/thumb`, async () => ({ data: await png(), contentType: "image/png" }));
+    }
+    await vi.waitFor(() => expect(statsOnDisk()?.fileCount).toBe(25));
+    done = true;
+    await poll;
+
+    expect(reads).toBeGreaterThan(0);
+    expect(torn).toBe(0);
+    const { readdirSync } = await import("node:fs");
+    expect(readdirSync(cacheDir).filter((name) => name.endsWith(".tmp"))).toEqual([]);
   });
 });
