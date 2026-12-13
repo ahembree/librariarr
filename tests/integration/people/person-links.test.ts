@@ -144,6 +144,22 @@ describe("recomputePersonLinks", () => {
     expect(await recomputePersonLinks()).toEqual({ merged: 0 });
   });
 
+  it("does not treat a show key made from a rating key as a title in common", async () => {
+    const w = await world();
+    const plexShows = (await createTestLibrary(w.plexId, { type: "SERIES" })).id;
+    const jellyfinShows = (await createTestLibrary(w.jellyfinId, { type: "SERIES" })).id;
+    const a = await createTestPersonSource("Alex Example", { key: `plextag:${w.plexId}:7`, mediaServerId: w.plexId });
+    const b = await jfSource(w, "Alex Example", "p1");
+    // Two unrelated shows with neither an id nor a title, that happen to share a rating key.
+    await createTestSeriesCredit(plexShows, { showRatingKey: "123", seriesKey: "show:123" }, a);
+    await createTestSeriesCredit(jellyfinShows, { showRatingKey: "123", seriesKey: "show:123" }, b);
+    await createTestCredit((await createTestMediaItem(plexShows, { type: "SERIES", parentTitle: "", seriesKey: "show:123" })).id, a);
+    await createTestCredit((await createTestMediaItem(jellyfinShows, { type: "SERIES", parentTitle: "", seriesKey: "show:123" })).id, b);
+
+    expect(await recomputePersonLinks()).toEqual({ merged: 0 });
+    expect(await personOf(a.id)).not.toBe(await personOf(b.id));
+  });
+
   it("never joins two Plex people by name, even in the same movie", async () => {
     const w = await world();
     const a = await plexSource("Alex Example", "one");

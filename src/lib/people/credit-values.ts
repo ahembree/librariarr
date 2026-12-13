@@ -170,17 +170,34 @@ export async function attachCreditKeys<T extends object>(rows: T[], groups: Cond
   // Stored facts about every candidate: what it is, and whether it was read.
   const facts = await loadRowFacts(ids);
 
-  // library::seriesKey → keys, for every show with a stored cast.
+  // library::seriesKey → keys, for each candidate's show with a stored cast.
   const showKeys = new Map<string, Set<string>>();
+  const wantedShows = new Map<string, { libraryId: string; seriesKey: string }>();
   if (usesSeriesCast) {
-    const stored = await prisma.$queryRawUnsafe<Array<{ libraryId: string; seriesKey: string; hasCast: boolean }>>(
-      `SELECT sc."libraryId", sc."seriesKey",
-              BOOL_OR(EXISTS (SELECT 1 FROM "SeriesCredit" c WHERE c."seriesCastId" = sc."id" AND c."kind" = 'ACTOR')) AS "hasCast"
-         FROM "SeriesCast" sc
-        GROUP BY sc."libraryId", sc."seriesKey"`,
-    );
-    for (const show of stored) {
-      showKeys.set(showKey(show.libraryId, show.seriesKey), new Set(show.hasCast ? [ANY_CREDIT] : []));
+    for (const fact of facts.values()) {
+      if (fact.type === "SERIES" && fact.seriesKey) {
+        wantedShows.set(showKey(fact.libraryId, fact.seriesKey), { libraryId: fact.libraryId, seriesKey: fact.seriesKey });
+      }
+    }
+  }
+  if (wantedShows.size > 0) {
+    // Only the candidates' shows, a slice at a time, joined to their cast:
+    // a per-row subquery over every stored show would cost a whole-table scan
+    // (and Postgres' JIT) to test one episode.
+    const wanted = [...wantedShows.values()];
+    for (let i = 0; i < wanted.length; i += FACTS_CHUNK) {
+      const slice = wanted.slice(i, i + FACTS_CHUNK);
+      const stored = await prisma.$queryRawUnsafe<Array<{ libraryId: string; seriesKey: string; hasCast: boolean }>>(
+        `SELECT sc."libraryId", sc."seriesKey", BOOL_OR(c."seriesCastId" IS NOT NULL) AS "hasCast"
+           FROM unnest($1::text[], $2::text[]) AS w("libraryId","seriesKey")
+           JOIN "SeriesCast" sc ON sc."libraryId" = w."libraryId" AND sc."seriesKey" = w."seriesKey"
+           LEFT JOIN "SeriesCredit" c ON c."seriesCastId" = sc."id" AND c."kind" = 'ACTOR'
+          GROUP BY sc."libraryId", sc."seriesKey"`,
+        slice.map((show) => show.libraryId), slice.map((show) => show.seriesKey),
+      );
+      for (const show of stored) {
+        showKeys.set(showKey(show.libraryId, show.seriesKey), new Set(show.hasCast ? [ANY_CREDIT] : []));
+      }
     }
     if (personIds.length > 0) {
       const casts = await prisma.$queryRawUnsafe<Array<{ libraryId: string; seriesKey: string; personId: string }>>(

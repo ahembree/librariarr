@@ -9,11 +9,31 @@ import { jellyfinPersonIdOf } from "./person-key";
  * from the person items, are what joins them (`recomputePersonLinks`).
  *
  * Each person is asked for once (`externalIdsCheckedAt`), a batch per request.
- * A failed batch is left unasked, for the next sync. So is a batch whose
- * answer names none of the people asked for: a server that does not answer
- * this lookup with person items looks the same as people with no ids, and
- * marking them checked would leave them unlinked for good.
+ * A failed batch is left unasked, for the next sync.
+ *
+ * A batch whose answer names none of the people asked for is ambiguous: a
+ * server that does not answer this lookup with person items looks the same
+ * as people the server no longer has. It is held back until another batch of
+ * the run is answered — proof the lookup works, so the held people are marked
+ * as asked — and left unasked when none is, so nobody stays unlinked for good.
  */
+
+/** Unanswered batches in a row, none answered, before the lookup is taken not to work. */
+const UNANSWERED_BATCHES_BEFORE_GIVING_UP = 3;
+
+async function markChecked(
+  rows: ReadonlyArray<{ id: string }>,
+  idsOf: (row: { id: string }) => { tmdbId?: string; imdbId?: string } | undefined,
+): Promise<void> {
+  if (rows.length === 0) return;
+  await prisma.$executeRawUnsafe(
+    `UPDATE "PersonSource" ps
+        SET "tmdbId" = NULLIF(u."tmdbId", ''), "imdbId" = NULLIF(u."imdbId", ''), "externalIdsCheckedAt" = $4
+       FROM unnest($1::text[], $2::text[], $3::text[]) AS u("id","tmdbId","imdbId")
+      WHERE ps."id" = u."id"`,
+    rows.map((row) => row.id), rows.map((row) => cleanId(idsOf(row)?.tmdbId)), rows.map((row) => cleanId(idsOf(row)?.imdbId)), new Date(),
+  );
+}
 
 /** People asked for per request. */
 export const PERSON_EXTERNAL_ID_BATCH = 100;
@@ -38,6 +58,9 @@ export async function fillPersonExternalIds(
   );
   let checked = 0;
   let failed = 0;
+  // Whether any batch of this run named someone asked for.
+  let answered = false;
+  let unanswered: Array<{ id: string }> = [];
   for (let i = 0; i < pending.length; i += PERSON_EXTERNAL_ID_BATCH) {
     const batch = pending.slice(i, i + PERSON_EXTERNAL_ID_BATCH);
     const personIdOf = new Map<string, string>();
@@ -55,22 +78,24 @@ export async function fillPersonExternalIds(
       if (failed >= PERSON_EXTERNAL_ID_BATCH * 3 && checked === 0) break;
       continue;
     }
-    if (personIdOf.size > 0 && ![...personIdOf.values()].some((personId) => found.has(personId))) {
-      failed += pending.length - i;
-      logger.debug("Sync", "A lookup of people's external ids named none of the people asked for");
-      break;
+    const namesSomeone = [...personIdOf.values()].some((personId) => found.has(personId));
+    if (!namesSomeone && !answered) {
+      unanswered.push(...batch);
+      if (unanswered.length >= PERSON_EXTERNAL_ID_BATCH * UNANSWERED_BATCHES_BEFORE_GIVING_UP) {
+        logger.debug("Sync", "Lookups of people's external ids named none of the people asked for");
+        break;
+      }
+      continue;
     }
-    const ids = batch.map((row) => row.id);
-    const idsOf = (row: { id: string }) => found.get(personIdOf.get(row.id) ?? "");
-    await prisma.$executeRawUnsafe(
-      `UPDATE "PersonSource" ps
-          SET "tmdbId" = NULLIF(u."tmdbId", ''), "imdbId" = NULLIF(u."imdbId", ''), "externalIdsCheckedAt" = $4
-         FROM unnest($1::text[], $2::text[], $3::text[]) AS u("id","tmdbId","imdbId")
-        WHERE ps."id" = u."id"`,
-      ids, batch.map((row) => cleanId(idsOf(row)?.tmdbId)), batch.map((row) => cleanId(idsOf(row)?.imdbId)), new Date(),
-    );
+    answered = true;
+    // The lookup works, so the people an earlier batch did not name have no item.
+    await markChecked(unanswered, () => undefined);
+    checked += unanswered.length;
+    unanswered = [];
+    await markChecked(batch, (row) => found.get(personIdOf.get(row.id) ?? ""));
     checked += batch.length;
   }
+  failed += unanswered.length;
   if (failed > 0) {
     logger.warn("Sync", `People: the external ids of ${failed} person(s) could not be read; retried next sync`);
   }

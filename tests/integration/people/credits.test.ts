@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
 import { cleanDatabase, disconnectTestDb, getTestPrisma } from "../../setup/test-db";
-import { createTestUser, createTestServer, createTestLibrary, createTestMediaItem } from "../../setup/test-helpers";
+import { createTestUser, createTestServer, createTestLibrary, createTestMediaItem, createTestPersonSource } from "../../setup/test-helpers";
 
 vi.mock("@/lib/db", async () => {
   const { getTestPrisma } = await import("../../setup/test-db");
@@ -342,6 +342,51 @@ describe("pruneOrphanPeople", () => {
     expect((await prisma.personSource.findMany({ orderBy: { key: "asc" } })).map((s) => s.key)).toEqual(["plex:a", "plex:c"]);
     expect(await prisma.person.count()).toBe(2);
     expect(await pruneOrphanPeople()).toEqual({ sources: 0, people: 0 });
+  });
+
+  it("waits for a credit write under way, so it never deletes an identity that write is crediting", async () => {
+    const { server, library } = await setup();
+    const item = await createTestMediaItem(library.id);
+    // An orphan identity, as an item removed by an incremental sync leaves.
+    const orphan = await createTestPersonSource("Alex Example", { key: "plex:a" });
+
+    // A writer mid-transaction: it holds the writers' lock and has credited the orphan, uncommitted.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let locked!: () => void;
+    const hasLock = new Promise<void>((resolve) => { locked = resolve; });
+    const writer = prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(`SELECT pg_advisory_xact_lock_shared(hashtext('people-credits'))`);
+      await tx.$executeRawUnsafe(
+        `INSERT INTO "MediaItemCredit" ("mediaItemId","kind","position","personSourceId") VALUES ($1,'ACTOR',0,$2)`,
+        item.id, orphan.id,
+      );
+      locked();
+      await held;
+    });
+    await hasLock;
+
+    let pruned: { sources: number; people: number } | undefined;
+    const prune = pruneOrphanPeople().then((result) => { pruned = result; });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(pruned).toBeUndefined();
+
+    release();
+    await writer;
+    await prune;
+    expect(pruned).toEqual({ sources: 0, people: 0 });
+    expect(await prisma.mediaItemCredit.count({ where: { personSourceId: orphan.id } })).toBe(1);
+  });
+
+  it("lets two credit writes run side by side", async () => {
+    const { server, library } = await setup();
+    const a = await createTestMediaItem(library.id);
+    const b = await createTestMediaItem(library.id);
+    await Promise.all([
+      writeItemCredits(server, [{ mediaItemId: a.id, item: metadata({ Role: [{ tag: "Alex Example", tagKey: "a" }] }) }]),
+      writeItemCredits(server, [{ mediaItemId: b.id, item: metadata({ Role: [{ tag: "Sam Sample", tagKey: "b" }] }) }]),
+    ]);
+    expect(await prisma.mediaItemCredit.count()).toBe(2);
   });
 
   it("removes an item's credits with the item", async () => {

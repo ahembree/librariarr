@@ -81,6 +81,27 @@ describe("fillPersonExternalIds", () => {
     expect(await prisma.personSource.count({ where: { tmdbId: null } })).toBe(0);
   });
 
+  it("marks an unanswered first batch as asked once a later batch shows the lookup works", async () => {
+    const server = await jellyfin();
+    // Sources are read in id order: the first batch is people the server no longer has.
+    const gone = await Promise.all(
+      Array.from({ length: PERSON_EXTERNAL_ID_BATCH }, (_, n) =>
+        createTestPersonSource(`Gone ${n}`, { key: `jf:${server.id}:gone${n}`, mediaServerId: server.id }),
+      ),
+    );
+    const known = await createTestPersonSource("Alex Example", { key: `jf:${server.id}:p1`, mediaServerId: server.id });
+    await prisma.$executeRawUnsafe(`UPDATE "PersonSource" SET "id" = 'zzz-last' WHERE "id" = $1`, known.id);
+    const getPersonExternalIds = vi.fn(async (ids: string[]) =>
+      ids.includes("p1") ? new Map([["p1", { tmdbId: "555" }]]) : new Map<string, { tmdbId?: string; imdbId?: string }>(),
+    );
+
+    expect(await fillPersonExternalIds({ getPersonExternalIds }, server.id)).toEqual({ checked: gone.length + 1, failed: 0 });
+    expect(await prisma.personSource.count({ where: { externalIdsCheckedAt: null } })).toBe(0);
+    expect(await prisma.personSource.findUniqueOrThrow({ where: { id: "zzz-last" } })).toMatchObject({ tmdbId: "555" });
+    // Nobody is left to head the list next time.
+    expect(await fillPersonExternalIds({ getPersonExternalIds }, server.id)).toEqual({ checked: 0, failed: 0 });
+  });
+
   it("marks nobody as asked when the answer names none of the people asked for", async () => {
     const server = await jellyfin();
     const a = await createTestPersonSource("Alex Example", { key: `jf:${server.id}:p1`, mediaServerId: server.id });

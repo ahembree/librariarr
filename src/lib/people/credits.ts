@@ -87,6 +87,23 @@ export function collectCredits(server: PeopleServer, item: Pick<MediaMetadataIte
 }
 
 /**
+ * One advisory lock orders the writers of credits against the cleanup of
+ * people no credit names. A writer reuses a stored `PersonSource` it found by
+ * a plain read; without the lock, a cleanup running beside it could delete
+ * that row as an orphan (the writer's credits not yet committed) and cascade
+ * the new credits away with it. Writers take it shared, so they never wait on
+ * each other; the cleanup takes it exclusive, so it runs between writes and
+ * sees every committed credit. Held to the end of the transaction.
+ */
+async function lockPeopleForWrite(tx: Prisma.TransactionClient): Promise<void> {
+  await tx.$executeRawUnsafe(`SELECT pg_advisory_xact_lock_shared(hashtext('people-credits'))`);
+}
+
+async function lockPeopleForCleanup(tx: Prisma.TransactionClient): Promise<void> {
+  await tx.$executeRawUnsafe(`SELECT pg_advisory_xact_lock(hashtext('people-credits'))`);
+}
+
+/**
  * Make sure a `PersonSource` row exists for every identity in `credits` and
  * return key → source id. A new identity gets a `Person` of its own; which
  * identities are one person is the linking pass's decision, never this one's.
@@ -229,6 +246,7 @@ export async function writeItemCredits(
 
   return withDeadlockRetry("writeItemCredits", () =>
     prisma.$transaction(async (tx) => {
+      await lockPeopleForWrite(tx);
       const sourceIdByKey = await upsertPersonSources(tx, rows.map((row) => row.credit), now);
 
       // What each item should hold, against what it holds.
@@ -342,6 +360,7 @@ export async function writeSeriesCast(
 
   return withDeadlockRetry("writeSeriesCast", () =>
     prisma.$transaction(async (tx) => {
+      await lockPeopleForWrite(tx);
       const sourceIdByKey = await upsertPersonSources(tx, [...creditsByShow.values()].flat(), now);
       const stored = await tx.$queryRawUnsafe<Array<{ id: string; showRatingKey: string }>>(
         `INSERT INTO "SeriesCast" ("id","libraryId","showRatingKey","seriesKey","serverUpdatedAt","createdAt","updatedAt")
@@ -412,6 +431,8 @@ export async function pruneSeriesCast(libraryId: string, listedShowRatingKeys: r
 export async function pruneOrphanPeople(): Promise<{ sources: number; people: number }> {
   return withDeadlockRetry("pruneOrphanPeople", () =>
     prisma.$transaction(async (tx) => {
+      // After every credit write under way has committed, and before the next.
+      await lockPeopleForCleanup(tx);
       const sources = await tx.$executeRawUnsafe(
         `DELETE FROM "PersonSource" ps
           WHERE NOT EXISTS (SELECT 1 FROM "MediaItemCredit" c WHERE c."personSourceId" = ps."id")

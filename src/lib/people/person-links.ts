@@ -40,9 +40,16 @@ interface PersonRow {
   createdAt: Date;
 }
 
+/**
+ * A `seriesKey` built from an external id (`tvdb:` / `tmdb:`). A `title:` key
+ * is a name and a `show:` key one server's rating key: two different shows
+ * can share either, so neither is a title in common.
+ */
+const idSeriesKeySql = (column: string) => `(${column} LIKE 'tvdb:%' OR ${column} LIKE 'tmdb:%')`;
+
 /** Movies by `dedupKey`, shows by an id-based `seriesKey`: what "a title in common" compares. */
 const ITEM_TITLE_SQL = `CASE
-    WHEN mi."type" = 'SERIES' AND mi."seriesKey" IS NOT NULL AND mi."seriesKey" NOT LIKE 'title:%' THEN 's:' || mi."seriesKey"
+    WHEN mi."type" = 'SERIES' AND ${idSeriesKeySql('mi."seriesKey"')} THEN 's:' || mi."seriesKey"
     WHEN mi."type" = 'MOVIE' AND ${preservableKeySql(`mi."dedupKey"`)} THEN 'm:' || mi."dedupKey"
   END`;
 
@@ -81,7 +88,7 @@ async function nameAndTitlePairs(sourceIds: readonly string[] | null) {
        SELECT c."personSourceId", 's:' || sc."seriesKey"
          FROM "SeriesCredit" c
          JOIN "SeriesCast" sc ON sc."id" = c."seriesCastId"
-        WHERE c."personSourceId" IN (SELECT "id" FROM "involved") AND sc."seriesKey" NOT LIKE 'title:%'
+        WHERE c."personSourceId" IN (SELECT "id" FROM "involved") AND ${idSeriesKeySql('sc."seriesKey"')}
      )
      SELECT p."aId" AS "a", p."bId" AS "b", COUNT(*)::int AS "shared"
        FROM "pairs" p
@@ -93,7 +100,7 @@ async function nameAndTitlePairs(sourceIds: readonly string[] | null) {
 }
 
 /** Union-find over person ids, each set knowing the sources it holds per identity space. */
-class PersonGroups {
+export class PersonGroups {
   private parent = new Map<string, string>();
   private spaces = new Map<string, Map<string, Set<string>>>();
 

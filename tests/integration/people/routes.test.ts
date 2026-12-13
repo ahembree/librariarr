@@ -232,6 +232,30 @@ describe("GET /api/people", () => {
     expect(body.items[1].knownFor).toEqual(["Movie 3"]);
   });
 
+  it("ranks every match before cutting the list, so a much-credited person is not lost among many short names", async () => {
+    const user = await signIn();
+    const movies = await library(user.id, "MOVIE");
+    const shared = await createTestMediaItem(movies.libraryId, { title: "Movie 1" });
+    // More one-credit people with a short matching name than any cut of the candidates would keep.
+    const crowd = 320;
+    const people = await getTestPrisma().person.createManyAndReturn({
+      data: Array.from({ length: crowd }, (_, n) => ({ name: `Sam ${n}` })),
+    });
+    const sources = await getTestPrisma().personSource.createManyAndReturn({
+      data: people.map((person, n) => ({ key: `plex:crowd${n}`, personId: person.id, name: person.name, nameKey: person.name.toLowerCase() })),
+    });
+    await getTestPrisma().mediaItemCredit.createMany({
+      data: sources.map((source, n) => ({ mediaItemId: shared.id, kind: "WRITER" as const, position: n, personSourceId: source.id })),
+    });
+    const busy = await createTestPersonSource("Alexandria Samantha Example-Sample", { key: "plex:busy" });
+    for (const title of ["Movie 2", "Movie 3", "Movie 4"]) {
+      await createTestCredit((await createTestMediaItem(movies.libraryId, { title })).id, busy);
+    }
+
+    const body = await expectJson<Results>(await search("sam"), 200);
+    expect(body.items[0]).toMatchObject({ id: busy.personId, creditCount: 3 });
+  });
+
   it("treats % and _ as text, answers nothing for a blank search, and leaves out people with no credit here", async () => {
     const user = await signIn();
     const movies = await library(user.id, "MOVIE");
