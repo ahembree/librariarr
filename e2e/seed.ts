@@ -259,3 +259,133 @@ export async function seedGroupedLibraries(): Promise<void> {
     }
   });
 }
+
+// ---------------------------------------------------------------------------
+// People seed: movies and a show with cast and crew, as a sync stores them —
+// the names in the item's JSON lists, and the people behind them as credits.
+// Two different people share one name.
+// ---------------------------------------------------------------------------
+
+const PEOPLE_SERVER_ID = "e2e-seed-people-server";
+const PEOPLE_MOVIE_LIB_ID = "e2e-seed-people-lib-movie";
+const PEOPLE_SERIES_LIB_ID = "e2e-seed-people-lib-series";
+export const PEOPLE_SEED = {
+  serverName: "E2E People Server",
+  actor: { id: "e2e-seed-person-actor", name: "E2E Seed Actor" },
+  /** Another person with the actor's name. */
+  namesake: { id: "e2e-seed-person-namesake", name: "E2E Seed Actor" },
+  director: { id: "e2e-seed-person-director", name: "E2E Seed Director" },
+  movies: [
+    { id: "e2e-seed-people-movie-1", title: "E2E People Movie One" },
+    { id: "e2e-seed-people-movie-2", title: "E2E People Movie Two" },
+  ],
+  showTitle: "E2E People Show",
+  seriesKey: "tvdb:990002",
+  showRatingKey: "e2e-seed-people-show-rk",
+  episodes: [
+    { id: "e2e-seed-people-ep-1", title: "People Pilot", episode: 1 },
+    { id: "e2e-seed-people-ep-2", title: "People Second", episode: 2 },
+  ],
+} as const;
+
+export async function cleanupPeopleSeed(): Promise<void> {
+  await withClient(async (c) => {
+    await c.query(`DELETE FROM "Library" WHERE id = ANY($1)`, [[PEOPLE_MOVIE_LIB_ID, PEOPLE_SERIES_LIB_ID]]);
+    await c.query(`DELETE FROM "MediaServer" WHERE id = $1`, [PEOPLE_SERVER_ID]);
+    // Deleting a person cascades to their identities and credits.
+    await c.query(`DELETE FROM "Person" WHERE id = ANY($1)`, [
+      [PEOPLE_SEED.actor.id, PEOPLE_SEED.namesake.id, PEOPLE_SEED.director.id],
+    ]);
+  });
+}
+
+/**
+ * Movie One: the actor (as "Lead") and the director. Movie Two: the namesake
+ * and the same director. The show: the actor in its own cast; its second
+ * episode directed by the director.
+ */
+export async function seedPeople(): Promise<void> {
+  await cleanupPeopleSeed();
+  const S = PEOPLE_SEED;
+  await withClient(async (c) => {
+    const { rows } = await c.query<{ id: string }>(`SELECT id FROM "User" ORDER BY "createdAt" ASC LIMIT 1`);
+    if (rows.length === 0) throw new Error("No admin user found to own seed data");
+
+    await c.query(
+      `INSERT INTO "MediaServer"
+         (id, "userId", type, name, url, "accessToken", enabled, "createdAt", "updatedAt")
+       VALUES ($1, $2, 'PLEX', $3, 'http://127.0.0.1:1', 'e2e-seed-token', true, NOW(), NOW())`,
+      [PEOPLE_SERVER_ID, rows[0].id, S.serverName],
+    );
+    await c.query(
+      `INSERT INTO "Library" (id, "mediaServerId", key, title, type, enabled, "createdAt", "updatedAt")
+       VALUES ($1, $3, 'e2e-people-movies', 'E2E People Movies', 'MOVIE', true, NOW(), NOW()),
+              ($2, $3, 'e2e-people-series', 'E2E People Series', 'SERIES', true, NOW(), NOW())`,
+      [PEOPLE_MOVIE_LIB_ID, PEOPLE_SERIES_LIB_ID, PEOPLE_SERVER_ID],
+    );
+
+    for (const person of [S.actor, S.namesake, S.director]) {
+      await c.query(`INSERT INTO "Person" (id, name, "createdAt", "updatedAt") VALUES ($1, $2, NOW(), NOW())`, [
+        person.id, person.name,
+      ]);
+      await c.query(
+        `INSERT INTO "PersonSource" (id, key, "personId", name, "nameKey", "createdAt", "updatedAt")
+         VALUES ($1, $2, $3, $4, $5, NOW(), NOW())`,
+        [`${person.id}-source`, `plex:${person.id}`, person.id, person.name, person.name.toLowerCase()],
+      );
+    }
+
+    const movieCast = [S.actor, S.namesake];
+    for (const [i, movie] of S.movies.entries()) {
+      const actor = movieCast[i];
+      await c.query(
+        `INSERT INTO "MediaItem"
+           (id, "libraryId", "ratingKey", title, "titleSort", year, type, resolution, "videoCodec",
+            "fileSize", duration, "addedAt", "dedupKey", roles, directors, "creditsSyncedAt",
+            "createdAt", "updatedAt")
+         VALUES ($1, $2, $3, $4, $4, $5, 'MOVIE', '1080', 'h264', 2147483648, 6000000, NOW(), $6,
+                 $7::jsonb, $8::jsonb, NOW(), NOW(), NOW())`,
+        [
+          movie.id, PEOPLE_MOVIE_LIB_ID, `${movie.id}-rk`, movie.title, 2015 + i, `movie:tmdb:99000${i}`,
+          JSON.stringify([{ tag: actor.name, role: "Lead", thumb: null }]),
+          JSON.stringify([S.director.name]),
+        ],
+      );
+      await c.query(
+        `INSERT INTO "MediaItemCredit" ("mediaItemId", kind, position, "personSourceId", character)
+         VALUES ($1, 'ACTOR', 0, $2, 'Lead'), ($1, 'DIRECTOR', 0, $3, NULL)`,
+        [movie.id, `${actor.id}-source`, `${S.director.id}-source`],
+      );
+    }
+
+    for (const ep of S.episodes) {
+      await c.query(
+        `INSERT INTO "MediaItem"
+           (id, "libraryId", "ratingKey", "grandparentRatingKey", title, "parentTitle", "seriesKey",
+            "seasonNumber", "episodeNumber", year, type, resolution, "fileSize", duration, "addedAt",
+            "dedupKey", "creditsSyncedAt", "createdAt", "updatedAt")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 1, $8, 2020, 'SERIES', '1080', 1073741824, 2700000,
+                 NOW(), $9, NOW(), NOW(), NOW())`,
+        [
+          ep.id, PEOPLE_SERIES_LIB_ID, `${ep.id}-rk`, S.showRatingKey, ep.title, S.showTitle, S.seriesKey,
+          ep.episode, `series:${S.seriesKey}:s1e${ep.episode}`,
+        ],
+      );
+    }
+    await c.query(
+      `INSERT INTO "MediaItemCredit" ("mediaItemId", kind, position, "personSourceId")
+       VALUES ($1, 'DIRECTOR', 0, $2)`,
+      [S.episodes[1].id, `${S.director.id}-source`],
+    );
+    await c.query(
+      `INSERT INTO "SeriesCast" (id, "libraryId", "showRatingKey", "seriesKey", "createdAt", "updatedAt")
+       VALUES ('e2e-seed-people-cast', $1, $2, $3, NOW(), NOW())`,
+      [PEOPLE_SERIES_LIB_ID, S.showRatingKey, S.seriesKey],
+    );
+    await c.query(
+      `INSERT INTO "SeriesCredit" ("seriesCastId", kind, position, "personSourceId", character)
+       VALUES ('e2e-seed-people-cast', 'ACTOR', 0, $1, 'Regular')`,
+      [`${S.actor.id}-source`],
+    );
+  });
+}

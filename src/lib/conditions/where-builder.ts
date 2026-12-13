@@ -38,6 +38,7 @@ import { MB_IN_BYTES, DURATION_MS_PER_MIN } from "./constants";
 import { COMPLETED_PLAY_FILTER } from "@/lib/media/watch-completion";
 import { wildcardToRegex } from "./wildcard";
 import { isUserLastPlayedField, ruleUserOf } from "./user-last-played";
+import { isCreditField, isDeadCreditRule } from "./credit-fields";
 import type { Condition } from "./types";
 
 function applyNegate(clause: Prisma.MediaItemWhereInput, negate?: boolean): Prisma.MediaItemWhereInput {
@@ -801,7 +802,7 @@ export const STREAM_COUNT_FIELDS = new Set(["audioStreamCount", "subtitleStreamC
  *
  * Fields handled only in Phase 2 return `{}` (no constraint): external
  * Arr/Seerr, cross-system, series-aggregate, `seasonsBehindLatest`
- * (`hasSeasonsBehindLatestRules`) and stream-count here, plus
+ * (`hasSeasonsBehindLatestRules`), the people fields (`hasCreditRules`) and stream-count here, plus
  * `resolution` and the JSON-array fields (`genre`/`labels`/`country`) via their
  * handlers — SQL cannot express those two families' normalization. Every one of
  * them has a detector (`hasArrRules`, `hasResolutionRules`,
@@ -826,6 +827,10 @@ export function ruleToWhere(rule: Condition): Prisma.MediaItemWhereInput {
   // (user-last-played.ts): evaluated in Phase 2 only, forced by
   // hasUserLastPlayedRules. Without a user the rule is dead in both phases.
   if (isUserLastPlayedField(field)) return ruleUserOf(rule) ? {} : UNSATISFIABLE_WHERE;
+  // The people criteria read credits attached before Phase 2 (credit-fields.ts),
+  // forced by hasCreditRules. A comparison naming nobody, or an operator they
+  // do not take, is dead in both phases.
+  if (isCreditField(field)) return isDeadCreditRule(rule) ? UNSATISFIABLE_WHERE : {};
   // Stream-query fields only make sense inside a stream-query group (handled by
   // buildStreamQueryClause). One reaching this dispatcher is a misplaced rule.
   if (isStreamQueryField(field)) return UNSATISFIABLE_WHERE;

@@ -65,7 +65,7 @@ Real-browser tests in `e2e/*.spec.ts` (Playwright, separate from Vitest). Run wi
 
 **Stack:** Next.js 16 (App Router) · React 19 · TypeScript · PostgreSQL 18 · Prisma 7 · Tailwind CSS v4 · shadcn/ui · Docker
 
-- `src/app/(authenticated)/` — protected pages (`layout.tsx` validates the session and redirects): Dashboard (`/`), Settings (`/settings`), Library (`/library/movies`, `/library/series` with `/seasons` and `/episodes`, `/library/music`, `/library/history`), Query, Lifecycle (`/lifecycle/rules`, `/lifecycle/matches`, `/lifecycle/pending`, `/lifecycle/exceptions`), Tools (`/tools/streams`, `/tools/preroll`, `/tools/trash`, `/tools/ai`), System Logs (`/system/logs`).
+- `src/app/(authenticated)/` — protected pages (`layout.tsx` validates the session and redirects): Dashboard (`/`), Settings (`/settings`), Library (`/library/movies`, `/library/series` with `/seasons` and `/episodes`, `/library/music`, `/library/history`, `/library/person/[id]`), Query, Lifecycle (`/lifecycle/rules`, `/lifecycle/matches`, `/lifecycle/pending`, `/lifecycle/exceptions`), Tools (`/tools/streams`, `/tools/preroll`, `/tools/trash`, `/tools/ai`), System Logs (`/system/logs`).
 - `src/app/login/`, `src/app/onboarding/` — public. After sign-in the login page goes to `/` or `/onboarding` by the response's `hasServers` (`userHasServers`, `src/lib/api/has-servers.ts`, returned by `POST /api/auth/local/login` and both `plex/token` branches).
 - `src/app/api/` — API routes; all require a session except the auth endpoints. `src/app/api/v1/` is the public API (API key only).
 - `src/lib/` — server and shared logic; `src/components/` — UI (`src/components/ui/` is shadcn/ui, never edited directly); `src/hooks/` — React hooks.
@@ -80,7 +80,7 @@ Subsystem detail lives in project skills under `.claude/skills/`. **Load the mat
 | Sonarr / Radarr / Lidarr API specs, Arr clients, integration HTTP layer and instance routes, TRaSH Guide Sync | `arr-api` |
 | Seerr API spec and integration | `seerr-api` |
 | Watch history, play-state reconciliation, Tracearr import and API | `watch-history` |
-| Full / incremental / requested syncs, SyncJob rows, Graphile Worker jobs and scheduling | `sync-engine` |
+| Full / incremental / requested syncs, cast and crew (people, credits, linking), SyncJob rows, Graphile Worker jobs and scheduling | `sync-engine` |
 | Event bus, SSE, `useRealtime`, fallback polls, media-server WebSockets | `realtime-events` |
 | Settings page, detail pages, list loading and caching, shell settings, shared components and hooks | `frontend` |
 | Dashboard server render, zones, stats, custom cards | `dashboard` |
@@ -232,6 +232,15 @@ Episodes are stored, not shows, so a show is derived — and it is keyed on **`M
 
 Tracks carry the artist as `parentTitle` and every track stores its ARTIST's MusicBrainz id as `MUSICBRAINZ`; there is no artist-identity column. Compare artist titles with `normalizeArtistTitle` (`src/lib/media/artist-key.ts`). Grouping and the whole-artist exception guard are in the `lifecycle` skill.
 
+### Person identity
+
+Cast, directors and writers are people the sync can tell apart (`src/lib/people/`). **A person is never identified by name alone** — two people who share a name are two people.
+
+- `PersonSource.key` is the id a media server gives the person (`personSourceKey`, `src/lib/people/person-key.ts`); `Person` groups the keys `recomputePersonLinks` found to be one person, on an external id in common or the same name AND a title in common. Never join, look up or filter people by name.
+- Credits point at the source (`MediaItemCredit`, and `SeriesCast`/`SeriesCredit` for a show's own cast); `MediaItem.roles`/`directors`/`writers` stay the display copy.
+- A rule names a person by keys (`Condition.person.keys`), not by `Person.id`, which a later sync can merge away.
+- Detail in the `sync-engine` (writing and linking), `library-listings` (`personId` filter, people routes) and `rule-engine` (the people criteria) skills.
+
 ### Naming series and episodes
 
 An episode row's `title` is the episode's name; the show is `parentTitle`. Name TV items through `src/lib/media/display-title.ts`: a show → `seriesTitleOf`; one episode → `formatEpisodeTitle` (`"<Show> SxxExx"`) or `formatMediaItemTitle` for any type; `formatEpisodeCode` is the bare `S01E02`; a playback session → `formatSessionMediaTitle` (`src/lib/media-server/session-title.ts`, from `grandparentTitle`, never `parentTitle`). Lifecycle actions are named with `actionTargetTitle` (`lifecycle` skill). Use the episode's own title only where the show is already on screen.
@@ -363,6 +372,7 @@ In a production build the job worker and the realtime manager (started from `ins
 
 - TV episodes are individual `MediaItem` rows with `parentTitle` (series name), `seasonNumber`, `episodeNumber`; series identity is `seriesKey` (above).
 - `LibraryType`: `MOVIE`, `SERIES`, `MUSIC`.
+- Cast and crew live in `MediaItemCredit` (per movie/episode) and `SeriesCredit` (per show), keyed by person identity — see "Person identity".
 - External IDs (TMDB, TVDB, IMDB, MUSICBRAINZ, MBID) live in `MediaItemExternalId` — Arr correlation: movies via TMDB → Radarr, series via TVDB → Sonarr, music via the artist's MusicBrainz id → Lidarr.
 - `WatchHistory` rows are play events — see the `watch-history` skill.
 - Dynamic range normalizes to "Dolby Vision", "HDR10+", "HDR10", "HLG" or "SDR"; audio profile to "Dolby Atmos", "Dolby TrueHD", "DTS-HD MA", "DTS:X", etc.

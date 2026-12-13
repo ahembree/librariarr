@@ -126,9 +126,9 @@ Most endpoints are the same routes the web app uses, served under `/api/v1`: the
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `GET` | `/api/v1/media/movies` | Movies. Pagination: `page`, `limit` (default 50, at most 100, `0` = all), `offset` (overrides `page`), `index=1` (adds the listing's [index](#listing-index)); sorting: `sortBy`, `sortOrder`; `search`, `startsWith` (a letter or `#`), `serverId`, plus the library filters (`resolution=4K\|1080P`, `genre`, `yearConditions=gte:2020`, …) |
+| `GET` | `/api/v1/media/movies` | Movies. Pagination: `page`, `limit` (default 50, at most 100, `0` = all), `offset` (overrides `page`), `index=1` (adds the listing's [index](#listing-index)); sorting: `sortBy`, `sortOrder`; `search`, `startsWith` (a letter or `#`), `serverId`, plus the library filters (`resolution=4K\|1080P`, `genre`, `yearConditions=gte:2020`, …); `personId` (with optional `creditKind`: `ACTOR`, `DIRECTOR` or `WRITER`) lists only what one [person](#people) is credited on |
 | `GET` | `/api/v1/media/series` | Episodes, with the same parameters as movies except `startsWith`, plus `seriesKey` and `seasonNumber`, or `itemId` (an episode's id) for the season that episode belongs to |
-| `GET` | `/api/v1/media/series/grouped` | Shows, with episode and watched counts. `page`, `limit` (default 50, at most 200, `0` = all), `offset`, `index=1`, `search`, `startsWith`, `sortBy`, `sortOrder`, `serverId` |
+| `GET` | `/api/v1/media/series/grouped` | Shows, with episode and watched counts. `page`, `limit` (default 50, at most 200, `0` = all), `offset`, `index=1`, `search`, `startsWith`, `sortBy`, `sortOrder`, `serverId`, `personId` and `creditKind` (as on the movies list) |
 | `GET` | `/api/v1/media/series/seasons` | Seasons of one show: `seriesKey` (from the grouped listing), or `itemId` (an episode's id) for that episode's show; `serverId` optional |
 | `GET` | `/api/v1/media/music` | Tracks, with the same parameters as movies except `startsWith`; `parentTitle` (artist) and `albumTitle` narrow the list, or `itemId` (a track's id) lists the album that track is on |
 | `GET` | `/api/v1/media/music/grouped` | Artists, with track and album counts. `page`, `limit` (default 50, at most 200, `0` = all), `offset`, `index=1`, `search`, `startsWith`, `sortBy`, `sortOrder`, `serverId` |
@@ -137,9 +137,9 @@ Most endpoints are the same routes the web app uses, served under `/api/v1`: the
 | `GET` | `/api/v1/media/recently-added` | Newest additions: `limit` (1–50, default 10), `type`, `serverId` |
 | `GET` | `/api/v1/media/stats` | Library totals: counts, size, and resolution, codec and other breakdowns. `serverId` optional |
 | `GET` | `/api/v1/media/history` | Play history: `page`, `limit` (≤ 200), `search`, `username`, `type` (`MOVIE`, `SERIES` or `MUSIC`; several separated by `\|`), `serverId`, `sortBy`, `sortOrder` |
-| `GET` | `/api/v1/media/{id}` | One item with its streams, external ids and file details. Unlike the app's own view, it omits the file path and its servers' addresses and machine ids |
+| `GET` | `/api/v1/media/{id}` | One item with its streams, external ids, [credits](#people) and file details. Unlike the app's own view, it omits the file path and its servers' addresses and machine ids |
 | `GET` | `/api/v1/media/{id}/plays` | That item's plays (user, date and time, device): `page`, `limit` (≤ 200, default 50), `serverId`, `username` (one account's plays). `view=users` answers the viewers instead, paged by the same `page` and `limit`: each account and server with its play count and latest play, plus `totalPlays` |
-| `GET` | `/api/v1/media/{id}/image` | Artwork (an image, not JSON). `type` (`art`, `parent`, `season`, or `role` with `index` for a cast member's photo; poster by default) and `w` (`400`, `640` or `800`) |
+| `GET` | `/api/v1/media/{id}/image` | Artwork (an image, not JSON). `type` (`art`, `parent`, `season`, `role` with `index` for a cast member's photo, or `credit` / `seriesCredit` with `kind` and `index` for a credited person's photo; poster by default) and `w` (`400`, `640` or `800`) |
 
 #### Listing index
 
@@ -167,6 +167,30 @@ curl -H "Authorization: Bearer lbr_…" \
 | `seriesScope=true` | Returns shows instead of episodes |
 | `musicScope=true` | Returns artists and albums instead of tracks |
 | `types=MOVIE,SERIES,MUSIC` | In place of `type`: searches several types in one request and answers `{ "results": { "MOVIE": [...], ... } }`, each list what `type` returns for it |
+
+#### People
+
+`GET /api/v1/media/{id}` lists the item's cast and crew as `credits`, one entry per credit:
+
+| Field | Meaning |
+|-------|---------|
+| `kind` | `ACTOR`, `DIRECTOR` or `WRITER` |
+| `position` | The credit's place in the server's list for that kind |
+| `personId` | The person. Two credits with the same `personId` are the same person; two people who share a name have different ids |
+| `name` | The person's name as the media server lists it |
+| `character` | The part played, for an `ACTOR` credit that names one |
+| `hasThumb` | Whether a photo can be read with `/api/v1/media/{id}/image?type=credit&kind=…&index=<position>` |
+
+An episode also carries `seriesCast`, the same list for its show (`null` until a sync has stored the show's cast; photos through `type=seriesCredit`).
+
+Pass a `personId` to the movies or shows listing to list everything that person is credited on. Each row then carries `credit`, a list of `{ kind, character, episodeCount }`: `episodeCount` is `null` for a credit on the title itself and the number of episodes for a credit on some of a show's episodes (a guest part, episodes directed).
+
+```bash
+curl -H "Authorization: Bearer lbr_…" \
+  "https://librariarr.example.com/api/v1/media/movies?personId=<personId>&creditKind=DIRECTOR"
+```
+
+A `personId` can change when a later sync finds that two entries are the same person; read it from an item's `credits` rather than storing it.
 
 ### Servers and syncs
 

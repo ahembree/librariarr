@@ -14,6 +14,19 @@ import { invalidateCachedUrls, normalizeCacheUrl } from "@/lib/image-cache/image
 import { computeDedupKey } from "@/lib/dedup/compute-dedup-key";
 import { computeSeriesKey } from "@/lib/media/series-key";
 import { recomputeCanonical } from "@/lib/dedup/recompute-canonical";
+import {
+  alignSeriesCastKeys,
+  loadSeriesCastVersions,
+  pruneOrphanPeople,
+  pruneSeriesCast,
+  seriesKeyOfShow,
+  writeItemCredits,
+  writeSeriesCast,
+  type PeopleServer,
+  type ShowCastInput,
+} from "@/lib/people/credits";
+import { recomputePersonLinks } from "@/lib/people/person-links";
+import { fillPersonExternalIds } from "@/lib/people/external-ids";
 import { withDeadlockRetry } from "@/lib/db-retry";
 import { invalidateMediaCaches } from "@/lib/cache/invalidate";
 import { sanitizeErrorDetail } from "@/lib/api/sanitize";
@@ -566,9 +579,14 @@ export async function processBatch(
     keepProviderRatings?: boolean;
     /** `AppSettings.preserveOriginalAddedAt`: keep the earliest date added (`original-added-at.ts`). */
     preserveAddedAt?: boolean;
+    /**
+     * The server the items come from: their cast and crew are written as
+     * credits (`writeItemCredits`). Left out, no credit is touched.
+     */
+    people?: PeopleServer;
   } = {},
-): Promise<{ dedupKeys: string[]; addedAtCorrections: AddedAtCorrection[] }> {
-  if (items.length === 0) return { dedupKeys: [], addedAtCorrections: [] };
+): Promise<{ dedupKeys: string[]; addedAtCorrections: AddedAtCorrection[]; personSourceIds: string[] }> {
+  if (items.length === 0) return { dedupKeys: [], addedAtCorrections: [], personSourceIds: [] };
 
   // Raw SQL upsert — a single INSERT ON CONFLICT query for the batch, without
   // the per-operation internal state N individual Prisma upserts retain.
@@ -768,9 +786,38 @@ export async function processBatch(
     );
   }
 
+  // Cast and crew, for movies and episodes. After the rows above, so a credit
+  // never names an item that is not stored.
+  let personSourceIds: string[] = [];
+  if (options.people && libraryType !== "MUSIC") {
+    const entries: Array<{ mediaItemId: string; item: MediaMetadataItem }> = [];
+    for (const item of items) {
+      const mediaItemId = ratingKeyToId.get(item.ratingKey);
+      if (mediaItemId) entries.push({ mediaItemId, item });
+    }
+    try {
+      personSourceIds = await writeItemCredits(options.people, entries, now);
+    } catch (creditError) {
+      // The media rows above are stored; their credits are not. Marking them
+      // unread (`creditsSyncedAt`) has the next sync write them, changed on
+      // the server or not, and criteria on cast and crew wait meanwhile.
+      // Cast and crew never fail a sync.
+      logger.error("Sync", `Writing the cast and crew of ${entries.length} item(s) failed; retried next sync`, {
+        error: String(creditError),
+      });
+      await prisma
+        .$executeRawUnsafe(
+          `UPDATE "MediaItem" SET "creditsSyncedAt" = NULL WHERE "id" = ANY($1::text[]) AND "creditsSyncedAt" IS NOT NULL`,
+          entries.map((entry) => entry.mediaItemId),
+        )
+        .catch(() => undefined);
+    }
+  }
+
   return {
     dedupKeys: upsertResults.map((r) => r.dedupKey).filter((key): key is string => key !== null),
     addedAtCorrections,
+    personSourceIds,
   };
 }
 
@@ -879,6 +926,15 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
     } catch (recomputeError) {
       logger.error("Sync", "recomputeCanonical failed", { error: String(recomputeError) });
     }
+    // People: join the identities this run's credits show to be one person,
+    // then drop the ones no credit names any more. After the canonical flags
+    // (the join compares titles by `dedupKey`), before the caches drop.
+    try {
+      await recomputePersonLinks();
+      await pruneOrphanPeople();
+    } catch (peopleError) {
+      logger.error("Sync", "Linking people failed", { error: String(peopleError) });
+    }
     invalidateMediaCaches();
   };
 
@@ -980,7 +1036,12 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
     // Original date added (`original-added-at.ts`): off unless switched on.
     const addedAtSettings = await loadAddedAtSettings(server.userId);
     const addedAtRestore = newRestoreState();
-    const upsertOptions = { keepProviderRatings: server.type !== "PLEX", preserveAddedAt: addedAtSettings.preserve };
+    const peopleServer: PeopleServer = { id: serverId, type: server.type as PeopleServer["type"] };
+    const upsertOptions = {
+      keepProviderRatings: server.type !== "PLEX",
+      preserveAddedAt: addedAtSettings.preserve,
+      people: peopleServer,
+    };
 
     const client = createMediaServerClient(server.type as import("@/generated/prisma/client").MediaServerType, server.url, server.accessToken, {
       skipTlsVerify: server.tlsSkipVerify,
@@ -1115,6 +1176,8 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
       let showGenreMap: Map<string, string[]> | undefined;
       let showGuidsMap: Map<string, Array<{ id: string }>> | undefined;
       let showSummaryMap: Map<string, string> | undefined;
+      // The library's shows as listed, kept for their own cast (`syncSeriesCast`).
+      let listedShows: MediaMetadataItem[] | undefined;
       // Music on a server whose tracks do not carry their artist's MusicBrainz
       // id (Plex): artist rating key → that id, read from the artist listing.
       let artistMbids: Map<string, string> | undefined;
@@ -1126,6 +1189,7 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
       // - summary (show-level summary for hover popovers)
       if (lib.type === "show") {
         const shows = await client.getLibraryShows(lib.key);
+        listedShows = shows;
         // Key show maps by the series' stable ratingKey (not title) so two
         // shows that share a title don't collide. Episodes are matched back
         // via their grandparentRatingKey (the series ID).
@@ -1270,9 +1334,9 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
         // (instead of per-batch) to reduce DB round trips.
         const pageRatingKeys = pageItems.map((item) => item.ratingKey);
         const existingThumbItems = await prisma.$queryRawUnsafe<
-          { ratingKey: string; thumbUrl: string | null; parentThumbUrl: string | null; seasonThumbUrl: string | null; serverUpdatedAt: Date | null; isWatchlisted: boolean; addedAt: Date | null }[]
+          { ratingKey: string; thumbUrl: string | null; parentThumbUrl: string | null; seasonThumbUrl: string | null; serverUpdatedAt: Date | null; isWatchlisted: boolean; addedAt: Date | null; creditsSyncedAt: Date | null }[]
         >(
-          `SELECT "ratingKey","thumbUrl","parentThumbUrl","seasonThumbUrl","serverUpdatedAt","isWatchlisted","addedAt" FROM "MediaItem" WHERE "libraryId"=$1 AND "ratingKey" = ANY($2)`,
+          `SELECT "ratingKey","thumbUrl","parentThumbUrl","seasonThumbUrl","serverUpdatedAt","isWatchlisted","addedAt","creditsSyncedAt" FROM "MediaItem" WHERE "libraryId"=$1 AND "ratingKey" = ANY($2)`,
           library.id, pageRatingKeys,
         );
         const existingThumbUrls = new Map(
@@ -1300,7 +1364,10 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
             const existing = existingThumbUrls.get(item.ratingKey);
             const storedMs = existing?.serverUpdatedAt?.getTime();
             const itemMs = item.updatedAt ? item.updatedAt * 1000 : null;
-            if (storedMs != null && itemMs != null && storedMs === itemMs) {
+            // A movie or episode whose credits were never written (a row from
+            // before they existed) is read again whatever its date.
+            const creditsPending = libraryType !== "MUSIC" && existing != null && existing.creditsSyncedAt == null;
+            if (storedMs != null && itemMs != null && storedMs === itemMs && !creditsPending) {
               unchangedKeys.push(item.ratingKey);
             } else {
               toEnrich.push(item);
@@ -1357,6 +1424,8 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
                   return false;
                 }
                 item.updatedAt = undefined;
+                // The listing's cast is partial: its credits wait for the retry.
+                item.detailIncomplete = true;
                 return true;
               });
               if (toWrite.length > 0) {
@@ -1635,6 +1704,16 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
         );
       }
 
+      // Each show's own cast and crew. Episodes carry only their own (guest
+      // stars, that episode's director), so the show's is stored per show.
+      if (listedShows && !cancelled) {
+        try {
+          await syncSeriesCast(client, peopleServer, library.id, lib.title, listedShows, shouldEnrich);
+        } catch (castError) {
+          logger.error("Sync", `Library "${lib.title}": storing the shows' cast failed`, { error: String(castError) });
+        }
+      }
+
       await prisma.$queryRawUnsafe(
         `UPDATE "Library" SET "lastSyncedAt"=$1 WHERE "id"=$2`,
         new Date(), library.id,
@@ -1653,11 +1732,21 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
       showGenreMap = undefined;
       showGuidsMap = undefined;
       showSummaryMap = undefined;
+      listedShows = undefined;
       watchCounts.clear();
       logHeapAndCollect("between libraries");
     }
 
     watchlistGuids?.clear();
+
+    // Jellyfin/Emby: the external ids of the people met for the first time,
+    // which the linking pass joins by (`settleDataset`). Best effort.
+    try {
+      const peopleClient: MediaServerClient = client;
+      await fillPersonExternalIds(peopleClient, serverId);
+    } catch (peopleError) {
+      logger.warn("Sync", "Reading people's external ids failed; retried next sync", { error: String(peopleError) });
+    }
 
     // Covers a Stop during the last library's post-processing, and a run with
     // no target library at all, which never reached the per-library check.
@@ -1929,6 +2018,78 @@ async function addServerLibraryTypes(serverId: string, types: Set<SyncLibraryTyp
     for (const row of rows) types.add(row.type);
   } catch {
     for (const type of ["MOVIE", "SERIES", "MUSIC"] as const) types.add(type);
+  }
+}
+
+/** Shows written per transaction by `syncSeriesCast`. */
+const SERIES_CAST_BATCH_SIZE = 100;
+
+/**
+ * Store the cast and crew of each show of a library, then drop the shows the
+ * library no longer lists.
+ *
+ * `bulkListingIncomplete` (Plex): the show listing carries only part of each
+ * show's cast, so a show is read on its own — only when it is new or its
+ * `updatedAt` moved since it was stored. A show whose read fails keeps what is
+ * stored and is tried again next sync. Otherwise (Jellyfin/Emby) the listing
+ * is whole and every show is written from it.
+ */
+export async function syncSeriesCast(
+  client: Pick<MediaServerClient, "getItemMetadata">,
+  server: PeopleServer,
+  libraryId: string,
+  libraryTitle: string,
+  shows: MediaMetadataItem[],
+  bulkListingIncomplete: boolean,
+): Promise<void> {
+  const listed = shows.filter((show) => !!show.ratingKey);
+  let inputs: ShowCastInput[];
+  let failed = 0;
+  if (bulkListingIncomplete) {
+    const stored = await loadSeriesCastVersions(libraryId);
+    const changed = listed.filter((show) => {
+      if (!stored.has(show.ratingKey)) return true;
+      const storedMs = stored.get(show.ratingKey);
+      const showMs = show.updatedAt ? show.updatedAt * 1000 : null;
+      return storedMs == null || showMs == null || storedMs !== showMs;
+    });
+    const results = await settleWithConcurrency(changed, ENRICHMENT_CONCURRENCY, (show) =>
+      client.getItemMetadata(show.ratingKey),
+    );
+    inputs = [];
+    for (let i = 0; i < changed.length; i++) {
+      const settled = results[i];
+      const detail = settled.status === "fulfilled" ? settled.value : undefined;
+      if (!detail) {
+        failed++;
+        continue;
+      }
+      // The key comes from the LISTING's guids and title, which the episodes'
+      // own `seriesKey` was computed from; the date from the listing too, so
+      // the next sync compares like with like.
+      inputs.push({
+        showRatingKey: changed[i].ratingKey,
+        seriesKey: seriesKeyOfShow(changed[i]),
+        show: { Role: detail.Role, Director: detail.Director, Writer: detail.Writer, updatedAt: changed[i].updatedAt },
+      });
+    }
+  } else {
+    inputs = listed.map((show) => ({ showRatingKey: show.ratingKey, seriesKey: seriesKeyOfShow(show), show }));
+  }
+
+  for (let i = 0; i < inputs.length; i += SERIES_CAST_BATCH_SIZE) {
+    await writeSeriesCast(server, libraryId, inputs.slice(i, i + SERIES_CAST_BATCH_SIZE));
+  }
+  await alignSeriesCastKeys(libraryId);
+  // An empty listing is no evidence that every show is gone.
+  const pruned = listed.length > 0 ? await pruneSeriesCast(libraryId, listed.map((show) => show.ratingKey)) : 0;
+  if (inputs.length > 0 || pruned > 0 || failed > 0) {
+    logger.info(
+      "Sync",
+      `Library "${libraryTitle}": cast stored for ${inputs.length} of ${listed.length} show(s)` +
+        (failed > 0 ? `, ${failed} could not be read (retried next sync)` : "") +
+        (pruned > 0 ? `, ${pruned} removed show(s) dropped` : ""),
+    );
   }
 }
 

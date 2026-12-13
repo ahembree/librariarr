@@ -231,6 +231,46 @@ describe("getUserId (via getItemMetadata)", () => {
   });
 });
 
+describe("getPersonExternalIds", () => {
+  it("reads the people's TMDB and IMDb ids in one request, whatever the provider names' case", async () => {
+    const url = await serve(withMe((_req, u) => {
+      if (u.pathname === "/Items") {
+        return {
+          body: {
+            Items: [
+              { Id: "p1", ProviderIds: { Tmdb: "555", IMDB: " nm0000001 " } },
+              { Id: "p2", ProviderIds: { tmdb: "", Tvdb: "9" } },
+              { Id: "p3" },
+              { ProviderIds: { Tmdb: "1" } },
+            ],
+          },
+        };
+      }
+      return undefined;
+    }));
+    const found = await new JellyfinClient(url, "tok").getPersonExternalIds(["p1", "p2", "p3", "p1", "p4"]);
+    expect([...found]).toEqual([
+      ["p1", { tmdbId: "555", imdbId: "nm0000001" }],
+      ["p2", { tmdbId: undefined, imdbId: undefined }],
+      ["p3", { tmdbId: undefined, imdbId: undefined }],
+    ]);
+    const req = requests.find((r) => r.path === "/Items")!;
+    expect(req.query.get("Ids")).toBe("p1,p2,p3,p4");
+    expect(req.query.get("Fields")).toBe("ProviderIds");
+    expect(req.query.get("UserId")).toBe("me-1");
+  });
+
+  it("sends nothing for no ids, and never an id that is not one", async () => {
+    const url = await serve(withMe((_req, u) => (u.pathname === "/Items" ? { body: {} } : undefined)));
+    const client = new EmbyClient(url, "tok");
+    expect((await client.getPersonExternalIds([])).size).toBe(0);
+    expect((await client.getPersonExternalIds(["a,b", "../x", ""])).size).toBe(0);
+    expect(requests.filter((r) => r.path === "/Items")).toHaveLength(0);
+    expect((await client.getPersonExternalIds(["ok-1", "bad id"])).size).toBe(0);
+    expect(requests.find((r) => r.path === "/Items")!.query.get("Ids")).toBe("ok-1");
+  });
+});
+
 describe("getLibraries", () => {
   it("maps supported collection types and drops the rest", async () => {
     const url = await serve(() => ({
@@ -658,9 +698,10 @@ describe("item normalisation (getItemMetadata)", () => {
       People: [
         { Name: "Actor", Type: "Actor", Role: "Lead", Id: "pa", PrimaryImageTag: "t" },
         { Name: "Extra", Type: "Actor" },
-        { Name: "Dir", Type: "Director" },
+        { Name: "Dir", Type: "Director", Id: "pd", PrimaryImageTag: "t" },
         { Name: "Wri", Type: "Writer" },
         { Name: "Prod", Type: "Producer" },
+        { Name: "Guest", Type: "GuestStar", Role: "Visitor", Id: "pg" },
       ],
       MediaSources: [
         {
@@ -715,13 +756,17 @@ describe("item normalisation (getItemMetadata)", () => {
       art: "/Items/m1/Images/Backdrop",
       titleSort: "film",
       Genre: [{ tag: "Drama" }],
-      Director: [{ tag: "Dir" }],
-      Writer: [{ tag: "Wri" }],
+      // Each person carries the server's own id for them: the identity their
+      // credits are keyed by.
+      Director: [{ tag: "Dir", thumb: "/Items/pd/Images/Primary", personId: "pd" }],
+      Writer: [{ tag: "Wri", thumb: undefined, personId: undefined }],
       Guid: [{ id: "tmdb://550" }, { id: "tvdb://290" }, { id: "imdb://tt0137523" }],
     });
+    // Guest stars are cast too, after the regular cast, in the server's order.
     expect(m.Role).toEqual([
-      { tag: "Actor", role: "Lead", thumb: "/Items/pa/Images/Primary" },
-      { tag: "Extra", role: "", thumb: undefined },
+      { tag: "Actor", role: "Lead", thumb: "/Items/pa/Images/Primary", personId: "pa" },
+      { tag: "Extra", role: "", thumb: undefined, personId: undefined },
+      { tag: "Guest", role: "Visitor", thumb: undefined, personId: "pg" },
     ]);
 
     const media = m.Media![0];

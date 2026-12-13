@@ -69,13 +69,23 @@ const ITEM: Record<string, unknown> = {
   seriesLastPlayedAt: "2025-01-01T00:00:00.000Z",
   lastEpisodeAddedAt: "2024-01-01T00:00:00.000Z",
   lastEpisodeAiredAt: "2024-01-01T00:00:00.000Z",
+  // The people criteria read keys attached before Phase 2 (`attachCreditKeys`):
+  // somebody else is credited under each, and the rule's person is known.
+  actorKeys: ["*", "plex:other"], directorKeys: ["*", "plex:other"],
+  writerKeys: ["*", "plex:other"], seriesCastKeys: ["*", "plex:other"],
+  resolvedPersonKeys: ["plex:someone"],
 };
 
 // A per-user field (User Last Played) names its user: "alice" (in ITEM's history).
 const rule = (field: string, operator: string, value: string, negate?: boolean) =>
   [{
     id: "g", condition: "AND",
-    rules: [{ id: "r", field, operator, value, condition: "AND", negate, ...(getConditionField(field)?.requiresUser ? { user: "alice" } : {}) }],
+    rules: [{
+      id: "r", field, operator, value, condition: "AND", negate,
+      ...(getConditionField(field)?.requiresUser ? { user: "alice" } : {}),
+      // A people field names its person by identity keys.
+      ...(getConditionField(field)?.requiresPerson ? { person: { keys: ["plex:someone"] } } : {}),
+    }],
     groups: [],
   }] as never;
 

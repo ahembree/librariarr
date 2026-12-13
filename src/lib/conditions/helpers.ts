@@ -4,6 +4,7 @@ import { CONDITION_OPERATORS } from "./operators";
 import { STREAM_QUERY_FIELDS, isStreamQueryGroup } from "./stream-query";
 import type { Condition, ConditionGroup, ConditionFieldType } from "./types";
 import { USER_LAST_PLAYED_FIELD } from "./user-last-played";
+import { CREDIT_FIELD_OPERATORS, SERIES_CAST_FIELD, isCreditField } from "./credit-fields";
 
 // ─── Field-set predicates ────────────────────────────────────────────────
 
@@ -172,6 +173,8 @@ const ALWAYS_PRESENT_PHASE2_FIELDS = new Set([
  */
 export function isOperatorVisible(operator: string, field: string): boolean {
   if (!isOperatorApplicable(operator, field)) return false;
+  // A people criterion names a person, never text: it is or is not credited.
+  if (isCreditField(field)) return CREDIT_FIELD_OPERATORS.has(operator);
   if (
     (operator === "isNull" || operator === "isNotNull") &&
     (isNonNullableNonTextField(field) || ALWAYS_PRESENT_PHASE2_FIELDS.has(field))
@@ -410,6 +413,19 @@ export function hasWatchedByUserRules(groups: ConditionGroup[]): boolean {
 /** User Last Played has no Phase-1 clause: it forces Phase 2 in both engines. */
 export function hasUserLastPlayedRules(groups: ConditionGroup[]): boolean {
   return anyRuleMatches(groups, (f) => f === USER_LAST_PLAYED_FIELD);
+}
+
+/**
+ * The people criteria (Cast, Director, Writer, Series Cast) have no Phase-1
+ * clause: they force Phase 2 in both engines, after `attachCreditKeys`.
+ */
+export function hasCreditRules(groups: ConditionGroup[]): boolean {
+  return anyRuleMatches(groups, isCreditField);
+}
+
+/** Whether a rule set reads a show's own cast, which waits for every show's to be stored. */
+export function hasSeriesCastRules(groups: ConditionGroup[]): boolean {
+  return anyRuleMatches(groups, (f) => f === SERIES_CAST_FIELD);
 }
 
 /**

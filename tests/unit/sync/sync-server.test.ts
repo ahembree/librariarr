@@ -62,6 +62,20 @@ vi.mock("@/lib/dedup/recompute-canonical", () => ({
   recomputeCanonical: vi.fn(),
 }));
 
+// Cast and crew are written and linked against the real database in
+// tests/integration/sync/credits.test.ts; here the writers are stubs.
+vi.mock("@/lib/people/credits", () => ({
+  alignSeriesCastKeys: vi.fn(async () => 0),
+  loadSeriesCastVersions: vi.fn(async () => new Map()),
+  pruneOrphanPeople: vi.fn(async () => ({ sources: 0, people: 0 })),
+  pruneSeriesCast: vi.fn(async () => 0),
+  seriesKeyOfShow: vi.fn(() => "series-key-mock"),
+  writeItemCredits: vi.fn(async () => []),
+  writeSeriesCast: vi.fn(async () => []),
+}));
+vi.mock("@/lib/people/person-links", () => ({ recomputePersonLinks: vi.fn(async () => ({ merged: 0 })) }));
+vi.mock("@/lib/people/external-ids", () => ({ fillPersonExternalIds: vi.fn(async () => ({ checked: 0, failed: 0 })) }));
+
 vi.mock("@/lib/db-retry", () => ({
   withDeadlockRetry: vi.fn((_label: string, fn: () => Promise<unknown>) => fn()),
 }));
@@ -908,6 +922,35 @@ describe("MediaItem upsert: non-regressive play state", () => {
     // here rather than in someone's library.
     expect(sql).not.toContain('"playCount"=EXCLUDED."playCount"');
     expect(sql).not.toContain('"lastPlayedAt"=EXCLUDED."lastPlayedAt"');
+  });
+
+  it("stores the batch and marks its items unread when their cast and crew cannot be written", async () => {
+    const { writeItemCredits } = await import("@/lib/people/credits");
+    const { logger } = await import("@/lib/logger");
+    vi.mocked(writeItemCredits).mockRejectedValueOnce(new Error("credit write failed"));
+    mockPrisma.$queryRawUnsafe.mockImplementation(async (sql: unknown) =>
+      String(sql).includes('INSERT INTO "MediaItem"') ? [{ id: "item-1", ratingKey: "100", dedupKey: "k1" }] : [],
+    );
+    mockPrisma.$executeRawUnsafe.mockResolvedValue(0);
+
+    const result = await processBatch(
+      [{ ratingKey: "100", title: "A Movie", type: "movie" } as never],
+      "lib-1",
+      "MOVIE",
+      new Map(),
+      new Map(),
+      undefined, undefined, undefined, undefined,
+      { people: { id: "server-1", type: "PLEX" } },
+    );
+
+    expect(result.personSourceIds).toEqual([]);
+    expect(result.dedupKeys).toEqual(["k1"]);
+    expect(logger.error).toHaveBeenCalledWith("Sync", expect.stringContaining("cast and crew of 1 item(s) failed"), expect.anything());
+    const unread = mockPrisma.$executeRawUnsafe.mock.calls.find((args: unknown[]) =>
+      String(args[0]).includes('"creditsSyncedAt" = NULL'),
+    );
+    expect(unread?.[1]).toEqual(["item-1"]);
+    mockPrisma.$queryRawUnsafe.mockReset();
   });
 
   it("still overwrites columns the server is authoritative for", async () => {

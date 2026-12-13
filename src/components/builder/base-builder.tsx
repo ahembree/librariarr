@@ -95,6 +95,7 @@ import type { LifecycleRuleCondition } from "@/lib/rules/types";
 import { isOperatorVisible } from "@/lib/conditions/helpers";
 import { useBuilderHoverSetter } from "./hover-context";
 import { UserPicker, perUserOptions } from "./user-picker";
+import { PersonPicker } from "./person-picker";
 import type {
   BaseRule,
   BaseGroup,
@@ -291,6 +292,8 @@ function SortableRuleRowImpl<R extends BaseRule, G extends BaseGroup<R>>({
   const requiresUser = fieldDef?.requiresUser ?? false;
   const ruleUser = typeof rule.user === "string" ? rule.user : "";
   const userOptions = requiresUser ? perUserOptions(distinctValues?.watchedByUser, ruleUser) : [];
+  // A people criterion's value is a person picked from the library.
+  const requiresPerson = fieldDef?.requiresPerson ?? false;
 
   const useSingleDropdown =
     !isNullOp &&
@@ -547,6 +550,14 @@ function SortableRuleRowImpl<R extends BaseRule, G extends BaseGroup<R>>({
         <span className="text-xs text-muted-foreground italic px-2">
           No value needed
         </span>
+      ) : requiresPerson ? (
+        <PersonPicker
+          name={String(rule.value ?? "")}
+          keys={rule.person?.keys ?? []}
+          onChange={(person) =>
+            onUpdate(groupId, rule.id, { value: person.name, person: { keys: person.keys } } as Partial<R>)
+          }
+        />
       ) : useMultiSelect ? (
         <Popover>
           <PopoverTrigger asChild>
@@ -867,6 +878,8 @@ function GroupCardImpl<R extends BaseRule, G extends BaseGroup<R>>({
         const updated = { ...r, ...updates };
         // A field that names no user drops the previous field's user.
         if ("user" in updates && updates.user === undefined) delete updated.user;
+        // Another field: the person picked for the previous one goes with its value.
+        if (updates.field && updates.field !== r.field) delete updated.person;
         if (updates.field) {
           // Match the dropdown filter above (operator must be visible for the new field).
           const applicable = config.operators.filter((op) =>

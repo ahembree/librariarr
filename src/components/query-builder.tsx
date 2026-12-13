@@ -42,6 +42,7 @@ export function validateAllRules(groups: QueryGroup[]): boolean {
       ?? "text",
     (op) => op === "isNull" || op === "isNotNull",
     (field) => getConditionField(field)?.requiresUser === true,
+    (field) => getConditionField(field)?.requiresPerson === true,
   );
 }
 

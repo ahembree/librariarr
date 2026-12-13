@@ -19,8 +19,10 @@ import {
 import {
   hasWildcardRules, hasCustomFormatScoreRules, hasStreamRules,
   hasSeasonsBehindLatestRules,
+  hasCreditRules,
 } from "@/lib/conditions/helpers";
 import { attachSeasonsBehindLatest } from "@/lib/conditions/episode-fields";
+import { attachCreditKeys } from "@/lib/people/credit-values";
 import { ruleToWhere } from "@/lib/conditions/where-builder";
 import { fetchCrossSystemData } from "@/lib/conditions/cross-system-data";
 import { hasStreamQueryInMemoryRules } from "@/lib/conditions/stream-query-where";
@@ -493,7 +495,7 @@ async function runQueryDefinition(
   const willEvaluate = willFetchArr || willFetchSeerr || hasWildcardRules(groups) ||
     hasStreamQueryInMemoryRules(groups) || hasCrossSystemRules(groups) || hasArrRules(groups) ||
     hasSeerrRules(groups) || hasSeriesAggregateRules(groups) || hasResolutionRules(groups) ||
-    hasArrayFieldRules(groups) || hasUserLastPlayedRules(groups) || hasStreamCountRules(groups) || hasSeasonsBehindLatestRules(groups);
+    hasArrayFieldRules(groups) || hasUserLastPlayedRules(groups) || hasStreamCountRules(groups) || hasSeasonsBehindLatestRules(groups) || hasCreditRules(groups);
   const phases: ProgressPhase[] = [
     { key: "servers", label: "Resolving servers" },
     ...(willFetchArr ? [{ key: "arr", label: "Fetching Arr metadata" }] : []),
@@ -545,7 +547,7 @@ async function runQueryDefinition(
 
   // Determine if we need unified in-memory evaluation
   const hasCrossSystem = hasCrossSystemRules(groups);
-  const needsFullInMemoryEval = !!arrDataByType || !!seerrDataByType || hasWildcardRules(groups) || hasStreamQueryInMemoryRules(groups) || hasCrossSystem || hasArrRules(groups) || hasSeerrRules(groups) || hasSeriesAggregateRules(groups) || hasResolutionRules(groups) || hasArrayFieldRules(groups) || hasUserLastPlayedRules(groups) || hasStreamCountRules(groups) || hasSeasonsBehindLatestRules(groups);
+  const needsFullInMemoryEval = !!arrDataByType || !!seerrDataByType || hasWildcardRules(groups) || hasStreamQueryInMemoryRules(groups) || hasCrossSystem || hasArrRules(groups) || hasSeerrRules(groups) || hasSeriesAggregateRules(groups) || hasResolutionRules(groups) || hasArrayFieldRules(groups) || hasUserLastPlayedRules(groups) || hasStreamCountRules(groups) || hasSeasonsBehindLatestRules(groups) || hasCreditRules(groups);
 
   // Build base WHERE (includes type filter + conditions). Built AFTER the
   // in-memory decision so pre-filter (superset) composition applies when
@@ -612,6 +614,9 @@ async function runQueryDefinition(
     if (hasCrossSystem) {
       crossSystemData = await fetchCrossSystemData(serializedFlat.map((i) => i.id as string));
     }
+    // The people criteria: the movies' own credits (the shows' episodes get
+    // theirs on the grouped paths).
+    if (hasCreditRules(groups)) await attachCreditKeys(serializedFlat, groups);
     const flatTotal = serializedFlat.length;
     let evaluated = 0;
     serializedFlat = serializedFlat.filter((item) => {
@@ -703,6 +708,8 @@ async function computeAggregateSurvivingEpisodeIds(
   // Seasons Behind Latest has no column: measured per episode before the
   // per-episode pass below, as the lifecycle engine measures it.
   if (hasSeasonsBehindLatestRules(groups)) await attachSeasonsBehindLatest(episodes);
+  // The people criteria, likewise: each episode's own credits and its show's cast.
+  if (hasCreditRules(groups)) await attachCreditKeys(episodes, groups);
   const episodeById = new Map(
     (episodes as unknown as Array<Record<string, unknown> & { id: string }>).map((ep) => [ep.id, ep]),
   );
@@ -812,6 +819,7 @@ async function executeEpisodesWithSeriesAggregate(
     if (hasCrossSystemRules(groups)) {
       crossSystemData = await fetchCrossSystemData(serializedFlat.map((i) => i.id as string));
     }
+    if (hasCreditRules(groups)) await attachCreditKeys(serializedFlat, groups);
     serializedFlat = serializedFlat.filter((item) => {
       if (crossSystemData) {
         const crossData = crossSystemData.get(item.id as string);
@@ -865,6 +873,7 @@ async function filterAndGroupSeriesEpisodes(
 
   if (episodes.length === 0) return [];
   if (hasSeasonsBehindLatestRules(groups)) await attachSeasonsBehindLatest(episodes);
+  if (hasCreditRules(groups)) await attachCreditKeys(episodes, groups);
 
   // Each episode carries its own cross-system values, as on the ungrouped path
   // — without them, every episode would read "matched by no rule set".
@@ -900,7 +909,7 @@ async function executeUngrouped(
 ): Promise<QueryResult> {
   // When any in-memory evaluation is needed (external rules, wildcards, stream query computed fields), fetch all items
   const hasCrossSystem = hasCrossSystemRules(groups);
-  const needsFullInMemoryEval = !!arrDataByType || !!seerrDataByType || hasWildcardRules(groups) || hasStreamQueryInMemoryRules(groups) || hasCrossSystem || hasArrRules(groups) || hasSeerrRules(groups) || hasSeriesAggregateRules(groups) || hasResolutionRules(groups) || hasArrayFieldRules(groups) || hasUserLastPlayedRules(groups) || hasStreamCountRules(groups) || hasSeasonsBehindLatestRules(groups);
+  const needsFullInMemoryEval = !!arrDataByType || !!seerrDataByType || hasWildcardRules(groups) || hasStreamQueryInMemoryRules(groups) || hasCrossSystem || hasArrRules(groups) || hasSeerrRules(groups) || hasSeriesAggregateRules(groups) || hasResolutionRules(groups) || hasArrayFieldRules(groups) || hasUserLastPlayedRules(groups) || hasStreamCountRules(groups) || hasSeasonsBehindLatestRules(groups) || hasCreditRules(groups);
   const useInMemoryPagination = needsFullInMemoryEval;
   const selectToUse = needsFullInMemoryEval
     ? buildItemSelectFull(groups)
@@ -933,6 +942,8 @@ async function executeUngrouped(
   const items = await prisma.mediaItem.findMany(findArgs);
   // Seasons Behind Latest has no column: measured per episode before Phase 2.
   if (hasSeasonsBehindLatestRules(groups)) await attachSeasonsBehindLatest(items as Array<Record<string, unknown>>);
+  // The people criteria read credits, which are no column either.
+  if (hasCreditRules(groups)) await attachCreditKeys(items as Array<Record<string, unknown>>, groups);
 
   let filteredItems = items;
 

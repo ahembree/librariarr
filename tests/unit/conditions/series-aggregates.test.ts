@@ -352,16 +352,16 @@ describe("group values and member values", () => {
   it("answers every per-item field per member and the group's own values once", () => {
     const perMember = CONDITION_FIELDS.map((f) => f.value).filter((f) => !isGroupValueField(f) && !isEveryMemberField(f));
     expect(perMember.sort()).toEqual([
-      "albumTitle", "aspectRatio", "audienceRating", "audioBitrate", "audioChannels", "audioCodec",
-      "audioProfile", "audioSamplingRate", "container", "contentRating", "country", "duration",
+      "actor", "albumTitle", "aspectRatio", "audienceRating", "audioBitrate", "audioChannels", "audioCodec",
+      "audioProfile", "audioSamplingRate", "container", "contentRating", "country", "director", "duration",
       "dynamicRange", "episodeNumber", "genre", "imdbRating", "isWatchlisted", "labels", "originallyAvailableAt", "rating",
       "ratingCount", "resolution", "rtAudienceRating", "rtCriticRating", "scanType", "seasonNumber", "seasonsBehindLatest", "studio", "tmdbRating", "videoBitDepth",
-      "videoBitrate", "videoCodec", "videoFrameRate", "videoProfile", "year",
+      "videoBitrate", "videoCodec", "videoFrameRate", "videoProfile", "writer", "year",
     ]);
     for (const field of [
       "title", "parentTitle", "playCount", "lastPlayedAt", "addedAt", "fileSize", "watchedByUser",
       "audioLanguage", "subtitleLanguage", "streamAudioCodec", "audioStreamCount", "subtitleStreamCount",
-      "hasExternalId",
+      "hasExternalId", "seriesCast",
       "availableEpisodeCount", "seriesLastPlayedAt", "arrTag", "arrMonitored", "seerrRequested", "sqCodec",
     ]) {
       expect(isGroupValueField(field), field).toBe(true);
@@ -387,8 +387,11 @@ describe("group values and member values", () => {
   it("takes each per-member field from a column a media item has", () => {
     const columns = new Set<string>(Object.values(Prisma.MediaItemScalarFieldEnum));
     // Seasons Behind Latest is no column: the engines attach it to each
-    // episode before Phase 2 (`attachSeasonsBehindLatest`).
-    expect(MEMBER_VALUE_COLUMNS.filter((c) => !columns.has(c))).toEqual(["seasonsBehindLatest"]);
+    // episode before Phase 2 (`attachSeasonsBehindLatest`). Nor are an
+    // episode's own credits (`attachCreditKeys`).
+    expect(MEMBER_VALUE_COLUMNS.filter((c) => !columns.has(c)).sort()).toEqual([
+      "actorKeys", "directorKeys", "seasonsBehindLatest", "writerKeys",
+    ]);
     expect(MEMBER_VALUE_COLUMNS).toContain("genres");
     expect(MEMBER_VALUE_COLUMNS).toContain("countries");
   });

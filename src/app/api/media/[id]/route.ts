@@ -3,6 +3,7 @@ import { withSession } from "@/lib/auth/with-session";
 import { jsonResponse } from "@/lib/api/json-response";
 import { prisma } from "@/lib/db";
 import type { MediaServerType } from "@/generated/prisma/client";
+import { loadItemCredits, loadSeriesCastOf } from "@/lib/people/item-credits";
 
 interface SiblingRow {
   id: string;
@@ -71,6 +72,14 @@ export const GET = withSession(async (
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
+  // The people behind the names in `roles` / `directors` / `writers`: who each
+  // credit is, so a name can link to everything else that person is in. For an
+  // episode also its show's own cast (null until a sync has stored it).
+  const [credits, seriesCast] = await Promise.all([
+    loadItemCredits(item.id),
+    item.type === "SERIES" ? loadSeriesCastOf(item.libraryId, item.grandparentRatingKey) : null,
+  ]);
+
   // Build play servers list (this item's server + any dedup siblings)
   const ms = item.library.mediaServer;
   if (!ms) {
@@ -132,6 +141,8 @@ export const GET = withSession(async (
       ...item,
       fileSize: item.fileSize?.toString() ?? null,
       servers,
+      credits,
+      seriesCast,
     },
     playServers,
   });

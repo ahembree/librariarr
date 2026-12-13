@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { expect } from "vitest";
 import { getTestPrisma } from "./test-db";
 import { computeSeriesKey } from "@/lib/media/series-key";
+import { normalizePersonName } from "@/lib/people/person-key";
 import { generateApiKey } from "@/lib/api-keys/keys";
 import { normalizeScopes, type ApiScope } from "@/lib/api-keys/scopes";
 
@@ -466,6 +467,81 @@ export async function createTestExternalId(
   const prisma = getTestPrisma();
   return prisma.mediaItemExternalId.create({
     data: { mediaItemId, source, externalId },
+  });
+}
+
+/**
+ * A person identity as the sync stores one (`PersonSource`), with a `Person`
+ * of its own unless `personId` joins it to an existing one. `key` defaults to
+ * a global Plex id, so two calls with the same name are two different people.
+ */
+export async function createTestPersonSource(
+  name: string,
+  overrides?: Partial<{
+    key: string;
+    personId: string;
+    mediaServerId: string | null;
+    thumb: string | null;
+    tmdbId: string | null;
+    imdbId: string | null;
+  }>,
+) {
+  const prisma = getTestPrisma();
+  const personId = overrides?.personId ?? (await prisma.person.create({ data: { name } })).id;
+  return prisma.personSource.create({
+    data: {
+      key: overrides?.key ?? `plex:${unique()}`,
+      personId,
+      mediaServerId: overrides?.mediaServerId ?? null,
+      name,
+      nameKey: normalizePersonName(name),
+      thumb: overrides?.thumb ?? null,
+      tmdbId: overrides?.tmdbId ?? null,
+      imdbId: overrides?.imdbId ?? null,
+    },
+  });
+}
+
+/**
+ * Credit a person on a movie or episode. `person` is a name (a new person is
+ * made for it) or a source from `createTestPersonSource`. Marks the item's
+ * credits as read (`creditsSyncedAt`), as the sync does when it writes them.
+ */
+export async function createTestCredit(
+  mediaItemId: string,
+  person: string | { id: string },
+  overrides?: Partial<{ kind: "ACTOR" | "DIRECTOR" | "WRITER"; position: number; character: string | null }>,
+) {
+  const prisma = getTestPrisma();
+  const source = typeof person === "string" ? await createTestPersonSource(person) : person;
+  const kind = overrides?.kind ?? "ACTOR";
+  const position =
+    overrides?.position ?? (await prisma.mediaItemCredit.count({ where: { mediaItemId, kind } }));
+  await prisma.mediaItem.update({ where: { id: mediaItemId }, data: { creditsSyncedAt: new Date() } });
+  return prisma.mediaItemCredit.create({
+    data: { mediaItemId, kind, position, personSourceId: source.id, character: overrides?.character ?? null },
+  });
+}
+
+/** Credit a person on a whole show of a library (`SeriesCast` + `SeriesCredit`). */
+export async function createTestSeriesCredit(
+  libraryId: string,
+  show: { showRatingKey: string; seriesKey: string },
+  person: string | { id: string },
+  overrides?: Partial<{ kind: "ACTOR" | "DIRECTOR" | "WRITER"; position: number; character: string | null }>,
+) {
+  const prisma = getTestPrisma();
+  const source = typeof person === "string" ? await createTestPersonSource(person) : person;
+  const cast = await prisma.seriesCast.upsert({
+    where: { libraryId_showRatingKey: { libraryId, showRatingKey: show.showRatingKey } },
+    create: { libraryId, showRatingKey: show.showRatingKey, seriesKey: show.seriesKey },
+    update: { seriesKey: show.seriesKey },
+  });
+  const kind = overrides?.kind ?? "ACTOR";
+  const position =
+    overrides?.position ?? (await prisma.seriesCredit.count({ where: { seriesCastId: cast.id, kind } }));
+  return prisma.seriesCredit.create({
+    data: { seriesCastId: cast.id, kind, position, personSourceId: source.id, character: overrides?.character ?? null },
   });
 }
 

@@ -27,6 +27,7 @@ import {
   hasPlayActivityRules as hasPlayActivityGroupRules,
   hasEpisodeLevelRules as hasEpisodeLevelGroupRules,
   hasSeasonsBehindLatestRules as hasSeasonsBehindLatestGroupRules,
+  hasCreditRules as hasCreditGroupRules,
   isEpisodeLevelField,
   episodeLevelValue,
 } from "@/lib/conditions/helpers";
@@ -37,6 +38,7 @@ import {
   summarizeEpisodeFields,
   type EpisodeFieldValues,
 } from "@/lib/conditions/episode-fields";
+import { attachCreditKeys } from "@/lib/people/credit-values";
 import { legacyRulesToGroups } from "./legacy";
 import { normalizeResolutionLabel } from "@/lib/resolution";
 import {
@@ -68,6 +70,9 @@ import {
   ruleUserOf,
   userLastPlayedOf,
   latestPlayByUser,
+  isCreditField,
+  matchCreditField,
+  creditActualValue,
 } from "@/lib/conditions";
 import {
   isUnconfiguredContainsRule,
@@ -248,6 +253,23 @@ function hasEpisodeLevelRules(rules: LifecycleRule[] | LifecycleRuleGroup[]): bo
 /** Seasons Behind Latest has no column: Phase 2 only, after the value is attached. */
 function hasSeasonsBehindLatestRules(rules: LifecycleRule[] | LifecycleRuleGroup[]): boolean {
   return hasSeasonsBehindLatestGroupRules(asGroups(rules));
+}
+
+/** The people criteria have no column: Phase 2 only, after `attachCreditKeys`. */
+export function hasCreditRules(rules: LifecycleRule[] | LifecycleRuleGroup[]): boolean {
+  return hasCreditGroupRules(asGroups(rules));
+}
+
+/**
+ * `attachCreditKeys` for either rule shape: what a caller evaluating or
+ * reporting records itself (Test Media, the rule diff) runs first, as the
+ * engines do.
+ */
+export async function attachCreditKeysForRules<T extends object>(
+  rows: T[],
+  rules: LifecycleRule[] | LifecycleRuleGroup[],
+): Promise<T[]> {
+  return hasCreditRules(rules) ? attachCreditKeys(rows, asGroups(rules)) : rows;
 }
 
 /**
@@ -1029,6 +1051,15 @@ function evaluateRuleAgainstItem(
     return false;
   }
 
+  // The people criteria — Cast, Director, Writer, Series Cast — via the shared
+  // `matchCreditField`, over the keys `attachCreditKeys` put on the record. A
+  // dead or unanswerable rule (null) matches nothing, bypassing negate.
+  if (isCreditField(field)) {
+    const creditResult = matchCreditField(item, rule);
+    if (creditResult === null) return false;
+    return negate ? !creditResult : creditResult;
+  }
+
   // User Last Played: the named user's latest counted play, then the shared
   // date semantics below. No user → dead rule (bypasses negate), as Phase 1.
   if (isUserLastPlayedField(field) && !ruleUserOf(rule)) return false;
@@ -1611,7 +1642,9 @@ export function getMatchedCriteriaForItems(
           groupName,
           actualValue: (members
             ? everyMemberActualValue(rule.field, item, members)
-            : getActualValueForField(rule.field, item, arrMeta, seerrMeta, ruleUserOf(rule))) ?? undefined,
+            : isCreditField(rule.field)
+              ? creditActualValue(item, rule)
+              : getActualValueForField(rule.field, item, arrMeta, seerrMeta, ruleUserOf(rule))) ?? undefined,
         });
       }
     }
@@ -1670,7 +1703,9 @@ export function getActualValuesForAllRules(
     for (const { rule } of allRulesWithGroup) {
       const actual = everyMember && isEveryMemberField(rule.field)
         ? everyMemberActualValue(rule.field, item, everyMember)
-        : getActualValueForField(rule.field, item, arrMeta, seerrMeta, ruleUserOf(rule));
+        : isCreditField(rule.field)
+          ? creditActualValue(item, rule)
+          : getActualValueForField(rule.field, item, arrMeta, seerrMeta, ruleUserOf(rule));
       if (actual != null) values.set(rule.id, actual);
     }
 
@@ -1860,6 +1895,10 @@ export async function evaluateSeriesScope(
 
   // Seasons Behind Latest, for the per-episode pass.
   if (hasSeasonsBehindLatestRules(rules)) await attachSeasonsBehindLatest(allEpisodes);
+  // The people criteria: each episode's own credits and its show's cast. The
+  // show's aggregate takes them from its representative (the cast is one value
+  // per show; an episode's own are blocked at series scope).
+  if (hasCreditRules(rules)) await attachCreditKeys(allEpisodes, asGroups(rules));
 
   // Group episodes by series identity within a library (libraryId + seriesKey).
   // Keying on seriesKey (not the ambiguous parentTitle) splits two same-titled
@@ -2431,7 +2470,8 @@ export async function evaluateLifecycleRules(
   // Seasons Behind Latest has no column (`{}` in Phase 1): attached below, then
   // evaluated in memory.
   const needsSeasonsBehindLatest = hasSeasonsBehindLatestRules(rules);
-  const needsInMemoryEval = hasWildcardRules(rules) || hasStreamCountRules(rules) || hasStreamQueryInMemoryRules(rules) || hasCrossSystem || hasResolutionRules(rules) || hasArrayFieldRules(rules) || hasUserLastPlayedRules(rules) || hasSeriesAggregateRules(rules) || needsSeasonsBehindLatest;
+  const needsCredits = hasCreditRules(rules);
+  const needsInMemoryEval = hasWildcardRules(rules) || hasStreamCountRules(rules) || hasStreamQueryInMemoryRules(rules) || hasCrossSystem || hasResolutionRules(rules) || hasArrayFieldRules(rules) || hasUserLastPlayedRules(rules) || hasSeriesAggregateRules(rules) || needsSeasonsBehindLatest || needsCredits;
   const needsFullReeval = needsInMemoryEval || !!hasExternal;
 
   let andConditions: Prisma.MediaItemWhereInput[];
@@ -2496,6 +2536,7 @@ export async function evaluateLifecycleRules(
   });
 
   if (needsSeasonsBehindLatest) await attachSeasonsBehindLatest(items);
+  if (needsCredits) await attachCreditKeys(items, asGroups(rules));
 
   let filteredItems = items;
 

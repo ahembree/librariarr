@@ -23,6 +23,28 @@ function group(rules: Partial<BaseRule>[]): BaseGroup {
   };
 }
 
+describe("validateAllRules — a people criterion", () => {
+  const requiresPerson = (field: string) => field === "director";
+  const valid = (r: Partial<BaseRule>) =>
+    validateAllRules([group([{ field: "director", operator: "equals", value: "Alex Example", ...r }])], getFieldType, isValueless, undefined, requiresPerson);
+
+  it("needs the picked person's keys, not just a name", () => {
+    expect(valid({ person: { keys: ["plex:a"] } })).toBe(true);
+    expect(valid({})).toBe(false);
+    expect(valid({ person: { keys: [] } })).toBe(false);
+  });
+
+  it("needs no person for Is Empty / Is Not Empty", () => {
+    expect(valid({ operator: "isNull", value: "" })).toBe(true);
+    expect(valid({ operator: "isNotNull", value: "" })).toBe(true);
+  });
+
+  it("ignores a disabled rule and other fields", () => {
+    expect(valid({ enabled: false })).toBe(true);
+    expect(validateAllRules([group([{ field: "title", operator: "equals", value: "x" }])], getFieldType, isValueless, undefined, requiresPerson)).toBe(true);
+  });
+});
+
 describe("validateAllRules — between operator", () => {
   it("accepts a valid numeric between pair", () => {
     expect(validateAllRules([group([{ value: "2000,2010" }])], getFieldType, isValueless)).toBe(true);

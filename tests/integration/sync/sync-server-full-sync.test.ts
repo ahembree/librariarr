@@ -836,7 +836,7 @@ describe("status line and memory housekeeping", () => {
 
 describe("processBatch", () => {
   it("does nothing for an empty batch", async () => {
-    await expect(processBatch([], "no-library", "MOVIE", new Map(), new Map())).resolves.toEqual({ dedupKeys: [], addedAtCorrections: [] });
+    await expect(processBatch([], "no-library", "MOVIE", new Map(), new Map())).resolves.toEqual({ dedupKeys: [], addedAtCorrections: [], personSourceIds: [] });
     expect(await prisma.mediaItem.count()).toBe(0);
   });
 });
