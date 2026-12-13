@@ -6,6 +6,8 @@ import { apiLogger } from "@/lib/logger";
 import { appCache } from "@/lib/cache/memory-cache";
 import { imageFailureCacheKey } from "@/lib/cache/invalidate";
 import { isUnreachable } from "@/lib/media-server/health-cache";
+import { isCreditKind } from "@/lib/people/person-key";
+import { loadItemCreditThumb, loadSeriesCreditThumb } from "@/lib/people/item-credits";
 import {
   cacheImage,
   getCachedImageInfo,
@@ -45,6 +47,8 @@ export const GET = withSession(async (
           parentThumbUrl: true,
           seasonThumbUrl: true,
           roles: true,
+          // Names the show for `type=seriesCredit`.
+          grandparentRatingKey: true,
           library: {
             select: {
               mediaServer: {
@@ -77,6 +81,21 @@ export const GET = withSession(async (
     const index = parseInt(searchParams.get("index") ?? "", 10);
     const roles = Array.isArray(item.roles) ? item.roles as Array<{ thumb?: string | null }> : [];
     thumbPath = (!isNaN(index) && index >= 0 && index < roles.length) ? roles[index]?.thumb ?? null : null;
+  } else if (type === "credit" || type === "seriesCredit") {
+    // A credited person's photo, by the credit's kind and place: on this item
+    // (`credit`) or on this episode's show (`seriesCredit`). The path is the
+    // one the sync stored for the person, read through this item's server.
+    const index = parseInt(searchParams.get("index") ?? "", 10);
+    const kind = searchParams.get("kind");
+    thumbPath = isCreditKind(kind) && !isNaN(index) && index >= 0
+      ? await appCache.getOrSet(
+          `image-meta:${id}:${type}:${kind}:${index}`,
+          () => type === "credit"
+            ? loadItemCreditThumb(id, kind, index)
+            : loadSeriesCreditThumb(item.libraryId, item.grandparentRatingKey, kind, index),
+          IMAGE_META_TTL,
+        )
+      : null;
   } else {
     thumbPath = resolveArtworkPath(item, type);
   }

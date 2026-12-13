@@ -80,6 +80,19 @@ const LIST_INDEX: Param = {
 
 const STARTS_WITH: Param = { name: "startsWith", description: "First letter, or `#` for titles not starting with a letter." };
 const SERVER_ID: Param = { name: "serverId", description: "Limit to one media server." };
+// The movies and grouped series listings: only what one person is credited on.
+const PERSON_FILTER: Param[] = [
+  {
+    name: "personId",
+    description:
+      "Only titles this person is credited on (a `personId` from an item's `credits`). Each row then carries `credit`: how they are credited on it.",
+  },
+  {
+    name: "creditKind",
+    description: "With `personId`, only credits of this kind.",
+    schema: { type: "string", enum: ["ACTOR", "DIRECTOR", "WRITER"] },
+  },
+];
 
 // Read by the movies, episodes and tracks lists. Only movies take
 // `startsWith`; the episode and track lists ignore it.
@@ -164,7 +177,7 @@ export const API_OPERATIONS: readonly Operation[] = [
     description: "The Settings “Run now” job. Servers already syncing are skipped.",
     responses: { "202": "Queued: `{ queued: true, jobs }`, `jobs` being how many servers were queued", "500": "A sync could not be queued" },
   },
-  { method: "get", path: "/media/movies", scope: "media:read", tag: "Library", summary: "Movies", query: [...LIST_PAGING, LIST_INDEX, ...LIBRARY_FILTERS, STARTS_WITH] },
+  { method: "get", path: "/media/movies", scope: "media:read", tag: "Library", summary: "Movies", query: [...LIST_PAGING, LIST_INDEX, ...LIBRARY_FILTERS, STARTS_WITH, ...PERSON_FILTER] },
   {
     method: "get",
     path: "/media/series",
@@ -186,7 +199,7 @@ export const API_OPERATIONS: readonly Operation[] = [
     scope: "media:read",
     tag: "Library",
     summary: "Shows, with episode and watched counts",
-    query: [...GROUPED_PAGING, LIST_INDEX, { name: "search", description: "Title search." }, STARTS_WITH, SERVER_ID],
+    query: [...GROUPED_PAGING, LIST_INDEX, { name: "search", description: "Title search." }, STARTS_WITH, SERVER_ID, ...PERSON_FILTER],
   },
   {
     method: "get",
@@ -281,7 +294,7 @@ export const API_OPERATIONS: readonly Operation[] = [
       { name: "sortOrder", description: "Sort direction.", schema: { type: "string", enum: ["asc", "desc"] } },
     ],
   },
-  { method: "get", path: "/media/{id}", scope: "media:read", tag: "Library", summary: "One item with streams, external ids and file details (file path and server addresses omitted)" },
+  { method: "get", path: "/media/{id}", scope: "media:read", tag: "Library", summary: "One item with streams, external ids, credits and file details (file path and server addresses omitted)" },
   {
     method: "get",
     path: "/media/{id}/plays",
@@ -305,8 +318,14 @@ export const API_OPERATIONS: readonly Operation[] = [
     summary: "Artwork",
     binary: "image/webp",
     query: [
-      { name: "type", description: "Which artwork; poster by default. `role` is a cast member's photo, picked by `index`.", schema: { type: "string", enum: ["art", "parent", "season", "role"] } },
-      { name: "index", description: "With `type=role`, the cast member's position in the item's roles.", schema: { type: "integer", minimum: 0 } },
+      {
+        name: "type",
+        description:
+          "Which artwork; poster by default. `role` is a cast member's photo, picked by `index`; `credit` is the photo of a person credited on the item and `seriesCredit` of one credited on the episode's show, picked by `kind` and `index`.",
+        schema: { type: "string", enum: ["art", "parent", "season", "role", "credit", "seriesCredit"] },
+      },
+      { name: "index", description: "With `type=role`, the cast member's position in the item's roles; with `credit` or `seriesCredit`, the credit's `position`.", schema: { type: "integer", minimum: 0 } },
+      { name: "kind", description: "With `type=credit` or `seriesCredit`, the credit's kind.", schema: { type: "string", enum: ["ACTOR", "DIRECTOR", "WRITER"] } },
       { name: "w", description: "Width.", schema: { type: "integer", enum: [400, 640, 800] } },
     ],
   },
