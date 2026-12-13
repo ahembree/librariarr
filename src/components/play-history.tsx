@@ -22,6 +22,7 @@ import {
 import { ColorChip } from "@/components/color-chip";
 import { PaginationControls } from "@/components/pagination-controls";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { formatDurationClock, formatRelativeDate, formatWatchedAt } from "@/lib/format";
 import { decisionChipClass, streamDecision } from "@/lib/media/stream-decision";
 import { SERVER_TYPE_STYLES, DEFAULT_SERVER_STYLE } from "@/lib/server-styles";
@@ -956,7 +957,8 @@ function ViewerPlays({
   }
   return (
     <>
-        <ul className={cn("divide-y divide-white/5", paging && "opacity-60")}>
+        {/* Keyed by play, so another page's rows fade up as they replace these. */}
+        <ul className={cn("divide-y divide-white/5 stagger-children", paging && "opacity-60")}>
           {rows.map((row) => (
             <PlayRow
               key={row.id}
@@ -1130,53 +1132,59 @@ export function PlayHistory({
     </div>
   ) : (
     <>
-    <ul className={cn("divide-y divide-white/5", paging && "opacity-60")}>
+    {/* Rows fade up one after another when they arrive: on the first load
+        and, keyed by viewer, when another page replaces them. */}
+    <ul className={cn("divide-y divide-white/5 stagger-children", paging && "opacity-60")}>
       {viewers.map((viewer) => {
         const key = viewerKey(viewer);
         const open = expanded?.has(key) ?? false;
         return (
           <li key={key}>
-            <button
-              type="button"
-              onClick={() => toggle(key)}
-              aria-expanded={open}
-              className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm transition-colors hover:bg-white/3"
-            >
-              <ChevronRight
-                className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-200", open && "rotate-90")}
-              />
-              <UserAvatar name={viewer.username} src={mediaServerAvatarUrl(viewer.username, viewer.server.id)} size="lg" />
-              <div className="min-w-0 flex-1">
-                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{viewer.username}</span>
-                  {multiServer && (
-                    <ColorChip className={(SERVER_TYPE_STYLES[viewer.server.type] ?? DEFAULT_SERVER_STYLE).classes}>
-                      {viewer.server.name}
-                    </ColorChip>
+            {/* A Collapsible so the plays slide open and shut, as the detail
+                cards do (the content unmounts once closed). */}
+            <Collapsible open={open} onOpenChange={() => toggle(key)}>
+              <CollapsibleTrigger asChild>
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm transition-colors hover:bg-white/3"
+                >
+                  <ChevronRight
+                    className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-200", open && "rotate-90")}
+                  />
+                  <UserAvatar name={viewer.username} src={mediaServerAvatarUrl(viewer.username, viewer.server.id)} size="lg" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{viewer.username}</span>
+                      {multiServer && (
+                        <ColorChip className={(SERVER_TYPE_STYLES[viewer.server.type] ?? DEFAULT_SERVER_STYLE).classes}>
+                          {viewer.server.name}
+                        </ColorChip>
+                      )}
+                    </div>
+                    <div className="text-xs text-muted-foreground">{formatPlayCount(viewer.playCount)}</div>
+                  </div>
+                  {viewer.lastWatchedAt && (
+                    <div className="shrink-0 text-right" title={formatWatchedAt(viewer.lastWatchedAt)}>
+                      <div className="text-[13px] font-medium text-foreground/85">{formatRelativeDate(viewer.lastWatchedAt)}</div>
+                      <div className="hidden font-mono text-[11px] tabular-nums text-muted-foreground sm:block">Last played</div>
+                    </div>
                   )}
+                </button>
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                {/* Indented under the viewer's name, past the chevron and avatar. */}
+                <div className="mb-2 ml-9 border-l border-white/6 pl-2 sm:ml-[4.25rem]">
+                  <ViewerPlays
+                    scope={scope}
+                    viewer={viewer}
+                    currentEpisode={currentEpisode}
+                    singleItem={singleItem}
+                    refreshKey={refreshKey}
+                    compact={card}
+                  />
                 </div>
-                <div className="text-xs text-muted-foreground">{formatPlayCount(viewer.playCount)}</div>
-              </div>
-              {viewer.lastWatchedAt && (
-                <div className="shrink-0 text-right" title={formatWatchedAt(viewer.lastWatchedAt)}>
-                  <div className="text-[13px] font-medium text-foreground/85">{formatRelativeDate(viewer.lastWatchedAt)}</div>
-                  <div className="hidden font-mono text-[11px] tabular-nums text-muted-foreground sm:block">Last played</div>
-                </div>
-              )}
-            </button>
-            {open && (
-              // Indented under the viewer's name, past the chevron and avatar.
-              <div className="mb-2 ml-9 border-l border-white/6 pl-2 sm:ml-[4.25rem]">
-                <ViewerPlays
-                  scope={scope}
-                  viewer={viewer}
-                  currentEpisode={currentEpisode}
-                  singleItem={singleItem}
-                  refreshKey={refreshKey}
-                  compact={card}
-                />
-              </div>
-            )}
+              </CollapsibleContent>
+            </Collapsible>
           </li>
         );
       })}

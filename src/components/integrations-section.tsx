@@ -64,7 +64,9 @@ export function IntegrationsSection({ itemId, mediaType, hideQualityProfile, com
         )}
         {!loading && <span className="font-mono text-xs tabular-nums text-muted-foreground">{totalCount}</span>}
       </div>
-      <div className={cn("grid gap-3", compact ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3")}>
+      {/* Once loaded, the cards fade in one after another (opacity only: a card
+          lifts on hover through its own `translate`). */}
+      <div className={cn("grid gap-3", compact ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3", !loading && "stagger-fade")}>
         {loading ? (
           // The shape of a card, while the matches are asked for.
           <div className="flex animate-pulse items-center gap-3 rounded-xl border border-white/6 bg-card p-4" aria-label="Loading integration matches">

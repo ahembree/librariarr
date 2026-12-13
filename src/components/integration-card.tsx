@@ -47,7 +47,7 @@ export function IntegrationCard({
   const { label, icon: Icon } = APP_META[app];
   const style = INTEGRATION_APP_STYLES[app];
   return (
-    <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-white/6 bg-card shadow-[var(--shadow-card)]">
+    <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-white/6 bg-card shadow-[var(--shadow-card)] transition-[translate,border-color] duration-200 ease-out hover:border-white/12 motion-safe:hover:-translate-y-0.5">
       <div className="flex items-center gap-3 px-4 pt-4">
         <div className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border", style.tile, style.text, style.border)}>
           <Icon className="h-4.5 w-4.5" />
@@ -58,7 +58,7 @@ export function IntegrationCard({
         </div>
         {(status || href) && (
           <div className="flex shrink-0 items-center gap-1.5">
-            {status}
+            {status && <span className="flex items-center gap-1.5 animate-fade-in">{status}</span>}
             {href && (
               <Button
                 variant="ghost"

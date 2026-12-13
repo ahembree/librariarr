@@ -153,7 +153,7 @@ export default function SeriesDetailPage() {
                   <HoverCardTrigger asChild>
                     <Link
                       href={`/library/series/season/${s.mediaItemId}`}
-                      className="group w-[110px] sm:w-[130px] lg:w-[150px] rounded-lg transition-transform duration-200 hover:scale-[1.03]"
+                      className="group w-[110px] sm:w-[130px] lg:w-[150px] rounded-lg transition-[translate,scale] duration-200 ease-out hover:scale-[1.03] motion-safe:hover:-translate-y-1"
                     >
                       <div
                         className="relative overflow-hidden rounded-t-lg bg-muted"

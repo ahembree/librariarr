@@ -201,7 +201,8 @@ export function MediaDetailHero({
               aria-hidden
               fetchPriority="high"
               loading="eager"
-              className="absolute inset-0 h-full w-full object-cover"
+              // Settles in from a slight zoom as it fades in.
+              className="absolute inset-0 h-full w-full object-cover animate-hero-settle"
               style={{ objectPosition: "center 25%" }}
               onError={handleArtError}
             />
@@ -268,7 +269,7 @@ export function MediaDetailHero({
             {!posterFailed && (
               <div
                 className={cn(
-                  "relative shrink-0 overflow-hidden rounded-xl",
+                  "relative shrink-0 overflow-hidden rounded-xl transition-[translate] duration-300 ease-out motion-safe:hover:-translate-y-1",
                   posterAspectRatio === "1/1" ? "w-36 sm:w-48 lg:w-60" : "w-28 sm:w-44 lg:w-56",
                 )}
                 style={{
