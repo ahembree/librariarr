@@ -304,6 +304,8 @@ function RecentHistorySection({
   const { data: plays, loading } = useApiResource<RecentPlay[], { items?: RecentPlay[] }>(`/api/media/history?${params}`, {
     select: selectRecent,
     realtime: PROFILE_EVENTS,
+    // A new range swaps the rows in place once they arrive.
+    keepPrevious: true,
   });
 
   return (
@@ -452,11 +454,16 @@ function UserView({ username, serverId, range }: { username: string; serverId: s
   const params = new URLSearchParams({ [USER_NAME_PARAM]: username });
   if (serverId) params.set(USER_SERVER_PARAM, serverId);
   if (range !== "all") params.set(USER_RANGE_PARAM, range);
-  const rangePhrase = USER_RANGES.find((r) => r.key === range)?.phrase ?? null;
-  const { data: profile, loading, error } = useApiResource<Profile, { profile: Profile }>(`/api/users/profile?${params}`, {
+  // A new range or server keeps the figures on screen (dimmed) until its own
+  // arrive, instead of dropping back to the skeleton.
+  const { data: profile, loading, error, stale } = useApiResource<Profile, { profile: Profile }>(`/api/users/profile?${params}`, {
     select: selectProfile,
     realtime: PROFILE_EVENTS,
+    keepPrevious: true,
   });
+  // Text about the figures follows the figures on screen, not the range just picked.
+  const shownRange = profile?.range ?? range;
+  const rangePhrase = USER_RANGES.find((r) => r.key === shownRange)?.phrase ?? null;
 
   const goBack = useCallback(() => {
     // A page opened directly has nowhere to go back to.
@@ -574,6 +581,7 @@ function UserView({ username, serverId, range }: { username: string; serverId: s
           </div>
         </div>
       </div>
+      <div aria-busy={stale} className={cn("transition-opacity duration-200", stale && "opacity-60")}>
       <PageHeader
         className="mb-4"
         title={
@@ -643,7 +651,7 @@ function UserView({ username, serverId, range }: { username: string; serverId: s
       </div>
 
       <DetailSections>
-        <ActivitySection activity={profile.activity} range={range} />
+        <ActivitySection activity={profile.activity} range={profile.range} />
 
         {(profile.topShows.length > 0 || profile.topMovies.length > 0 || profile.topArtists.length > 0) && (
           <section>
@@ -711,6 +719,7 @@ function UserView({ username, serverId, range }: { username: string; serverId: s
 
         <RequestsSection username={username} since={profile.since} />
       </DetailSections>
+      </div>
     </div>
   );
 }

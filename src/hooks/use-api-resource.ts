@@ -11,6 +11,13 @@ export interface ApiResourceOptions<T, B> {
   select?: (body: B) => T;
   /** Events that make the value stale: each refetches it (once per event, and on a reconnect's resync). */
   realtime?: readonly AppEventType[];
+  /**
+   * While a new URL has not answered, keep handing out the previous URL's
+   * value (`stale` true) instead of null, so a filter change updates the page
+   * in place rather than through its loading state. An error for the new URL
+   * still replaces it.
+   */
+  keepPrevious?: boolean;
 }
 
 export interface ApiResource<T> {
@@ -18,6 +25,8 @@ export interface ApiResource<T> {
   data: T | null;
   /** A request for the current URL is running and nothing has answered it yet, or a refetch runs. */
   loading: boolean;
+  /** `data` is a previous URL's value, kept by `keepPrevious` while the current one loads. */
+  stale: boolean;
   /** Why the latest request failed (the route's `error`, else the status); null once one succeeds. */
   error: string | null;
   /** Ask again; the answer replaces the held value only if no later request was started. */
@@ -107,8 +116,10 @@ export function useApiResource<T, B = T>(url: string | null, options: ApiResourc
   });
 
   const current = held && held.url === url ? held : null;
+  const kept = !current && url !== null && options.keepPrevious && held && held.error === null ? held.data : null;
   return {
-    data: current?.data ?? null,
+    data: current ? current.data : kept,
+    stale: kept !== null,
     loading: url !== null && (current === null || refreshing !== null),
     error: current?.error ?? null,
     refetch,

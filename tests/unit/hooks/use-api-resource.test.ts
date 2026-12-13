@@ -83,6 +83,48 @@ describe("useApiResource", () => {
     expect(result.current.data).toEqual({ id: "b" });
   });
 
+  it("keeps the previous URL's value, marked stale, while a new one loads with keepPrevious", async () => {
+    let answer!: (v: unknown) => void;
+    fetchMock.mockResolvedValueOnce(ok({ n: 1 }));
+    const { result, rerender } = renderHook(({ url }) => useApiResource<{ n: number }>(url, { keepPrevious: true }), {
+      initialProps: { url: "/api/x?range=all" },
+    });
+    await waitFor(() => expect(result.current.data).toEqual({ n: 1 }));
+    expect(result.current.stale).toBe(false);
+
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    rerender({ url: "/api/x?range=7d" });
+    expect(result.current.data).toEqual({ n: 1 });
+    expect(result.current.stale).toBe(true);
+    expect(result.current.loading).toBe(true);
+
+    await act(async () => answer(ok({ n: 2 })));
+    expect(result.current.data).toEqual({ n: 2 });
+    expect(result.current.stale).toBe(false);
+    expect(result.current.loading).toBe(false);
+  });
+
+  it("drops the kept value when the new URL fails, and keeps nothing without keepPrevious", async () => {
+    fetchMock.mockResolvedValueOnce(ok({ n: 1 }));
+    const { result, rerender } = renderHook(({ url }) => useApiResource<{ n: number }>(url, { keepPrevious: true }), {
+      initialProps: { url: "/api/x?a" },
+    });
+    await waitFor(() => expect(result.current.data).toEqual({ n: 1 }));
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 404, json: async () => ({ error: "Not found" }) });
+    rerender({ url: "/api/x?b" });
+    await waitFor(() => expect(result.current.error).toBe("Not found"));
+    expect(result.current.data).toBeNull();
+    expect(result.current.stale).toBe(false);
+
+    fetchMock.mockResolvedValueOnce(ok({ n: 1 }));
+    const plain = renderHook(({ url }) => useApiResource<{ n: number }>(url), { initialProps: { url: "/api/y?a" } });
+    await waitFor(() => expect(plain.result.current.data).toEqual({ n: 1 }));
+    fetchMock.mockReturnValueOnce(new Promise(() => {}));
+    plain.rerender({ url: "/api/y?b" });
+    expect(plain.result.current.data).toBeNull();
+    expect(plain.result.current.stale).toBe(false);
+  });
+
   it("refetches on its realtime events, keeping the value meanwhile", async () => {
     fetchMock.mockResolvedValueOnce(ok({ n: 1 }));
     let release!: () => void;
