@@ -62,6 +62,20 @@ vi.mock("@/lib/dedup/recompute-canonical", () => ({
   recomputeCanonical: vi.fn(),
 }));
 
+// Cast and crew are written and linked against the real database in
+// tests/integration/sync/credits.test.ts; here the writers are stubs.
+vi.mock("@/lib/people/credits", () => ({
+  alignSeriesCastKeys: vi.fn(async () => 0),
+  loadSeriesCastVersions: vi.fn(async () => new Map()),
+  pruneOrphanPeople: vi.fn(async () => ({ sources: 0, people: 0 })),
+  pruneSeriesCast: vi.fn(async () => 0),
+  seriesKeyOfShow: vi.fn(() => "series-key-mock"),
+  writeItemCredits: vi.fn(async () => []),
+  writeSeriesCast: vi.fn(async () => []),
+}));
+vi.mock("@/lib/people/person-links", () => ({ recomputePersonLinks: vi.fn(async () => ({ merged: 0 })) }));
+vi.mock("@/lib/people/external-ids", () => ({ fillPersonExternalIds: vi.fn(async () => ({ checked: 0, failed: 0 })) }));
+
 vi.mock("@/lib/db-retry", () => ({
   withDeadlockRetry: vi.fn((_label: string, fn: () => Promise<unknown>) => fn()),
 }));

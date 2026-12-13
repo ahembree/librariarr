@@ -1,21 +1,13 @@
 import { prisma } from "@/lib/db";
 import type { CreditKind } from "./person-key";
+import type { ItemCredit } from "./types";
+
+export type { ItemCredit } from "./types";
 
 /**
  * The credits of one item or one show, as the detail pages read them: who each
  * name in the cast and crew is (`personId`), so it can link to the person.
  */
-
-export interface ItemCredit {
-  kind: CreditKind;
-  /** The credit's place in its list; for `ACTOR`, its index in `MediaItem.roles`. */
-  position: number;
-  personId: string;
-  name: string;
-  character: string | null;
-  /** Whether the person's identity carries a photo. */
-  hasThumb: boolean;
-}
 
 interface CreditRow {
   kind: CreditKind;

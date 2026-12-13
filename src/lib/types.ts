@@ -1,3 +1,4 @@
+import type { ItemCredit } from "@/lib/people/types";
 export interface MediaItemWithRelations {
   id: string;
   libraryId: string;
@@ -116,6 +117,13 @@ export interface MediaItemWithRelations {
     mediaItemId?: string;
   }>;
   matchedBy?: string | null;
+  /**
+   * Who each name in the cast and crew is — on the full record
+   * (`/api/media/[id]`) only, never on a list row.
+   */
+  credits?: ItemCredit[];
+  /** An episode's show's own credits; null until a sync has stored the show. */
+  seriesCast?: ItemCredit[] | null;
 }
 
 /**

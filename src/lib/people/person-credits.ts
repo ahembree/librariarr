@@ -1,6 +1,9 @@
 import { prisma } from "@/lib/db";
 import { escapeLike } from "@/lib/filters/escape-like";
 import { isCreditKind, normalizePersonName, type CreditKind } from "./person-key";
+import type { TitleCredit } from "./types";
+
+export type { TitleCredit } from "./types";
 
 /**
  * Reading people: what a person is credited on, within the servers a request
@@ -10,18 +13,6 @@ import { isCreditKind, normalizePersonName, type CreditKind } from "./person-key
  * A person is every identity the linking pass joined (`PersonSource.personId`),
  * so each read goes person → sources → credits.
  */
-
-/** How a person is credited on one title, as a listing row carries it. */
-export interface TitleCredit {
-  kind: CreditKind;
-  /** The part played, when the credit names one (and only one). */
-  character: string | null;
-  /**
-   * On a show: how many of its episodes the credit is on, or null for a credit
-   * on the show itself. Always null on a movie.
-   */
-  episodeCount: number | null;
-}
 
 /** `?creditKind=` as a kind, or null for none or anything else. */
 export function parseCreditKind(value: string | null | undefined): CreditKind | null {

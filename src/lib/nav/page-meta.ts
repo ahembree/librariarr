@@ -28,6 +28,7 @@ const ENTRIES: MetaEntry[] = [
   { prefix: "/library/music", group: "Library", title: "Music" },
   { prefix: "/library/history", group: "Library", title: "History" },
   { prefix: "/library/query", group: "Library", title: "Query" },
+  { prefix: "/library/person", group: "Library", title: "Person" },
   { prefix: "/lifecycle/rules", group: "Lifecycle", title: "Rules" },
   { prefix: "/lifecycle/matches", group: "Lifecycle", title: "Rule Matches" },
   { prefix: "/lifecycle/pending", group: "Lifecycle", title: "Pending Actions" },
