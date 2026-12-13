@@ -104,7 +104,8 @@ describe("attachCreditKeys", () => {
     const byId = new Map((rows as Array<Record<string, unknown>>).map((row) => [row.id, row]));
     expect(byId.get(s.m1.id)).toMatchObject({ actorKeys: ["plex:alex", "*"], directorKeys: [], writerKeys: [], resolvedPersonKeys: ["plex:alex"] });
     expect(byId.get(s.m2.id)).toMatchObject({ actorKeys: [], directorKeys: ["plex:alex", "*"] });
-    expect(byId.get(s.m3.id)).toMatchObject({ actorKeys: [], directorKeys: [], seriesCastKeys: [] });
+    // A movie has no show: Series Cast cannot be answered for it at all.
+    expect(byId.get(s.m3.id)).toMatchObject({ actorKeys: [], directorKeys: [], seriesCastKeys: null });
   });
 
   it("marks who has any credit only for an Is Empty / Is Not Empty rule", async () => {
@@ -141,7 +142,20 @@ describe("attachCreditKeys", () => {
       { id: s.episodes["Show 2"][0].id },
     ];
     await attachCreditKeys(rows, group([rule("seriesCast", "equals", ["plex:alex"])]) as ConditionGroup[]);
-    expect(rows.map((row) => row.seriesCastKeys)).toEqual([["plex:alex", "*"], ["plex:alex", "*"], []]);
+    // Show 2's cast is stored and credits somebody else.
+    expect(rows.map((row) => [...(row.seriesCastKeys as string[])].sort())).toEqual([["*", "plex:alex"], ["*", "plex:alex"], ["*"]]);
+  });
+
+  it("gives no list at all to a row it cannot answer for", async () => {
+    const s = await seed();
+    const music = await createTestLibrary(s.server.id, { type: "MUSIC", key: "mu" });
+    const track = await createTestMediaItem(music.id, { type: "MUSIC", title: "A Track", parentTitle: "Artist" });
+    const unread = await createTestMediaItem(s.movies.id, { title: "Unread" });
+    const rows: Array<Record<string, unknown>> = [{ id: track.id }, { id: unread.id }, { id: "no-such-item" }, {}];
+    await attachCreditKeys(rows, group([rule("actor", "isNull"), rule("seriesCast", "isNull")]) as ConditionGroup[]);
+    for (const row of rows) {
+      expect(row).toMatchObject({ actorKeys: null, directorKeys: null, writerKeys: null, seriesCastKeys: null });
+    }
   });
 
   it("leaves rows alone when no rule reads a people criterion", async () => {
@@ -247,6 +261,61 @@ describe("the Query engine", () => {
     expect(titles(await run())).toEqual(["Movie 1"]);
     expect(await recomputePersonLinks()).toEqual({ merged: 1 });
     expect(titles(await run())).toEqual(["Movie 1", "Movie 1 (copy)", "Movie 7"]);
+  });
+});
+
+describe("rows a people criterion cannot answer for", () => {
+  it("never matches a music track, which has no credits, in either direction", async () => {
+    const s = await seed();
+    const music = await createTestLibrary(s.server.id, { type: "MUSIC", key: "mu" });
+    await createTestMediaItem(music.id, { type: "MUSIC", title: "A Track", parentTitle: "Artist" });
+
+    for (const r of [
+      rule("actor", "notEquals", ["plex:alex"]),
+      rule("director", "isNull"),
+      rule("actor", "equals", ["plex:alex"], { negate: true }),
+      rule("seriesCast", "notEquals", ["plex:alex"]),
+    ]) {
+      const all = await executeQuery(def({ groups: group([r]) }), s.user.id);
+      expect(all.items.map((i) => i.type), r.id).not.toContain("MUSIC");
+    }
+  });
+
+  it("never matches a movie on Series Cast, which a movie has none of", async () => {
+    const s = await seed();
+    for (const r of [rule("seriesCast", "notEquals", ["plex:alex"]), rule("seriesCast", "isNull"), rule("seriesCast", "isNotNull", undefined, { negate: true })]) {
+      const all = await executeQuery(def({ groups: group([r]) }), s.user.id);
+      expect(all.items.map((i) => i.type), r.id).not.toContain("MOVIE");
+    }
+  });
+
+  it("never matches an item whose credits no sync has read, in either direction", async () => {
+    const s = await seed();
+    // Movie 3 credits nobody as far as is known — but it has never been read.
+    await prisma.mediaItem.update({ where: { id: s.m3.id }, data: { creditsSyncedAt: null } });
+    const run = (r: QueryRule) => executeQuery(def({ mediaTypes: ["MOVIE"], groups: group([r]) }), s.user.id);
+
+    expect(titles(await run(rule("actor", "notEquals", ["plex:alex"])))).toEqual(["Movie 2"]);
+    expect(titles(await run(rule("actor", "equals", ["plex:alex"], { negate: true })))).toEqual(["Movie 2"]);
+    expect(titles(await run(rule("director", "isNull")))).toEqual([]);
+    expect(titles(await run(rule("director", "isNotNull", undefined, { negate: true })))).toEqual([]);
+    // What is known still answers.
+    expect(titles(await run(rule("actor", "equals", ["plex:alex"])))).toEqual(["Movie 1"]);
+  });
+
+  it("never matches a show on Series Cast before its cast has been stored", async () => {
+    const s = await seed();
+    await prisma.seriesCast.deleteMany({ where: { seriesKey: "tvdb:2" } });
+    const grouped = (r: QueryRule) => executeQuery(def({ mediaTypes: ["SERIES"], groups: group([r]) }), s.user.id);
+
+    expect((await grouped(rule("seriesCast", "notEquals", ["plex:alex"]))).items).toEqual([]);
+    expect((await grouped(rule("seriesCast", "isNull"))).items).toEqual([]);
+    expect((await grouped(rule("seriesCast", "equals", ["plex:alex"]))).items.map((i) => i.title)).toEqual(["Show 1"]);
+    // Its episodes' own credits are still answered.
+    const perEpisode = await executeQuery(
+      def({ mediaTypes: ["SERIES"], includeEpisodes: true, groups: group([rule("actor", "equals", ["plex:sam"])]) }), s.user.id,
+    );
+    expect(titles(perEpisode)).toEqual(["Show 2 Ep 2"]);
   });
 });
 

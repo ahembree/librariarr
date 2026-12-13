@@ -81,6 +81,19 @@ describe("fillPersonExternalIds", () => {
     expect(await prisma.personSource.count({ where: { tmdbId: null } })).toBe(0);
   });
 
+  it("marks nobody as asked when the answer names none of the people asked for", async () => {
+    const server = await jellyfin();
+    const a = await createTestPersonSource("Alex Example", { key: `jf:${server.id}:p1`, mediaServerId: server.id });
+    const b = await createTestPersonSource("Sam Sample", { key: `jf:${server.id}:p2`, mediaServerId: server.id });
+    const getPersonExternalIds = vi.fn(async () => new Map<string, { tmdbId?: string; imdbId?: string }>());
+
+    expect(await fillPersonExternalIds({ getPersonExternalIds }, server.id)).toEqual({ checked: 0, failed: 2 });
+    expect(getPersonExternalIds).toHaveBeenCalledTimes(1);
+    for (const row of [a, b]) {
+      expect((await prisma.personSource.findUniqueOrThrow({ where: { id: row.id } })).externalIdsCheckedAt).toBeNull();
+    }
+  });
+
   it("drops an id too long to be one", async () => {
     const server = await jellyfin();
     const a = await createTestPersonSource("Alex Example", { key: `jf:${server.id}:p1`, mediaServerId: server.id });

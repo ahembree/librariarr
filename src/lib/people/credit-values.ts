@@ -20,7 +20,44 @@ import type { CreditKind } from "./person-key";
  * name (a person has a few hundred at most, so they are read whole rather than
  * per candidate), and — only for an Is Empty / Is Not Empty rule — which
  * candidates have any credit of that kind.
+ *
+ * A row the question cannot be answered for gets NO list (null), which every
+ * operator reads as "matches nothing, negated or not" (`matchCreditField`) —
+ * never an empty list, which is what "credits nobody" looks like and what
+ * `Cast is not X` matches:
+ *   - a music track (no credits exist for one), and a movie for Series Cast;
+ *   - a movie or episode whose credits no sync has read (`creditsSyncedAt`);
+ *   - an episode whose show has no stored cast yet, for Series Cast;
+ *   - a row that is no stored media item.
+ * The evaluability guard keeps a rule set from running at all while rows are
+ * unread (`checkCreditsCompleteness`); this is what holds where no guard
+ * runs — a plain query, an item in a disabled library.
  */
+
+/** Candidate ids looked up per statement (one array parameter each). */
+const FACTS_CHUNK = 10_000;
+
+interface RowFacts {
+  type: string;
+  libraryId: string;
+  seriesKey: string | null;
+  /** A sync has written this row's credits. */
+  read: boolean;
+}
+
+/** What is stored about each candidate: its type, its show, and whether its credits were read. */
+async function loadRowFacts(ids: readonly string[]): Promise<Map<string, RowFacts>> {
+  const facts = new Map<string, RowFacts>();
+  for (let i = 0; i < ids.length; i += FACTS_CHUNK) {
+    const rows = await prisma.$queryRawUnsafe<Array<RowFacts & { id: string }>>(
+      `SELECT "id", "type"::text AS "type", "libraryId", "seriesKey", ("creditsSyncedAt" IS NOT NULL) AS "read"
+         FROM "MediaItem" WHERE "id" = ANY($1::text[])`,
+      ids.slice(i, i + FACTS_CHUNK),
+    );
+    for (const row of rows) facts.set(row.id, row);
+  }
+  return facts;
+}
 
 const FIELD_KIND: Readonly<Record<string, CreditKind>> = { actor: "ACTOR", director: "DIRECTOR", writer: "WRITER" };
 
@@ -39,8 +76,6 @@ function collectCreditRules(groups: readonly ConditionGroup[]): Condition[] {
 
 interface CandidateRow {
   id?: unknown;
-  libraryId?: unknown;
-  seriesKey?: unknown;
 }
 
 function showKey(libraryId: string, seriesKey: string): string {
@@ -55,6 +90,8 @@ function showKey(libraryId: string, seriesKey: string): string {
  * A show's cast is one value for the whole show: every stored cast of the
  * row's `seriesKey` in its library, so two entries of one show in a library
  * cannot make its episodes disagree.
+ *
+ * A list is null where the row cannot be answered for (see the file comment).
  */
 export async function attachCreditKeys<T extends object>(rows: T[], groups: ConditionGroup[]): Promise<T[]> {
   const rules = collectCreditRules(groups);
@@ -130,14 +167,21 @@ export async function attachCreditKeys<T extends object>(rows: T[], groups: Cond
     for (const byItem of itemKeys.values()) for (const keys of byItem.values()) keys.add(ANY_CREDIT);
   }
 
-  // library::seriesKey → keys.
+  // Stored facts about every candidate: what it is, and whether it was read.
+  const facts = await loadRowFacts(ids);
+
+  // library::seriesKey → keys, for every show with a stored cast.
   const showKeys = new Map<string, Set<string>>();
-  const showOfItem = new Map<string, string>();
   if (usesSeriesCast) {
-    const addShow = (key: string, keys: readonly string[]) => {
-      if (!showKeys.has(key)) showKeys.set(key, new Set());
-      for (const k of keys) showKeys.get(key)!.add(k);
-    };
+    const stored = await prisma.$queryRawUnsafe<Array<{ libraryId: string; seriesKey: string; hasCast: boolean }>>(
+      `SELECT sc."libraryId", sc."seriesKey",
+              BOOL_OR(EXISTS (SELECT 1 FROM "SeriesCredit" c WHERE c."seriesCastId" = sc."id" AND c."kind" = 'ACTOR')) AS "hasCast"
+         FROM "SeriesCast" sc
+        GROUP BY sc."libraryId", sc."seriesKey"`,
+    );
+    for (const show of stored) {
+      showKeys.set(showKey(show.libraryId, show.seriesKey), new Set(show.hasCast ? [ANY_CREDIT] : []));
+    }
     if (personIds.length > 0) {
       const casts = await prisma.$queryRawUnsafe<Array<{ libraryId: string; seriesKey: string; personId: string }>>(
         `SELECT DISTINCT sc."libraryId", sc."seriesKey", ps."personId"
@@ -147,44 +191,25 @@ export async function attachCreditKeys<T extends object>(rows: T[], groups: Cond
           WHERE ps."personId" = ANY($1::text[]) AND c."kind" = 'ACTOR'`,
         personIds,
       );
-      for (const cast of casts) addShow(showKey(cast.libraryId, cast.seriesKey), keysOfPerson.get(cast.personId) ?? []);
-    }
-    if (needsAny.has(SERIES_CAST_FIELD)) {
-      const withCast = await prisma.$queryRawUnsafe<Array<{ libraryId: string; seriesKey: string }>>(
-        `SELECT DISTINCT sc."libraryId", sc."seriesKey"
-           FROM "SeriesCast" sc
-          WHERE EXISTS (SELECT 1 FROM "SeriesCredit" c WHERE c."seriesCastId" = sc."id" AND c."kind" = 'ACTOR')`,
-      );
-      for (const show of withCast) addShow(showKey(show.libraryId, show.seriesKey), [ANY_CREDIT]);
-    } else {
-      for (const keys of showKeys.values()) keys.add(ANY_CREDIT);
-    }
-    // Which show each row belongs to: its own columns, else the stored row's.
-    const unknown: string[] = [];
-    for (const row of candidates) {
-      if (typeof row.id !== "string") continue;
-      if (typeof row.libraryId === "string" && typeof row.seriesKey === "string") {
-        showOfItem.set(row.id, showKey(row.libraryId, row.seriesKey));
-      } else if (!("libraryId" in row) || !("seriesKey" in row)) {
-        unknown.push(row.id);
+      for (const cast of casts) {
+        const keys = showKeys.get(showKey(cast.libraryId, cast.seriesKey));
+        if (keys) for (const key of keysOfPerson.get(cast.personId) ?? []) keys.add(key);
       }
-    }
-    if (unknown.length > 0) {
-      const stored = await prisma.$queryRawUnsafe<Array<{ id: string; libraryId: string; seriesKey: string | null }>>(
-        `SELECT "id","libraryId","seriesKey" FROM "MediaItem" WHERE "id" = ANY($1::text[])`, [...new Set(unknown)],
-      );
-      for (const row of stored) if (row.seriesKey) showOfItem.set(row.id, showKey(row.libraryId, row.seriesKey));
     }
   }
 
   for (const row of rows) {
     const record = row as Record<string, unknown>;
     const id = typeof record.id === "string" ? record.id : "";
+    const fact = facts.get(id);
+    // An item's own credits: a movie or an episode a sync has read.
+    const itemAnswerable = !!fact && fact.read && (fact.type === "MOVIE" || fact.type === "SERIES");
     for (const field of ITEM_CREDIT_FIELDS) {
-      record[CREDIT_FIELD_COLUMNS[field]] = [...(itemKeys.get(field)!.get(id) ?? [])];
+      record[CREDIT_FIELD_COLUMNS[field]] = itemAnswerable ? [...(itemKeys.get(field)!.get(id) ?? [])] : null;
     }
-    const show = showOfItem.get(id);
-    record[CREDIT_FIELD_COLUMNS[SERIES_CAST_FIELD]] = [...((show && showKeys.get(show)) || [])];
+    // Its show's cast: an episode of a show whose cast is stored.
+    const cast = fact && fact.type === "SERIES" && fact.seriesKey ? showKeys.get(showKey(fact.libraryId, fact.seriesKey)) : undefined;
+    record[CREDIT_FIELD_COLUMNS[SERIES_CAST_FIELD]] = cast ? [...cast] : null;
     record[RESOLVED_PERSON_KEYS] = resolvedKeys;
   }
   return rows;

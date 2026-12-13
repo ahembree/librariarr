@@ -32,19 +32,38 @@ const MAX_NAME_LENGTH = 200;
 const MAX_ID_LENGTH = 200;
 
 /**
+ * Characters Postgres cannot store in text (NUL) or that are no part of a
+ * name or id: the C0 controls other than whitespace, and DEL. A server's
+ * metadata is text the app did not write, and one such character in a name
+ * would fail the whole batch's write.
+ */
+const UNSTORABLE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
+const ANY_CONTROL = /[\u0000-\u001f\u007f]/;
+
+/** `text` without the characters that cannot be stored. */
+export function stripUnstorable(text: string): string {
+  return text.replace(UNSTORABLE, "");
+}
+
+/** Whether `text` is free of control characters: an id or a path is used whole or not at all. */
+export function hasNoControlCharacters(text: string): boolean {
+  return !ANY_CONTROL.test(text);
+}
+
+/**
  * The form two spellings of one name share: compatibility-normalized,
  * lower-cased, trimmed, inner whitespace collapsed. Only ever compared between
  * sources that also share a title — never an identity on its own.
  */
 export function normalizePersonName(name: string | null | undefined): string {
   if (!name) return "";
-  return name.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim().slice(0, MAX_NAME_LENGTH);
+  return stripUnstorable(name).normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim().slice(0, MAX_NAME_LENGTH);
 }
 
 /** A person's display name as stored: trimmed, inner whitespace collapsed. */
 export function cleanPersonName(name: string | null | undefined): string {
   if (!name) return "";
-  return name.replace(/\s+/g, " ").trim().slice(0, MAX_NAME_LENGTH);
+  return stripUnstorable(name).replace(/\s+/g, " ").trim().slice(0, MAX_NAME_LENGTH);
 }
 
 interface PersonTagLike {
@@ -55,6 +74,11 @@ interface PersonTagLike {
   tagKey?: string | null;
   /** Jellyfin/Emby: the person item id. */
   personId?: string | null;
+}
+
+/** An id a key can be built from: present, bounded, and free of control characters. */
+function isUsableId(id: string): boolean {
+  return id.length > 0 && id.length <= MAX_ID_LENGTH && hasNoControlCharacters(id);
 }
 
 export interface PersonSourceIdentity {
@@ -75,12 +99,12 @@ export function personSourceKey(
   if (!nameKey) return null;
   if (server.type === "PLEX") {
     const tagKey = typeof tag.tagKey === "string" ? tag.tagKey.trim() : "";
-    if (tagKey && tagKey.length <= MAX_ID_LENGTH) return { key: `plex:${tagKey}`, mediaServerId: null };
+    if (isUsableId(tagKey)) return { key: `plex:${tagKey}`, mediaServerId: null };
     const id = tag.id === null || tag.id === undefined ? "" : String(tag.id).trim();
-    if (id && id.length <= MAX_ID_LENGTH) return { key: `plextag:${server.id}:${id}`, mediaServerId: server.id };
+    if (isUsableId(id)) return { key: `plextag:${server.id}:${id}`, mediaServerId: server.id };
   } else {
     const personId = typeof tag.personId === "string" ? tag.personId.trim() : "";
-    if (personId && personId.length <= MAX_ID_LENGTH) return { key: `jf:${server.id}:${personId}`, mediaServerId: server.id };
+    if (isUsableId(personId)) return { key: `jf:${server.id}:${personId}`, mediaServerId: server.id };
   }
   return { key: `name:${server.id}:${nameKey}`, mediaServerId: server.id };
 }

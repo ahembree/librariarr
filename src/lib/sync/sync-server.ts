@@ -795,7 +795,23 @@ export async function processBatch(
       const mediaItemId = ratingKeyToId.get(item.ratingKey);
       if (mediaItemId) entries.push({ mediaItemId, item });
     }
-    personSourceIds = await writeItemCredits(options.people, entries, now);
+    try {
+      personSourceIds = await writeItemCredits(options.people, entries, now);
+    } catch (creditError) {
+      // The media rows above are stored; their credits are not. Marking them
+      // unread (`creditsSyncedAt`) has the next sync write them, changed on
+      // the server or not, and criteria on cast and crew wait meanwhile.
+      // Cast and crew never fail a sync.
+      logger.error("Sync", `Writing the cast and crew of ${entries.length} item(s) failed; retried next sync`, {
+        error: String(creditError),
+      });
+      await prisma
+        .$executeRawUnsafe(
+          `UPDATE "MediaItem" SET "creditsSyncedAt" = NULL WHERE "id" = ANY($1::text[]) AND "creditsSyncedAt" IS NOT NULL`,
+          entries.map((entry) => entry.mediaItemId),
+        )
+        .catch(() => undefined);
+    }
   }
 
   return {

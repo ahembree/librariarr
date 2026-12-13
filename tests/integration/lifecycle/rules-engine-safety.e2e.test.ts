@@ -355,6 +355,10 @@ beforeAll(async () => {
     });
   }
 
+  // Every movie and episode has been read by a sync, credited or not: a row
+  // never read answers no people criterion at all.
+  await prisma.mediaItem.updateMany({ where: { type: { in: ["MOVIE", "SERIES"] } }, data: { creditsSyncedAt: new Date() } });
+
   for (const type of TYPES) {
     baselines[type] = await prisma.mediaItem.count({ where: { type } });
   }
@@ -764,13 +768,15 @@ describe("Rule engine — the people criteria never match on an unanswerable rul
   it("Series Cast reads the show's own cast: every episode of the show, and only those", async () => {
     // Show 1 (tvdb:2001) has four episodes.
     expect(await episodes(rule("seriesCast", "equals", known))).toBe(4);
-    expect(await episodes(rule("seriesCast", "notEquals", known))).toBe(baselines.SERIES - 4);
+    // The other shows' casts are not stored: nothing is known of them, so
+    // "is not in the cast" does not match their episodes.
+    expect(await episodes(rule("seriesCast", "notEquals", known))).toBe(0);
     expect(await episodes(rule("seriesCast", "isNotNull"))).toBe(4);
     // At series scope the show itself matches, once.
     const shows = await evaluateSeriesScope(rule("seriesCast", "equals", known), [serverId]);
     expect(shows).toHaveLength(1);
     const others = await evaluateSeriesScope(rule("seriesCast", "notEquals", known), [serverId]);
-    expect(others).toHaveLength(SERIES_SHOWS - 1);
+    expect(others).toHaveLength(0);
   });
 
   it("an episode's own credits are refused at series scope", async () => {

@@ -501,7 +501,7 @@ model MediaItem {
   // ambiguous parentTitle. Null for movies and tracks.
   seriesKey              String?
   isWatchlisted          Boolean               @default(false)
-  // When the sync last wrote this row's `MediaItemCredit` rows from a complete
+  // When a sync first wrote this row's `MediaItemCredit` rows from a complete
   // read of the item (src/lib/people/credits.ts). Null: not read yet — criteria
   // on cast and crew wait for it (lifecycle/evaluability.ts), and a Plex sync
   // re-reads the item whatever its `serverUpdatedAt`.

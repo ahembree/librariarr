@@ -378,7 +378,7 @@ Seerr fields work on **movie and series** rule sets only; Seerr doesn't manage m
 - **Episodes credit their own people.** On a Series rule set, **Cast**, **Director** and **Writer** describe one episode, so they can't be used with **Match against entire series** on, nor under an action on the whole show (see [Series scope and aggregate fields](#series-scope-and-aggregate-fields)). **Series Cast** describes the show and can.
 - **Waiting for a sync.** Credits are stored when a full sync reads an item, and a show's cast when it reads the show.
   - Until every movie (or episode) on the servers the rule set targets has been read, a rule set or Query action using one of these criteria is skipped, with the server and the number of items left named. **Series Cast** also waits until every show there has its cast stored.
-  - Otherwise an unread item would look like it credits nobody, and *Cast Not Equals someone* would match it.
+  - An item that has not been read yet matches none of these criteria, whichever operator is used and negated or not, so a Query run before the sync finishes leaves it out instead of treating it as crediting nobody. The same holds for a music track, and for **Series Cast** on a movie or on a show whose cast is not stored.
 - As Query page columns, they list the names credited on each row.
 
 How people are identified, and what happens to two people with one name, is described under [People](/docs/features/library/#people) in the library docs.

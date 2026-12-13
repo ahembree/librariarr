@@ -24,6 +24,8 @@ describe("creditPersonId", () => {
   it("finds the person at a kind and place", () => {
     expect(creditPersonId(credits, "ACTOR", 0, "Alex Example")).toBe("p-alex");
     expect(creditPersonId(credits, "ACTOR", 2, " sam sample ")).toBe("p-sam");
+    // The stored name has its whitespace collapsed; the display copy has not.
+    expect(creditPersonId(credits, "ACTOR", 0, "Alex  Example")).toBe("p-alex");
     expect(creditPersonId(credits, "DIRECTOR", 0, "Dana Director")).toBe("p-dana");
   });
 

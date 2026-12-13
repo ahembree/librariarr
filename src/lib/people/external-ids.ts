@@ -9,7 +9,10 @@ import { jellyfinPersonIdOf } from "./person-key";
  * from the person items, are what joins them (`recomputePersonLinks`).
  *
  * Each person is asked for once (`externalIdsCheckedAt`), a batch per request.
- * A failed batch is left unasked, for the next sync.
+ * A failed batch is left unasked, for the next sync. So is a batch whose
+ * answer names none of the people asked for: a server that does not answer
+ * this lookup with person items looks the same as people with no ids, and
+ * marking them checked would leave them unlinked for good.
  */
 
 /** People asked for per request. */
@@ -51,6 +54,11 @@ export async function fillPersonExternalIds(
       // The server is refusing or unreachable: the rest would fail the same way.
       if (failed >= PERSON_EXTERNAL_ID_BATCH * 3 && checked === 0) break;
       continue;
+    }
+    if (personIdOf.size > 0 && ![...personIdOf.values()].some((personId) => found.has(personId))) {
+      failed += pending.length - i;
+      logger.debug("Sync", "A lookup of people's external ids named none of the people asked for");
+      break;
     }
     const ids = batch.map((row) => row.id);
     const idsOf = (row: { id: string }) => found.get(personIdOf.get(row.id) ?? "");

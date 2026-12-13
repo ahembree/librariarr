@@ -2,7 +2,7 @@
  * People as the pages read them — client-safe (types and pure helpers only).
  * The server side is `item-credits.ts` and `person-credits.ts`.
  */
-import type { CreditKind } from "./person-key";
+import { normalizePersonName, type CreditKind } from "./person-key";
 
 export type { CreditKind } from "./person-key";
 
@@ -58,7 +58,7 @@ export function creditPersonId(
   if (!credits) return null;
   const credit = credits.find((c) => c.kind === kind && c.position === position);
   if (!credit) return null;
-  return credit.name.trim().toLowerCase() === name.trim().toLowerCase() ? credit.personId : null;
+  return normalizePersonName(credit.name) === normalizePersonName(name) ? credit.personId : null;
 }
 
 /** Short, as the series cards count episodes ("4 ep"): the line shares a narrow card. */

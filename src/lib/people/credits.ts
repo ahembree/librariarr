@@ -6,8 +6,10 @@ import type { MediaMetadataItem, MediaTag } from "@/lib/media-server/types";
 import { computeSeriesKey } from "@/lib/media/series-key";
 import {
   cleanPersonName,
+  hasNoControlCharacters,
   normalizePersonName,
   personSourceKey,
+  stripUnstorable,
   type CreditKind,
   type PersonServerType,
 } from "./person-key";
@@ -54,8 +56,15 @@ function collectKind(
     const tag = tags[position];
     const identity = personSourceKey(server, tag);
     if (!identity) continue;
-    const thumb = typeof tag.thumb === "string" && tag.thumb && tag.thumb.length <= MAX_THUMB_LENGTH ? tag.thumb : null;
-    const character = kind === "ACTOR" && typeof tag.role === "string" ? tag.role.trim().slice(0, MAX_CHARACTER_LENGTH) : "";
+    // A path is fetched as it is or not at all; a part's name is only shown.
+    const thumb =
+      typeof tag.thumb === "string" && tag.thumb && tag.thumb.length <= MAX_THUMB_LENGTH && hasNoControlCharacters(tag.thumb)
+        ? tag.thumb
+        : null;
+    const character =
+      kind === "ACTOR" && typeof tag.role === "string"
+        ? stripUnstorable(tag.role).replace(/\s+/g, " ").trim().slice(0, MAX_CHARACTER_LENGTH)
+        : "";
     out.push({
       kind,
       position,
@@ -184,11 +193,21 @@ function creditColumns(rows: readonly CreditRow[], sourceIdByKey: Map<string, st
   ] as const;
 }
 
+/** One stored or wanted credit as a comparable line. */
+function creditLine(kind: string, position: number, personSourceId: string, character: string | null): string {
+  return `${kind}\u0000${position}\u0000${personSourceId}\u0000${character ?? ""}`;
+}
+
 /**
- * Replace the credits of the given stored items with what their metadata
- * lists, and stamp `creditsSyncedAt`. An item marked `detailIncomplete` (its
- * detail fetch failed, so its lists are the bulk listing's partial ones) is
- * left exactly as it is, still pending.
+ * Make the credits of the given stored items what their metadata lists, and
+ * stamp `creditsSyncedAt` on the ones never read before. An item marked
+ * `detailIncomplete` (its detail fetch failed, so its lists are the bulk
+ * listing's partial ones) is left exactly as it is, still pending.
+ *
+ * Only an item whose credits differ from the stored ones is rewritten: a
+ * Jellyfin or Emby full sync sends every item every time, and rewriting a
+ * library's every credit on each one would churn the largest table the sync
+ * owns for nothing.
  *
  * Returns the ids of the person sources the credits name, for the linking
  * pass.
@@ -198,28 +217,60 @@ export async function writeItemCredits(
   entries: ReadonlyArray<{ mediaItemId: string; item: MediaMetadataItem }>,
   now: Date = new Date(),
 ): Promise<string[]> {
-  const complete = entries.filter((entry) => !entry.item.detailIncomplete);
-  if (complete.length === 0) return [];
+  // One entry per item: a listing that repeats an item writes its last copy.
+  const byItem = new Map<string, MediaMetadataItem>();
+  for (const entry of entries) if (!entry.item.detailIncomplete) byItem.set(entry.mediaItemId, entry.item);
+  if (byItem.size === 0) return [];
   const rows: CreditRow[] = [];
-  for (const entry of complete) {
-    for (const credit of collectCredits(server, entry.item)) rows.push({ owner: entry.mediaItemId, credit });
+  for (const [mediaItemId, item] of byItem) {
+    for (const credit of collectCredits(server, item)) rows.push({ owner: mediaItemId, credit });
   }
-  const itemIds = complete.map((entry) => entry.mediaItemId);
+  const itemIds = [...byItem.keys()];
 
   return withDeadlockRetry("writeItemCredits", () =>
     prisma.$transaction(async (tx) => {
       const sourceIdByKey = await upsertPersonSources(tx, rows.map((row) => row.credit), now);
-      await tx.$executeRawUnsafe(`DELETE FROM "MediaItemCredit" WHERE "mediaItemId" = ANY($1::text[])`, itemIds);
-      const [owners, kinds, positions, sources, characters] = creditColumns(rows, sourceIdByKey);
-      if (owners.length > 0) {
-        await tx.$executeRawUnsafe(
-          `INSERT INTO "MediaItemCredit" ("mediaItemId","kind","position","personSourceId","character")
-           SELECT u."m", u."k"::"CreditKind", u."p", u."s", NULLIF(u."c", '')
-             FROM unnest($1::text[], $2::text[], $3::int[], $4::text[], $5::text[]) AS u("m","k","p","s","c")`,
-          owners, kinds, positions, sources, characters,
-        );
+
+      // What each item should hold, against what it holds.
+      const wanted = new Map<string, string[]>(itemIds.map((id) => [id, []]));
+      for (const row of rows) {
+        const sourceId = sourceIdByKey.get(row.credit.key);
+        if (sourceId) wanted.get(row.owner)!.push(creditLine(row.credit.kind, row.credit.position, sourceId, row.credit.character));
       }
-      await tx.$executeRawUnsafe(`UPDATE "MediaItem" SET "creditsSyncedAt" = $2 WHERE "id" = ANY($1::text[])`, itemIds, now);
+      const stored = new Map<string, string[]>(itemIds.map((id) => [id, []]));
+      const storedRows = await tx.$queryRawUnsafe<
+        Array<{ mediaItemId: string; kind: string; position: number; personSourceId: string; character: string | null }>
+      >(
+        `SELECT "mediaItemId", "kind"::text AS "kind", "position", "personSourceId", "character"
+           FROM "MediaItemCredit" WHERE "mediaItemId" = ANY($1::text[])`,
+        itemIds,
+      );
+      for (const row of storedRows) {
+        stored.get(row.mediaItemId)?.push(creditLine(row.kind, row.position, row.personSourceId, row.character));
+      }
+      const changed = new Set(
+        itemIds.filter((id) => wanted.get(id)!.slice().sort().join("\n") !== stored.get(id)!.slice().sort().join("\n")),
+      );
+
+      if (changed.size > 0) {
+        await tx.$executeRawUnsafe(`DELETE FROM "MediaItemCredit" WHERE "mediaItemId" = ANY($1::text[])`, [...changed]);
+        const [owners, kinds, positions, sources, characters] = creditColumns(
+          rows.filter((row) => changed.has(row.owner)),
+          sourceIdByKey,
+        );
+        if (owners.length > 0) {
+          await tx.$executeRawUnsafe(
+            `INSERT INTO "MediaItemCredit" ("mediaItemId","kind","position","personSourceId","character")
+             SELECT u."m", u."k"::"CreditKind", u."p", u."s", NULLIF(u."c", '')
+               FROM unnest($1::text[], $2::text[], $3::int[], $4::text[], $5::text[]) AS u("m","k","p","s","c")`,
+            owners, kinds, positions, sources, characters,
+          );
+        }
+      }
+      await tx.$executeRawUnsafe(
+        `UPDATE "MediaItem" SET "creditsSyncedAt" = $2 WHERE "id" = ANY($1::text[]) AND "creditsSyncedAt" IS NULL`,
+        itemIds, now,
+      );
       return [...new Set(sourceIdByKey.values())];
     }),
   );

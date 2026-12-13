@@ -196,6 +196,67 @@ describe("writeItemCredits", () => {
     expect(source.thumb).toBe("/Items/p-1/Images/Primary");
   });
 
+  it("stores a name, part or photo path holding a NUL or control character instead of failing the write", async () => {
+    const { server, library } = await setup();
+    const item = await createTestMediaItem(library.id);
+    await writeItemCredits(server, [{
+      mediaItemId: item.id,
+      item: metadata({
+        Role: [
+          { tag: "Alex\u0000 Exa\u0007mple", tagKey: "a", role: "Le\u0000ad", thumb: "https://img.example.com/a\u0000.jpg" },
+          // An id that is not one: the tag falls back to its name on this server.
+          { tag: "Sam Sample", tagKey: "b\u0000c" },
+        ],
+      }),
+    }]);
+    const credits = await creditsOf(item.id);
+    expect(credits).toEqual([
+      { kind: "ACTOR", position: 0, key: "plex:a", name: "Alex Example", character: "Lead" },
+      { kind: "ACTOR", position: 1, key: `name:${server.id}:sam sample`, name: "Sam Sample", character: null },
+    ]);
+    // A photo path that cannot be stored is no photo.
+    expect((await prisma.personSource.findUniqueOrThrow({ where: { key: "plex:a" } })).thumb).toBeNull();
+  });
+
+  it("writes an item listed twice in one batch once, from its last entry", async () => {
+    const { server, library } = await setup();
+    const item = await createTestMediaItem(library.id);
+    await writeItemCredits(server, [
+      { mediaItemId: item.id, item: metadata({ Role: [{ tag: "Alex Example", tagKey: "a" }] }) },
+      { mediaItemId: item.id, item: metadata({ Role: [{ tag: "Sam Sample", tagKey: "b" }] }) },
+    ]);
+    expect((await creditsOf(item.id)).map((c) => c.name)).toEqual(["Sam Sample"]);
+  });
+
+  it("does not rewrite an item whose credits are unchanged, and stamps it only once", async () => {
+    const { server, library } = await setup();
+    const item = await createTestMediaItem(library.id);
+    const other = await createTestMediaItem(library.id);
+    const entry = (id: string, role = "Lead") => ({
+      mediaItemId: id,
+      item: metadata({ Role: [{ tag: "Alex Example", tagKey: "a", role }], Director: [{ tag: "Dana Director", tagKey: "d" }] }),
+    });
+    await writeItemCredits(server, [entry(item.id), entry(other.id)], new Date("2024-01-01T00:00:00Z"));
+    const rowIds = async () =>
+      (await prisma.$queryRawUnsafe<Array<{ id: string; ctid: string }>>(
+        `SELECT "mediaItemId" AS "id", ctid::text AS "ctid" FROM "MediaItemCredit" ORDER BY "mediaItemId", "kind", "position"`,
+      )).map((row) => `${row.id}@${row.ctid}`);
+    const before = await rowIds();
+
+    // The same credits again, as every full sync of a Jellyfin library sends them.
+    const sources = await writeItemCredits(server, [entry(item.id), entry(other.id)], new Date("2025-01-01T00:00:00Z"));
+    expect(await rowIds()).toEqual(before);
+    expect(sources).toHaveLength(2);
+    expect((await prisma.mediaItem.findUniqueOrThrow({ where: { id: item.id } })).creditsSyncedAt?.toISOString()).toBe("2024-01-01T00:00:00.000Z");
+
+    // One item changes: only its rows are rewritten.
+    await writeItemCredits(server, [entry(item.id, "Villain"), entry(other.id)], new Date("2025-06-01T00:00:00Z"));
+    const after = await rowIds();
+    expect(after.filter((row) => row.startsWith(`${other.id}@`))).toEqual(before.filter((row) => row.startsWith(`${other.id}@`)));
+    expect(after.filter((row) => row.startsWith(`${item.id}@`))).not.toEqual(before.filter((row) => row.startsWith(`${item.id}@`)));
+    expect((await creditsOf(item.id))[0].character).toBe("Villain");
+  });
+
   it("does nothing for no items", async () => {
     const { server } = await setup();
     expect(await writeItemCredits(server, [])).toEqual([]);

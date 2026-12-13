@@ -924,6 +924,35 @@ describe("MediaItem upsert: non-regressive play state", () => {
     expect(sql).not.toContain('"lastPlayedAt"=EXCLUDED."lastPlayedAt"');
   });
 
+  it("stores the batch and marks its items unread when their cast and crew cannot be written", async () => {
+    const { writeItemCredits } = await import("@/lib/people/credits");
+    const { logger } = await import("@/lib/logger");
+    vi.mocked(writeItemCredits).mockRejectedValueOnce(new Error("credit write failed"));
+    mockPrisma.$queryRawUnsafe.mockImplementation(async (sql: unknown) =>
+      String(sql).includes('INSERT INTO "MediaItem"') ? [{ id: "item-1", ratingKey: "100", dedupKey: "k1" }] : [],
+    );
+    mockPrisma.$executeRawUnsafe.mockResolvedValue(0);
+
+    const result = await processBatch(
+      [{ ratingKey: "100", title: "A Movie", type: "movie" } as never],
+      "lib-1",
+      "MOVIE",
+      new Map(),
+      new Map(),
+      undefined, undefined, undefined, undefined,
+      { people: { id: "server-1", type: "PLEX" } },
+    );
+
+    expect(result.personSourceIds).toEqual([]);
+    expect(result.dedupKeys).toEqual(["k1"]);
+    expect(logger.error).toHaveBeenCalledWith("Sync", expect.stringContaining("cast and crew of 1 item(s) failed"), expect.anything());
+    const unread = mockPrisma.$executeRawUnsafe.mock.calls.find((args: unknown[]) =>
+      String(args[0]).includes('"creditsSyncedAt" = NULL'),
+    );
+    expect(unread?.[1]).toEqual(["item-1"]);
+    mockPrisma.$queryRawUnsafe.mockReset();
+  });
+
   it("still overwrites columns the server is authoritative for", async () => {
     // The guarantee is scoped to play state. Making everything monotonic would
     // freeze titles, file sizes and resolutions at their first-seen values.
