@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Calendar, Clapperboard, Film, HardDrive, Layers, LayoutGrid, List, PenLine, TableProperties, Tv, UserRound, UserRoundSearch } from "lucide-react";
+import { ArrowLeft, Calendar, Clapperboard, Film, Layers, LayoutGrid, PenLine, TableProperties, Tv, UserRound, UserRoundSearch } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
@@ -132,11 +132,30 @@ interface PersonListProps {
 
 const KIND_ICONS: Record<CreditKind, typeof UserRound> = { ACTOR: UserRound, DIRECTOR: Clapperboard, WRITER: PenLine };
 
-/** How the person is credited on the card's title, as its first line. */
-function CreditLine({ credit }: { credit: TitleCredit[] | undefined }) {
+/**
+ * How the person is credited on the card's title, leading its lines. A part's
+ * name is what the page is read for, so it wraps instead of being cut after
+ * one line (the card's other facts share the line below): over three lines,
+ * or two when the card also draws server chips (`compact`). A longer one is
+ * clamped there, with the whole of it as the tooltip.
+ */
+function CreditLine({ credit, compact }: { credit: TitleCredit[] | undefined; compact: boolean }) {
   if (!credit || credit.length === 0) return null;
   const Icon = KIND_ICONS[credit[0].kind];
-  return <MetadataItem icon={<Icon />}>{formatTitleCredits(credit)}</MetadataItem>;
+  const text = formatTitleCredits(credit);
+  return (
+    <span className="flex min-w-0 items-start gap-1" title={text}>
+      <span className="mt-0.5 shrink-0 opacity-60 [&_svg]:h-3 [&_svg]:w-3"><Icon /></span>
+      <span className={cn("break-words", compact ? "line-clamp-2" : "line-clamp-3")}>{text}</span>
+    </span>
+  );
+}
+
+/** The card's other facts on one line ("2015 · 2.00 GB"), so the credit above has two. */
+function FactsLine({ icon, facts }: { icon: React.ReactElement; facts: Array<string | number | false | null | undefined> }) {
+  const shown = facts.filter((fact) => fact !== false && fact !== null && fact !== undefined && fact !== "");
+  if (shown.length === 0) return null;
+  return <MetadataItem icon={icon}>{shown.join(" · ")}</MetadataItem>;
 }
 
 /** One choice of a small segmented switch. */
@@ -225,9 +244,8 @@ function PersonMovies({ personId, role, serverId, multiServer, viewMode }: Perso
         onClick={markChildNavigation}
         metadata={
           <MetadataLine stacked>
-            <CreditLine credit={movie.credit} />
-            {movie.year && <MetadataItem icon={<Calendar />}>{movie.year}</MetadataItem>}
-            {formatFileSize(movie.fileSize) && <MetadataItem icon={<HardDrive />}>{formatFileSize(movie.fileSize)}</MetadataItem>}
+            <CreditLine credit={movie.credit} compact={serverChips} />
+            <FactsLine icon={<Calendar />} facts={[movie.year, formatFileSize(movie.fileSize)]} />
           </MetadataLine>
         }
         qualityBar={qualitySegments(qualityChips(movie, "video"), getHex, (toggle) => show("badges", toggle))}
@@ -315,11 +333,11 @@ function PersonShows({ personId, role, serverId, multiServer, viewMode }: Person
         onClick={markChildNavigation}
         metadata={
           <MetadataLine stacked>
-            <CreditLine credit={s.credit} />
-            {s.seasonCount > 0 && (
-              <MetadataItem icon={<Layers />}>{s.seasonCount} {s.seasonCount === 1 ? "season" : "seasons"}</MetadataItem>
-            )}
-            <MetadataItem icon={<List />}>{s.episodeCount} ep</MetadataItem>
+            <CreditLine credit={s.credit} compact={serverChips} />
+            <FactsLine
+              icon={<Layers />}
+              facts={[s.seasonCount > 0 && `${s.seasonCount} ${s.seasonCount === 1 ? "season" : "seasons"}`, `${s.episodeCount} ep`]}
+            />
           </MetadataLine>
         }
         qualityBar={qualitySegments(
