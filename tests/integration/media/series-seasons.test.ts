@@ -126,6 +126,7 @@ describe("GET /api/media/series/seasons", () => {
         seasonNumber: number;
         episodeCount: number;
         totalSize: string;
+        totalDuration: number;
         totalPlayCount: number;
         qualityCounts: Record<string, number>;
       }[];
@@ -138,12 +139,15 @@ describe("GET /api/media/series/seasons", () => {
     expect(body.seasons[0].episodeCount).toBe(2);
     expect(body.seasons[0].totalSize).toBe("1100000000");
     expect(body.seasons[0].totalPlayCount).toBe(8);
+    // Every episode's runtime summed (the factory's two hours each).
+    expect(body.seasons[0].totalDuration).toBe(2 * 7_200_000);
     expect(body.seasons[0].qualityCounts).toEqual({ "1080P": 2 });
 
     expect(body.seasons[1].seasonNumber).toBe(2);
     expect(body.seasons[1].episodeCount).toBe(1);
     expect(body.seasons[1].totalSize).toBe("2000000000");
     expect(body.seasons[1].totalPlayCount).toBe(1);
+    expect(body.seasons[1].totalDuration).toBe(7_200_000);
     expect(body.seasons[1].qualityCounts).toEqual({ "4K": 1 });
   });
 

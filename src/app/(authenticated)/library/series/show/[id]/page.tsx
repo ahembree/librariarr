@@ -8,12 +8,12 @@ import { QualityChip } from "@/components/quality-chips";
 import { QualityBar } from "@/components/media-card";
 import { qualityChips, qualitySegments } from "@/lib/media/quality-chips";
 import { MediaDetailHero } from "@/components/media-detail-hero";
-import { DetailPageStates, RatingChips, genreChips } from "@/components/media-detail-parts";
+import { MediaStatTiles } from "@/components/media-stat-tiles";
+import { DetailPageStates, DetailSections, OverviewSection, RatingChips, SectionHeading, genreChips } from "@/components/media-detail-parts";
 import { FadeImage } from "@/components/fade-image";
 import { ColorChip } from "@/components/color-chip";
 import { MediaHoverPopover, hoverDataFromSeriesGroup } from "@/components/media-hover-popover";
 import { HoverCard, HoverCardTrigger, HoverCardContent } from "@/components/ui/hover-card";
-import { Separator } from "@/components/ui/separator";
 import { formatFileSize } from "@/lib/format";
 import { useMediaDetailRecord } from "@/hooks/use-media-detail-record";
 import { useDetailChildren } from "@/hooks/use-detail-children";
@@ -26,6 +26,8 @@ interface SeasonData {
   seasonNumber: number;
   episodeCount: number;
   totalSize: string;
+  /** Every episode's runtime summed, in milliseconds. */
+  totalDuration?: number;
   qualityCounts: Record<string, number>;
   mediaItemId: string;
   lastPlayed: string | null;
@@ -94,6 +96,13 @@ export default function SeriesDetailPage() {
   const seriesTitle = item.parentTitle || item.title;
   const totalEpisodes = seasons.reduce((sum, s) => sum + s.episodeCount, 0);
   const totalSize = seasons.reduce((sum, s) => sum + Number(s.totalSize), 0);
+  // The show's figures are its episodes', across every season.
+  const totalPlays = seasons.reduce((sum, s) => sum + s.totalPlayCount, 0);
+  const totalDuration = seasons.reduce((sum, s) => sum + (s.totalDuration ?? 0), 0);
+  const lastPlayed = seasons.reduce<string | null>(
+    (latest, s) => (s.lastPlayed && (!latest || s.lastPlayed > latest) ? s.lastPlayed : latest),
+    null,
+  );
 
   // Quality breakdown across all seasons
   const qualityCounts: Record<string, number> = {};
@@ -144,79 +153,79 @@ export default function SeriesDetailPage() {
       useParentArt
       playServers={playServers}
     >
-      {(seriesSummary || item.summary) && (
-        <div className="mt-6">
-          <p className="max-w-3xl text-[15px] leading-7 text-foreground/80">{seriesSummary || item.summary}</p>
-        </div>
-      )}
+      <DetailSections>
+        <MediaStatTiles
+          plays={totalPlays}
+          lastPlayedAt={lastPlayed}
+          fileSize={totalSize}
+          duration={totalDuration}
+          aggregate
+        />
 
-      <CastCarousel members={cast} className="mt-6" />
+        {(seriesSummary || item.summary) && <OverviewSection text={(seriesSummary || item.summary)!} />}
 
-      <div className="mt-6">
+        <CastCarousel members={cast} />
+
         <IntegrationsSection itemId={item.id} mediaType="SERIES" />
-      </div>
 
-      {seasons.length > 0 && (
-        <section className="mt-6">
-          <h2 className="eyebrow mb-3">
-            Seasons
-          </h2>
-          <div className="flex flex-wrap gap-3">
-            {seasons.map((s) => {
-              const title = s.seasonNumber === 0 ? "Specials" : `Season ${s.seasonNumber}`;
-              const imageUrl = `/api/media/${s.mediaItemId}/image?type=season`;
-              return (
-                <HoverCard key={s.mediaItemId} openDelay={400} closeDelay={150}>
-                  <HoverCardTrigger asChild>
-                    <Link
-                      href={`/library/series/season/${s.mediaItemId}`}
-                      className="group w-[110px] sm:w-[130px] lg:w-[150px] rounded-lg transition-[translate,scale] duration-200 ease-out hover:scale-[1.03] motion-safe:hover:-translate-y-1"
-                    >
-                      <div
-                        className="relative overflow-hidden rounded-t-lg bg-muted"
-                        style={{ aspectRatio: "2/3" }}
+        {seasons.length > 0 && (
+          <section>
+            <SectionHeading title="Seasons" count={seasons.length} />
+            <div className="flex flex-wrap gap-3">
+              {seasons.map((s) => {
+                const title = s.seasonNumber === 0 ? "Specials" : `Season ${s.seasonNumber}`;
+                const imageUrl = `/api/media/${s.mediaItemId}/image?type=season`;
+                return (
+                  <HoverCard key={s.mediaItemId} openDelay={400} closeDelay={150}>
+                    <HoverCardTrigger asChild>
+                      <Link
+                        href={`/library/series/season/${s.mediaItemId}`}
+                        className="group w-[110px] sm:w-[130px] lg:w-[150px] rounded-lg transition-[translate,scale] duration-200 ease-out hover:scale-[1.03] motion-safe:hover:-translate-y-1"
                       >
-                        <FadeImage
-                          src={imageUrl}
-                          alt={title}
-                          loading="lazy"
-                          className="absolute inset-0 h-full w-full object-cover group-hover:opacity-80"
-                          onError={(e) => {
-                            (e.target as HTMLImageElement).style.display = "none";
-                          }}
-                        />
-                      </div>
-                      {Object.keys(s.qualityCounts).length > 0 && (
-                        <QualityBar
-                          segments={qualitySegments(qualityChips({ qualityCounts: s.qualityCounts }, "video"), getHex)}
-                          className="px-1 py-0.5 bg-transparent"
-                        />
-                      )}
-                      <p className="mt-1 truncate text-xs font-medium text-foreground px-0.5">
-                        {title}
-                      </p>
-                      <p className="truncate text-[11px] text-muted-foreground px-0.5">
-                        {`${s.episodeCount} episode${s.episodeCount !== 1 ? "s" : ""}`}
-                      </p>
-                    </Link>
-                  </HoverCardTrigger>
-                  <HoverCardContent side="right" align="start" sideOffset={8} className="w-72 p-0 duration-200">
-                    {/* Named as the tile is: the show is the page's own heading. */}
-                    <MediaHoverPopover
-                      imageUrl={imageUrl}
-                      data={hoverDataFromSeriesGroup({ ...s, parentTitle: seriesTitle }, { title })}
-                    />
-                  </HoverCardContent>
-                </HoverCard>
-              );
-            })}
-          </div>
-        </section>
-      )}
+                        <div
+                          className="relative overflow-hidden rounded-t-lg bg-muted"
+                          style={{ aspectRatio: "2/3" }}
+                        >
+                          <FadeImage
+                            src={imageUrl}
+                            alt={title}
+                            loading="lazy"
+                            className="absolute inset-0 h-full w-full object-cover group-hover:opacity-80"
+                            onError={(e) => {
+                              (e.target as HTMLImageElement).style.display = "none";
+                            }}
+                          />
+                        </div>
+                        {Object.keys(s.qualityCounts).length > 0 && (
+                          <QualityBar
+                            segments={qualitySegments(qualityChips({ qualityCounts: s.qualityCounts }, "video"), getHex)}
+                            className="px-1 py-0.5 bg-transparent"
+                          />
+                        )}
+                        <p className="mt-1 truncate text-xs font-medium text-foreground px-0.5">
+                          {title}
+                        </p>
+                        <p className="truncate text-[11px] text-muted-foreground px-0.5">
+                          {`${s.episodeCount} episode${s.episodeCount !== 1 ? "s" : ""}`}
+                        </p>
+                      </Link>
+                    </HoverCardTrigger>
+                    <HoverCardContent side="right" align="start" sideOffset={8} className="w-72 p-0 duration-200">
+                      {/* Named as the tile is: the show is the page's own heading. */}
+                      <MediaHoverPopover
+                        imageUrl={imageUrl}
+                        data={hoverDataFromSeriesGroup({ ...s, parentTitle: seriesTitle }, { title })}
+                      />
+                    </HoverCardContent>
+                  </HoverCard>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
-      <PlayHistory seriesKey={item.seriesKey} parentTitle={seriesTitle} refreshKey={syncTick} />
-
-      <Separator className="mt-6" />
+        <PlayHistory seriesKey={item.seriesKey} parentTitle={seriesTitle} refreshKey={syncTick} />
+      </DetailSections>
     </MediaDetailHero>
   );
 }

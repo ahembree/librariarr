@@ -13,6 +13,7 @@ import {
   type CarouselApi,
 } from "@/components/ui/carousel";
 import { FadeImage } from "@/components/fade-image";
+import { SectionHeading } from "@/components/media-detail-parts";
 
 export interface CastMember {
   /** Stable within the list. */
@@ -105,34 +106,42 @@ export function CastCarousel({
 
   if (members.length === 0) return null;
 
+  // Always mounted so they can fade: hidden (and both disabled, so out of the
+  // tab order) when it all fits. They render inside the carousel, whose
+  // context they read.
+  const arrows = (
+    <div
+      className={cn(
+        "ml-auto flex items-center gap-1.5 transition-opacity duration-200",
+        scroll.prev || scroll.next ? "opacity-100" : "pointer-events-none opacity-0",
+      )}
+      aria-hidden={!(scroll.prev || scroll.next)}
+    >
+      <CarouselPrevious className="static size-8 translate-y-0 rounded-lg" />
+      <CarouselNext className="static size-8 translate-y-0 rounded-lg" />
+    </div>
+  );
+
   return (
     <section className={className}>
       {/* The arrows sit by the heading, always visible: the row runs
           past its column's edge, and they say there is more. */}
       <Carousel opts={{ align: "start", dragFree: true }} setApi={setApi} className="w-full">
-        <div className="mb-3 flex items-center gap-2">
-          {compact ? (
+        {compact ? (
+          <div className="mb-3 flex items-center gap-2">
             <h3 className="eyebrow flex items-center gap-1.5">
               <Users className="h-3.5 w-3.5" />
               {title}
             </h3>
-          ) : (
-            <h2 className="text-xl font-bold font-display">{title}</h2>
-          )}
-          <span className="font-mono text-xs text-muted-foreground tabular-nums">{members.length}</span>
-          {/* Always mounted so they can fade: hidden (and both
-              disabled, so out of the tab order) when it all fits. */}
-          <div
-            className={cn(
-              "ml-auto flex items-center gap-1.5 transition-opacity duration-200",
-              scroll.prev || scroll.next ? "opacity-100" : "pointer-events-none opacity-0",
-            )}
-            aria-hidden={!(scroll.prev || scroll.next)}
-          >
-            <CarouselPrevious className="static size-8 translate-y-0 rounded-lg" />
-            <CarouselNext className="static size-8 translate-y-0 rounded-lg" />
+            <span className="font-mono text-xs text-muted-foreground tabular-nums">{members.length}</span>
+            {arrows}
           </div>
-        </div>
+        ) : (
+          // Headed like every other detail-page section.
+          <SectionHeading title={title} count={members.length}>
+            {arrows}
+          </SectionHeading>
+        )}
         {/* A fade at the right edge: the row scrolls, and a card
             cut by the edge reads as more to come. */}
         <div className="edge-fade-x" data-fade={scroll.next ? "on" : "off"}>

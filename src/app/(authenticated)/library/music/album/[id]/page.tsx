@@ -8,11 +8,11 @@ import { useChipColors } from "@/components/chip-color-provider";
 import { QualityChip } from "@/components/quality-chips";
 import { qualityChips, qualitySegments } from "@/lib/media/quality-chips";
 import { MediaDetailHero } from "@/components/media-detail-hero";
-import { DetailPageStates, genreChips } from "@/components/media-detail-parts";
+import { MediaStatTiles } from "@/components/media-stat-tiles";
+import { DetailPageStates, DetailSections, SectionHeading, genreChips } from "@/components/media-detail-parts";
 import { MediaTable } from "@/components/media-table";
 import { MediaCard } from "@/components/media-card";
 import { ColorChip } from "@/components/color-chip";
-import { Separator } from "@/components/ui/separator";
 import { LayoutGrid, TableProperties, List, Clock, HardDrive } from "lucide-react";
 import { formatFileSize, formatDuration } from "@/lib/format";
 import { useCardSize } from "@/hooks/use-card-size";
@@ -121,6 +121,13 @@ export default function AlbumDetailPage() {
   // from, and the tracks listed below), not an album named after the track.
   const albumTitle = albumTitleDisplay((item as MediaItemWithRelations & { albumTitle?: string | null }).albumTitle ?? null);
   const totalSize = tracks.reduce((sum, t) => sum + (t.fileSize ? Number(t.fileSize) : 0), 0);
+  // The album's figures are its tracks'.
+  const totalPlays = tracks.reduce((sum, t) => sum + t.playCount, 0);
+  const totalDuration = tracks.reduce((sum, t) => sum + (t.duration ?? 0), 0);
+  const lastPlayed = tracks.reduce<string | null>(
+    (latest, t) => (t.lastPlayedAt && (!latest || t.lastPlayedAt > latest) ? t.lastPlayedAt : latest),
+    null,
+  );
 
   // Audio codec breakdown
   const codecCounts: Record<string, number> = {};
@@ -157,89 +164,97 @@ export default function AlbumDetailPage() {
       posterAspectRatio="1/1"
       playServers={playServers}
     >
-      {tracks.length > 0 && (
-        <section className="mt-6">
-          <div className="mb-3 flex flex-wrap items-center gap-2 sm:gap-3">
-            <h2 className="eyebrow">
-              Tracks
-            </h2>
-            <div className="flex items-center gap-1 rounded-lg border p-1 h-9">
-              <button
-                onClick={() => handleViewModeChange("cards")}
-                className={cn(
-                  "rounded-md p-1.5 transition-colors",
-                  viewMode === "cards"
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
+      <DetailSections>
+        <MediaStatTiles
+          plays={totalPlays}
+          lastPlayedAt={lastPlayed}
+          fileSize={totalSize}
+          duration={totalDuration}
+          aggregate
+        />
+
+        {tracks.length > 0 && (
+          <section>
+            <SectionHeading title="Tracks" count={tracks.length}>
+              <div className="ml-1 flex flex-wrap items-center gap-2 sm:gap-3">
+                <div className="flex items-center gap-1 rounded-lg border p-1 h-9">
+                  <button
+                    onClick={() => handleViewModeChange("cards")}
+                    className={cn(
+                      "rounded-md p-1.5 transition-colors",
+                      viewMode === "cards"
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                    )}
+                    title="Card view"
+                    aria-label="Card view"
+                  >
+                    <LayoutGrid className="h-4 w-4" />
+                  </button>
+                  <button
+                    onClick={() => handleViewModeChange("table")}
+                    className={cn(
+                      "rounded-md p-1.5 transition-colors",
+                      viewMode === "table"
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                    )}
+                    title="Table view"
+                    aria-label="Table view"
+                  >
+                    <TableProperties className="h-4 w-4" />
+                  </button>
+                </div>
+                {viewMode === "cards" && (
+                  <>
+                    <CardSizeControl size={size} onChange={setSize} />
+                    <CardDisplayControl prefs={prefs} config={TOGGLE_CONFIGS.MUSIC_TRACKS} onToggle={setVisible} />
+                  </>
                 )}
-                title="Card view"
-                aria-label="Card view"
-              >
-                <LayoutGrid className="h-4 w-4" />
-              </button>
-              <button
-                onClick={() => handleViewModeChange("table")}
-                className={cn(
-                  "rounded-md p-1.5 transition-colors",
-                  viewMode === "table"
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                )}
-                title="Table view"
-                aria-label="Table view"
-              >
-                <TableProperties className="h-4 w-4" />
-              </button>
-            </div>
-            {viewMode === "cards" && (
-              <>
-                <CardSizeControl size={size} onChange={setSize} />
-                <CardDisplayControl prefs={prefs} config={TOGGLE_CONFIGS.MUSIC_TRACKS} onToggle={setVisible} />
-              </>
+              </div>
+            </SectionHeading>
+
+            {viewMode === "table" ? (
+              <MediaTable
+                items={sortedTracks}
+                onItemClick={openTrack}
+                sortBy={sortBy}
+                sortOrder={sortOrder}
+                onSort={handleSort}
+                mediaType="MUSIC"
+                hideParentTitle
+                renderHoverContent={trackTableHover}
+              />
+            ) : (
+              <div style={gridStyle}>
+                {sortedTracks.map((t) => (
+                  <MediaCard
+                    key={t.id}
+                    imageUrl={`/api/media/${t.id}/image?type=season`}
+                    title={t.title}
+                    aspectRatio="square"
+                    fallbackIcon="music"
+                    href={`/library/music/track/${t.id}`}
+                    prefetchMediaId={t.id}
+                    hoverContent={<MediaHoverPopover summaryUrl={hoverSummaryUrl(t.id)} data={hoverDataFromListItem(t)} />}
+                    metadata={
+                      <MetadataLine stacked>
+                        {show("metadata", "trackNumber") && t.episodeNumber != null && (
+                          <MetadataItem icon={<List />}>Track {t.episodeNumber}</MetadataItem>
+                        )}
+                        {show("metadata", "duration") && formatDuration(t.duration) && <MetadataItem icon={<Clock />}>{formatDuration(t.duration)}</MetadataItem>}
+                        {show("metadata", "fileSize") && formatFileSize(t.fileSize) && <MetadataItem icon={<HardDrive />}>{formatFileSize(t.fileSize)}</MetadataItem>}
+                      </MetadataLine>
+                    }
+                    qualityBar={qualitySegments(qualityChips(t, "music"), getHex, (toggle) => show("badges", toggle))}
+                  />
+                ))}
+              </div>
             )}
-          </div>
+          </section>
+        )}
 
-          {viewMode === "table" ? (
-            <MediaTable
-              items={sortedTracks}
-              onItemClick={openTrack}
-              sortBy={sortBy}
-              sortOrder={sortOrder}
-              onSort={handleSort}
-              mediaType="MUSIC"
-              hideParentTitle
-              renderHoverContent={trackTableHover}
-            />
-          ) : (
-            <div style={gridStyle}>
-              {sortedTracks.map((t) => (
-                <MediaCard
-                  key={t.id}
-                  imageUrl={`/api/media/${t.id}/image?type=season`}
-                  title={t.title}
-                  aspectRatio="square"
-                  fallbackIcon="music"
-                  href={`/library/music/track/${t.id}`}
-                  prefetchMediaId={t.id}
-                  hoverContent={<MediaHoverPopover summaryUrl={hoverSummaryUrl(t.id)} data={hoverDataFromListItem(t)} />}
-                  metadata={
-                    <MetadataLine stacked>
-                      {show("metadata", "trackNumber") && t.episodeNumber != null && (
-                        <MetadataItem icon={<List />}>Track {t.episodeNumber}</MetadataItem>
-                      )}
-                      {show("metadata", "duration") && formatDuration(t.duration) && <MetadataItem icon={<Clock />}>{formatDuration(t.duration)}</MetadataItem>}
-                      {show("metadata", "fileSize") && formatFileSize(t.fileSize) && <MetadataItem icon={<HardDrive />}>{formatFileSize(t.fileSize)}</MetadataItem>}
-                    </MetadataLine>
-                  }
-                  qualityBar={qualitySegments(qualityChips(t, "music"), getHex, (toggle) => show("badges", toggle))}
-                />
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-
-      <Separator className="mt-6" />
+      </DetailSections>
     </MediaDetailHero>
   );
 }

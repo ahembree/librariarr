@@ -23,6 +23,7 @@ import { ColorChip } from "@/components/color-chip";
 import { PaginationControls } from "@/components/pagination-controls";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { intentHandlers } from "@/lib/intent-prefetch";
+import { SectionHeading } from "@/components/media-detail-parts";
 import { formatDurationClock, formatRelativeDate, formatWatchedAt } from "@/lib/format";
 import { decisionChipClass, streamDecision } from "@/lib/media/stream-decision";
 import { SERVER_TYPE_STYLES, DEFAULT_SERVER_STYLE } from "@/lib/server-styles";
@@ -1293,11 +1294,12 @@ export function PlayHistory({
     </>
   );
 
-  const count = !loading && totalPlays > 0 && (
-    <span className="font-mono text-xs tabular-nums text-muted-foreground">
-      {formatPlayCount(totalPlays)}
-      {viewerCount > 1 && ` · ${viewerCount} viewers`}
-    </span>
+  const countText =
+    !loading && totalPlays > 0
+      ? `${formatPlayCount(totalPlays)}${viewerCount > 1 ? ` · ${viewerCount} viewers` : ""}`
+      : null;
+  const count = countText && (
+    <span className="font-mono text-xs tabular-nums text-muted-foreground">{countText}</span>
   );
   // The viewers sit in one card, divided by hairlines.
   const shell = (children: React.ReactNode, header?: React.ReactNode) => (
@@ -1307,38 +1309,25 @@ export function PlayHistory({
     </div>
   );
 
-  if (card && sectionHeading) {
+  // A detail page's own section: headed like the page's other sections.
+  if (sectionHeading || !card) {
     return (
       <section>
-        <div className="mb-3 flex items-baseline gap-2">
-          <h2 className="text-xl font-bold font-display">{heading}</h2>
-          {count}
-        </div>
+        <SectionHeading title={heading} count={countText} />
         {shell(body)}
       </section>
     );
   }
 
-  if (card) {
-    return shell(
-      body,
-      <div className="flex items-center gap-1.5 px-5 pt-4">
-        <h3 className="eyebrow flex items-center gap-1.5">
-          <History className="h-3.5 w-3.5" />
-          {heading}
-        </h3>
-        <span className="ml-auto">{count}</span>
-      </div>,
-    );
-  }
-
-  return (
-    <section className="mt-6">
-      <div className="mb-3 flex items-center gap-2">
-        <h2 className="eyebrow">{heading}</h2>
-        {count}
-      </div>
-      {shell(body)}
-    </section>
+  // A card of its own (the side panel): its small label inside the card.
+  return shell(
+    body,
+    <div className="flex items-center gap-1.5 px-5 pt-4">
+      <h3 className="eyebrow flex items-center gap-1.5">
+        <History className="h-3.5 w-3.5" />
+        {heading}
+      </h3>
+      <span className="ml-auto">{count}</span>
+    </div>,
   );
 }

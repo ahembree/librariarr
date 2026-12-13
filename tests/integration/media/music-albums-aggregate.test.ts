@@ -121,6 +121,8 @@ describe("GET /api/media/music/albums — album aggregation", () => {
       albumTitle: "Album",
       trackCount: 3,
       totalSize: "7",
+      // Every track's runtime summed (the factory's two hours each).
+      totalDuration: 3 * 7_200_000,
       audioCodecCounts: { FLAC: 1, MP3: 1, Unknown: 1 },
       mediaItemId: t2.id,
       totalPlayCount: 5,
