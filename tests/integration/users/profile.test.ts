@@ -21,7 +21,7 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 import { GET } from "@/app/api/users/profile/route";
-import { loadUserProfile, USER_PROFILE_ACTIVITY_MONTHS } from "@/lib/media/user-profile";
+import { loadUserProfile } from "@/lib/media/user-profile";
 
 interface Top {
   mediaItemId: string;
@@ -261,14 +261,16 @@ describe("GET /api/users/profile", () => {
 
     expect(p.range).toBe("all");
     expect(p.since).toBeNull();
+    // All time runs from the first play (2024-01) to now's month, monthly past a year.
     const monthly = p.activity.buckets;
     expect(p.activity.unit).toBe("month");
-    expect(monthly).toHaveLength(USER_PROFILE_ACTIVITY_MONTHS);
+    expect(monthly[0]).toEqual({ start: "2024-01-01", plays: 1 });
+    expect(monthly).toHaveLength(30);
     expect(monthly.at(-1)).toEqual({ start: "2026-06-01", plays: 8 });
     expect(monthly.find((m) => m.start === "2026-05-01")).toEqual({ start: "2026-05-01", plays: 1 });
     expect(monthly.find((m) => m.start === "2026-01-01")).toEqual({ start: "2026-01-01", plays: 1 });
-    // The 2024 play is older than the strip.
-    expect(monthly.reduce((sum, m) => sum + m.plays, 0)).toBe(10);
+    // Every play is on the line.
+    expect(monthly.reduce((sum, m) => sum + m.plays, 0)).toBe(11);
 
     // Movie 1's two copies are one title; the most recently played copy is the one linked.
     expect(p.topMovies.map((m) => [m.title, m.plays, m.mediaItemId])).toEqual([

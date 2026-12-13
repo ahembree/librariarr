@@ -35,7 +35,8 @@ import { DEFAULT_SERVER_STYLE, SERVER_TYPE_STYLES } from "@/lib/server-styles";
 import { MEDIA_TYPE_BADGE_COLORS, MEDIA_TYPE_LABELS } from "@/lib/theme/media-type-colors";
 import { decisionChipClass, type StreamDecisionKind } from "@/lib/media/stream-decision";
 import { formatMediaItemTitle } from "@/lib/media/display-title";
-import { formatDate, formatDayKey, formatDurationLarge, formatMonth, formatRelativeDate, formatWatchedAt } from "@/lib/format";
+import { formatDate, formatDurationLarge, formatRelativeDate, formatWatchedAt } from "@/lib/format";
+import { ActivityLineChart, activityBucketLabel } from "@/components/activity-line-chart";
 import {
   USER_NAME_PARAM,
   USER_RANGE_PARAM,
@@ -172,61 +173,19 @@ const IDENTITY_GRID_COLUMNS: Record<number, string> = {
 
 // ── Sections ────────────────────────────────────────────────────────
 
-/** A bucket's name: its day, the week it starts, or its month. */
-function bucketLabel(unit: Profile["activity"]["unit"], start: string, long: boolean): string {
-  if (unit === "month") return formatMonth(start.slice(0, 7), { withYear: long });
-  const day = formatDayKey(start, { withYear: long });
-  return unit === "week" && long ? `Week of ${day}` : day;
-}
-
-/** Plays per day, week or month as a row of bars, the busiest full height. */
+/** Plays per day, week or month as a line, scaled to the busiest point. */
 function ActivitySection({ activity, range }: { activity: Profile["activity"]; range: UserRange }) {
   const { unit, buckets } = activity;
-  const max = Math.max(1, ...buckets.map((b) => b.plays));
   const total = buckets.reduce((sum, b) => sum + b.plays, 0);
-  // At most about a dozen labels across, half that on a phone.
-  const step = Math.ceil(buckets.length / 12);
-  // A multiple of `step`, so every phone label is also a desktop one.
-  const phoneStep = step * Math.ceil(Math.ceil(buckets.length / 6) / step);
-  const count = range === "all"
-    ? `${plural(total, "play")} in the last ${buckets.length} months`
+  const first = buckets[0];
+  const count = range === "all" && first
+    ? `${plural(total, "play")} · per ${unit} since ${activityBucketLabel(unit, first.start, true).replace(/^Week of /, "")}`
     : `${plural(total, "play")} · per ${unit}`;
   return (
     <section>
       <SectionHeading title="Activity" count={count} />
       <div className="rounded-xl border border-white/6 bg-card p-4 shadow-[var(--shadow-card)]">
-        <div className="flex h-32 items-end gap-0.5 sm:gap-1" role="list" aria-label={`Plays per ${unit}`}>
-          {buckets.map((m) => (
-            <div
-              key={m.start}
-              role="listitem"
-              className="flex h-full min-w-0 flex-1 flex-col justify-end"
-              title={`${bucketLabel(unit, m.start, true)}: ${plural(m.plays, "play")}`}
-            >
-              <div
-                className={cn("w-full rounded-t-sm", m.plays > 0 ? "bg-chart-1" : "bg-muted/40")}
-                style={{ height: m.plays > 0 ? `${Math.max(4, (m.plays / max) * 100)}%` : "2px" }}
-              />
-            </div>
-          ))}
-        </div>
-        <div className="mt-2 flex gap-0.5 sm:gap-1" aria-hidden>
-          {buckets.map((m, i) => (
-            // The label may run past its bar's width: the bars beside it carry none.
-            <span key={m.start} className="relative h-3 min-w-0 flex-1">
-              {i % step === 0 && (
-                <span
-                  className={cn(
-                    "absolute left-1/2 -translate-x-1/2 whitespace-nowrap font-mono text-[10px] text-faint",
-                    i % phoneStep !== 0 && "hidden sm:inline",
-                  )}
-                >
-                  {bucketLabel(unit, m.start, false)}
-                </span>
-              )}
-            </span>
-          ))}
-        </div>
+        <ActivityLineChart points={buckets} unit={unit} />
       </div>
     </section>
   );

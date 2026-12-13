@@ -15,10 +15,7 @@ import { userRangeDays, userRangeSince, type UserRange } from "@/lib/media/user-
 
 /** How many entries each top list and each ranked breakdown holds. */
 export const USER_PROFILE_TOP_LIMIT = 10;
-/** How many calendar months the activity strip covers for all time, the current one included. */
-export const USER_PROFILE_ACTIVITY_MONTHS = 12;
-
-/** The width of one activity bar. */
+/** The width of one activity point: a day, a week (from Monday) or a calendar month. */
 export type ActivityUnit = "day" | "week" | "month";
 
 export interface UserProfileServer {
@@ -78,9 +75,8 @@ export interface UserProfile {
   /**
    * Plays per day, week (from Monday) or calendar month, all in UTC, oldest
    * first; `start` is the bucket's first day (`YYYY-MM-DD`). A bucket without
-   * a play is 0. The buckets span the range (for all time, the last
-   * `USER_PROFILE_ACTIVITY_MONTHS` months); the first holds only the plays
-   * inside the range.
+   * a play is 0. The buckets span the range (for all time, from the first
+   * play in scope); the first holds only the plays inside the range.
    */
   activity: { unit: ActivityUnit; buckets: Array<{ start: string; plays: number }> };
   topMovies: UserProfileTopTitle[];
@@ -186,22 +182,32 @@ export function truncateTo(unit: ActivityUnit, date: Date): Date {
   return new Date(Date.UTC(y, m, d));
 }
 
-/** The bar width for a range: days up to a month, weeks up to a quarter, months beyond. */
-export function activityUnitFor(range: UserRange): ActivityUnit {
-  const days = userRangeDays(range);
-  if (days == null || days > 90) return "month";
-  return days > 31 ? "week" : "day";
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The point width for a span of days: a day up to a month, a week up to a
+ * year, a month beyond — so the line keeps a readable number of points
+ * (7–31 days, 5–53 weeks, then months) whatever the span.
+ */
+export function activityUnitFor(spanDays: number): ActivityUnit {
+  if (spanDays <= 31) return "day";
+  return spanDays <= 366 ? "week" : "month";
 }
 
 /**
  * The activity buckets' first days (`YYYY-MM-DD`), oldest first: from the one
- * holding the range's first day (all time: `USER_PROFILE_ACTIVITY_MONTHS`
- * months ending with `now`'s) to the one holding `now`.
+ * holding the range's first day to the one holding `now`. All time starts at
+ * `firstPlayedAt` (the account's first play in scope; `now` when none has a
+ * date), so it covers the whole history, at the width its span calls for.
  */
-export function activityBuckets(range: UserRange, now: Date): { unit: ActivityUnit; starts: string[] } {
-  const unit = activityUnitFor(range);
-  const since = userRangeSince(range, now)
-    ?? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (USER_PROFILE_ACTIVITY_MONTHS - 1), 1));
+export function activityBuckets(
+  range: UserRange,
+  now: Date,
+  firstPlayedAt: Date | null = null,
+): { unit: ActivityUnit; starts: string[] } {
+  const since = userRangeSince(range, now) ?? (firstPlayedAt && firstPlayedAt < now ? firstPlayedAt : now);
+  const spanDays = userRangeDays(range) ?? Math.floor((now.getTime() - since.getTime()) / DAY_MS) + 1;
+  const unit = activityUnitFor(spanDays);
   const starts: string[] = [];
   const last = truncateTo(unit, now).getTime();
   for (let at = truncateTo(unit, since); at.getTime() <= last; ) {
@@ -305,11 +311,11 @@ export async function loadUserProfile(options: {
   const inScope = serverId ? servers.filter((s) => s.id === serverId) : servers;
   if (inScope.length === 0) return null;
 
-  const buckets = activityBuckets(range, now);
-  // All time draws only its last months; a range draws all of itself.
-  const chartScope = since
-    ? scope
-    : scopeOf(options.userId, options.username, serverId, new Date(`${buckets.starts[0]}T00:00:00.000Z`));
+  const firstPlayed = inScope.map((s) => s.firstPlayedAt).filter((d): d is Date => d != null);
+  const lastPlayed = inScope.map((s) => s.lastPlayedAt).filter((d): d is Date => d != null);
+  const firstPlayedAt = firstPlayed.length > 0 ? new Date(Math.min(...firstPlayed.map((d) => d.getTime()))) : null;
+  const lastPlayedAt = lastPlayed.length > 0 ? new Date(Math.max(...lastPlayed.map((d) => d.getTime()))) : null;
+  const buckets = activityBuckets(range, now, firstPlayedAt);
 
   const [totalsRows, activityRows, streamRows, topMovies, topShows, topArtists, platforms, devices] = await Promise.all([
     prisma.$queryRawUnsafe<TotalsRow[]>(
@@ -332,9 +338,9 @@ export async function loadUserProfile(options: {
     prisma.$queryRawUnsafe<Array<{ start: string; plays: number }>>(
       `SELECT TO_CHAR(DATE_TRUNC('${buckets.unit}', wh."watchedAt"), 'YYYY-MM-DD') AS "start", COUNT(*)::int AS "plays"
        ${FROM}
-       WHERE ${chartScope.where}
+       WHERE ${scope.where}
        GROUP BY 1`,
-      ...chartScope.params,
+      ...scope.params,
     ),
     prisma.$queryRawUnsafe<Array<{ decision: keyof UserProfile["streams"]; plays: number }>>(
       `SELECT ${STREAM_DECISION_SQL} AS "decision", COUNT(*)::int AS "plays"
@@ -355,9 +361,6 @@ export async function loadUserProfile(options: {
   const streams: UserProfile["streams"] = { directPlay: 0, directStream: 0, transcode: 0, unknown: 0 };
   for (const row of streamRows) streams[row.decision] = row.plays;
 
-  const firstPlayed = inScope.map((s) => s.firstPlayedAt).filter((d): d is Date => d != null);
-  const lastPlayed = inScope.map((s) => s.lastPlayedAt).filter((d): d is Date => d != null);
-
   return {
     username: options.username,
     servers,
@@ -371,8 +374,8 @@ export async function loadUserProfile(options: {
       tracks: t.tracks,
       artists: t.artists,
       watchTimeMs: Number(t.watchTimeMs ?? 0),
-      firstPlayedAt: firstPlayed.length > 0 ? new Date(Math.min(...firstPlayed.map((d) => d.getTime()))) : null,
-      lastPlayedAt: lastPlayed.length > 0 ? new Date(Math.max(...lastPlayed.map((d) => d.getTime()))) : null,
+      firstPlayedAt,
+      lastPlayedAt,
     },
     playsByType: { MOVIE: t.moviePlays, SERIES: t.seriesPlays, MUSIC: t.musicPlays },
     range,

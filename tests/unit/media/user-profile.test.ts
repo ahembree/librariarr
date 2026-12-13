@@ -8,18 +8,31 @@ import {
   activityUnitFor,
   loadUserProfile,
   truncateTo,
-  USER_PROFILE_ACTIVITY_MONTHS,
 } from "@/lib/media/user-profile";
 
 describe("activityBuckets", () => {
   const now = new Date("2026-06-17T12:00:00Z"); // a Wednesday
 
-  it("draws all time as the last twelve calendar months, ending with the current one", () => {
-    const { unit, starts } = activityBuckets("all", now);
+  it("draws all time from the first play, however long ago, in months past a year", () => {
+    const { unit, starts } = activityBuckets("all", now, new Date("2021-03-09T20:00:00Z"));
     expect(unit).toBe("month");
-    expect(starts).toHaveLength(USER_PROFILE_ACTIVITY_MONTHS);
-    expect(starts[0]).toBe("2025-07-01");
+    expect(starts[0]).toBe("2021-03-01");
     expect(starts.at(-1)).toBe("2026-06-01");
+    expect(starts).toHaveLength(64);
+  });
+
+  it("scales all time to its span: weeks within a year, days within a month", () => {
+    const year = activityBuckets("all", now, new Date("2026-01-10T00:00:00Z"));
+    expect(year.unit).toBe("week");
+    expect(year.starts[0]).toBe("2026-01-05");
+    const fortnight = activityBuckets("all", now, new Date("2026-06-04T09:00:00Z"));
+    expect(fortnight.unit).toBe("day");
+    expect(fortnight.starts[0]).toBe("2026-06-04");
+    expect(fortnight.starts).toHaveLength(14);
+  });
+
+  it("draws all time with no dated play as today alone", () => {
+    expect(activityBuckets("all", now, null)).toEqual({ unit: "day", starts: ["2026-06-17"] });
   });
 
   it("draws 7 and 30 days as that many days, today last", () => {
@@ -40,11 +53,13 @@ describe("activityBuckets", () => {
     expect(starts).toHaveLength(14);
   });
 
-  it("draws a year as months, the first holding the range's first day", () => {
+  it("draws a year as weeks, the first holding the range's first day", () => {
     const { unit, starts } = activityBuckets("1y", now);
-    expect(unit).toBe("month");
-    expect(starts[0]).toBe("2025-06-01");
-    expect(starts.at(-1)).toBe("2026-06-01");
+    expect(unit).toBe("week");
+    // The range starts Thu 2025-06-18; its week starts Mon 2025-06-16.
+    expect(starts[0]).toBe("2025-06-16");
+    expect(starts.at(-1)).toBe("2026-06-15");
+    expect(starts).toHaveLength(53);
   });
 
   it("crosses a year boundary in UTC", () => {
@@ -53,12 +68,12 @@ describe("activityBuckets", () => {
 });
 
 describe("activityUnitFor / truncateTo", () => {
-  it("picks days up to a month, weeks up to a quarter, months beyond", () => {
-    expect(activityUnitFor("7d")).toBe("day");
-    expect(activityUnitFor("30d")).toBe("day");
-    expect(activityUnitFor("90d")).toBe("week");
-    expect(activityUnitFor("1y")).toBe("month");
-    expect(activityUnitFor("all")).toBe("month");
+  it("picks days up to a month, weeks up to a year, months beyond", () => {
+    expect(activityUnitFor(7)).toBe("day");
+    expect(activityUnitFor(31)).toBe("day");
+    expect(activityUnitFor(32)).toBe("week");
+    expect(activityUnitFor(366)).toBe("week");
+    expect(activityUnitFor(367)).toBe("month");
   });
 
   it("starts a week on Monday, as Postgres' date_trunc does", () => {
