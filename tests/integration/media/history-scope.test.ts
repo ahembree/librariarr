@@ -140,6 +140,46 @@ describe("GET /api/media/history — item and series scope (View All)", () => {
     expect(ep.scopeLabel).toBe("Show 1 S01E02");
   });
 
+  it("scopes an episode given without a season to the episode with no season", async () => {
+    const unnumbered = await episode(tvLibA, "Unnumbered", null, 5);
+    const s1e5 = await episode(tvLibA, "S1E5", 1, 5);
+    await play(unnumbered.id, serverA);
+    await play(s1e5.id, serverA);
+
+    const body = await get({ seriesKey: "tvdb:1", episodeNumber: "5" });
+    expect(titles(body)).toEqual(["Unnumbered"]);
+    expect(body.scopeLabel).toBe("Show 1 E05");
+  });
+
+  it("lists a show's plays on every sort, newest first by default", async () => {
+    const e1 = await episode(tvLibA, "Older", 1, 1);
+    const e2 = await episode(tvLibA, "Newer", 1, 2);
+    const other = await createTestMediaItem(movieLib, { title: "Movie 1" });
+    await getTestPrisma().watchHistory.create({
+      data: { mediaItemId: e1.id, mediaServerId: serverA, serverUsername: "alice", watchedAt: new Date("2024-01-01T00:00:00Z") },
+    });
+    await getTestPrisma().watchHistory.create({
+      data: { mediaItemId: e2.id, mediaServerId: serverA, serverUsername: "bob", watchedAt: new Date("2024-02-01T00:00:00Z") },
+    });
+    await getTestPrisma().watchHistory.create({
+      data: { mediaItemId: e2.id, mediaServerId: serverA, serverUsername: "carol", watchedAt: null },
+    });
+    await play(other.id, serverA);
+
+    const newest = await get({ seriesKey: "tvdb:1" });
+    expect(newest.items.map((i) => i.mediaItem.title)).toEqual(["Newer", "Older", "Newer"]);
+    expect(newest.pagination.totalCount).toBe(3);
+
+    const byUser = await get({ seriesKey: "tvdb:1", sortBy: "serverUsername", sortOrder: "desc" });
+    expect(byUser.items.map((i) => i.mediaItem.title)).toEqual(["Newer", "Newer", "Older"]);
+  });
+
+  it("names nothing for a show with no episodes", async () => {
+    const body = await get({ seriesKey: "tvdb:404" });
+    expect(body.items).toEqual([]);
+    expect(body.scopeLabel).toBeNull();
+  });
+
   it("takes unnumbered episodes into Specials (season 0)", async () => {
     const special = await episode(tvLibA, "Special", 0, 1);
     const loose = await episode(tvLibA, "Loose", null, 5);
@@ -157,6 +197,14 @@ describe("GET /api/media/history — item and series scope (View All)", () => {
     const body = await get({ parentTitle: "  show 1 " });
     expect(titles(body)).toEqual(["Episode"]);
     expect(body.scopeLabel).toBe("Show 1");
+  });
+
+  it("labels a legacy parentTitle scope with the stored title, trimmed", async () => {
+    const e = await episode(tvLibA, "Episode", 1, 1, { parentTitle: " Show 2  ", seriesKey: "tvdb:3" });
+    await play(e.id, serverA);
+    const body = await get({ parentTitle: "show 2" });
+    expect(titles(body)).toEqual(["Episode"]);
+    expect(body.scopeLabel).toBe("Show 2");
   });
 
   it("names nothing and lists nothing for another owner's item", async () => {

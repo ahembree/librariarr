@@ -8,6 +8,7 @@ import { jsonResponse } from "@/lib/api/json-response";
 import { clampSkip, parsePage } from "@/lib/api/pagination";
 import { INT_MAX, INT_MIN } from "@/lib/filters/build-where";
 import { formatEpisodeCode, formatMediaItemTitle } from "@/lib/media/display-title";
+import { resolveSeriesScopeItems } from "@/lib/media/play-history";
 
 /**
  * How deep a descending page may reach before the index walk below costs more
@@ -65,20 +66,51 @@ export const GET = withSession(async (session, request: NextRequest) => {
   const mediaItemId = searchParams.get("mediaItemId");
   const seriesKey = searchParams.get("seriesKey");
   const seriesTitle = searchParams.get("parentTitle");
-  const parseScopeInt = (name: string): number | null | "invalid" => {
-    const raw = searchParams.get(name);
+  const parseScopeInt = (raw: string | null): number | null | "invalid" => {
     if (raw == null || raw === "") return null;
     if (!/^-?\d+$/.test(raw)) return "invalid";
     const n = Number(raw);
     return n < INT_MIN || n > INT_MAX ? "invalid" : n;
   };
-  const seasonNumber = parseScopeInt("seasonNumber");
-  const episodeNumber = parseScopeInt("episodeNumber");
+  const seasonNumber = parseScopeInt(searchParams.get("seasonNumber"));
+  const episodeNumber = parseScopeInt(searchParams.get("episodeNumber"));
   if (seasonNumber === "invalid" || episodeNumber === "invalid") {
     return NextResponse.json(
       { error: "seasonNumber and episodeNumber must be integers" },
       { status: 400 },
     );
+  }
+
+  // Resolve the scope to its item ids first, as the detail pages' own play
+  // lists do (`resolveSeriesScopeItems`): the plays are then read through
+  // WatchHistory(mediaItemId) rather than by walking every play newest-first
+  // until enough of a rarely watched show's turn up. Read through the owner's
+  // servers, so an id that is not theirs scopes to nothing and names nothing.
+  // `scopeLabel` names the scope for the page's "Plays of …" chip.
+  let scopeItemIds: string[] | null = null;
+  let scopeLabel: string | null = null;
+  if (mediaItemId) {
+    const item = await prisma.mediaItem.findFirst({
+      where: { id: mediaItemId, library: { mediaServer: { userId: session.userId } } },
+      select: { id: true, title: true, type: true, parentTitle: true, seasonNumber: true, episodeNumber: true },
+    });
+    scopeItemIds = item ? [item.id] : [];
+    scopeLabel = item ? formatMediaItemTitle(item) : null;
+  } else if (seriesKey || seriesTitle) {
+    const scoped = await resolveSeriesScopeItems({
+      userId: session.userId,
+      seriesKey,
+      parentTitle: seriesKey ? null : seriesTitle,
+      seasonNumber,
+      episodeNumber,
+    });
+    scopeItemIds = scoped.map((i) => i.id);
+    const show = scoped.find((i) => i.parentTitle?.trim())?.parentTitle?.trim() ?? null;
+    if (show) {
+      if (episodeNumber != null) scopeLabel = `${show} ${formatEpisodeCode(seasonNumber, episodeNumber)}`;
+      else if (seasonNumber != null) scopeLabel = `${show} · ${seasonNumber === 0 ? "Specials" : `Season ${seasonNumber}`}`;
+      else scopeLabel = show;
+    }
   }
 
   // Cast to "LibraryType" in SQL, so an unknown value would fail the query
@@ -105,30 +137,10 @@ export const GET = withSession(async (session, request: NextRequest) => {
     params.push(serverId);
   }
 
-  if (mediaItemId) {
-    conditions.push(`wh."mediaItemId" = $${paramIdx++}`);
-    params.push(mediaItemId);
-  } else if (seriesKey || seriesTitle) {
-    itemConditions.push(`mi."type" = 'SERIES'::"LibraryType"`);
-    if (seriesKey) {
-      itemConditions.push(`mi."seriesKey" = $${paramIdx++}`);
-      params.push(seriesKey);
-    } else {
-      itemConditions.push(`LOWER(TRIM(mi."parentTitle")) = LOWER(TRIM($${paramIdx++}))`);
-      params.push(seriesTitle);
-    }
-    if (seasonNumber === 0 && episodeNumber == null) {
-      // A season-0 history takes the episodes with no season too, as the
-      // Specials season page lists them.
-      itemConditions.push(`(mi."seasonNumber" = 0 OR mi."seasonNumber" IS NULL)`);
-    } else if (seasonNumber != null) {
-      itemConditions.push(`mi."seasonNumber" = $${paramIdx++}::int`);
-      params.push(seasonNumber);
-    }
-    if (episodeNumber != null) {
-      itemConditions.push(`mi."episodeNumber" = $${paramIdx++}::int`);
-      params.push(episodeNumber);
-    }
+  if (scopeItemIds) {
+    // One array parameter, however many episodes the show has.
+    conditions.push(`wh."mediaItemId" = ANY($${paramIdx++}::text[])`);
+    params.push(scopeItemIds);
   }
 
   if (usernameFilter) {
@@ -402,7 +414,10 @@ export const GET = withSession(async (session, request: NextRequest) => {
   // rows the walk costs more than the sort, so deep pages keep the plain query.
   const offset = clampSkip((page - 1) * limit);
   const reach = offset + limit + 1;
-  const playSortColumn = orderDir === "DESC" && reach <= SPLIT_MAX_REACH
+  // A scoped read is a handful of plays found through WatchHistory(mediaItemId):
+  // sorting them is cheap, and the split would steer the plan back onto the
+  // watchedAt walk.
+  const playSortColumn = !scopeItemIds && orderDir === "DESC" && reach <= SPLIT_MAX_REACH
     ? PLAY_SORT_OUTPUT[orderCol]
     : undefined;
   const pageSql = playSortColumn
@@ -486,38 +501,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
     ...params,
   );
 
-  // The name of what an item or show scope narrows to, for the page's
-  // "Showing plays of …" chip. Read through the owner's servers, so an id that
-  // is not theirs names nothing.
-  const scopeLabelP: Promise<string | null> = mediaItemId
-    ? prisma.mediaItem
-        .findFirst({
-          where: { id: mediaItemId, library: { mediaServer: { userId: session.userId } } },
-          select: { title: true, type: true, parentTitle: true, seasonNumber: true, episodeNumber: true },
-        })
-        .then((item) => (item ? formatMediaItemTitle(item) : null))
-    : seriesKey || seriesTitle
-      ? prisma.mediaItem
-          .findFirst({
-            where: {
-              type: "SERIES",
-              library: { mediaServer: { userId: session.userId } },
-              ...(seriesKey
-                ? { seriesKey }
-                : { parentTitle: { equals: escapeLike(seriesTitle!.trim()), mode: "insensitive" as const } }),
-            },
-            select: { parentTitle: true },
-          })
-          .then((item) => {
-            const show = item?.parentTitle ?? seriesTitle;
-            if (!show) return null;
-            if (episodeNumber != null) return `${show} ${formatEpisodeCode(seasonNumber, episodeNumber)}`;
-            if (seasonNumber != null) return `${show} · ${seasonNumber === 0 ? "Specials" : `Season ${seasonNumber}`}`;
-            return show;
-          })
-      : Promise.resolve(null);
-
-  const [rows, countResult, filterValues, scopeLabel] = await Promise.all([mainQueryP, countP, filterValuesP, scopeLabelP]);
+  const [rows, countResult, filterValues] = await Promise.all([mainQueryP, countP, filterValuesP]);
 
   const hasMore = rows.length > limit;
   if (hasMore) rows.pop();

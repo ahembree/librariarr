@@ -128,6 +128,8 @@ interface WatchHistoryItem {
  * through to `/api/media/history` as they are.
  */
 const SCOPE_PARAMS = ["mediaItemId", "seriesKey", "parentTitle", "seasonNumber", "episodeNumber"] as const;
+/** The params that name an item or a show; season and episode only narrow one. */
+const SCOPE_ROOT_PARAMS = ["mediaItemId", "seriesKey", "parentTitle"] as const;
 
 const PAGE_SIZE = 100;
 
@@ -262,16 +264,25 @@ export default function HistoryPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   // The item/show scope from the URL, as a query string (stable by value).
+  // Season and episode narrow a show only: without an item or a show the API
+  // ignores them, so they alone are no scope.
   const scopeQuery = useMemo(() => {
     const scope = new URLSearchParams();
+    if (!SCOPE_ROOT_PARAMS.some((key) => searchParams.get(key))) return "";
     for (const key of SCOPE_PARAMS) {
       const value = searchParams.get(key);
       if (value != null && value !== "") scope.set(key, value);
     }
     return scope.toString();
   }, [searchParams]);
-  // What the scope names, from the server's answer ("Showing plays of …").
+  // What the scope names, from the server's answer ("Plays of …"). Dropped on
+  // a new scope, so the chip never names the previous one while it loads.
   const [scopeLabel, setScopeLabel] = useState<string | null>(null);
+  const [labelScope, setLabelScope] = useState(scopeQuery);
+  if (labelScope !== scopeQuery) {
+    setLabelScope(scopeQuery);
+    setScopeLabel(null);
+  }
   const { servers } = useServers();
   const detailPanel = useMediaDetailPanel();
 
@@ -648,6 +659,7 @@ export default function HistoryPage() {
       if (token !== reqToken.current || quiet) return;
       shownQueryRef.current = null;
       setItems([]);
+      setScopeLabel(null);
       setTotalCount(0);
     } finally {
       if (token === reqToken.current) setLoading(false);
