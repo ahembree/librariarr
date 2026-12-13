@@ -56,19 +56,19 @@ describe("registry lookups", () => {
   });
 
   it("collects the date dimensions", () => {
-    expect([...DATE_DIMENSION_IDS].sort()).toEqual(["addedAt", "lastPlayedAt", "originallyAvailableAt"]);
+    expect([...DATE_DIMENSION_IDS].sort()).toEqual(["addedAt", "lastPlayedAt", "originallyAvailableAt", "playedAt"]);
   });
 
   it("groups every dimension once, keeping registry order within a group", () => {
     const groups = getDimensionsByGroup();
     const all = [...groups.values()].flat();
     expect(all).toHaveLength(DIMENSION_REGISTRY.length);
-    expect([...groups.keys()]).toEqual(["Video", "Audio", "Streams", "Content", "File", "Dates", "Engagement"]);
+    expect([...groups.keys()]).toEqual(["Video", "Audio", "Streams", "Content", "File", "Dates", "Playback", "Engagement"]);
     expect(groups.get("Streams")?.map((d) => d.id)).toEqual(["audioLanguage", "subtitleLanguage"]);
   });
 
   it("gives every numeric bucket contiguous ranges that are open at both ends", () => {
-    for (const dim of DIMENSION_REGISTRY.filter((d) => d.category === "numeric_bucket")) {
+    for (const dim of DIMENSION_REGISTRY.filter((d) => d.bucketConfig)) {
       const ranges = dim.bucketConfig?.ranges ?? [];
       expect(ranges.length, dim.id).toBeGreaterThan(1);
       expect(ranges[0][0], dim.id).toBeNull();

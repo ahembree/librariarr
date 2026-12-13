@@ -42,7 +42,7 @@ import {
   Tooltip as RechartsTooltip,
   ResponsiveContainer,
 } from "recharts";
-import { customCardTitle, getDimensionMeta } from "@/lib/dashboard/custom-dimensions";
+import { customCardCountsPlays, customCardTitle, getDimensionMeta } from "@/lib/dashboard/custom-dimensions";
 import { CUSTOM_CARD_ICONS, HEATMAP_GRADIENTS, type CustomCardConfig } from "@/lib/dashboard/card-registry";
 import { useChipColors } from "@/components/chip-color-provider";
 import { FALLBACK_HEX, type ChipColorCategory } from "@/lib/theme/chip-colors";
@@ -244,7 +244,9 @@ export function CustomChartCard({
             <CardTitle className="truncate text-sm font-semibold leading-tight">
               {cardTitle}
             </CardTitle>
-            <p className="truncate font-mono text-[10.5px] text-faint">custom chart</p>
+            <p className="truncate font-mono text-[10.5px] text-faint">
+              {customCardCountsPlays(config) ? (config.excludeNative ? "plays · Tracearr only" : "plays") : "custom chart"}
+            </p>
           </div>
         </div>
         {/* Wraps, so a narrow card or phone keeps every control inside its border. */}

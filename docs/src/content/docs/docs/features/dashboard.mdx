@@ -190,13 +190,14 @@ The dialog shows a live **Preview** of the card beside its options, drawn from y
 
 A **Heatmap** has these rules:
 
-- It requires two different dimensions. Audio Language and Subtitle Language cannot be crossed with each other.
+- It requires two different dimensions. Audio Language and Subtitle Language cannot be crossed with each other, or with a Playback dimension.
 - A language cell counts items, so a film with two English audio tracks counts once.
 
 A **Timeline** has these options and limits:
 
 - Pick a date field for the X-axis, an optional breakdown dimension for colored series, and a time interval (day, week, month, quarter, year).
-- Genre, Countries, Audio Language, Subtitle Language and the date dimensions (Added Date, Last Played, Release Date) can't color a timeline, so they aren't offered.
+- Genre, Countries, Audio Language, Subtitle Language and the date dimensions (Added Date, Last Played, Release Date, Played Date) can't color a timeline, so they aren't offered.
+- A **Played Date** timeline counts plays, and can be colored by a Playback dimension (Transcodes per month: Played Date colored by Stream Decision) or by a field of the item played. The other date fields count items, so the Playback dimensions aren't offered for them.
 - A timeline that would need more than 5,000 intervals (Release Date by day across decades) is drawn without the empty intervals filled in.
 
 ##### Available Dimensions
@@ -208,8 +209,19 @@ Custom cards can visualize data across many dimensions, grouped by category:
 - **Streams** — Audio Language, Subtitle Language
 - **Content** — Content Rating, Genre, Year, Studio, Countries
 - **File** — Container, File Size, Duration
-- **Dates** — Added Date, Last Played, Release Date
+- **Dates** — Added Date, Last Played, Release Date, Played Date (plays)
+- **Playback** — Stream Decision (Direct Play, Direct Stream, Transcode), Player, Product, Platform, Device, Streamed Resolution, Streamed Video Codec, Streamed Audio Codec, Stream Bitrate, Completion, Finished, Play Source (Tracearr or Media Server)
 - **Engagement** — Critic Rating, Audience Rating, IMDb Rating, TMDB Rating, RT Critic Score, RT Audience Score (the last four Plex's per-provider scores; not offered for music), Play Count
+
+##### Cards That Count Plays
+
+A card with a **Playback** dimension or **Played Date** counts stored plays, not items. Its subtitle reads **plays**.
+
+- Every stored play counts, partial ones included.
+- A heatmap that crosses a Playback dimension with an item's field (Stream Decision against Resolution) counts each play under the item that was played.
+- Most Playback values come from [Tracearr](/docs/integrations/tracearr/). A media server's own history records only the date, the device and the platform, so its plays show as **Unknown** for the rest.
+- **Exclude Native Plays**, a switch in the dialog for these cards, counts Tracearr's plays only. The subtitle then reads **plays · Tracearr only**.
+- These cards have no search mode: the Query page finds items, not plays.
 
 If a card's data fails to load, the card says so instead of showing an empty chart or the data from before an edit.
 

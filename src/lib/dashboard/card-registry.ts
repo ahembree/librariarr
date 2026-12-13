@@ -104,7 +104,10 @@ export type CustomDimension =
   | "videoFrameRate" | "videoBitDepth" | "videoBitrate"
   | "audioProfile" | "audioSamplingRate" | "audioBitrate"
   | "audioLanguage" | "subtitleLanguage"
-  | "addedAt" | "lastPlayedAt" | "originallyAvailableAt";
+  | "addedAt" | "lastPlayedAt" | "originallyAvailableAt"
+  | "playedAt" | "streamDecision" | "playPlayer" | "playProduct" | "playPlatform" | "playDevice"
+  | "streamResolution" | "streamVideoCodec" | "streamAudioCodec" | "streamBitrate"
+  | "playCompletion" | "playFinished" | "playSource";
 
 export interface CustomCardConfig {
   chartType: CustomChartType;
@@ -116,6 +119,11 @@ export interface CustomCardConfig {
   heatmapGradient?: string;
   countValues?: string[];
   timelineBin?: TimelineBin;
+  /**
+   * A card counting plays: leave out the plays from a media server's own
+   * history (which record no stream detail), keeping Tracearr's.
+   */
+  excludeNative?: boolean;
 }
 
 /**
@@ -322,7 +330,7 @@ export function isCustomCardId(id: string): boolean {
 
 const VALID_CHART_TYPES = new Set<string>(["bar", "pie", "line", "area", "radar", "treemap", "heatmap", "count", "timeline"]);
 const VALID_TIMELINE_BINS = new Set<string>(["day", "week", "month", "quarter", "year"]);
-const DATE_DIMENSIONS = new Set<string>(["addedAt", "lastPlayedAt", "originallyAvailableAt"]);
+const DATE_DIMENSIONS = new Set<string>(["addedAt", "lastPlayedAt", "originallyAvailableAt", "playedAt"]);
 const VALID_DIMENSIONS = new Set<string>([
   "resolution", "videoCodec", "audioCodec", "contentRating", "dynamicRange",
   "audioChannels", "genre", "year", "studio", "container", "videoProfile",
@@ -333,6 +341,9 @@ const VALID_DIMENSIONS = new Set<string>([
   "audioProfile", "audioSamplingRate", "audioBitrate",
   "audioLanguage", "subtitleLanguage",
   "addedAt", "lastPlayedAt", "originallyAvailableAt",
+  "playedAt", "streamDecision", "playPlayer", "playProduct", "playPlatform", "playDevice",
+  "streamResolution", "streamVideoCodec", "streamAudioCodec", "streamBitrate",
+  "playCompletion", "playFinished", "playSource",
 ]);
 
 /** Whether `config` is a custom card's config every chart and route accepts (also the user page's custom cards). */
@@ -345,6 +356,7 @@ export function isValidCustomConfig(config: unknown): config is CustomCardConfig
   if (c.icon !== undefined && !VALID_CUSTOM_ICONS.has(c.icon as string)) return false;
   if (c.topN !== undefined && c.topN !== null && (typeof c.topN !== "number" || c.topN < 1)) return false;
   if (c.heatmapGradient !== undefined && !VALID_HEATMAP_GRADIENT_IDS.has(c.heatmapGradient as string)) return false;
+  if (c.excludeNative !== undefined && typeof c.excludeNative !== "boolean") return false;
   if (c.countValues !== undefined && (!Array.isArray(c.countValues) || !c.countValues.every((v: unknown) => typeof v === "string"))) return false;
   if (c.chartType === "heatmap") {
     if (!VALID_DIMENSIONS.has(c.dimension2 as string)) return false;

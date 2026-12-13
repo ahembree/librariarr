@@ -1,4 +1,5 @@
 import type { CustomCardConfig } from "@/lib/dashboard/card-registry";
+import { customCardCountsPlays } from "@/lib/dashboard/custom-dimensions";
 // Types only: the schema module is server code, and nothing of it may reach
 // the dashboard's script.
 import type { CustomStatsCardRequest } from "@/lib/validation";
@@ -60,6 +61,8 @@ export function customCardRequest(
     ...(scope.serverId ? { serverId: scope.serverId } : {}),
     // A user page's card counts only what that account played, since its time filter.
     ...(scope.user ? { user: scope.user.username, ...(scope.user.since ? { since: scope.user.since } : {}) } : {}),
+    // A card over plays may leave out the ones a media server's own history recorded.
+    ...(config.excludeNative && customCardCountsPlays(config) ? { source: "tracearr" as const } : {}),
   };
   if (config.chartType === "timeline") {
     const topN = config.topN;

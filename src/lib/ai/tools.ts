@@ -9,7 +9,13 @@ import {
   VALID_MEASURES,
 } from "@/lib/media/timeline";
 import { computeWatchTrends, computeWatchLeaderboard } from "@/lib/media/watch-analytics";
-import { DIMENSION_REGISTRY, getDimensionMeta, DATE_DIMENSION_IDS } from "@/lib/dashboard/custom-dimensions";
+import {
+  DIMENSION_REGISTRY,
+  getDimensionMeta,
+  DATE_DIMENSION_IDS,
+  canColorTimeline,
+  canCrossTabulate,
+} from "@/lib/dashboard/custom-dimensions";
 import { executeQuery } from "@/lib/query/query-engine";
 import type { QueryDefinition } from "@/lib/query/types";
 import { CONDITION_FIELDS, CONDITION_OPERATORS } from "@/lib/conditions";
@@ -147,7 +153,7 @@ const getBreakdown: AiTool = {
   definition: {
     name: "get_breakdown",
     description:
-      "Distribution of the library across ONE dimension (e.g. how many items per resolution, video codec, genre, studio, year, container, audio channels, file-size bucket, etc.). Also the way to discover the actual values that exist for a dimension before filtering with search_media.",
+      "Distribution of the library across ONE dimension (e.g. how many items per resolution, video codec, genre, studio, year, container, audio channels, file-size bucket, etc.). Also the way to discover the actual values that exist for a dimension before filtering with search_media. The playback dimensions (playedAt, streamDecision, playPlayer, playProduct, playPlatform, playDevice, streamResolution, streamVideoCodec, streamAudioCodec, streamBitrate, playCompletion, playFinished, playSource) count stored plays, not items; plays from a server's own history record only the date, device and platform, so their other playback values are Unknown.",
     parameters: {
       type: "object",
       properties: {
@@ -196,8 +202,8 @@ const getCrossTab: AiTool = {
     const meta2 = getDimensionMeta(String(args.dimension2 ?? ""));
     if (!meta1 || !meta2) return { data: { error: `Unknown dimension. Valid: ${DIMENSION_IDS.join(", ")}` } };
     if (meta1.id === meta2.id) return { data: { error: "The two dimensions must be different." } };
-    if (meta1.category === "stream_group" && meta2.category === "stream_group") {
-      return { data: { error: "Cannot cross two stream dimensions (audio/subtitle language)." } };
+    if (!canCrossTabulate(meta1, meta2)) {
+      return { data: { error: "Cannot cross two stream dimensions (audio/subtitle language), or a stream dimension with a playback one." } };
     }
     const s = await scope(userId);
     if (!s) return NO_SERVERS;
@@ -255,6 +261,9 @@ const getTimeline: AiTool = {
       if (!breakdownMeta) return { data: { error: `Unknown breakdown dimension.` } };
       if (DATE_DIMENSION_IDS.has(breakdownMeta.id)) {
         return { data: { error: "Cannot use a date dimension as the breakdown." } };
+      }
+      if (!canColorTimeline(dateField, breakdownMeta)) {
+        return { data: { error: "A playback dimension cannot split a timeline of library items." } };
       }
     }
     const s = await scope(userId);

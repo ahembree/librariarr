@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/db";
 import type { DimensionMeta } from "@/lib/dashboard/custom-dimensions";
+import { isPlayDimension } from "@/lib/dashboard/custom-dimensions";
 import { excludedTypesSql, itemRestrictionSql } from "./breakdown";
+import { PLAYS_FROM, bucketCaseSql, playLabelSql, playValueLabel, playWhereSql, type PlayFilter } from "./play-scope";
 
 export type CrossTabRow = { dim1: string | null; dim2: string | null; type: string; _count: number };
 
@@ -17,7 +19,12 @@ export async function computeCrossTab(
   dedupEnabled: boolean,
   /** Count only these items (a user page's card); null or absent counts every item. */
   itemIds: readonly string[] | null = null,
+  /** With a play dimension: which plays count (a user page's account, Tracearr only). */
+  plays: PlayFilter = {},
 ): Promise<CrossTabRow[]> {
+  // Either dimension read from each play: the cells count plays.
+  if (isPlayDimension(meta1) || isPlayDimension(meta2)) return queryPlayCrossTab(meta1, meta2, serverIds, plays);
+
   // A type either dimension does not apply to (a track has no video codec)
   // would only add NULL cells, as in the single-dimension breakdown.
   const typeClause = excludedTypesSql(meta1, meta2);
@@ -77,6 +84,83 @@ async function queryDirectDirect(
      ORDER BY "_count" DESC`,
     ...params
   );
+}
+
+// ── Plays (pure SQL, labels in memory) ──────────────────────────
+
+/**
+ * One dimension of a play cross-tab as a SQL label (NULL for no value), with
+ * the lateral join a JSON-array value needs. An item's field is read from the
+ * played item (`mi`). Stream dimensions are refused before this
+ * (`canCrossTabulate`): a play would count once per stream.
+ */
+function playCrossTabSql(meta: DimensionMeta, alias: string): { expr: string; join: string } {
+  if (isPlayDimension(meta)) return { expr: playLabelSql(meta), join: "" };
+  const col = `mi."${meta.dbField}"`;
+  switch (meta.category) {
+    case "json_unnest":
+      return {
+        expr: `${alias}.val`,
+        join: `CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(${col}) = 'array' THEN ${col} ELSE '[]'::jsonb END) AS ${alias}(val)`,
+      };
+    case "numeric_bucket":
+      return { expr: bucketCaseSql(col, meta.bucketConfig!.ranges), join: "" };
+    case "date_bucket":
+      return { expr: `TO_CHAR(${col}, '${meta.dateBucketGranularity === "year" ? "YYYY" : "YYYY-MM"}')`, join: "" };
+    case "direct":
+    case "value_map":
+      return { expr: `${col}::text`, join: "" };
+    default:
+      throw new Error(`Cannot cross ${meta.id} with a play dimension`);
+  }
+}
+
+/** A grouped value's display label: the null label for none, through the dimension's value map. */
+function playCrossTabLabel(meta: DimensionMeta, value: string | null): string {
+  if (isPlayDimension(meta)) return playValueLabel(meta, value);
+  if (meta.category === "value_map") return meta.valueMapFn!(value);
+  return value ?? meta.nullLabel;
+}
+
+/**
+ * Plays per pair of values: grouped in SQL (one statement however many plays
+ * there are), then labelled — value maps can merge groups — and capped per
+ * type as the item cross-tab is.
+ */
+async function queryPlayCrossTab(
+  meta1: DimensionMeta,
+  meta2: DimensionMeta,
+  serverIds: string[],
+  plays: PlayFilter,
+): Promise<CrossTabRow[]> {
+  const d1 = playCrossTabSql(meta1, "j1");
+  const d2 = playCrossTabSql(meta2, "j2");
+  const params: unknown[] = [];
+  const where = playWhereSql(serverIds, plays, params);
+  // Types an item dimension does not apply to are left out, as in its own breakdown.
+  const itemMetas = [meta1, meta2].filter((m) => !isPlayDimension(m));
+  const typeClause = itemMetas.length > 0 ? excludedTypesSql(...itemMetas) : "";
+  const rows = await prisma.$queryRawUnsafe<CrossTabRow[]>(
+    `SELECT ${d1.expr} AS "dim1", ${d2.expr} AS "dim2", mi.type::text AS "type", COUNT(*)::int AS "_count"
+     FROM ${PLAYS_FROM}
+     ${d1.join}
+     ${d2.join}
+     WHERE ${where}
+       ${typeClause}
+     GROUP BY 1, 2, 3`,
+    ...params,
+  );
+
+  const counts = new Map<string, CrossTabRow>();
+  for (const row of rows) {
+    const dim1 = playCrossTabLabel(meta1, row.dim1);
+    const dim2 = playCrossTabLabel(meta2, row.dim2);
+    const key = `${dim1}\0${dim2}\0${row.type}`;
+    const cur = counts.get(key);
+    if (cur) cur._count += row._count;
+    else counts.set(key, { dim1, dim2, type: row.type, _count: row._count });
+  }
+  return capPerType([...counts.values()].sort((a, b) => b._count - a._count));
 }
 
 // ── General cross-tabulation (in-memory) ────────────────────────

@@ -1,10 +1,14 @@
 import { prisma } from "@/lib/db";
 import type { DimensionMeta } from "@/lib/dashboard/custom-dimensions";
+import { isPlayDimension, PLAY_DATE_DIMENSION } from "@/lib/dashboard/custom-dimensions";
 import { excludedTypesSql, itemRestrictionSql } from "./breakdown";
+import { PLAYS_FROM, playLabelSql, playWhereSql, type PlayFilter } from "./play-scope";
 import { escapeSqlLiteral } from "./sql-literal";
 import { appCache } from "@/lib/cache/memory-cache";
 
 export const ALLOWED_DATE_COLUMNS = new Set(["addedAt", "lastPlayedAt", "originallyAvailableAt"]);
+/** The date field of a timeline of plays (`WatchHistory.watchedAt`), which counts plays (`count` only). */
+export const PLAY_DATE_FIELD = PLAY_DATE_DIMENSION;
 export const VALID_BINS = new Set(["day", "week", "month", "quarter", "year"]);
 // What each bucket aggregates: item count, or total file size in bytes.
 export const VALID_MEASURES = new Set(["count", "size"]);
@@ -222,51 +226,61 @@ export async function computeTimeline(params: {
   dedupEnabled: boolean;
   /** Count only these items (a user page's card); null or absent counts every item. */
   itemIds?: readonly string[] | null;
+  /** A timeline of plays (`PLAY_DATE_FIELD`): which plays count. */
+  plays?: PlayFilter;
 }): Promise<{ points: TimelinePoint[]; series: string[] }> {
   const { dateField, bin, measure, breakdownMeta, serverIds, typeFilter, topN, dedupEnabled, itemIds } = params;
-  const col = `mi."${dateField}"`;
+  // A timeline of plays buckets each play by its date and counts plays (a
+  // play's breakdown is read from the play, an item's from the item played);
+  // one of items buckets items by one of their dates.
+  const ofPlays = dateField === PLAY_DATE_FIELD;
+  const col = ofPlays ? `wh."watchedAt"` : `mi."${dateField}"`;
   const bucketExpr = dateBucketExpr(col, bin);
-  const aggExpr = aggregateExpr(measure);
+  const aggExpr = ofPlays ? `COUNT(*)::int` : aggregateExpr(measure);
 
+  const queryParams: unknown[] = [];
+  let from: string;
+  let where: string;
+  if (ofPlays) {
+    from = PLAYS_FROM;
+    where = playWhereSql(serverIds, params.plays ?? {}, queryParams);
+  } else {
+    from = `"MediaItem" mi JOIN "Library" l ON mi."libraryId" = l.id`;
+    queryParams.push(serverIds);
+    where = `l."mediaServerId" = ANY($1)`;
+    if (dedupEnabled) where += ` AND mi."dedupCanonical" = true`;
+    const itemClause = itemRestrictionSql(itemIds, queryParams);
+    if (itemClause) where += ` ${itemClause}`;
+  }
   // The type is a bound parameter, not a literal: it arrives from a query
   // string, and quote-doubling is only an escape while the server keeps
   // standard_conforming_strings on.
-  const typeWhere = typeFilter ? ` AND mi.type = $2::"LibraryType"` : "";
-  const queryParams: unknown[] = typeFilter ? [serverIds, typeFilter] : [serverIds];
-  const itemClause = itemRestrictionSql(itemIds, queryParams);
-  const dedupWhere = (dedupEnabled ? ` AND mi."dedupCanonical" = true` : "") + (itemClause ? ` ${itemClause}` : "");
-
-  if (!breakdownMeta) {
-    // Simple timeline: just date buckets with aggregated totals
-    const rows = await prisma.$queryRawUnsafe<{ date: string; total: number }[]>(
-      `SELECT ${bucketExpr} AS "date", ${aggExpr} AS "total"
-       FROM "MediaItem" mi
-       JOIN "Library" l ON mi."libraryId" = l.id
-       WHERE l."mediaServerId" = ANY($1)
-         AND ${col} IS NOT NULL${typeWhere}${dedupWhere}
-       GROUP BY "date"
-       ORDER BY "date" ASC`,
-      ...queryParams,
-    );
-
-    const points = rows.map((r) => ({ date: r.date, total: r.total }));
-    return { points: fillGaps(points, bin, []), series: [] };
+  if (typeFilter) {
+    queryParams.push(typeFilter);
+    where += ` AND mi.type = $${queryParams.length}::"LibraryType"`;
   }
+  where += ` AND ${col} IS NOT NULL`;
 
-  // Timeline with breakdown dimension
-  const bExpr = breakdownExpr(breakdownMeta);
-  if (!bExpr) {
-    // Unsupported breakdown category (json_unnest, stream_group) — fall back to simple
+  // The breakdown's expression: a play's value only on a timeline of plays.
+  // None (json_unnest, stream_group, a date) falls back to the plain timeline.
+  const bExpr = !breakdownMeta
+    ? null
+    : isPlayDimension(breakdownMeta)
+      ? ofPlays && breakdownMeta.category === "play"
+        ? `COALESCE(${playLabelSql(breakdownMeta)}, '${escapeSqlLiteral(breakdownMeta.nullLabel)}')`
+        : null
+      : breakdownExpr(breakdownMeta);
+
+  if (!breakdownMeta || !bExpr) {
     const rows = await prisma.$queryRawUnsafe<{ date: string; total: number }[]>(
       `SELECT ${bucketExpr} AS "date", ${aggExpr} AS "total"
-       FROM "MediaItem" mi
-       JOIN "Library" l ON mi."libraryId" = l.id
-       WHERE l."mediaServerId" = ANY($1)
-         AND ${col} IS NOT NULL${typeWhere}${dedupWhere}
+       FROM ${from}
+       WHERE ${where}
        GROUP BY "date"
        ORDER BY "date" ASC`,
       ...queryParams,
     );
+
     const points = rows.map((r) => ({ date: r.date, total: r.total }));
     return { points: fillGaps(points, bin, []), series: [] };
   }
@@ -276,18 +290,16 @@ export async function computeTimeline(params: {
   // as one large "Unknown" series.
   const rows = await prisma.$queryRawUnsafe<{ date: string; bk: string; cnt: number }[]>(
     `SELECT ${bucketExpr} AS "date", ${bExpr} AS "bk", ${aggExpr} AS "cnt"
-     FROM "MediaItem" mi
-     JOIN "Library" l ON mi."libraryId" = l.id
-     WHERE l."mediaServerId" = ANY($1)
-       AND ${col} IS NOT NULL${typeWhere}${dedupWhere}
+     FROM ${from}
+     WHERE ${where}
        ${excludedTypesSql(breakdownMeta)}
      GROUP BY "date", "bk"
      ORDER BY "date" ASC`,
     ...queryParams,
   );
 
-  // Apply value mapping if needed
-  const mapFn = breakdownMeta.category === "value_map" ? breakdownMeta.valueMapFn : null;
+  // Apply value mapping if needed (Streamed Resolution among the play values)
+  const mapFn = breakdownMeta.category === "value_map" || breakdownMeta.category === "play" ? breakdownMeta.valueMapFn : null;
 
   // Aggregate into points and determine top series
   const seriesTotals = new Map<string, number>();
@@ -366,10 +378,12 @@ export function getTimelineCached(
      * key part (`playedByCacheKey`) telling that account's figures apart.
      */
     items?: { key: string; load: () => Promise<readonly string[]> };
+    /** With `plays`: the key part telling those plays' figures apart (account, range, source). */
+    playsKey?: string;
   },
 ): Promise<{ points: TimelinePoint[]; series: string[] }> {
-  const { breakdownDim, items, ...timeline } = params;
-  const cacheKey = `timeline:${timeline.dateField}:${timeline.bin}:${timeline.measure}:${breakdownDim ?? ""}:${timeline.typeFilter ?? ""}:${timeline.topN ?? ""}:${[...timeline.serverIds].sort().join(",")}:${timeline.dedupEnabled ? "dedup" : "raw"}${items?.key ?? ""}`;
+  const { breakdownDim, items, playsKey, ...timeline } = params;
+  const cacheKey = `timeline:${timeline.dateField}:${timeline.bin}:${timeline.measure}:${breakdownDim ?? ""}:${timeline.typeFilter ?? ""}:${timeline.topN ?? ""}:${[...timeline.serverIds].sort().join(",")}:${timeline.dedupEnabled ? "dedup" : "raw"}${items?.key ?? ""}${playsKey ?? ""}`;
   return appCache.getOrSet(
     cacheKey,
     async () => computeTimeline({ ...timeline, itemIds: items ? await items.load() : null }),

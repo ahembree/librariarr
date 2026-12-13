@@ -1399,6 +1399,8 @@ const statsDimensionSchema = z.string().min(1).max(64);
 const statsUserScope = {
   user: z.string().max(500).optional(),
   since: z.string().min(1).max(40).optional(),
+  /** A card over plays: Tracearr's plays only (the native ones left out). */
+  source: z.literal("tracearr").optional(),
 };
 
 /**

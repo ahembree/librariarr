@@ -26,7 +26,7 @@ describe("supportsTimelineBreakdown", () => {
 
   it("accepts exactly the categories the timeline SQL can express", () => {
     for (const d of DIMENSION_REGISTRY) {
-      const expressible = ["direct", "value_map", "numeric_bucket"].includes(d.category);
+      const expressible = ["direct", "value_map", "numeric_bucket", "play"].includes(d.category);
       expect(supportsTimelineBreakdown(d)).toBe(expressible);
     }
   });

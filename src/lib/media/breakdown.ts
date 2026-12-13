@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
 import type { DimensionMeta } from "@/lib/dashboard/custom-dimensions";
 import { escapeSqlLiteral } from "./sql-literal";
+import { PLAYS_FROM, playLabelSql, playWhereSql, type PlayFilter } from "./play-scope";
 
 type BreakdownRow = { value: string | null; type: string; _count: number };
 
@@ -69,6 +70,8 @@ export function computeBreakdown(
   dedupEnabled: boolean,
   /** Count only these items (a user page's card); null or absent counts every item. */
   itemIds: readonly string[] | null = null,
+  /** For a play dimension: which plays count (a user page's account, Tracearr only). */
+  plays: PlayFilter = {},
 ): Promise<BreakdownRow[]> {
   const excluded = excludedTypes(meta);
   const serverFilter = {
@@ -98,7 +101,29 @@ export function computeBreakdown(
       return queryStreamGroup(meta.streamType!, meta.streamField!, meta.nullLabel, serverIds, dedupEnabled, typeClause, itemIds);
     case "date_bucket":
       return queryDateBucket(meta.dbField, meta.nullLabel, meta.dateBucketGranularity!, serverIds, dedupEnabled, typeClause, itemIds);
+    case "play":
+    case "play_date":
+      return queryPlays(meta, serverIds, plays);
   }
+}
+
+/**
+ * A play dimension's distribution: plays (not items) per value and media
+ * type. Dedup never applies — each play is its own — and a value map
+ * (Streamed Resolution) is applied to the grouped values.
+ */
+async function queryPlays(meta: DimensionMeta, serverIds: string[], plays: PlayFilter): Promise<BreakdownRow[]> {
+  const params: unknown[] = [];
+  const where = playWhereSql(serverIds, plays, params);
+  const rows = await prisma.$queryRawUnsafe<BreakdownRow[]>(
+    `SELECT ${playLabelSql(meta)} AS "value", mi.type::text AS "type", COUNT(*)::int AS "_count"
+     FROM ${PLAYS_FROM}
+     WHERE ${where}
+     GROUP BY 1, 2
+     ORDER BY "_count" DESC`,
+    ...params,
+  );
+  return meta.valueMapFn ? remapValues(rows, meta.valueMapFn) : rows;
 }
 
 async function queryDirect(

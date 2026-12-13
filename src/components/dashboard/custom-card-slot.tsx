@@ -7,7 +7,7 @@ import { useDashboardCardDisplay } from "@/hooks/use-dashboard-card-display";
 import { effectiveCardType, toggleHiddenValue, type CardDisplay, type CardMediaType } from "@/lib/dashboard/card-display";
 import type { CustomCardConfig } from "@/lib/dashboard/card-registry";
 import type { BreakdownFilter, BreakdownMediaType } from "@/lib/dashboard/breakdown-query";
-import { getDimensionMeta } from "@/lib/dashboard/custom-dimensions";
+import { customCardCountsPlays, getDimensionMeta } from "@/lib/dashboard/custom-dimensions";
 import {
   customCardBatcher,
   customCardDataFrom,
@@ -123,7 +123,8 @@ export function CustomCardSlot({
       onToggleHidden={(label) => updateChoices({ hidden: toggleHiddenValue(choices.hidden, label) })}
       searchMode={choices.click === "search"}
       onSearchModeChange={(search) => updateChoices({ click: search ? "search" : undefined })}
-      onSearch={onSearch ? (filters) => onSearch(filters, searchTypes()) : undefined}
+      // A card counting plays has no search: the Query page finds items, not plays.
+      onSearch={onSearch && !customCardCountsPlays(config) ? (filters) => onSearch(filters, searchTypes()) : undefined}
       loading={loading}
       failed={!loading && data === null}
       data={data}

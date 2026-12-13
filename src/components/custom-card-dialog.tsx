@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import {
   BarChart3,
@@ -36,9 +37,10 @@ import {
   getDimensionsByGroup,
   getDimensionMeta,
   breakdownValueLabel,
+  canColorTimeline,
   canCrossTabulate,
+  customCardCountsPlays,
   isSubmittableCustomCard,
-  supportsTimelineBreakdown,
 } from "@/lib/dashboard/custom-dimensions";
 import {
   CUSTOM_CARD_ICONS,
@@ -146,12 +148,22 @@ function CustomCardDialogContent({
   const [timelineBin, setTimelineBin] = useState<TimelineBin>(
     initialConfig?.timelineBin ?? "month"
   );
+  const [excludeNative, setExcludeNative] = useState(initialConfig?.excludeNative ?? false);
   const [icon, setIcon] = useState<CustomCardIconName | undefined>(
     initialConfig?.icon
   );
   const [fetchedValues, setFetchedValues] = useState<{ key: string; values: string[] } | null>(null);
 
-  const valuesKey = chartType === "count" && dimension ? dimension : "";
+  // The count's values come from the card's own scope: the user page's
+  // account and range, the server, and (over plays) Tracearr's plays only.
+  const valuesParams = new URLSearchParams(dimension ? { dimension } : {});
+  if (serverId) valuesParams.set("serverId", serverId);
+  if (userScope) {
+    valuesParams.set("user", userScope.username);
+    if (userScope.since) valuesParams.set("since", userScope.since);
+  }
+  if (excludeNative && dimension && customCardCountsPlays({ dimension })) valuesParams.set("source", "tracearr");
+  const valuesKey = chartType === "count" && dimension ? valuesParams.toString() : "";
   const availableValues = fetchedValues?.key === valuesKey ? fetchedValues.values : [];
   const loadingValues = !!valuesKey && fetchedValues?.key !== valuesKey;
 
@@ -159,7 +171,7 @@ function CustomCardDialogContent({
   useEffect(() => {
     if (!valuesKey) return;
     let cancelled = false;
-    fetch(`/api/media/stats/custom?dimension=${dimension}`)
+    fetch(`/api/media/stats/custom?${valuesKey}`)
       .then((res) => res.json())
       .then((data) => {
         if (cancelled) return;
@@ -185,11 +197,16 @@ function CustomCardDialogContent({
   const usableDimension2: CustomDimension | "" = !dimension2Meta
     ? ""
     : isTimeline
-      ? (supportsTimelineBreakdown(dimension2Meta) ? dimension2 : "")
+      ? (canColorTimeline(dimension, dimension2Meta) ? dimension2 : "")
       : chartType === "heatmap" && dimensionMeta && !canCrossTabulate(dimensionMeta, dimension2Meta)
         ? ""
         : dimension2;
   const canSubmit = isSubmittableCustomCard(chartType, dimension, usableDimension2);
+  // A card over plays (a play dimension picked) offers to leave the native ones out.
+  const countsPlays = !!dimension && customCardCountsPlays({
+    dimension: dimension as CustomDimension,
+    dimension2: (chartType === "heatmap" || isTimeline) && usableDimension2 ? usableDimension2 : undefined,
+  });
 
   // The config the form describes, or null until it can be submitted. The
   // preview draws this same object, so what it shows is what Add saves.
@@ -203,6 +220,7 @@ function CustomCardDialogContent({
         ...(chartType !== "count" ? { topN } : {}),
         ...(chartType === "count" && countValues.size > 0 ? { countValues: Array.from(countValues) } : {}),
         ...(isTimeline ? { timelineBin } : {}),
+        ...(excludeNative && countsPlays ? { excludeNative: true } : {}),
         ...(icon ? { icon } : {}),
       }
     : null;
@@ -310,7 +328,7 @@ function CustomCardDialogContent({
               <SelectContent>
                 <SelectItem value="__none__">None</SelectItem>
                 {Array.from(dimensionGroups.entries())
-                  .map(([group, dims]) => [group, dims.filter(supportsTimelineBreakdown)] as const)
+                  .map(([group, dims]) => [group, dims.filter((dim) => canColorTimeline(dimension, dim))] as const)
                   .filter(([, dims]) => dims.length > 0)
                   .map(([group, dims]) => (
                   <SelectGroup key={group}>
@@ -447,6 +465,19 @@ function CustomCardDialogContent({
                 })}
               </div>
             )}
+          </div>
+        )}
+
+        {/* Over plays: leave out the media server's own history, which records no stream detail */}
+        {countsPlays && (
+          <div className="flex items-start justify-between gap-4 rounded-md border p-3">
+            <div className="space-y-0.5">
+              <Label htmlFor="custom-card-exclude-native">Exclude Native Plays</Label>
+              <p className="text-xs text-muted-foreground">
+                Count only Tracearr&apos;s plays. A media server&apos;s own history records no stream decision, player or bitrate, so its plays show as Unknown.
+              </p>
+            </div>
+            <Switch id="custom-card-exclude-native" checked={excludeNative} onCheckedChange={setExcludeNative} />
           </div>
         )}
 
