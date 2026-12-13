@@ -21,7 +21,6 @@ import {
 } from "lucide-react";
 import { ColorChip } from "@/components/color-chip";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PaginationControls } from "@/components/pagination-controls";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { intentHandlers } from "@/lib/intent-prefetch";
@@ -36,8 +35,6 @@ import { UserAvatar, mediaServerAvatarUrl } from "@/components/user-avatar";
 const PAGE_SIZE = PLAY_HISTORY_PAGE_SIZE;
 /** How many viewers one page lists. */
 const VIEWER_PAGE_SIZE = PLAY_HISTORY_VIEWER_PAGE_SIZE;
-/** How many plays one page of the View All dialog shows. */
-const ALL_PLAYS_PAGE_SIZE = 25;
 
 interface WatchHistoryRow {
   id: string;
@@ -837,22 +834,8 @@ interface PlayScope {
  */
 function playHistoryUrl(
   scope: PlayScope,
-  request:
-    | { view: "users"; page: number }
-    | { view: "plays"; page: number; username: string; serverId: string }
-    | { view: "all"; page: number },
+  request: { view: "users"; page: number } | { view: "plays"; page: number; username: string; serverId: string },
 ): string {
-  if (request.view === "all") {
-    // Every viewer's plays in one list, newest first: no `username` filter.
-    const params = new URLSearchParams({ page: String(request.page), limit: String(ALL_PLAYS_PAGE_SIZE) });
-    if (scope.serverId) params.set("serverId", scope.serverId);
-    if (scope.mediaItemId) return `/api/media/${scope.mediaItemId}/plays?${params}`;
-    if (scope.seriesKey) params.set("seriesKey", scope.seriesKey);
-    else if (scope.parentTitle) params.set("parentTitle", scope.parentTitle);
-    if (scope.seasonNumber != null) params.set("seasonNumber", String(scope.seasonNumber));
-    if (scope.episodeNumber != null) params.set("episodeNumber", String(scope.episodeNumber));
-    return `/api/media/series/watch-history?${params}`;
-  }
   if (scope.mediaItemId) {
     return request.view === "users"
       ? mediaPlayViewersUrl(scope.mediaItemId, request.page, scope.serverId ?? undefined)
@@ -875,6 +858,23 @@ function playHistoryUrl(
   if (scope.seasonNumber != null) params.set("seasonNumber", String(scope.seasonNumber));
   if (scope.episodeNumber != null) params.set("episodeNumber", String(scope.episodeNumber));
   return `/api/media/series/watch-history?${params}`;
+}
+
+/**
+ * The History page narrowed to this scope — the Watch History section's
+ * **View All**. `/api/media/history` reads the same params.
+ */
+export function historyPageUrl(scope: PlayScope): string {
+  const params = new URLSearchParams();
+  if (scope.mediaItemId) params.set("mediaItemId", scope.mediaItemId);
+  else {
+    if (scope.seriesKey) params.set("seriesKey", scope.seriesKey);
+    else if (scope.parentTitle) params.set("parentTitle", scope.parentTitle);
+    if (scope.seasonNumber != null) params.set("seasonNumber", String(scope.seasonNumber));
+    if (scope.episodeNumber != null) params.set("episodeNumber", String(scope.episodeNumber));
+  }
+  if (scope.serverId) params.set("serverId", scope.serverId);
+  return `/library/history?${params}`;
 }
 
 const viewerKey = (v: Viewer) => `${v.server.id}::${v.username}`;
@@ -1087,148 +1087,6 @@ function ViewerRow({
 }
 
 /**
- * Every play in scope as one flat list, newest first, a page
- * (`ALL_PLAYS_PAGE_SIZE`) at a time — the Watch History section's
- * **View All**. Read when opened, again on `refreshKey` while open.
- */
-function AllPlaysDialog({
-  open,
-  onOpenChange,
-  scope,
-  heading,
-  currentEpisode,
-  singleItem,
-  refreshKey,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  scope: PlayScope;
-  heading: string;
-  currentEpisode: boolean;
-  singleItem: boolean;
-  refreshKey: number;
-}) {
-  const [rows, setRows] = useState<WatchHistoryRow[]>([]);
-  const [page, setPage] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [paging, setPaging] = useState(false);
-  const [error, setError] = useState(false);
-  const reqToken = useRef(0);
-  const pageRef = useRef(1);
-  const listRef = useRef<HTMLDivElement>(null);
-
-  const { mediaItemId, seriesKey, parentTitle, seasonNumber, episodeNumber, serverId } = scope;
-  const load = useCallback(
-    async (target: number, token: number) => {
-      const read = async (p: number) => {
-        const res = await fetch(
-          playHistoryUrl({ mediaItemId, seriesKey, parentTitle, seasonNumber, episodeNumber, serverId }, { view: "all", page: p }),
-        );
-        if (!res.ok) throw new Error("Failed to load plays");
-        return (await res.json()) as WatchHistoryResponse;
-      };
-      try {
-        let data = await read(target);
-        let applied = target;
-        if (token !== reqToken.current) return;
-        // The list shrank under us (plays purged): fall back to the first page.
-        if (data.items.length === 0 && target > 1) {
-          data = await read(1);
-          applied = 1;
-          if (token !== reqToken.current) return;
-        }
-        setRows(data.items);
-        setTotalCount(data.pagination.totalCount);
-        setPage(applied);
-        pageRef.current = applied;
-        setError(false);
-        listRef.current?.scrollTo({ top: 0 });
-      } catch {
-        if (token === reqToken.current) setError(true);
-      } finally {
-        if (token === reqToken.current) {
-          setLoading(false);
-          setPaging(false);
-        }
-      }
-    },
-    [mediaItemId, seriesKey, parentTitle, seasonNumber, episodeNumber, serverId],
-  );
-
-  // Opening starts from the first page; `refreshKey` re-reads the page on screen.
-  const wasOpen = useRef(false);
-  useEffect(() => {
-    if (!open) {
-      wasOpen.current = false;
-      return;
-    }
-    const target = wasOpen.current ? pageRef.current : 1;
-    if (!wasOpen.current) setLoading(true);
-    wasOpen.current = true;
-    void load(target, ++reqToken.current);
-  }, [open, load, refreshKey]);
-
-  const goToPage = (target: number) => {
-    if (paging) return;
-    setPaging(true);
-    void load(target, ++reqToken.current);
-  };
-
-  const multiServer = new Set(rows.map((r) => r.server.id)).size > 1;
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[85dvh] flex-col sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <History className="size-4" />
-            {heading}
-          </DialogTitle>
-          <DialogDescription>
-            {loading ? "Loading plays…" : `Every play, newest first · ${formatPlayCount(totalCount)}`}
-          </DialogDescription>
-        </DialogHeader>
-        <div ref={listRef} className="-mx-2 min-h-0 flex-1 overflow-y-auto">
-          {loading ? (
-            <div className="space-y-2 px-3 py-3" aria-label="Loading plays">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="h-3 w-2/3 animate-pulse rounded bg-muted-foreground/15" />
-              ))}
-            </div>
-          ) : error ? (
-            <p className="px-3 py-3 text-xs text-muted-foreground">Could not load these plays</p>
-          ) : rows.length === 0 ? (
-            <p className="px-3 py-3 text-xs text-muted-foreground">No watch history yet</p>
-          ) : (
-            <ul className={cn("divide-y divide-white/5", paging && "opacity-60")}>
-              {rows.map((row) => (
-                <PlayRow
-                  key={row.id}
-                  row={row}
-                  currentEpisode={currentEpisode}
-                  singleItem={singleItem}
-                  multiServer={multiServer}
-                />
-              ))}
-            </ul>
-          )}
-        </div>
-        {!loading && !error && totalCount > ALL_PLAYS_PAGE_SIZE && (
-          <PaginationControls
-            page={page}
-            totalCount={totalCount}
-            pageSize={ALL_PLAYS_PAGE_SIZE}
-            onPageChange={goToPage}
-            busy={paging}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/**
  * Watch history for a series, a single season, a single episode or one item,
  * grouped by viewer: each media-server account (per server) with their play
  * count and latest play, expanding into their own plays — device, completion
@@ -1275,7 +1133,6 @@ export function PlayHistory({
   // has already opened the row (and its plays taken the warmed answer).
   const openedRef = useRef<Set<string>>(new Set());
   const reqToken = useRef(0);
-  const [allOpen, setAllOpen] = useState(false);
 
   const scopeKey = `${mediaItemId ?? ""}|${seriesKey ?? parentTitle ?? ""}|${seasonNumber ?? ""}|${episodeNumber ?? ""}|${serverId ?? ""}`;
   // A new scope starts over: never the previous series' viewers while its own
@@ -1471,20 +1328,9 @@ export function PlayHistory({
   );
 
   const viewAll = !loading && !error && totalPlays > 0 && (
-    <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs" onClick={() => setAllOpen(true)}>
-      View All
+    <Button asChild variant="outline" size="sm" className="h-7 px-2.5 text-xs">
+      <Link href={historyPageUrl(scope)}>View All</Link>
     </Button>
-  );
-  const allPlaysDialog = (
-    <AllPlaysDialog
-      open={allOpen}
-      onOpenChange={setAllOpen}
-      scope={scope}
-      heading={heading}
-      currentEpisode={currentEpisode}
-      singleItem={singleItem}
-      refreshKey={refreshKey}
-    />
   );
 
   // A detail page's own section: headed like the page's other sections.
@@ -1495,28 +1341,22 @@ export function PlayHistory({
           {viewAll && <span className="ml-auto">{viewAll}</span>}
         </SectionHeading>
         {shell(body)}
-        {allPlaysDialog}
       </section>
     );
   }
 
   // A card of its own (the side panel): its small label inside the card.
-  return (
-    <>
-      {shell(
-        body,
-        <div className="flex items-center gap-1.5 px-5 pt-4">
-          <h3 className="eyebrow flex items-center gap-1.5">
-            <History className="h-3.5 w-3.5" />
-            {heading}
-          </h3>
-          <span className="ml-auto flex items-center gap-2">
-            {count}
-            {viewAll}
-          </span>
-        </div>,
-      )}
-      {allPlaysDialog}
-    </>
+  return shell(
+    body,
+    <div className="flex items-center gap-1.5 px-5 pt-4">
+      <h3 className="eyebrow flex items-center gap-1.5">
+        <History className="h-3.5 w-3.5" />
+        {heading}
+      </h3>
+      <span className="ml-auto flex items-center gap-2">
+        {count}
+        {viewAll}
+      </span>
+    </div>,
   );
 }

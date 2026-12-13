@@ -6,6 +6,8 @@ import { RESOLUTION_DB_VALUES } from "@/lib/conditions/constants";
 import { appCache } from "@/lib/cache/memory-cache";
 import { jsonResponse } from "@/lib/api/json-response";
 import { clampSkip, parsePage } from "@/lib/api/pagination";
+import { INT_MAX, INT_MIN } from "@/lib/filters/build-where";
+import { formatEpisodeCode, formatMediaItemTitle } from "@/lib/media/display-title";
 
 /**
  * How deep a descending page may reach before the index walk below costs more
@@ -56,6 +58,29 @@ export const GET = withSession(async (session, request: NextRequest) => {
   const videoCodec = searchParams.get("videoCodec");
   const audioCodec = searchParams.get("audioCodec");
 
+  // One item's or one show's plays — a detail page's Watch History "View All".
+  // `mediaItemId` is one item (movie, track, episode); `seriesKey` (or the
+  // legacy `parentTitle`) a show, narrowed by `seasonNumber` / `episodeNumber`
+  // exactly as /api/media/series/watch-history scopes it.
+  const mediaItemId = searchParams.get("mediaItemId");
+  const seriesKey = searchParams.get("seriesKey");
+  const seriesTitle = searchParams.get("parentTitle");
+  const parseScopeInt = (name: string): number | null | "invalid" => {
+    const raw = searchParams.get(name);
+    if (raw == null || raw === "") return null;
+    if (!/^-?\d+$/.test(raw)) return "invalid";
+    const n = Number(raw);
+    return n < INT_MIN || n > INT_MAX ? "invalid" : n;
+  };
+  const seasonNumber = parseScopeInt("seasonNumber");
+  const episodeNumber = parseScopeInt("episodeNumber");
+  if (seasonNumber === "invalid" || episodeNumber === "invalid") {
+    return NextResponse.json(
+      { error: "seasonNumber and episodeNumber must be integers" },
+      { status: 400 },
+    );
+  }
+
   // Cast to "LibraryType" in SQL, so an unknown value would fail the query
   // (500) rather than simply match nothing.
   const typeValues = typeFilter?.split("|").filter(Boolean) ?? [];
@@ -78,6 +103,32 @@ export const GET = withSession(async (session, request: NextRequest) => {
   if (serverId) {
     conditions.push(`wh."mediaServerId" = $${paramIdx++}`);
     params.push(serverId);
+  }
+
+  if (mediaItemId) {
+    conditions.push(`wh."mediaItemId" = $${paramIdx++}`);
+    params.push(mediaItemId);
+  } else if (seriesKey || seriesTitle) {
+    itemConditions.push(`mi."type" = 'SERIES'::"LibraryType"`);
+    if (seriesKey) {
+      itemConditions.push(`mi."seriesKey" = $${paramIdx++}`);
+      params.push(seriesKey);
+    } else {
+      itemConditions.push(`LOWER(TRIM(mi."parentTitle")) = LOWER(TRIM($${paramIdx++}))`);
+      params.push(seriesTitle);
+    }
+    if (seasonNumber === 0 && episodeNumber == null) {
+      // A season-0 history takes the episodes with no season too, as the
+      // Specials season page lists them.
+      itemConditions.push(`(mi."seasonNumber" = 0 OR mi."seasonNumber" IS NULL)`);
+    } else if (seasonNumber != null) {
+      itemConditions.push(`mi."seasonNumber" = $${paramIdx++}::int`);
+      params.push(seasonNumber);
+    }
+    if (episodeNumber != null) {
+      itemConditions.push(`mi."episodeNumber" = $${paramIdx++}::int`);
+      params.push(episodeNumber);
+    }
   }
 
   if (usernameFilter) {
@@ -435,7 +486,38 @@ export const GET = withSession(async (session, request: NextRequest) => {
     ...params,
   );
 
-  const [rows, countResult, filterValues] = await Promise.all([mainQueryP, countP, filterValuesP]);
+  // The name of what an item or show scope narrows to, for the page's
+  // "Showing plays of …" chip. Read through the owner's servers, so an id that
+  // is not theirs names nothing.
+  const scopeLabelP: Promise<string | null> = mediaItemId
+    ? prisma.mediaItem
+        .findFirst({
+          where: { id: mediaItemId, library: { mediaServer: { userId: session.userId } } },
+          select: { title: true, type: true, parentTitle: true, seasonNumber: true, episodeNumber: true },
+        })
+        .then((item) => (item ? formatMediaItemTitle(item) : null))
+    : seriesKey || seriesTitle
+      ? prisma.mediaItem
+          .findFirst({
+            where: {
+              type: "SERIES",
+              library: { mediaServer: { userId: session.userId } },
+              ...(seriesKey
+                ? { seriesKey }
+                : { parentTitle: { equals: escapeLike(seriesTitle!.trim()), mode: "insensitive" as const } }),
+            },
+            select: { parentTitle: true },
+          })
+          .then((item) => {
+            const show = item?.parentTitle ?? seriesTitle;
+            if (!show) return null;
+            if (episodeNumber != null) return `${show} ${formatEpisodeCode(seasonNumber, episodeNumber)}`;
+            if (seasonNumber != null) return `${show} · ${seasonNumber === 0 ? "Specials" : `Season ${seasonNumber}`}`;
+            return show;
+          })
+      : Promise.resolve(null);
+
+  const [rows, countResult, filterValues, scopeLabel] = await Promise.all([mainQueryP, countP, filterValuesP, scopeLabelP]);
 
   const hasMore = rows.length > limit;
   if (hasMore) rows.pop();
@@ -507,5 +589,6 @@ export const GET = withSession(async (session, request: NextRequest) => {
     items,
     pagination: { page, limit, hasMore, totalCount },
     ...filterValues,
+    scopeLabel,
   });
 });
