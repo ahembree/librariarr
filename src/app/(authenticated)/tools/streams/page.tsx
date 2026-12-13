@@ -832,22 +832,12 @@ const SessionCard = memo(function SessionCard({
     .join(" · ");
 
   return (
+    // A click anywhere on the card opens it; keyboards and screen readers
+    // open it through the title's button, a sibling of the username link and
+    // the select toggle rather than a role wrapped around them.
     <div
-      role="button"
-      tabIndex={0}
-      aria-label={`View details for ${formatSessionMediaTitle(session)}`}
       onClick={() => onOpenDetail(session)}
-      onKeyDown={(e) => {
-        // Only a key pressed on the card itself opens it: Enter on the
-        // username link or the select toggle inside it is theirs (cancelling
-        // it here would stop the link from navigating).
-        if (e.target !== e.currentTarget) return;
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onOpenDetail(session);
-        }
-      }}
-      className={`group relative flex cursor-pointer overflow-hidden rounded-xl border bg-card text-left shadow-[var(--shadow-card)] transition-[border-color,box-shadow] duration-200 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${
+      className={`group relative flex cursor-pointer overflow-hidden rounded-xl border bg-card text-left shadow-[var(--shadow-card)] transition-[border-color,box-shadow] duration-200 focus-within:ring-2 focus-within:ring-ring ${
         selected
           ? "border-primary/60 ring-1 ring-primary/60"
           : "border-white/6 hover:border-border-strong"
@@ -932,7 +922,20 @@ const SessionCard = memo(function SessionCard({
 
         {/* What's playing */}
         <div className="min-w-0">
-          <p className="line-clamp-2 text-sm leading-snug font-semibold">{primary}</p>
+          <p className="line-clamp-2 text-sm leading-snug font-semibold">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenDetail(session);
+              }}
+              title={`View details for ${formatSessionMediaTitle(session)}`}
+              className="rounded-sm text-left focus-visible:outline-none"
+            >
+              <span className="sr-only">View details for </span>
+              {primary}
+            </button>
+          </p>
           {secondary && (
             <p className="mt-0.5 truncate text-xs text-muted-foreground">{secondary}</p>
           )}

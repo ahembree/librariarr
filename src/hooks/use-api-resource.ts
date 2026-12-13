@@ -116,7 +116,8 @@ export function useApiResource<T, B = T>(url: string | null, options: ApiResourc
   });
 
   const current = held && held.url === url ? held : null;
-  const kept = !current && url !== null && options.keepPrevious && held && held.error === null ? held.data : null;
+  // A failed refetch keeps its data beside the error: that data is still worth showing.
+  const kept = !current && url !== null && options.keepPrevious && held ? held.data : null;
   return {
     data: current ? current.data : kept,
     stale: kept !== null,

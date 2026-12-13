@@ -125,6 +125,22 @@ describe("useApiResource", () => {
     expect(plain.result.current.stale).toBe(false);
   });
 
+  it("keeps the previous value after a failed refetch of it", async () => {
+    fetchMock.mockResolvedValueOnce(ok({ n: 1 }));
+    const { result, rerender } = renderHook(
+      ({ url }) => useApiResource<{ n: number }>(url, { keepPrevious: true, realtime: ["sync:completed"] }),
+      { initialProps: { url: "/api/z?a" } },
+    );
+    await waitFor(() => expect(result.current.data).toEqual({ n: 1 }));
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 500, json: async () => ({ error: "boom" }) });
+    await act(async () => { fire("sync:completed"); });
+    await waitFor(() => expect(result.current.error).toBe("boom"));
+    fetchMock.mockReturnValueOnce(new Promise(() => {}));
+    rerender({ url: "/api/z?b" });
+    expect(result.current.data).toEqual({ n: 1 });
+    expect(result.current.stale).toBe(true);
+  });
+
   it("refetches on its realtime events, keeping the value meanwhile", async () => {
     fetchMock.mockResolvedValueOnce(ok({ n: 1 }));
     let release!: () => void;

@@ -14,6 +14,13 @@ import { clampSkip, parsePage } from "@/lib/api/pagination";
  */
 const SPLIT_MAX_REACH = 10_000;
 
+/**
+ * An ISO 8601 date or date-time (`2026-06-09`, `2026-06-09T00:00:00.000Z`,
+ * an offset in place of the Z). `new Date()` alone also accepts loose forms
+ * ("0", "June 1") that would silently filter on the wrong instant.
+ */
+const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+
 /** How many `user` params one request may carry: one bind parameter each. */
 const MAX_EXACT_USERS = 200;
 
@@ -62,7 +69,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
   // Only plays at or after this instant (ISO 8601): the user page's time filter.
   const sinceParam = searchParams.get("since");
   const since = sinceParam ? new Date(sinceParam) : null;
-  if (since && Number.isNaN(since.getTime())) {
+  if (sinceParam && (!ISO_DATE_TIME.test(sinceParam) || Number.isNaN(since!.getTime()))) {
     return NextResponse.json({ error: "since must be an ISO 8601 date-time" }, { status: 400 });
   }
   const deviceFilter = searchParams.get("deviceName");

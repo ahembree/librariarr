@@ -101,7 +101,16 @@ describe("GET /api/media/history — since", () => {
     expect(body.items.map((i) => i.serverUsername).sort()).toEqual(["bob", "carol"]);
   });
 
-  it("refuses a value that is not a date", async () => {
-    await expectJson(await callRoute(GET, { url: "http://localhost/api/media/history?since=yesterday" }), 400);
+  it("refuses a value that is not an ISO 8601 date", async () => {
+    for (const since of ["yesterday", "0", "June 1", "2026-13-45"]) {
+      await expectJson(await callRoute(GET, { url: `http://localhost/api/media/history?${new URLSearchParams({ since })}` }), 400);
+    }
+  });
+
+  it("accepts a date alone or a date-time with an offset", async () => {
+    const byDate = await get(new URLSearchParams({ since: "2026-01-03" }).toString());
+    expect(byDate.items.map((i) => i.serverUsername)).toEqual(["carol"]);
+    const byOffset = await get(new URLSearchParams({ since: "2026-01-02T01:00:00+01:00" }).toString());
+    expect(byOffset.items.map((i) => i.serverUsername).sort()).toEqual(["bob", "carol"]);
   });
 });

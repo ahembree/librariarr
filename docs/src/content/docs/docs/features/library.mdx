@@ -437,7 +437,7 @@ Every media-server user has a page of their own. Click a user's name to open it 
 
 A user is the account name their plays are recorded under. The same name on two servers is shown as one user, with a switch at the top of the page to narrow it to one server (**All Servers** or a server's name, with its play count).
 
-A **time filter** at the top right (**7 Days**, **30 Days**, **90 Days**, **1 Year**, **All Time**) narrows the stats, **Activity**, **Most Played**, **Playback**, **Recent History** and **Requests** to that stretch. A range counts whole days in UTC, today included: **7 Days** is today and the six days before it. The header's first and last play and **View All History** always cover all time. The filter and the server are part of the page's address, so a link keeps them.
+A **time filter** at the top right (**7 Days**, **30 Days**, **90 Days**, **1 Year**, **All Time**) narrows the stats, **Activity**, **Most Played**, **Playback**, **Recent History** and **Requests** to that stretch. A range counts whole days in UTC, today included: **7 Days** is today and the six days before it. **90 Days** and **1 Year**, drawn in weeks, start on the Monday of the week holding their first day, so the chart's first point is a whole week. The header's first and last play and **View All History** always cover all time. The filter and the server are part of the page's address, so a link keeps them.
 
 The page shows:
 
@@ -445,7 +445,7 @@ The page shows:
 |-|-|
 | **Header** | The user's picture and name, their play count, and their first and last play. **View All History** opens the History page filtered to the user (and to the server, when one is chosen). |
 | **Stats** | Two rows of tiles. The first: the **Server** (or how many **Servers** under **All Servers**) and the plays per media type (**Movie Plays**, **Series Plays**, **Music Plays**, each shown when there are any). The second: **Plays**, **Watch Time**, **Titles** (hover for movies, episodes, shows, tracks and artists) and **Last Played**. |
-| **Activity** | A line of plays over time, its scale following the time filter: a point per day for 7 and 30 days, per week for 90 days and a year, and for all time — from the user's first play — per day, week or month by how long that history is (a month or less, a year or less, longer). Hover a point, or focus the chart and use the arrow keys, for its plays. |
+| **Activity** | A line of plays over time, its scale following the time filter: a point per day for 7 and 30 days, per week for 90 days and a year, and for all time — from the user's first play — per day, week or month by how long that history is (a month or less, a year or less, longer). **Combined** draws one line for every play; **By Type** draws a line per media type (Movie, Series, Music), each with a toggle that hides or shows it (at least one stays shown). The choice is remembered in the browser. Hover or tap a point, or focus the chart and use the arrow keys, for its plays. |
 | **Most Played** | Their ten most-played shows, movies and artists, each linking to its page. A film on two servers counts once; two shows that share a title stay two. |
 | **Playback** | Their top platforms and devices, and how their plays were delivered (Direct Play, Direct Stream, Transcode) where the play records it. |
 | **Recent History** | Their ten latest plays, with **View All History** for the rest. |
@@ -455,6 +455,7 @@ The page shows:
 - **Watch Time** is the time a [Tracearr](/docs/integrations/tracearr/) play records; for a play from the server's native history, which records none, it is the item's runtime when the play counts as finished.
 - **Requests** are matched through the media-server account Seerr links the requester to (their Plex or Jellyfin username). A Seerr user with no linked account cannot be matched, and two Seerr users linked to one account are both listed.
 - Days, weeks (from Monday) and months are counted in UTC.
+- A play dated before 2000 (some servers store a placeholder date) still counts in the totals, but is not taken as the first play and is not drawn.
 
 ### User Avatars
 

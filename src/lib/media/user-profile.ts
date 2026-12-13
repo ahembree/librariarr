@@ -18,6 +18,22 @@ export const USER_PROFILE_TOP_LIMIT = 10;
 /** The width of one activity point: a day, a week (from Monday) or a calendar month. */
 export type ActivityUnit = "day" | "week" | "month";
 
+/** One activity point: its first day, its plays, and those plays per media type. */
+export interface UserProfileActivityBucket {
+  start: string;
+  plays: number;
+  byType: { MOVIE: number; SERIES: number; MUSIC: number };
+}
+
+/**
+ * The earliest play date the profile believes. Media servers sometimes store
+ * a placeholder (the Unix epoch, year 1) for a play's date; taken as the first
+ * play, one such row stretched All Time's chart over decades of empty months
+ * (or thousands of buckets) and named that date as the first play. Such plays
+ * still count in the totals.
+ */
+export const PLAUSIBLE_PLAY_FLOOR = new Date("2000-01-01T00:00:00.000Z");
+
 export interface UserProfileServer {
   id: string;
   name: string;
@@ -70,15 +86,17 @@ export interface UserProfile {
   playsByType: { MOVIE: number; SERIES: number; MUSIC: number };
   /** The range the figures cover ("all" for every play). */
   range: UserRange;
+  /** The server the figures cover, or null for every server. */
+  serverId: string | null;
   /** The range's first instant, or null for all time. */
   since: Date | null;
   /**
    * Plays per day, week (from Monday) or calendar month, all in UTC, oldest
    * first; `start` is the bucket's first day (`YYYY-MM-DD`). A bucket without
    * a play is 0. The buckets span the range (for all time, from the first
-   * play in scope); the first holds only the plays inside the range.
+   * plausible play in scope). `byType` splits `plays` per media type.
    */
-  activity: { unit: ActivityUnit; buckets: Array<{ start: string; plays: number }> };
+  activity: { unit: ActivityUnit; buckets: UserProfileActivityBucket[] };
   topMovies: UserProfileTopTitle[];
   topShows: UserProfileTopTitle[];
   topArtists: UserProfileTopTitle[];
@@ -195,6 +213,18 @@ export function activityUnitFor(spanDays: number): ActivityUnit {
 }
 
 /**
+ * Where a range's figures start: its first day (`userRangeSince`), moved back
+ * to the start of the week or month holding it when the range is drawn in
+ * weeks or months, so the chart's first point is a whole one rather than a
+ * few days of it (which read as a drop in activity). Null for all time.
+ */
+export function rangeStart(range: UserRange, now: Date): Date | null {
+  const since = userRangeSince(range, now);
+  const days = userRangeDays(range);
+  return since && days != null ? truncateTo(activityUnitFor(days), since) : null;
+}
+
+/**
  * The activity buckets' first days (`YYYY-MM-DD`), oldest first: from the one
  * holding the range's first day to the one holding `now`. All time starts at
  * `firstPlayedAt` (the account's first play in scope; `now` when none has a
@@ -205,7 +235,7 @@ export function activityBuckets(
   now: Date,
   firstPlayedAt: Date | null = null,
 ): { unit: ActivityUnit; starts: string[] } {
-  const since = userRangeSince(range, now) ?? (firstPlayedAt && firstPlayedAt < now ? firstPlayedAt : now);
+  const since = rangeStart(range, now) ?? (firstPlayedAt && firstPlayedAt < now ? firstPlayedAt : now);
   const spanDays = userRangeDays(range) ?? Math.floor((now.getTime() - since.getTime()) / DAY_MS) + 1;
   const unit = activityUnitFor(spanDays);
   const starts: string[] = [];
@@ -288,7 +318,7 @@ export async function loadUserProfile(options: {
   const serverId = options.serverId ?? null;
   const range = options.range ?? "all";
   const now = options.now ?? new Date();
-  const since = userRangeSince(range, now);
+  const since = rangeStart(range, now);
   // Every figure counts only the range's plays; whether the account exists,
   // its first and last play and the server switch's servers do not.
   const scope = scopeOf(options.userId, options.username, serverId, since);
@@ -299,7 +329,7 @@ export async function loadUserProfile(options: {
   const servers = await prisma.$queryRawUnsafe<ServerRow[]>(
     `SELECT ms.id, ms.name, ms.type::text AS "type",
        COUNT(*) FILTER (WHERE $3::timestamp IS NULL OR wh."watchedAt" >= $3::timestamp)::int AS "plays",
-       MIN(wh."watchedAt") AS "firstPlayedAt",
+       MIN(wh."watchedAt") FILTER (WHERE wh."watchedAt" >= $4::timestamp) AS "firstPlayedAt",
        MAX(wh."watchedAt") AS "lastPlayedAt"
      ${FROM}
      WHERE ${everywhere.where}
@@ -307,6 +337,7 @@ export async function loadUserProfile(options: {
      ORDER BY COUNT(*) DESC, ms.name ASC, ms.id ASC`,
     ...everywhere.params,
     since,
+    PLAUSIBLE_PLAY_FLOOR,
   );
   const inScope = serverId ? servers.filter((s) => s.id === serverId) : servers;
   if (inScope.length === 0) return null;
@@ -335,11 +366,12 @@ export async function loadUserProfile(options: {
        WHERE ${scope.where}`,
       ...scope.params,
     ),
-    prisma.$queryRawUnsafe<Array<{ start: string; plays: number }>>(
-      `SELECT TO_CHAR(DATE_TRUNC('${buckets.unit}', wh."watchedAt"), 'YYYY-MM-DD') AS "start", COUNT(*)::int AS "plays"
-       ${FROM}
-       WHERE ${scope.where}
-       GROUP BY 1`,
+    prisma.$queryRawUnsafe<Array<{ start: string; type: "MOVIE" | "SERIES" | "MUSIC"; plays: number }>>(
+      `SELECT TO_CHAR(DATE_TRUNC('${buckets.unit}', wh."watchedAt"), 'YYYY-MM-DD') AS "start",
+         mi.type::text AS "type", COUNT(*)::int AS "plays"
+       ${FROM_ITEMS}
+       WHERE ${scope.where} AND wh."watchedAt" IS NOT NULL
+       GROUP BY 1, 2`,
       ...scope.params,
     ),
     prisma.$queryRawUnsafe<Array<{ decision: keyof UserProfile["streams"]; plays: number }>>(
@@ -357,7 +389,16 @@ export async function loadUserProfile(options: {
   ]);
 
   const t = totalsRows[0];
-  const byStart = new Map(activityRows.map((row) => [row.start, row.plays]));
+  const byStart = new Map<string, UserProfileActivityBucket>(
+    buckets.starts.map((start) => [start, { start, plays: 0, byType: { MOVIE: 0, SERIES: 0, MUSIC: 0 } }]),
+  );
+  for (const row of activityRows) {
+    const bucket = byStart.get(row.start);
+    // A play before the first bucket (dated before the plausible floor) is not drawn.
+    if (!bucket) continue;
+    bucket.plays += row.plays;
+    bucket.byType[row.type] += row.plays;
+  }
   const streams: UserProfile["streams"] = { directPlay: 0, directStream: 0, transcode: 0, unknown: 0 };
   for (const row of streamRows) streams[row.decision] = row.plays;
 
@@ -379,8 +420,9 @@ export async function loadUserProfile(options: {
     },
     playsByType: { MOVIE: t.moviePlays, SERIES: t.seriesPlays, MUSIC: t.musicPlays },
     range,
+    serverId,
     since,
-    activity: { unit: buckets.unit, buckets: buckets.starts.map((start) => ({ start, plays: byStart.get(start) ?? 0 })) },
+    activity: { unit: buckets.unit, buckets: [...byStart.values()] },
     topMovies,
     topShows,
     topArtists,

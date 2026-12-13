@@ -36,7 +36,15 @@ import { MEDIA_TYPE_BADGE_COLORS, MEDIA_TYPE_LABELS } from "@/lib/theme/media-ty
 import { decisionChipClass, type StreamDecisionKind } from "@/lib/media/stream-decision";
 import { formatMediaItemTitle } from "@/lib/media/display-title";
 import { formatDate, formatDurationLarge, formatRelativeDate, formatWatchedAt } from "@/lib/format";
-import { ActivityLineChart, activityBucketLabel } from "@/components/activity-line-chart";
+import {
+  ACTIVITY_MEDIA_TYPES,
+  ACTIVITY_TYPE_SERIES,
+  ActivityLineChart,
+  activityBucketLabel,
+  type ActivityPoint,
+} from "@/components/activity-line-chart";
+import { useLocalStorage } from "@/hooks/use-local-storage";
+import { useStoredSet } from "@/hooks/use-stored-set";
 import {
   USER_NAME_PARAM,
   USER_RANGE_PARAM,
@@ -92,8 +100,9 @@ interface Profile {
   };
   playsByType: { MOVIE: number; SERIES: number; MUSIC: number };
   range: UserRange;
+  serverId: string | null;
   since: string | null;
-  activity: { unit: "day" | "week" | "month"; buckets: Array<{ start: string; plays: number }> };
+  activity: { unit: "day" | "week" | "month"; buckets: ActivityPoint[] };
   topMovies: TopTitle[];
   topShows: TopTitle[];
   topArtists: TopTitle[];
@@ -173,19 +182,101 @@ const IDENTITY_GRID_COLUMNS: Record<number, string> = {
 
 // ── Sections ────────────────────────────────────────────────────────
 
-/** Plays per day, week or month as a line, scaled to the busiest point. */
+/** One choice of the Activity chart's switches: the view, or a media type's line. */
+function ChartToggle({
+  pressed,
+  onClick,
+  disabled,
+  title,
+  children,
+}: {
+  pressed: boolean;
+  onClick: () => void;
+  disabled?: boolean;
+  title?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      disabled={disabled}
+      title={title}
+      onClick={onClick}
+      className={cn(
+        "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed",
+        pressed ? "bg-brand-dim text-brand-bright" : "text-muted-foreground hover:bg-surface-2 hover:text-foreground",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+type ActivityMode = "combined" | "type";
+
+/**
+ * Plays per day, week or month as a line, scaled to the busiest point: one
+ * line for every play, or one per media type with a toggle (and legend entry)
+ * for each. The view and the hidden types are remembered in this browser.
+ */
 function ActivitySection({ activity, range }: { activity: Profile["activity"]; range: UserRange }) {
   const { unit, buckets } = activity;
+  const [storedMode, setMode] = useLocalStorage<ActivityMode>("user-activity-mode", "combined");
+  const mode: ActivityMode = storedMode === "type" ? "type" : "combined";
+  const [hiddenTypes, hiddenActions] = useStoredSet("user-activity-hidden-types");
   const total = buckets.reduce((sum, b) => sum + b.plays, 0);
+  // Only the types this range holds plays of get a line and a toggle.
+  const present = ACTIVITY_MEDIA_TYPES.filter((t) => buckets.some((b) => b.byType[t] > 0));
+  const chosen = new Set(ACTIVITY_MEDIA_TYPES.filter((t) => hiddenTypes.has(t) || !present.includes(t)));
+  // The choice is remembered across users: one that would hide every type
+  // this user has falls back to showing them all.
+  const hidden = present.some((t) => !chosen.has(t))
+    ? chosen
+    : new Set(ACTIVITY_MEDIA_TYPES.filter((t) => !present.includes(t)));
+  const visibleCount = present.filter((t) => !hidden.has(t)).length;
   const first = buckets[0];
   const count = range === "all" && first
     ? `${plural(total, "play")} · per ${unit} since ${activityBucketLabel(unit, first.start, true).replace(/^Week of /, "")}`
     : `${plural(total, "play")} · per ${unit}`;
   return (
     <section>
-      <SectionHeading title="Activity" count={count} />
+      <SectionHeading title="Activity" count={count}>
+        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+          {mode === "type" && present.length > 0 && (
+            <div role="group" aria-label="Media types shown" className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-lg border p-0.5">
+              {present.map((t) => {
+                const shown = !hidden.has(t);
+                // The last line drawn cannot be hidden: the chart would be empty.
+                const last = shown && visibleCount === 1;
+                return (
+                  <ChartToggle
+                    key={t}
+                    pressed={shown}
+                    disabled={last}
+                    title={last ? "At least one type stays shown" : shown ? `Hide ${ACTIVITY_TYPE_SERIES[t].label}` : `Show ${ACTIVITY_TYPE_SERIES[t].label}`}
+                    onClick={() => hiddenActions.toggle(t)}
+                  >
+                    <span
+                      className={cn("size-2 rounded-full", !shown && "opacity-40")}
+                      style={{ backgroundColor: ACTIVITY_TYPE_SERIES[t].color }}
+                      aria-hidden
+                    />
+                    {ACTIVITY_TYPE_SERIES[t].label}
+                  </ChartToggle>
+                );
+              })}
+            </div>
+          )}
+          <div role="group" aria-label="Activity view" className="inline-flex items-center gap-1 rounded-lg border p-0.5">
+            <ChartToggle pressed={mode === "combined"} onClick={() => setMode("combined")}>Combined</ChartToggle>
+            <ChartToggle pressed={mode === "type"} onClick={() => setMode("type")}>By Type</ChartToggle>
+          </div>
+        </div>
+      </SectionHeading>
       <div className="rounded-xl border border-white/6 bg-card p-4 shadow-[var(--shadow-card)]">
-        <ActivityLineChart points={buckets} unit={unit} />
+        <ActivityLineChart points={buckets} unit={unit} mode={mode} hidden={hidden} />
       </div>
     </section>
   );
@@ -539,7 +630,10 @@ function UserView({ username, serverId, range }: { username: string; serverId: s
   const historyHref = mediaUserHistoryUrl(username, serverId);
   const multiServer = profile.servers.length > 1;
   const decided = profile.streams.directPlay + profile.streams.directStream + profile.streams.transcode;
-  const shownServer = serverId ? profile.servers.find((server) => server.id === serverId) : multiServer ? null : profile.servers[0];
+  // The server the figures on screen cover (a server just picked shows once its figures arrive).
+  const shownServer = profile.serverId
+    ? profile.servers.find((server) => server.id === profile.serverId)
+    : multiServer ? null : profile.servers[0];
   const serverTile = shownServer ? (
     <StatTile
       label="Server"
@@ -711,10 +805,10 @@ function UserView({ username, serverId, range }: { username: string; serverId: s
 
         <RecentHistorySection
           username={username}
-          serverId={serverId}
+          serverId={profile.serverId}
           since={profile.since}
           rangePhrase={rangePhrase}
-          multiServer={multiServer && !serverId}
+          multiServer={multiServer && !profile.serverId}
         />
 
         <RequestsSection username={username} since={profile.since} />

@@ -178,8 +178,8 @@ describe("GET /api/users/profile", () => {
     expect(p.platforms.map((x) => x.name)).toEqual(["Android", "Roku"]);
     expect(p.activity.unit).toBe("day");
     expect(p.activity.buckets).toHaveLength(7);
-    expect(p.activity.buckets[0]).toEqual({ start: "2026-06-09", plays: 1 });
-    expect(p.activity.buckets.at(-1)).toEqual({ start: "2026-06-15", plays: 1 });
+    expect(p.activity.buckets[0]).toMatchObject({ start: "2026-06-09", plays: 1 });
+    expect(p.activity.buckets.at(-1)).toMatchObject({ start: "2026-06-15", plays: 1 });
 
     // A server with no play in the range answers an empty profile, not a 404.
     const onB = (await loadUserProfile({ userId: f.user.id, username: "alice", serverId: f.serverB.id, range: "7d", now: NOW }))!;
@@ -195,6 +195,33 @@ describe("GET /api/users/profile", () => {
     expect(body.error).toContain("range");
     const ok = await expectJson<ProfileBody>(await callRoute(GET, { url: url({ username: "alice", range: "30d" }) }), 200);
     expect(ok.profile.range).toBe("30d");
+  });
+
+  it("ignores a placeholder play date as the first play, still counting the play", async () => {
+    const { user, serverA, movie1, movie2 } = await fixture();
+    await play(movie1.id, serverA.id, "alice", new Date("1970-01-01T00:00:00Z"));
+    await play(movie2.id, serverA.id, "alice", new Date("2026-03-10T20:00:00Z"));
+    const p = (await loadUserProfile({ userId: user.id, username: "alice", now: NOW }))!;
+    expect(p.totals.plays).toBe(2);
+    expect(p.totals.firstPlayedAt?.toISOString()).toBe("2026-03-10T20:00:00.000Z");
+    // All Time spans from March, not from 1970: weekly, a few points.
+    expect(p.activity.unit).toBe("week");
+    expect(p.activity.buckets[0].start).toBe("2026-03-09");
+    expect(p.activity.buckets.reduce((sum, b) => sum + b.plays, 0)).toBe(1);
+  });
+
+  it("starts a weekly range at the start of the week holding its first day", async () => {
+    const { user, serverA, serverB, movie1, movie1OnB } = await fixture();
+    // NOW is Mon 2026-06-15. 90 days back is Wed 2026-03-18; its week starts Mon 2026-03-16.
+    await play(movie1.id, serverA.id, "alice", new Date("2026-03-16T10:00:00Z"));
+    await play(movie1.id, serverA.id, "alice", new Date("2026-03-15T23:00:00Z")); // the Sunday before
+    await play(movie1OnB.id, serverB.id, "alice", new Date("2026-06-01T10:00:00Z"));
+    const p = (await loadUserProfile({ userId: user.id, username: "alice", serverId: serverA.id, range: "90d", now: NOW }))!;
+    expect(p.since?.toISOString()).toBe("2026-03-16T00:00:00.000Z");
+    expect(p.serverId).toBe(serverA.id);
+    expect(p.totals.plays).toBe(1);
+    expect(p.activity.unit).toBe("week");
+    expect(p.activity.buckets[0]).toMatchObject({ start: "2026-03-16", plays: 1 });
   });
 
   it("names a show whose episode carries no show title as the other pages do", async () => {
@@ -264,13 +291,16 @@ describe("GET /api/users/profile", () => {
     // All time runs from the first play (2024-01) to now's month, monthly past a year.
     const monthly = p.activity.buckets;
     expect(p.activity.unit).toBe("month");
-    expect(monthly[0]).toEqual({ start: "2024-01-01", plays: 1 });
+    expect(monthly[0]).toMatchObject({ start: "2024-01-01", plays: 1 });
     expect(monthly).toHaveLength(30);
-    expect(monthly.at(-1)).toEqual({ start: "2026-06-01", plays: 8 });
-    expect(monthly.find((m) => m.start === "2026-05-01")).toEqual({ start: "2026-05-01", plays: 1 });
-    expect(monthly.find((m) => m.start === "2026-01-01")).toEqual({ start: "2026-01-01", plays: 1 });
-    // Every play is on the line.
+    expect(monthly.at(-1)).toMatchObject({ start: "2026-06-01", plays: 8 });
+    expect(monthly.find((m) => m.start === "2026-05-01")).toMatchObject({ start: "2026-05-01", plays: 1 });
+    expect(monthly.find((m) => m.start === "2026-01-01")).toMatchObject({ start: "2026-01-01", plays: 1 });
+    // Every play is on the line, and each point splits its plays per type.
     expect(monthly.reduce((sum, m) => sum + m.plays, 0)).toBe(11);
+    expect(monthly.at(-1)?.byType).toEqual({ MOVIE: 2, SERIES: 4, MUSIC: 2 });
+    expect(monthly[0].byType).toEqual({ MOVIE: 1, SERIES: 0, MUSIC: 0 });
+    expect(p.serverId).toBeNull();
 
     // Movie 1's two copies are one title; the most recently played copy is the one linked.
     expect(p.topMovies.map((m) => [m.title, m.plays, m.mediaItemId])).toEqual([

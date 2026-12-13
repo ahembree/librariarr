@@ -275,6 +275,14 @@ export default function HistoryPage() {
   const searchParams = useSearchParams();
   const linkedUsername = searchParams.get(USER_NAME_PARAM);
   const linkedServerId = searchParams.get(USER_SERVER_PARAM);
+  // Once read, the params leave the address: kept there, a reload or a copied
+  // link would bring back a filter the user has since changed.
+  useEffect(() => {
+    if (linkedUsername == null && linkedServerId == null) return;
+    window.history.replaceState(window.history.state, "", window.location.pathname);
+    // Read once, on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const detailPanel = useMediaDetailPanel();
 
   // Data

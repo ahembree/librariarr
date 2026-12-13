@@ -1,5 +1,20 @@
 import { describe, it, expect } from "vitest";
-import { activityBucketLabel, niceAxisMax } from "@/components/activity-line-chart";
+import { activityBucketLabel, niceAxisMax, spreadLabels } from "@/components/activity-line-chart";
+
+describe("spreadLabels", () => {
+  it("leaves labels that are far enough apart where they are", () => {
+    expect(spreadLabels([20, 80, 140], 12, 0, 200)).toEqual([20, 80, 140]);
+  });
+
+  it("pushes close labels apart, keeping their order", () => {
+    expect(spreadLabels([100, 102, 101], 12, 0, 200)).toEqual([100, 124, 112]);
+  });
+
+  it("keeps labels inside the plot, walking back up from the bottom", () => {
+    expect(spreadLabels([198, 199, 200], 12, 0, 200)).toEqual([176, 188, 200]);
+    expect(spreadLabels([0, 1], 12, 5, 200)[0]).toBe(5);
+  });
+});
 
 describe("niceAxisMax", () => {
   it("tops the axis at twice a 1-2-5 step, so the midline is a whole number", () => {

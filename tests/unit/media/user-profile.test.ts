@@ -7,6 +7,7 @@ import {
   activityBuckets,
   activityUnitFor,
   loadUserProfile,
+  rangeStart,
   truncateTo,
 } from "@/lib/media/user-profile";
 
@@ -67,6 +68,20 @@ describe("activityBuckets", () => {
   });
 });
 
+describe("rangeStart", () => {
+  const now = new Date("2026-06-17T12:00:00Z"); // a Wednesday
+
+  it("keeps a daily range's first day and moves a weekly or monthly one to its bucket's start", () => {
+    expect(rangeStart("7d", now)?.toISOString()).toBe("2026-06-11T00:00:00.000Z");
+    expect(rangeStart("30d", now)?.toISOString()).toBe("2026-05-19T00:00:00.000Z");
+    // 90 days back is Fri 2026-03-20: its week starts Mon 2026-03-16.
+    expect(rangeStart("90d", now)?.toISOString()).toBe("2026-03-16T00:00:00.000Z");
+    // A year back is Thu 2025-06-18: its week starts Mon 2025-06-16.
+    expect(rangeStart("1y", now)?.toISOString()).toBe("2025-06-16T00:00:00.000Z");
+    expect(rangeStart("all", now)).toBeNull();
+  });
+});
+
 describe("activityUnitFor / truncateTo", () => {
   it("picks days up to a month, weeks up to a year, months beyond", () => {
     expect(activityUnitFor(7)).toBe("day");
@@ -94,8 +109,8 @@ describe("loadUserProfile", () => {
     // The name and the admin travel as parameters, never in the SQL text.
     const [sql, ...params] = queryRawUnsafe.mock.calls[0];
     expect(sql).not.toContain("alice");
-    // The range's first instant follows them: none for all time.
-    expect(params).toEqual(["u1", "alice", null]);
+    // The range's first instant follows them (none for all time), then the plausible-date floor.
+    expect(params).toEqual(["u1", "alice", null, new Date("2000-01-01T00:00:00.000Z")]);
   });
 
   it("answers null when the server asked for holds none of the account's plays", async () => {
