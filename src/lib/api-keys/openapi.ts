@@ -291,6 +291,7 @@ export const API_OPERATIONS: readonly Operation[] = [
       { name: "user", description: "One media-server username, matched whole (a name holding `|` included); repeat for several. Combines with `username`." },
       { name: "type", description: "Pipe-separated library types.", schema: { type: "string" } },
       { name: "serverId", description: "Limit to one media server." },
+      { name: "since", description: "Only plays at or after this instant (ISO 8601).", schema: { type: "string", format: "date-time" } },
       { name: "sortBy", description: "Field to sort by." },
       { name: "sortOrder", description: "Sort direction.", schema: { type: "string", enum: ["asc", "desc"] } },
     ],

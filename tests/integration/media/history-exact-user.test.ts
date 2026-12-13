@@ -78,3 +78,30 @@ describe("GET /api/media/history — exact user filter", () => {
     await expectJson(await callRoute(GET, { url: `http://localhost/api/media/history?${qs}` }), 400);
   });
 });
+
+describe("GET /api/media/history — since", () => {
+  beforeEach(async () => {
+    await cleanDatabase();
+    clearMockSession();
+    const prisma = getTestPrisma();
+    const user = await createTestUser();
+    const server = await createTestServer(user.id);
+    const library = await createTestLibrary(server.id, { type: "MOVIE" });
+    const movie = await createTestMediaItem(library.id, { type: "MOVIE", title: "Movie 1" });
+    for (const [i, name] of ["alice", "bob", "carol"].entries()) {
+      await prisma.watchHistory.create({
+        data: { mediaItemId: movie.id, mediaServerId: server.id, serverUsername: name, watchedAt: new Date(Date.UTC(2026, 0, 1 + i)) },
+      });
+    }
+    setMockSession({ userId: user.id, isLoggedIn: true });
+  });
+
+  it("keeps only the plays at or after the instant", async () => {
+    const body = await get(new URLSearchParams({ since: "2026-01-02T00:00:00.000Z" }).toString());
+    expect(body.items.map((i) => i.serverUsername).sort()).toEqual(["bob", "carol"]);
+  });
+
+  it("refuses a value that is not a date", async () => {
+    await expectJson(await callRoute(GET, { url: "http://localhost/api/media/history?since=yesterday" }), 400);
+  });
+});

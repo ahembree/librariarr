@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { completedPlaySql } from "@/lib/media/watch-completion";
 import { seriesTitleOf } from "@/lib/media/display-title";
+import { userRangeDays, userRangeSince, type UserRange } from "@/lib/media/user-url";
 
 /**
  * One media-server user's watch profile — an account name as plays record it
@@ -14,8 +15,11 @@ import { seriesTitleOf } from "@/lib/media/display-title";
 
 /** How many entries each top list and each ranked breakdown holds. */
 export const USER_PROFILE_TOP_LIMIT = 10;
-/** How many calendar months the activity strip covers, the current one included. */
+/** How many calendar months the activity strip covers for all time, the current one included. */
 export const USER_PROFILE_ACTIVITY_MONTHS = 12;
+
+/** The width of one activity bar. */
+export type ActivityUnit = "day" | "week" | "month";
 
 export interface UserProfileServer {
   id: string;
@@ -67,8 +71,18 @@ export interface UserProfile {
     lastPlayedAt: Date | null;
   };
   playsByType: { MOVIE: number; SERIES: number; MUSIC: number };
-  /** Plays per calendar month (UTC), oldest first, `YYYY-MM`; months without a play are 0. */
-  monthly: Array<{ month: string; plays: number }>;
+  /** The range the figures cover ("all" for every play). */
+  range: UserRange;
+  /** The range's first instant, or null for all time. */
+  since: Date | null;
+  /**
+   * Plays per day, week (from Monday) or calendar month, all in UTC, oldest
+   * first; `start` is the bucket's first day (`YYYY-MM-DD`). A bucket without
+   * a play is 0. The buckets span the range (for all time, the last
+   * `USER_PROFILE_ACTIVITY_MONTHS` months); the first holds only the plays
+   * inside the range.
+   */
+  activity: { unit: ActivityUnit; buckets: Array<{ start: string; plays: number }> };
   topMovies: UserProfileTopTitle[];
   topShows: UserProfileTopTitle[];
   topArtists: UserProfileTopTitle[];
@@ -103,12 +117,16 @@ interface Scope {
   params: unknown[];
 }
 
-function scopeOf(userId: string, username: string, serverId: string | null): Scope {
+function scopeOf(userId: string, username: string, serverId: string | null, since: Date | null = null): Scope {
   const params: unknown[] = [userId, username];
   let where = `ms."userId" = $1 AND wh."serverUsername" = $2`;
   if (serverId) {
     params.push(serverId);
-    where += ` AND wh."mediaServerId" = $3`;
+    where += ` AND wh."mediaServerId" = $${params.length}`;
+  }
+  if (since) {
+    params.push(since);
+    where += ` AND wh."watchedAt" >= $${params.length}`;
   }
   return { where, params };
 }
@@ -153,18 +171,46 @@ interface TopRow {
   seriesKey: string | null;
 }
 
-/** `YYYY-MM` of a UTC date. */
-function monthKey(date: Date): string {
-  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+/** `YYYY-MM-DD` of a UTC date. */
+function dayKey(date: Date): string {
+  return date.toISOString().slice(0, 10);
 }
 
-/** The last `count` calendar months (UTC) ending with the one `now` falls in, oldest first. */
-export function activityMonths(now: Date, count: number = USER_PROFILE_ACTIVITY_MONTHS): string[] {
-  const months: string[] = [];
-  for (let back = count - 1; back >= 0; back--) {
-    months.push(monthKey(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1))));
+/** The first instant of the UTC day, week (from Monday, as Postgres' `date_trunc('week')`) or month holding `date`. */
+export function truncateTo(unit: ActivityUnit, date: Date): Date {
+  const y = date.getUTCFullYear();
+  const m = date.getUTCMonth();
+  const d = date.getUTCDate();
+  if (unit === "month") return new Date(Date.UTC(y, m, 1));
+  if (unit === "week") return new Date(Date.UTC(y, m, d - ((date.getUTCDay() + 6) % 7)));
+  return new Date(Date.UTC(y, m, d));
+}
+
+/** The bar width for a range: days up to a month, weeks up to a quarter, months beyond. */
+export function activityUnitFor(range: UserRange): ActivityUnit {
+  const days = userRangeDays(range);
+  if (days == null || days > 90) return "month";
+  return days > 31 ? "week" : "day";
+}
+
+/**
+ * The activity buckets' first days (`YYYY-MM-DD`), oldest first: from the one
+ * holding the range's first day (all time: `USER_PROFILE_ACTIVITY_MONTHS`
+ * months ending with `now`'s) to the one holding `now`.
+ */
+export function activityBuckets(range: UserRange, now: Date): { unit: ActivityUnit; starts: string[] } {
+  const unit = activityUnitFor(range);
+  const since = userRangeSince(range, now)
+    ?? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (USER_PROFILE_ACTIVITY_MONTHS - 1), 1));
+  const starts: string[] = [];
+  const last = truncateTo(unit, now).getTime();
+  for (let at = truncateTo(unit, since); at.getTime() <= last; ) {
+    starts.push(dayKey(at));
+    at = unit === "month"
+      ? new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1))
+      : new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate() + (unit === "week" ? 7 : 1)));
   }
-  return months;
+  return { unit, starts };
 }
 
 async function loadTopTitles(scope: Scope, type: "MOVIE" | "SERIES" | "MUSIC"): Promise<UserProfileTopTitle[]> {
@@ -229,33 +275,43 @@ export async function loadUserProfile(options: {
   userId: string;
   username: string;
   serverId?: string | null;
+  /** Only the plays of a recent stretch (`userRangeSince`); "all" or absent is every play. */
+  range?: UserRange;
   now?: Date;
 }): Promise<UserProfile | null> {
   const serverId = options.serverId ?? null;
-  const scope = scopeOf(options.userId, options.username, serverId);
+  const range = options.range ?? "all";
+  const now = options.now ?? new Date();
+  const since = userRangeSince(range, now);
+  // Every figure counts only the range's plays; whether the account exists,
+  // its first and last play and the server switch's servers do not.
+  const scope = scopeOf(options.userId, options.username, serverId, since);
   // Every server the account played on, whatever the scope: the page offers
   // them as its server switch.
   const everywhere = scopeOf(options.userId, options.username, null);
 
   const servers = await prisma.$queryRawUnsafe<ServerRow[]>(
     `SELECT ms.id, ms.name, ms.type::text AS "type",
-       COUNT(*)::int AS "plays",
+       COUNT(*) FILTER (WHERE $3::timestamp IS NULL OR wh."watchedAt" >= $3::timestamp)::int AS "plays",
        MIN(wh."watchedAt") AS "firstPlayedAt",
        MAX(wh."watchedAt") AS "lastPlayedAt"
      ${FROM}
      WHERE ${everywhere.where}
      GROUP BY ms.id, ms.name, ms.type
-     ORDER BY "plays" DESC, ms.name ASC, ms.id ASC`,
+     ORDER BY COUNT(*) DESC, ms.name ASC, ms.id ASC`,
     ...everywhere.params,
+    since,
   );
   const inScope = serverId ? servers.filter((s) => s.id === serverId) : servers;
   if (inScope.length === 0) return null;
 
-  const months = activityMonths(options.now ?? new Date());
-  const since = new Date(`${months[0]}-01T00:00:00.000Z`);
-  const n = scope.params.length;
+  const buckets = activityBuckets(range, now);
+  // All time draws only its last months; a range draws all of itself.
+  const chartScope = since
+    ? scope
+    : scopeOf(options.userId, options.username, serverId, new Date(`${buckets.starts[0]}T00:00:00.000Z`));
 
-  const [totalsRows, monthlyRows, streamRows, topMovies, topShows, topArtists, platforms, devices] = await Promise.all([
+  const [totalsRows, activityRows, streamRows, topMovies, topShows, topArtists, platforms, devices] = await Promise.all([
     prisma.$queryRawUnsafe<TotalsRow[]>(
       `SELECT COUNT(*)::int AS "plays",
          COUNT(*) FILTER (WHERE ${completedPlaySql("wh")})::int AS "completedPlays",
@@ -273,13 +329,12 @@ export async function loadUserProfile(options: {
        WHERE ${scope.where}`,
       ...scope.params,
     ),
-    prisma.$queryRawUnsafe<Array<{ month: string; plays: number }>>(
-      `SELECT TO_CHAR(DATE_TRUNC('month', wh."watchedAt"), 'YYYY-MM') AS "month", COUNT(*)::int AS "plays"
+    prisma.$queryRawUnsafe<Array<{ start: string; plays: number }>>(
+      `SELECT TO_CHAR(DATE_TRUNC('${buckets.unit}', wh."watchedAt"), 'YYYY-MM-DD') AS "start", COUNT(*)::int AS "plays"
        ${FROM}
-       WHERE ${scope.where} AND wh."watchedAt" >= $${n + 1}
+       WHERE ${chartScope.where}
        GROUP BY 1`,
-      ...scope.params,
-      since,
+      ...chartScope.params,
     ),
     prisma.$queryRawUnsafe<Array<{ decision: keyof UserProfile["streams"]; plays: number }>>(
       `SELECT ${STREAM_DECISION_SQL} AS "decision", COUNT(*)::int AS "plays"
@@ -296,7 +351,7 @@ export async function loadUserProfile(options: {
   ]);
 
   const t = totalsRows[0];
-  const byMonth = new Map(monthlyRows.map((row) => [row.month, row.plays]));
+  const byStart = new Map(activityRows.map((row) => [row.start, row.plays]));
   const streams: UserProfile["streams"] = { directPlay: 0, directStream: 0, transcode: 0, unknown: 0 };
   for (const row of streamRows) streams[row.decision] = row.plays;
 
@@ -320,7 +375,9 @@ export async function loadUserProfile(options: {
       lastPlayedAt: lastPlayed.length > 0 ? new Date(Math.max(...lastPlayed.map((d) => d.getTime()))) : null,
     },
     playsByType: { MOVIE: t.moviePlays, SERIES: t.seriesPlays, MUSIC: t.musicPlays },
-    monthly: months.map((month) => ({ month, plays: byMonth.get(month) ?? 0 })),
+    range,
+    since,
+    activity: { unit: buckets.unit, buckets: buckets.starts.map((start) => ({ start, plays: byStart.get(start) ?? 0 })) },
     topMovies,
     topShows,
     topArtists,

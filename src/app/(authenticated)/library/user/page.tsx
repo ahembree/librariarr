@@ -35,10 +35,14 @@ import { DEFAULT_SERVER_STYLE, SERVER_TYPE_STYLES } from "@/lib/server-styles";
 import { MEDIA_TYPE_BADGE_COLORS, MEDIA_TYPE_LABELS } from "@/lib/theme/media-type-colors";
 import { decisionChipClass, type StreamDecisionKind } from "@/lib/media/stream-decision";
 import { formatMediaItemTitle } from "@/lib/media/display-title";
-import { formatDate, formatDurationLarge, formatMonth, formatRelativeDate, formatWatchedAt } from "@/lib/format";
+import { formatDate, formatDayKey, formatDurationLarge, formatMonth, formatRelativeDate, formatWatchedAt } from "@/lib/format";
 import {
   USER_NAME_PARAM,
+  USER_RANGE_PARAM,
+  USER_RANGES,
   USER_SERVER_PARAM,
+  parseUserRange,
+  type UserRange,
   mediaUserHistoryUrl,
   mediaUserUrl,
 } from "@/lib/media/user-url";
@@ -86,7 +90,9 @@ interface Profile {
     lastPlayedAt: string | null;
   };
   playsByType: { MOVIE: number; SERIES: number; MUSIC: number };
-  monthly: Array<{ month: string; plays: number }>;
+  range: UserRange;
+  since: string | null;
+  activity: { unit: "day" | "week" | "month"; buckets: Array<{ start: string; plays: number }> };
   topMovies: TopTitle[];
   topShows: TopTitle[];
   topArtists: TopTitle[];
@@ -153,21 +159,36 @@ function playHref(item: RecentPlay["mediaItem"]): string {
 
 // ── Sections ────────────────────────────────────────────────────────
 
-/** Plays per month as a row of bars, the busiest month full height. */
-function ActivitySection({ monthly }: { monthly: Profile["monthly"] }) {
-  const max = Math.max(1, ...monthly.map((m) => m.plays));
-  const total = monthly.reduce((sum, m) => sum + m.plays, 0);
+/** A bucket's name: its day, the week it starts, or its month. */
+function bucketLabel(unit: Profile["activity"]["unit"], start: string, long: boolean): string {
+  if (unit === "month") return formatMonth(start.slice(0, 7), { withYear: long });
+  const day = formatDayKey(start, { withYear: long });
+  return unit === "week" && long ? `Week of ${day}` : day;
+}
+
+/** Plays per day, week or month as a row of bars, the busiest full height. */
+function ActivitySection({ activity, range }: { activity: Profile["activity"]; range: UserRange }) {
+  const { unit, buckets } = activity;
+  const max = Math.max(1, ...buckets.map((b) => b.plays));
+  const total = buckets.reduce((sum, b) => sum + b.plays, 0);
+  // At most about a dozen labels across, half that on a phone.
+  const step = Math.ceil(buckets.length / 12);
+  // A multiple of `step`, so every phone label is also a desktop one.
+  const phoneStep = step * Math.ceil(Math.ceil(buckets.length / 6) / step);
+  const count = range === "all"
+    ? `${plural(total, "play")} in the last ${buckets.length} months`
+    : `${plural(total, "play")} · per ${unit}`;
   return (
     <section>
-      <SectionHeading title="Activity" count={`${plural(total, "play")} in the last ${monthly.length} months`} />
+      <SectionHeading title="Activity" count={count} />
       <div className="rounded-xl border border-white/6 bg-card p-4 shadow-[var(--shadow-card)]">
-        <div className="flex h-32 items-end gap-1 sm:gap-2" role="list" aria-label="Plays per month">
-          {monthly.map((m) => (
+        <div className="flex h-32 items-end gap-0.5 sm:gap-1" role="list" aria-label={`Plays per ${unit}`}>
+          {buckets.map((m) => (
             <div
-              key={m.month}
+              key={m.start}
               role="listitem"
               className="flex h-full min-w-0 flex-1 flex-col justify-end"
-              title={`${formatMonth(m.month, { withYear: true })}: ${plural(m.plays, "play")}`}
+              title={`${bucketLabel(unit, m.start, true)}: ${plural(m.plays, "play")}`}
             >
               <div
                 className={cn("w-full rounded-t-sm", m.plays > 0 ? "bg-chart-1" : "bg-muted/40")}
@@ -176,11 +197,20 @@ function ActivitySection({ monthly }: { monthly: Profile["monthly"] }) {
             </div>
           ))}
         </div>
-        <div className="mt-2 flex gap-1 sm:gap-2" aria-hidden>
-          {monthly.map((m, i) => (
-            <span key={m.month} className="min-w-0 flex-1 truncate text-center font-mono text-[10px] text-faint">
-              {/* Every other month on a phone, so the labels fit. */}
-              <span className={cn(i % 2 === 1 && "hidden sm:inline")}>{formatMonth(m.month)}</span>
+        <div className="mt-2 flex gap-0.5 sm:gap-1" aria-hidden>
+          {buckets.map((m, i) => (
+            // The label may run past its bar's width: the bars beside it carry none.
+            <span key={m.start} className="relative h-3 min-w-0 flex-1">
+              {i % step === 0 && (
+                <span
+                  className={cn(
+                    "absolute left-1/2 -translate-x-1/2 whitespace-nowrap font-mono text-[10px] text-faint",
+                    i % phoneStep !== 0 && "hidden sm:inline",
+                  )}
+                >
+                  {bucketLabel(unit, m.start, false)}
+                </span>
+              )}
             </span>
           ))}
         </div>
@@ -280,11 +310,25 @@ function BreakdownList({ title, icon: Icon, rows }: { title: string; icon: typeo
   );
 }
 
-function RecentHistorySection({ username, serverId, multiServer }: { username: string; serverId: string | null; multiServer: boolean }) {
+function RecentHistorySection({
+  username,
+  serverId,
+  since,
+  rangePhrase,
+  multiServer,
+}: {
+  username: string;
+  serverId: string | null;
+  /** The time filter's first instant (the profile's own), or null for all time. */
+  since: string | null;
+  rangePhrase: string | null;
+  multiServer: boolean;
+}) {
   const historyHref = mediaUserHistoryUrl(username, serverId);
   // `user`, not `username`: the route splits `username` on "|", which an account name may hold.
   const params = new URLSearchParams({ user: username, limit: String(RECENT_PLAYS), sortBy: "watchedAt", sortOrder: "desc" });
   if (serverId) params.set("serverId", serverId);
+  if (since) params.set("since", since);
   const { data: plays, loading } = useApiResource<RecentPlay[], { items?: RecentPlay[] }>(`/api/media/history?${params}`, {
     select: selectRecent,
     realtime: PROFILE_EVENTS,
@@ -305,7 +349,7 @@ function RecentHistorySection({ username, serverId, multiServer }: { username: s
       {!plays ? (
         loading ? <div className="h-40 animate-pulse rounded-xl bg-muted/30" /> : <EmptyState icon={History} title="Recent plays could not be loaded." />
       ) : plays.length === 0 ? (
-        <EmptyState icon={History} title="No plays recorded." />
+        <EmptyState icon={History} title={rangePhrase ? `No plays in ${rangePhrase}.` : "No plays recorded."} />
       ) : (
         <ul className="divide-y divide-white/5 overflow-hidden rounded-xl border border-white/6 bg-card shadow-[var(--shadow-card)]">
           {plays.map((play) => (
@@ -339,8 +383,14 @@ function RecentHistorySection({ username, serverId, multiServer }: { username: s
 }
 
 /** One Seerr requester's requests, under the summary line the drill-down dialog shows. */
-function RequesterRequests({ requester, showName }: { requester: Requester; showName: boolean }) {
-  const { data, loading, error } = useSeerrUserRequests(requester.userKey);
+function RequesterRequests({ requester, showName, since }: { requester: Requester; showName: boolean; since: string | null }) {
+  const { data: all, loading, error } = useSeerrUserRequests(requester.userKey);
+  // The time filter keeps the requests made inside it.
+  const data = useMemo(() => {
+    if (!all || !since) return all;
+    const from = new Date(since).getTime();
+    return { ...all, requests: all.requests.filter((r) => new Date(r.createdAt).getTime() >= from) };
+  }, [all, since]);
   const counts = seerrRequestCounts(data);
   return (
     <div className="rounded-xl border border-white/6 bg-card shadow-[var(--shadow-card)]">
@@ -352,7 +402,7 @@ function RequesterRequests({ requester, showName }: { requester: Requester; show
           </>
         )}
         <DotSeparated className="font-mono text-[10.5px] text-faint">
-          <span>{plural(counts.total || requester.requestCount, "request")}</span>
+          <span>{plural(data ? counts.total : requester.requestCount, "request")}</span>
           {data && <span>{plural(counts.movies, "movie")}</span>}
           {data && <span>{counts.series} series</span>}
           {counts.watchedPct != null && (
@@ -374,14 +424,15 @@ function RequesterRequests({ requester, showName }: { requester: Requester; show
   );
 }
 
-function RequestsSection({ username }: { username: string }) {
+function RequestsSection({ username, since }: { username: string; since: string | null }) {
   const { data } = useApiResource<RequestersAnswer>(`/api/users/requests?${new URLSearchParams({ username })}`);
   // Nothing to say where Seerr is not set up, or before it has answered.
   if (!data || !data.configured) return null;
   const total = data.requesters.reduce((sum, r) => sum + r.requestCount, 0);
   return (
     <section>
-      <SectionHeading title="Requests" count={data.requesters.length > 0 ? total.toLocaleString() : undefined} />
+      {/* The requesters' totals are all-time: under a time filter each card counts its own. */}
+      <SectionHeading title="Requests" count={data.requesters.length > 0 && !since ? total.toLocaleString() : undefined} />
       {data.requesters.length === 0 ? (
         <EmptyState
           icon={Inbox}
@@ -395,7 +446,7 @@ function RequestsSection({ username }: { username: string }) {
       ) : (
         <div className="space-y-4">
           {data.requesters.map((requester) => (
-            <RequesterRequests key={requester.userKey} requester={requester} showName={data.requesters.length > 1} />
+            <RequesterRequests key={requester.userKey} requester={requester} showName={data.requesters.length > 1} since={since} />
           ))}
         </div>
       )}
@@ -424,10 +475,12 @@ function Segment({ active, href, children }: { active: boolean; href: string; ch
   );
 }
 
-function UserView({ username, serverId }: { username: string; serverId: string | null }) {
+function UserView({ username, serverId, range }: { username: string; serverId: string | null; range: UserRange }) {
   const router = useRouter();
   const params = new URLSearchParams({ [USER_NAME_PARAM]: username });
   if (serverId) params.set(USER_SERVER_PARAM, serverId);
+  if (range !== "all") params.set(USER_RANGE_PARAM, range);
+  const rangePhrase = USER_RANGES.find((r) => r.key === range)?.phrase ?? null;
   const { data: profile, loading, error } = useApiResource<Profile, { profile: Profile }>(`/api/users/profile?${params}`, {
     select: selectProfile,
     realtime: PROFILE_EVENTS,
@@ -491,7 +544,7 @@ function UserView({ username, serverId }: { username: string; serverId: string |
               }
             />
             <DetailSections>
-              <RequestsSection username={username} />
+              <RequestsSection username={username} since={null} />
             </DetailSections>
           </>
         ) : (
@@ -525,7 +578,7 @@ function UserView({ username, serverId }: { username: string; serverId: string |
         }
         meta={
           <DotSeparated className="font-mono text-xs text-faint">
-            <span>{plural(totals.plays, "play")}</span>
+            <span>{plural(totals.plays, "play")}{rangePhrase && ` in ${rangePhrase}`}</span>
             {totals.firstPlayedAt && <span>first played {formatDate(totals.firstPlayedAt)}</span>}
             {totals.lastPlayedAt && <span>last played {formatRelativeDate(totals.lastPlayedAt).toLowerCase()}</span>}
           </DotSeparated>
@@ -545,9 +598,9 @@ function UserView({ username, serverId }: { username: string; serverId: string |
       <div className="mb-6 flex flex-wrap items-center gap-2">
         {multiServer ? (
           <div role="group" aria-label="Server" className="inline-flex h-9 max-w-full items-center gap-1 overflow-x-auto rounded-lg border p-1">
-            <Segment active={serverId == null} href={mediaUserUrl(username) ?? ""}>All Servers</Segment>
+            <Segment active={serverId == null} href={mediaUserUrl(username, null, range) ?? ""}>All Servers</Segment>
             {profile.servers.map((server) => (
-              <Segment key={server.id} active={serverId === server.id} href={mediaUserUrl(username, server.id) ?? ""}>
+              <Segment key={server.id} active={serverId === server.id} href={mediaUserUrl(username, server.id, range) ?? ""}>
                 {server.name}
                 <span className="font-mono text-[11px] tabular-nums opacity-70">{server.plays.toLocaleString()}</span>
               </Segment>
@@ -560,6 +613,13 @@ function UserView({ username, serverId }: { username: string; serverId: string |
             </ColorChip>
           ))
         )}
+        <div role="group" aria-label="Time" className="inline-flex h-9 max-w-full items-center gap-1 overflow-x-auto rounded-lg border p-1">
+          {USER_RANGES.map((r) => (
+            <Segment key={r.key} active={range === r.key} href={mediaUserUrl(username, serverId, r.key) ?? ""}>
+              {r.label}
+            </Segment>
+          ))}
+        </div>
         {typeChips.map(({ type, plays }) => (
           <ColorChip key={type} className={MEDIA_TYPE_BADGE_COLORS[type]}>
             {MEDIA_TYPE_LABELS[type] ?? type}
@@ -592,7 +652,7 @@ function UserView({ username, serverId }: { username: string; serverId: string |
       </div>
 
       <DetailSections>
-        <ActivitySection monthly={profile.monthly} />
+        <ActivitySection activity={profile.activity} range={range} />
 
         {(profile.topShows.length > 0 || profile.topMovies.length > 0 || profile.topArtists.length > 0) && (
           <section>
@@ -650,9 +710,15 @@ function UserView({ username, serverId }: { username: string; serverId: string |
           </section>
         )}
 
-        <RecentHistorySection username={username} serverId={serverId} multiServer={multiServer && !serverId} />
+        <RecentHistorySection
+          username={username}
+          serverId={serverId}
+          since={profile.since}
+          rangePhrase={rangePhrase}
+          multiServer={multiServer && !serverId}
+        />
 
-        <RequestsSection username={username} />
+        <RequestsSection username={username} since={profile.since} />
       </DetailSections>
     </div>
   );
@@ -662,6 +728,8 @@ export default function UserPage() {
   const searchParams = useSearchParams();
   const username = searchParams.get(USER_NAME_PARAM) ?? "";
   const serverId = searchParams.get(USER_SERVER_PARAM) || null;
+  // An unknown range in a hand-edited link reads as all time.
+  const range = parseUserRange(searchParams.get(USER_RANGE_PARAM)) ?? "all";
   if (!username) {
     return (
       <div className="p-4 sm:p-6 lg:p-8">
@@ -670,5 +738,5 @@ export default function UserPage() {
     );
   }
   // Keyed by the user: another user's page starts from its own state.
-  return <UserView key={username} username={username} serverId={serverId} />;
+  return <UserView key={username} username={username} serverId={serverId} range={range} />;
 }

@@ -102,6 +102,19 @@ export function formatMonth(month: string, { withYear = false }: { withYear?: bo
   });
 }
 
+/**
+ * A calendar day given as `YYYY-MM-DD` (read in UTC, as the routes that group
+ * by day or week answer it): "Dec 3", or "Dec 3, 2026" with `withYear`.
+ */
+export function formatDayKey(day: string, { withYear = false }: { withYear?: boolean } = {}): string {
+  return new Date(`${day}T00:00:00.000Z`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: withYear ? "numeric" : undefined,
+    timeZone: "UTC",
+  });
+}
+
 export function formatDate(date: string | null, fallback: string = "-"): string {
   if (!date) return fallback;
   return new Date(date).toLocaleDateString("en-US", {

@@ -59,6 +59,12 @@ export const GET = withSession(async (session, request: NextRequest) => {
   if (exactUsers.length > MAX_EXACT_USERS) {
     return NextResponse.json({ error: `At most ${MAX_EXACT_USERS} user params` }, { status: 400 });
   }
+  // Only plays at or after this instant (ISO 8601): the user page's time filter.
+  const sinceParam = searchParams.get("since");
+  const since = sinceParam ? new Date(sinceParam) : null;
+  if (since && Number.isNaN(since.getTime())) {
+    return NextResponse.json({ error: "since must be an ISO 8601 date-time" }, { status: 400 });
+  }
   const deviceFilter = searchParams.get("deviceName");
   const platformFilter = searchParams.get("platform");
   const resolution = searchParams.get("resolution");
@@ -100,6 +106,11 @@ export const GET = withSession(async (session, request: NextRequest) => {
       conditions.push(`wh."serverUsername" IN (${placeholders})`);
       params.push(...vals);
     }
+  }
+
+  if (since) {
+    conditions.push(`wh."watchedAt" >= $${paramIdx++}`);
+    params.push(since);
   }
 
   if (deviceFilter) {
