@@ -6,6 +6,9 @@ import { RESOLUTION_DB_VALUES } from "@/lib/conditions/constants";
 import { appCache } from "@/lib/cache/memory-cache";
 import { jsonResponse } from "@/lib/api/json-response";
 import { clampSkip, parsePage } from "@/lib/api/pagination";
+import { INT_MAX, INT_MIN } from "@/lib/filters/build-where";
+import { formatEpisodeCode, formatMediaItemTitle } from "@/lib/media/display-title";
+import { resolveSeriesScopeItems } from "@/lib/media/play-history";
 
 /**
  * How deep a descending page may reach before the index walk below costs more
@@ -79,6 +82,60 @@ export const GET = withSession(async (session, request: NextRequest) => {
   const videoCodec = searchParams.get("videoCodec");
   const audioCodec = searchParams.get("audioCodec");
 
+  // One item's or one show's plays — a detail page's Watch History "View All".
+  // `mediaItemId` is one item (movie, track, episode); `seriesKey` (or the
+  // legacy `parentTitle`) a show, narrowed by `seasonNumber` / `episodeNumber`
+  // exactly as /api/media/series/watch-history scopes it.
+  const mediaItemId = searchParams.get("mediaItemId");
+  const seriesKey = searchParams.get("seriesKey");
+  const seriesTitle = searchParams.get("parentTitle");
+  const parseScopeInt = (raw: string | null): number | null | "invalid" => {
+    if (raw == null || raw === "") return null;
+    if (!/^-?\d+$/.test(raw)) return "invalid";
+    const n = Number(raw);
+    return n < INT_MIN || n > INT_MAX ? "invalid" : n;
+  };
+  const seasonNumber = parseScopeInt(searchParams.get("seasonNumber"));
+  const episodeNumber = parseScopeInt(searchParams.get("episodeNumber"));
+  if (seasonNumber === "invalid" || episodeNumber === "invalid") {
+    return NextResponse.json(
+      { error: "seasonNumber and episodeNumber must be integers" },
+      { status: 400 },
+    );
+  }
+
+  // Resolve the scope to its item ids first, as the detail pages' own play
+  // lists do (`resolveSeriesScopeItems`): the plays are then read through
+  // WatchHistory(mediaItemId) rather than by walking every play newest-first
+  // until enough of a rarely watched show's turn up. Read through the owner's
+  // servers, so an id that is not theirs scopes to nothing and names nothing.
+  // `scopeLabel` names the scope for the page's "Plays of …" chip.
+  let scopeItemIds: string[] | null = null;
+  let scopeLabel: string | null = null;
+  if (mediaItemId) {
+    const item = await prisma.mediaItem.findFirst({
+      where: { id: mediaItemId, library: { mediaServer: { userId: session.userId } } },
+      select: { id: true, title: true, type: true, parentTitle: true, seasonNumber: true, episodeNumber: true },
+    });
+    scopeItemIds = item ? [item.id] : [];
+    scopeLabel = item ? formatMediaItemTitle(item) : null;
+  } else if (seriesKey || seriesTitle) {
+    const scoped = await resolveSeriesScopeItems({
+      userId: session.userId,
+      seriesKey,
+      parentTitle: seriesKey ? null : seriesTitle,
+      seasonNumber,
+      episodeNumber,
+    });
+    scopeItemIds = scoped.map((i) => i.id);
+    const show = scoped.find((i) => i.parentTitle?.trim())?.parentTitle?.trim() ?? null;
+    if (show) {
+      if (episodeNumber != null) scopeLabel = `${show} ${formatEpisodeCode(seasonNumber, episodeNumber)}`;
+      else if (seasonNumber != null) scopeLabel = `${show} · ${seasonNumber === 0 ? "Specials" : `Season ${seasonNumber}`}`;
+      else scopeLabel = show;
+    }
+  }
+
   // Cast to "LibraryType" in SQL, so an unknown value would fail the query
   // (500) rather than simply match nothing.
   const typeValues = typeFilter?.split("|").filter(Boolean) ?? [];
@@ -101,6 +158,12 @@ export const GET = withSession(async (session, request: NextRequest) => {
   if (serverId) {
     conditions.push(`wh."mediaServerId" = $${paramIdx++}`);
     params.push(serverId);
+  }
+
+  if (scopeItemIds) {
+    // One array parameter, however many episodes the show has.
+    conditions.push(`wh."mediaItemId" = ANY($${paramIdx++}::text[])`);
+    params.push(scopeItemIds);
   }
 
   if (usernameFilter || exactUsers.length > 0) {
@@ -379,7 +442,10 @@ export const GET = withSession(async (session, request: NextRequest) => {
   // rows the walk costs more than the sort, so deep pages keep the plain query.
   const offset = clampSkip((page - 1) * limit);
   const reach = offset + limit + 1;
-  const playSortColumn = orderDir === "DESC" && reach <= SPLIT_MAX_REACH
+  // A scoped read is a handful of plays found through WatchHistory(mediaItemId):
+  // sorting them is cheap, and the split would steer the plan back onto the
+  // watchedAt walk.
+  const playSortColumn = !scopeItemIds && orderDir === "DESC" && reach <= SPLIT_MAX_REACH
     ? PLAY_SORT_OUTPUT[orderCol]
     : undefined;
   const pageSql = playSortColumn
@@ -535,5 +601,6 @@ export const GET = withSession(async (session, request: NextRequest) => {
     items,
     pagination: { page, limit, hasMore, totalCount },
     ...filterValues,
+    scopeLabel,
   });
 });

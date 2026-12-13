@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { LoadingButton } from "@/components/loading-button";
 import { PageHeader } from "@/components/page-header";
@@ -34,6 +34,7 @@ import {
   RefreshCw,
   Search,
   Square,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -122,6 +123,15 @@ interface WatchHistoryItem {
 }
 
 // ── Constants ────────────────────────────────────────────────────
+
+/**
+ * URL params that narrow the page to one item or one show (a detail page's
+ * Watch History **View All**, `historyPageUrl` in play-history.tsx). Passed
+ * through to `/api/media/history` as they are.
+ */
+const SCOPE_PARAMS = ["mediaItemId", "seriesKey", "parentTitle", "seasonNumber", "episodeNumber"] as const;
+/** The params that name an item or a show; season and episode only narrow one. */
+const SCOPE_ROOT_PARAMS = ["mediaItemId", "seriesKey", "parentTitle"] as const;
 
 const PAGE_SIZE = 100;
 
@@ -268,18 +278,43 @@ const COLUMN_GROUPS: Record<string, string> = {
 // ── Component ────────────────────────────────────────────────────
 
 export default function HistoryPage() {
-  const { servers } = useServers();
-  // A user's page links here with `?username=` (and `?serverId=`): the page
-  // opens filtered to that user's plays. Read once, as the filters' first
-  // values; the filters are the page's own from then on.
+  const router = useRouter();
   const searchParams = useSearchParams();
+  // The item/show scope from the URL, as a query string (stable by value).
+  // Season and episode narrow a show only: without an item or a show the API
+  // ignores them, so they alone are no scope.
+  const scopeQuery = useMemo(() => {
+    const scope = new URLSearchParams();
+    if (!SCOPE_ROOT_PARAMS.some((key) => searchParams.get(key))) return "";
+    for (const key of SCOPE_PARAMS) {
+      const value = searchParams.get(key);
+      if (value != null && value !== "") scope.set(key, value);
+    }
+    return scope.toString();
+  }, [searchParams]);
+  // What the scope names, from the server's answer ("Plays of …"). Dropped on
+  // a new scope, so the chip never names the previous one while it loads.
+  const [scopeLabel, setScopeLabel] = useState<string | null>(null);
+  const [labelScope, setLabelScope] = useState(scopeQuery);
+  if (labelScope !== scopeQuery) {
+    setLabelScope(scopeQuery);
+    setScopeLabel(null);
+  }
+  const { servers } = useServers();
+  // A user's page (and a detail page's View All) links here with
+  // `?username=` / `?serverId=`: the page opens filtered to them. Read once,
+  // as the filters' first values; the filters are the page's own from then on.
   const linkedUsername = searchParams.get(USER_NAME_PARAM);
   const linkedServerId = searchParams.get(USER_SERVER_PARAM);
-  // Once read, the params leave the address: kept there, a reload or a copied
-  // link would bring back a filter the user has since changed.
+  // Once read, those two leave the address (kept there, a reload or a copied
+  // link would bring back a filter the user has since changed). The item/show
+  // scope stays: the page keeps reading it from the address.
   useEffect(() => {
     if (linkedUsername == null && linkedServerId == null) return;
-    window.history.replaceState(window.history.state, "", window.location.pathname);
+    const url = new URL(window.location.href);
+    url.searchParams.delete(USER_NAME_PARAM);
+    url.searchParams.delete(USER_SERVER_PARAM);
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}`);
     // Read once, on arrival.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -639,6 +674,7 @@ export default function HistoryPage() {
     for (const name of selectedUsernames) params.append("user", name);
     if (selectedPlatforms.size > 0) params.set("platform", [...selectedPlatforms].join("|"));
     if (selectedResolutions.size > 0) params.set("resolution", [...selectedResolutions].join("|"));
+    for (const [key, value] of new URLSearchParams(scopeQuery)) params.set(key, value);
     const query = params.toString();
     const quiet = shownQueryRef.current === query;
     if (!quiet) setLoading(true);
@@ -653,16 +689,18 @@ export default function HistoryPage() {
       setPage(fetchPage);
       setUsernames(data.usernames ?? []);
       setPlatforms(data.platforms ?? []);
+      setScopeLabel(data.scopeLabel ?? null);
     } catch {
       // A failed re-read of the rows on screen leaves them there.
       if (token !== reqToken.current || quiet) return;
       shownQueryRef.current = null;
       setItems([]);
+      setScopeLabel(null);
       setTotalCount(0);
     } finally {
       if (token === reqToken.current) setLoading(false);
     }
-  }, [debouncedSearch, selectedServerId, selectedTypes, selectedUsernames, selectedPlatforms, selectedResolutions, sortBy, sortOrder]);
+  }, [debouncedSearch, selectedServerId, selectedTypes, selectedUsernames, selectedPlatforms, selectedResolutions, sortBy, sortOrder, scopeQuery]);
 
   // Reset to page 1 when filters change
   useEffect(() => {
@@ -1019,6 +1057,24 @@ export default function HistoryPage() {
 
           {/* Filters */}
           <div className="flex flex-wrap items-center gap-2 mb-4">
+            {/* One item's or show's plays, from a detail page's View All. */}
+            {scopeQuery && (
+              <ColorChip className="h-9 max-w-full gap-1.5 border-primary/25 bg-primary/10 pr-1 text-sm text-foreground">
+                <span className="text-muted-foreground">Plays of</span>
+                <span className="min-w-0 truncate font-medium" title={scopeLabel ?? undefined}>
+                  {scopeLabel ?? "Selected Item"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => router.replace("/library/history")}
+                  className="rounded p-1 text-muted-foreground transition-colors hover:bg-white/10 hover:text-foreground"
+                  aria-label="Show all plays"
+                  title="Show all plays"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </ColorChip>
+            )}
             {/* Search */}
             <div className="relative w-56">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />

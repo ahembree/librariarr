@@ -21,6 +21,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { ColorChip } from "@/components/color-chip";
+import { Button } from "@/components/ui/button";
 import { PaginationControls } from "@/components/pagination-controls";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { intentHandlers } from "@/lib/intent-prefetch";
@@ -863,6 +864,23 @@ function playHistoryUrl(
   return `/api/media/series/watch-history?${params}`;
 }
 
+/**
+ * The History page narrowed to this scope — the Watch History section's
+ * **View All**. `/api/media/history` reads the same params.
+ */
+export function historyPageUrl(scope: PlayScope): string {
+  const params = new URLSearchParams();
+  if (scope.mediaItemId) params.set("mediaItemId", scope.mediaItemId);
+  else {
+    if (scope.seriesKey) params.set("seriesKey", scope.seriesKey);
+    else if (scope.parentTitle) params.set("parentTitle", scope.parentTitle);
+    if (scope.seasonNumber != null) params.set("seasonNumber", String(scope.seasonNumber));
+    if (scope.episodeNumber != null) params.set("episodeNumber", String(scope.episodeNumber));
+  }
+  if (scope.serverId) params.set("serverId", scope.serverId);
+  return `/library/history?${params}`;
+}
+
 const viewerKey = (v: Viewer) => `${v.server.id}::${v.username}`;
 
 /**
@@ -1338,11 +1356,19 @@ export function PlayHistory({
     </div>
   );
 
+  const viewAll = !loading && !error && totalPlays > 0 && (
+    <Button asChild variant="outline" size="sm" className="h-7 px-2.5 text-xs">
+      <Link href={historyPageUrl(scope)}>View All</Link>
+    </Button>
+  );
+
   // A detail page's own section: headed like the page's other sections.
   if (sectionHeading || !card) {
     return (
       <section>
-        <SectionHeading title={heading} count={countText} />
+        <SectionHeading title={heading} count={countText}>
+          {viewAll && <span className="ml-auto">{viewAll}</span>}
+        </SectionHeading>
         {shell(body)}
       </section>
     );
@@ -1356,7 +1382,10 @@ export function PlayHistory({
         <History className="h-3.5 w-3.5" />
         {heading}
       </h3>
-      <span className="ml-auto">{count}</span>
+      <span className="ml-auto flex items-center gap-2">
+        {count}
+        {viewAll}
+      </span>
     </div>,
   );
 }

@@ -228,6 +228,30 @@ describe("GET /api/media/series/watch-history", () => {
     expect(data.items[0].mediaItem.title).toBe("Loyal to the King");
   });
 
+  it("scopes an episode given without a season to the episode with no season", async () => {
+    const unnumbered = await createTestMediaItem(libraryId, {
+      type: "SERIES",
+      title: "Unnumbered",
+      parentTitle: "Adventure Time",
+      seasonNumber: null,
+      episodeNumber: 5,
+    });
+    const s1e5 = await makeEpisode(1, 5, "Season One Five");
+    const s2e5 = await makeEpisode(2, 5, "Season Two Five");
+    await addWatch(unnumbered.id);
+    await addWatch(s1e5);
+    await addWatch(s2e5);
+
+    const data = await expectJson<HistoryResponse>(
+      await callRoute(GET, {
+        url: "/api/media/series/watch-history",
+        searchParams: { parentTitle: "Adventure Time", episodeNumber: "5" },
+      }),
+    );
+
+    expect(data.items.map((i) => i.mediaItem.title)).toEqual(["Unnumbered"]);
+  });
+
   it("treats season 0 (Specials) as a real season, not 'all seasons'", async () => {
     const special = await makeEpisode(0, 1, "Christmas Special");
     const s1e1 = await makeEpisode(1, 1, "Slumber Party Panic");
