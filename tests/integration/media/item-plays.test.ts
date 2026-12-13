@@ -279,4 +279,78 @@ describe("GET /api/media/[id]/plays", () => {
     expect(elsewhere.items).toEqual([]);
     expect(elsewhere.pagination.totalCount).toBe(0);
   });
+
+  describe("grouped by viewer", () => {
+    interface ViewersResponse {
+      viewers: Array<{ username: string; server: { id: string; name: string }; playCount: number; lastWatchedAt: string | null }>;
+      totalCount: number;
+    }
+
+    it("answers one entry per viewer and server with their play count and latest play, most recent first", async () => {
+      const { prisma, user, server, movie, other } = await fixture();
+      setMockSession({ isLoggedIn: true, userId: user.id });
+      const second = await createTestServer(user.id, { name: "Second" });
+      await prisma.watchHistory.createMany({
+        data: [
+          { mediaItemId: movie.id, mediaServerId: server.id, serverUsername: "alice", watchedAt: new Date("2025-01-01T00:00:00Z") },
+          { mediaItemId: movie.id, mediaServerId: server.id, serverUsername: "alice", watchedAt: new Date("2025-03-01T00:00:00Z"), watched: false },
+          { mediaItemId: movie.id, mediaServerId: server.id, serverUsername: "bob", watchedAt: new Date("2025-05-01T00:00:00Z") },
+          // The same name on another server is another viewer.
+          { mediaItemId: movie.id, mediaServerId: second.id, serverUsername: "alice", watchedAt: null },
+          // Another item's play is out of scope.
+          { mediaItemId: other.id, mediaServerId: server.id, serverUsername: "carol", watchedAt: new Date("2025-06-01T00:00:00Z") },
+        ],
+      });
+
+      const body = await expectJson<ViewersResponse>(await get(movie.id, "?view=users"), 200);
+      expect(body.totalCount).toBe(4);
+      expect(body.viewers.map((v) => [v.username, v.server.name, v.playCount, v.lastWatchedAt])).toEqual([
+        ["bob", server.name, 1, "2025-05-01T00:00:00.000Z"],
+        // A partial play is counted, as in the play list.
+        ["alice", server.name, 2, "2025-03-01T00:00:00.000Z"],
+        ["alice", "Second", 1, null],
+      ]);
+
+      const scoped = await expectJson<ViewersResponse>(await get(movie.id, `?view=users&serverId=${second.id}`), 200);
+      expect(scoped.viewers.map((v) => v.server.name)).toEqual(["Second"]);
+    });
+
+    it("answers no viewers for an item nobody played", async () => {
+      const { user, movie } = await fixture();
+      setMockSession({ isLoggedIn: true, userId: user.id });
+      const body = await expectJson<ViewersResponse>(await get(movie.id, "?view=users"), 200);
+      expect(body).toEqual({ viewers: [], totalCount: 0 });
+    });
+
+    it("pages one viewer's plays with username and serverId", async () => {
+      const { prisma, user, server, movie } = await fixture();
+      setMockSession({ isLoggedIn: true, userId: user.id });
+      const second = await createTestServer(user.id, { name: "Second" });
+      await prisma.watchHistory.createMany({
+        data: [
+          { mediaItemId: movie.id, mediaServerId: server.id, serverUsername: "alice", watchedAt: new Date("2025-01-01T00:00:00Z") },
+          { mediaItemId: movie.id, mediaServerId: server.id, serverUsername: "alice", watchedAt: new Date("2025-02-01T00:00:00Z") },
+          { mediaItemId: movie.id, mediaServerId: server.id, serverUsername: "Alice", watchedAt: new Date("2025-03-01T00:00:00Z") },
+          { mediaItemId: movie.id, mediaServerId: second.id, serverUsername: "alice", watchedAt: new Date("2025-04-01T00:00:00Z") },
+        ],
+      });
+
+      const body = await expectJson<PlaysResponse>(
+        await get(movie.id, `?username=alice&serverId=${server.id}&limit=1`),
+        200,
+      );
+      // An exact name on the one server: not "Alice", not the other server's alice.
+      expect(body.pagination.totalCount).toBe(2);
+      expect(body.items.map((i) => i.watchedAt)).toEqual(["2025-02-01T00:00:00.000Z"]);
+      expect(body.pagination.hasMore).toBe(true);
+    });
+
+    it("refuses an unknown view or an empty or over-long username", async () => {
+      const { user, movie } = await fixture();
+      setMockSession({ isLoggedIn: true, userId: user.id });
+      await expectJson(await get(movie.id, "?view=everything"), 400);
+      await expectJson(await get(movie.id, "?username="), 400);
+      await expectJson(await get(movie.id, `?username=${"a".repeat(257)}`), 400);
+    });
+  });
 });

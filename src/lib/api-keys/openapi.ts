@@ -288,7 +288,14 @@ export const API_OPERATIONS: readonly Operation[] = [
     scope: "media:read",
     tag: "Library",
     summary: "One item's plays",
-    query: [{ name: "page", description: "1-based page number.", schema: { type: "integer", minimum: 1 } }, { name: "limit", description: "At most 200.", schema: { type: "integer", minimum: 1, maximum: 200, default: 50 } }, { name: "serverId", description: "Limit to one media server." }],
+    description: "With `view=users`, the viewers instead: one entry per media-server account and server (`username`, `server`, `playCount`, `lastWatchedAt`, most recent first) and the plays' `totalCount`.",
+    query: [
+      { name: "page", description: "1-based page number.", schema: { type: "integer", minimum: 1 } },
+      { name: "limit", description: "At most 200.", schema: { type: "integer", minimum: 1, maximum: 200, default: 50 } },
+      { name: "serverId", description: "Limit to one media server." },
+      { name: "username", description: "Only this media-server account's plays (exact name); pair it with `serverId`.", schema: { type: "string", maxLength: 256 } },
+      { name: "view", description: "`users` for the viewers instead of the plays.", schema: { type: "string", enum: ["plays", "users"] } },
+    ],
   },
   {
     method: "get",

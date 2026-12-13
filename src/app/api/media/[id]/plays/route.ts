@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withSession } from "@/lib/auth/with-session";
 import { prisma } from "@/lib/db";
-import { fetchPlayHistory, parsePlayHistoryPaging } from "@/lib/media/play-history";
+import { fetchPlayHistory, fetchPlayHistoryViewers, parsePlayHistoryQuery } from "@/lib/media/play-history";
 
 /**
  * Per-play watch history for ONE media item — the movie/track equivalent of the
@@ -43,7 +43,15 @@ export const GET = withSession(async (
   }
 
   const { searchParams } = new URL(request.url);
-  const { page, limit, serverId } = parsePlayHistoryPaging(searchParams);
+  const { page, limit, serverId, username, view, error } = parsePlayHistoryQuery(searchParams);
+  if (error) return NextResponse.json({ error }, { status: 400 });
+
+  // `view=users`: who played it — one entry per viewer — instead of the plays.
+  if (view === "users") {
+    return NextResponse.json(
+      await fetchPlayHistoryViewers({ userId: session.userId, mediaItemIds: [item.id], serverId }),
+    );
+  }
 
   // Scoped to this one item deliberately, with no cross-server merge by
   // `dedupKey`. The same film on two servers is two rows the user can see and
@@ -54,6 +62,7 @@ export const GET = withSession(async (
       userId: session.userId,
       mediaItemIds: [item.id],
       serverId,
+      username,
       page,
       limit,
     }),

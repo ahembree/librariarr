@@ -533,4 +533,40 @@ describe("GET /api/media/series/watch-history", () => {
     expect(data.pagination.totalCount).toBe(2);
     expect(data.items.map((i) => i.serverUsername).sort()).toEqual(["alice", "dave"]);
   });
+
+  it("groups a season's plays by viewer, and pages one viewer's plays", async () => {
+    const s1e1 = await makeEpisode(1, 1, "Slumber Party Panic");
+    const s1e2 = await makeEpisode(1, 2, "Trouble in Lumpy Space");
+    const s2e1 = await makeEpisode(2, 1, "It Came from the Nightosphere");
+    await addWatch(s1e1, { serverUsername: "alice", watchedAt: new Date("2024-06-01T20:00:00Z") });
+    await addWatch(s1e2, { serverUsername: "alice", watchedAt: new Date("2024-06-02T20:00:00Z") });
+    await addWatch(s1e2, { serverUsername: "bob", watchedAt: new Date("2024-06-03T20:00:00Z") });
+    // Season 2 is out of a season-1 scope.
+    await addWatch(s2e1, { serverUsername: "carol", watchedAt: new Date("2024-06-04T20:00:00Z") });
+
+    const viewers = await expectJson<{ viewers: Array<{ username: string; playCount: number }>; totalCount: number }>(
+      await callRoute(GET, {
+        url: "/api/media/series/watch-history",
+        searchParams: { parentTitle: "Adventure Time", seasonNumber: "1", view: "users" },
+      }),
+    );
+    expect(viewers.totalCount).toBe(3);
+    expect(viewers.viewers.map((v) => [v.username, v.playCount])).toEqual([["bob", 1], ["alice", 2]]);
+
+    const plays = await expectJson<HistoryResponse>(
+      await callRoute(GET, {
+        url: "/api/media/series/watch-history",
+        searchParams: { parentTitle: "Adventure Time", seasonNumber: "1", username: "alice", serverId },
+      }),
+    );
+    expect(plays.items.map((i) => i.mediaItem.title)).toEqual(["Trouble in Lumpy Space", "Slumber Party Panic"]);
+
+    await expectJson(
+      await callRoute(GET, {
+        url: "/api/media/series/watch-history",
+        searchParams: { parentTitle: "Adventure Time", view: "nope" },
+      }),
+      400,
+    );
+  });
 });

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withSession } from "@/lib/auth/with-session";
 import { prisma } from "@/lib/db";
-import { fetchPlayHistory, parsePlayHistoryPaging } from "@/lib/media/play-history";
+import { fetchPlayHistory, fetchPlayHistoryViewers, parsePlayHistoryQuery } from "@/lib/media/play-history";
 import { INT_MAX, INT_MIN } from "@/lib/filters/build-where";
 
 /**
@@ -35,7 +35,13 @@ export const GET = withSession(async (session, request: NextRequest) => {
     return NextResponse.json({ error: "seriesKey or parentTitle is required" }, { status: 400 });
   }
 
-  const { page, limit, serverId } = parsePlayHistoryPaging(searchParams);
+  const { page, limit, serverId, username, view, error } = parsePlayHistoryQuery(searchParams);
+  if (error) return NextResponse.json({ error }, { status: 400 });
+  // `view=users`: who watched — one entry per viewer — instead of the plays.
+  const answer = (mediaItemIds: string[]) =>
+    view === "users"
+      ? fetchPlayHistoryViewers({ userId: session.userId, mediaItemIds, serverId })
+      : fetchPlayHistory({ userId: session.userId, mediaItemIds, serverId, username, page, limit });
 
   // A season/episode number of 0 is real (Specials, and some servers number a
   // pilot as episode 0), so parse explicitly rather than leaning on falsiness.
@@ -54,9 +60,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
   // query with "integer out of range" — a 500 instead of an empty page.
   const outOfRange = (n: number | null) => n != null && (n < INT_MIN || n > INT_MAX);
   if (outOfRange(seasonNumber) || outOfRange(episodeNumber)) {
-    return NextResponse.json(
-      await fetchPlayHistory({ userId: session.userId, mediaItemIds: [], serverId, page, limit }),
-    );
+    return NextResponse.json(await answer([]));
   }
 
   // Resolve the episodes in scope FIRST, keyed by series identity (`seriesKey`
@@ -93,13 +97,5 @@ export const GET = withSession(async (session, request: NextRequest) => {
       AND (${episodeNumber}::int IS NULL OR mi."episodeNumber" = ${episodeNumber}::int)
   `;
 
-  return NextResponse.json(
-    await fetchPlayHistory({
-      userId: session.userId,
-      mediaItemIds: scopedItems.map((i) => i.id),
-      serverId,
-      page,
-      limit,
-    }),
-  );
+  return NextResponse.json(await answer(scopedItems.map((i) => i.id)));
 });

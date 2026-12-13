@@ -38,6 +38,7 @@ function sharedReaders(): Record<string, Set<string>> {
     wantsListIndex: new Set(["index"]),
     parsePage: new Set(["page"]),
     parsePlayHistoryPaging: new Set(["page", "limit", "serverId"]),
+    parsePlayHistoryQuery: new Set(["page", "limit", "serverId", "username", "view"]),
     applyCommonFilters: filters,
   };
 }
