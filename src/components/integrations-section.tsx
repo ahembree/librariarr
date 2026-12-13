@@ -5,6 +5,7 @@ import { Plug } from "lucide-react";
 import { ArrInstanceCard, type ArrInfoResponse, type ArrMatch } from "@/components/arr-link-button";
 import { SeerrInstanceCard, type SeerrInfoResponse, type SeerrMatch } from "@/components/seerr-section";
 import { cn } from "@/lib/utils";
+import { SectionHeading } from "@/components/media-detail-parts";
 import { arrInfoUrl, detailPrefetch, seerrInfoUrl } from "@/lib/media/detail-prefetch";
 
 interface IntegrationsSectionProps {
@@ -53,17 +54,17 @@ export function IntegrationsSection({ itemId, mediaType, hideQualityProfile, com
 
   return (
     <section>
-      <div className="mb-3 flex items-baseline gap-2">
-        {compact ? (
+      {compact ? (
+        <div className="mb-3 flex items-baseline gap-2">
           <h3 className="eyebrow flex items-center gap-1.5">
             <Plug className="h-3.5 w-3.5" />
             Integrations
           </h3>
-        ) : (
-          <h2 className="text-xl font-bold font-display">Integrations</h2>
-        )}
-        {!loading && <span className="font-mono text-xs tabular-nums text-muted-foreground">{totalCount}</span>}
-      </div>
+          {!loading && <span className="font-mono text-xs tabular-nums text-muted-foreground">{totalCount}</span>}
+        </div>
+      ) : (
+        <SectionHeading title="Integrations" count={!loading && totalCount} />
+      )}
       {/* Once loaded, the cards fade in one after another (opacity only: a card
           lifts on hover through its own `translate`). */}
       <div className={cn("grid gap-3", compact ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3", !loading && "stagger-fade")}>

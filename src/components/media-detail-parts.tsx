@@ -80,3 +80,48 @@ export function GenreChips({ genres }: { genres: readonly string[] }) {
     </>
   );
 }
+
+/**
+ * A detail page's section heading — the page's `<h2>` style, with an optional
+ * count beside it and any controls after (a view toggle, carousel arrows).
+ * Every detail page heads its sections with it, so a movie, a show, a season,
+ * an artist and an album read alike.
+ */
+export function SectionHeading({
+  title,
+  count,
+  children,
+}: {
+  title: React.ReactNode;
+  count?: React.ReactNode;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-2">
+      <h2 className="text-xl font-bold font-display">{title}</h2>
+      {count != null && count !== false && (
+        <span className="font-mono text-xs tabular-nums text-muted-foreground">{count}</span>
+      )}
+      {children}
+    </div>
+  );
+}
+
+/** A detail page's summary under an "Overview" heading, at a readable line length. */
+export function OverviewSection({ text }: { text: string }) {
+  return (
+    <section>
+      <SectionHeading title="Overview" />
+      <p className="max-w-3xl text-[15px] leading-7 text-foreground/80">{text}</p>
+    </section>
+  );
+}
+
+/**
+ * The column of sections under a group page's hero (show, season, artist,
+ * album): the same spacing as an item page's main column, the sections fading
+ * up one after another.
+ */
+export function DetailSections({ children }: { children: React.ReactNode }) {
+  return <div className="mt-8 space-y-10 stagger-children">{children}</div>;
+}

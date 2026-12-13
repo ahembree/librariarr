@@ -8,12 +8,11 @@ import { QualityChip } from "@/components/quality-chips";
 import { QualityBar } from "@/components/media-card";
 import { qualityChips, qualitySegments } from "@/lib/media/quality-chips";
 import { MediaDetailHero } from "@/components/media-detail-hero";
-import { DetailPageStates, genreChips } from "@/components/media-detail-parts";
+import { DetailPageStates, DetailSections, OverviewSection, SectionHeading, genreChips } from "@/components/media-detail-parts";
 import { FadeImage } from "@/components/fade-image";
 import { ColorChip } from "@/components/color-chip";
 import { MediaHoverPopover, hoverDataFromAlbum } from "@/components/media-hover-popover";
 import { HoverCard, HoverCardTrigger, HoverCardContent } from "@/components/ui/hover-card";
-import { Separator } from "@/components/ui/separator";
 import { formatFileSize } from "@/lib/format";
 import { useMediaDetailRecord } from "@/hooks/use-media-detail-record";
 import { useDetailChildren } from "@/hooks/use-detail-children";
@@ -118,76 +117,70 @@ export default function ArtistDetailPage() {
       posterAspectRatio="1/1"
       playServers={playServers}
     >
-      <MediaStatTiles
-        className="mt-8"
-        plays={totalPlays}
-        lastPlayedAt={lastPlayed}
-        fileSize={totalSize}
-        duration={totalDuration}
-        aggregate
-      />
+      <DetailSections>
+        <MediaStatTiles
+          plays={totalPlays}
+          lastPlayedAt={lastPlayed}
+          fileSize={totalSize}
+          duration={totalDuration}
+          aggregate
+        />
 
-      {item.summary && (
-        <div className="mt-6">
-          <p className="text-sm text-muted-foreground leading-relaxed">{item.summary}</p>
-        </div>
-      )}
+        {item.summary && <OverviewSection text={item.summary} />}
 
-      {albums.length > 0 && (
-        <section className="mt-6">
-          <h2 className="eyebrow mb-3">
-            Albums
-          </h2>
-          <div className="flex flex-wrap gap-3">
-            {albums.map((a) => (
-              <HoverCard key={a.mediaItemId} openDelay={400} closeDelay={150}>
-                <HoverCardTrigger asChild>
-                  <Link
-                    href={`/library/music/album/${a.mediaItemId}`}
-                    className="group w-[110px] sm:w-[130px] lg:w-[150px] rounded-lg transition-transform duration-200 hover:scale-[1.03]"
-                  >
-                    <div
-                      className="relative overflow-hidden rounded-t-lg bg-muted"
-                      style={{ aspectRatio: "1/1" }}
+        {albums.length > 0 && (
+          <section>
+            <SectionHeading title="Albums" count={albums.length} />
+            <div className="flex flex-wrap gap-3">
+              {albums.map((a) => (
+                <HoverCard key={a.mediaItemId} openDelay={400} closeDelay={150}>
+                  <HoverCardTrigger asChild>
+                    <Link
+                      href={`/library/music/album/${a.mediaItemId}`}
+                      className="group w-[110px] sm:w-[130px] lg:w-[150px] rounded-lg transition-[translate,scale] duration-200 ease-out hover:scale-[1.03] motion-safe:hover:-translate-y-1"
                     >
-                      <FadeImage
-                        src={`/api/media/${a.mediaItemId}/image?type=season`}
-                        alt={a.albumTitle}
-                        loading="lazy"
-                        className="absolute inset-0 h-full w-full object-cover group-hover:opacity-80"
-                        onError={(e) => {
-                          (e.target as HTMLImageElement).style.display = "none";
-                        }}
-                      />
-                    </div>
-                    {Object.keys(a.audioCodecCounts).length > 0 && (
-                      <QualityBar
-                        segments={qualitySegments(qualityChips({ audioCodecCounts: a.audioCodecCounts }, "music"), getHex)}
-                        className="px-1 py-0.5 bg-transparent"
-                      />
-                    )}
-                    <p className="mt-1 truncate text-xs font-medium text-foreground">
-                      {a.albumTitle}
-                    </p>
-                    <p className="truncate text-[11px] text-muted-foreground">
-                      {a.trackCount} track{a.trackCount !== 1 ? "s" : ""}
-                    </p>
-                  </Link>
-                </HoverCardTrigger>
-                <HoverCardContent side="right" align="start" sideOffset={8} className="w-72 p-0 duration-200">
-                  <MediaHoverPopover
-                    imageUrl={`/api/media/${a.mediaItemId}/image?type=season`}
-                    imageAspect="square"
-                    data={hoverDataFromAlbum(a)}
-                  />
-                </HoverCardContent>
-              </HoverCard>
-            ))}
-          </div>
-        </section>
-      )}
+                      <div
+                        className="relative overflow-hidden rounded-t-lg bg-muted"
+                        style={{ aspectRatio: "1/1" }}
+                      >
+                        <FadeImage
+                          src={`/api/media/${a.mediaItemId}/image?type=season`}
+                          alt={a.albumTitle}
+                          loading="lazy"
+                          className="absolute inset-0 h-full w-full object-cover group-hover:opacity-80"
+                          onError={(e) => {
+                            (e.target as HTMLImageElement).style.display = "none";
+                          }}
+                        />
+                      </div>
+                      {Object.keys(a.audioCodecCounts).length > 0 && (
+                        <QualityBar
+                          segments={qualitySegments(qualityChips({ audioCodecCounts: a.audioCodecCounts }, "music"), getHex)}
+                          className="px-1 py-0.5 bg-transparent"
+                        />
+                      )}
+                      <p className="mt-1 truncate text-xs font-medium text-foreground px-0.5">
+                        {a.albumTitle}
+                      </p>
+                      <p className="truncate text-[11px] text-muted-foreground px-0.5">
+                        {a.trackCount} track{a.trackCount !== 1 ? "s" : ""}
+                      </p>
+                    </Link>
+                  </HoverCardTrigger>
+                  <HoverCardContent side="right" align="start" sideOffset={8} className="w-72 p-0 duration-200">
+                    <MediaHoverPopover
+                      imageUrl={`/api/media/${a.mediaItemId}/image?type=season`}
+                      imageAspect="square"
+                      data={hoverDataFromAlbum(a)}
+                    />
+                  </HoverCardContent>
+                </HoverCard>
+              ))}
+            </div>
+          </section>
+        )}
 
-      <Separator className="mt-6" />
+      </DetailSections>
     </MediaDetailHero>
   );
 }

@@ -10,11 +10,10 @@ import { qualityChips, qualitySegments } from "@/lib/media/quality-chips";
 import { normalizeResolutionLabel } from "@/lib/resolution";
 import { cn } from "@/lib/utils";
 import { MediaDetailHero } from "@/components/media-detail-hero";
-import { DetailPageStates, genreChips } from "@/components/media-detail-parts";
+import { DetailPageStates, DetailSections, SectionHeading, genreChips } from "@/components/media-detail-parts";
 import { MediaTable } from "@/components/media-table";
 import { MediaCard } from "@/components/media-card";
 import { ColorChip } from "@/components/color-chip";
-import { Separator } from "@/components/ui/separator";
 import { LayoutGrid, TableProperties, List, Clock, HardDrive } from "lucide-react";
 import { formatFileSize, formatDuration } from "@/lib/format";
 import { formatEpisodeCode } from "@/lib/media/display-title";
@@ -159,114 +158,111 @@ export default function SeasonDetailPage() {
       useParentArt
       playServers={playServers}
     >
-      <MediaStatTiles
-        className="mt-8"
-        plays={totalPlays}
-        lastPlayedAt={lastPlayed}
-        fileSize={totalSize}
-        duration={totalDuration}
-        aggregate
-      />
-
-      <div className="mt-6">
-        <IntegrationsSection itemId={item.id} mediaType="SERIES" hideQualityProfile />
-      </div>
-
-      {episodes.length > 0 && (
-        <section className="mt-6">
-          <div className="mb-3 flex flex-wrap items-center gap-2 sm:gap-3">
-            <h2 className="eyebrow">
-              Episodes
-            </h2>
-            <div className="flex items-center gap-1 rounded-lg border p-1 h-9">
-              <button
-                onClick={() => handleViewModeChange("cards")}
-                className={cn(
-                  "rounded-md p-1.5 transition-colors",
-                  viewMode === "cards"
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                )}
-                title="Card view"
-                aria-label="Card view"
-              >
-                <LayoutGrid className="h-4 w-4" />
-              </button>
-              <button
-                onClick={() => handleViewModeChange("table")}
-                className={cn(
-                  "rounded-md p-1.5 transition-colors",
-                  viewMode === "table"
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                )}
-                title="Table view"
-                aria-label="Table view"
-              >
-                <TableProperties className="h-4 w-4" />
-              </button>
-            </div>
-            {viewMode === "cards" && (
-              <>
-                <CardSizeControl size={size} onChange={setSize} />
-                <CardDisplayControl prefs={prefs} config={SEASON_EPISODE_TOGGLES} onToggle={setVisible} />
-              </>
-            )}
-          </div>
-
-          {viewMode === "table" ? (
-            <MediaTable
-              items={sortedEpisodes}
-              onItemClick={openEpisode}
-              sortBy={sortBy}
-              sortOrder={sortOrder}
-              onSort={handleSort}
-              mediaType="SERIES"
-              hideParentTitle
-              renderHoverContent={episodeTableHover}
-            />
-          ) : (
-            <div style={landscapeGridStyle}>
-              {sortedEpisodes.map((ep) => (
-                <MediaCard
-                  key={ep.id}
-                  imageUrl={`/api/media/${ep.id}/image`}
-                  title={ep.episodeNumber != null
-                    ? `${formatEpisodeCode(null, ep.episodeNumber)} — ${ep.title}`
-                    : ep.title}
-                  aspectRatio="landscape"
-                  fallbackIcon="series"
-                  href={`/library/series/episode/${ep.id}`}
-                  prefetchMediaId={ep.id}
-                  hoverContent={<MediaHoverPopover summaryUrl={hoverSummaryUrl(ep.id)} data={hoverDataFromListItem(ep)} />}
-                  metadata={
-                    <MetadataLine stacked>
-                      {show("metadata", "episodeLabel") && ep.seasonNumber != null && ep.episodeNumber != null && (
-                        <MetadataItem icon={<List />}>{formatEpisodeCode(ep.seasonNumber, ep.episodeNumber)}</MetadataItem>
-                      )}
-                      {show("metadata", "duration") && formatDuration(ep.duration) && <MetadataItem icon={<Clock />}>{formatDuration(ep.duration)}</MetadataItem>}
-                      {show("metadata", "fileSize") && formatFileSize(ep.fileSize) && <MetadataItem icon={<HardDrive />}>{formatFileSize(ep.fileSize)}</MetadataItem>}
-                    </MetadataLine>
-                  }
-                  qualityBar={qualitySegments(qualityChips(ep, "video"), getHex, (toggle) => show("badges", toggle))}
-                />
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-
-      {item.parentTitle && (
-        <PlayHistory
-          seriesKey={item.seriesKey}
-          parentTitle={item.parentTitle}
-          seasonNumber={seasonNumber}
-          heading={`${seasonLabel} Watch History`}
-          refreshKey={syncTick}
+      <DetailSections>
+        <MediaStatTiles
+          plays={totalPlays}
+          lastPlayedAt={lastPlayed}
+          fileSize={totalSize}
+          duration={totalDuration}
+          aggregate
         />
-      )}
 
-      <Separator className="mt-6" />
+        <IntegrationsSection itemId={item.id} mediaType="SERIES" hideQualityProfile />
+
+        {episodes.length > 0 && (
+          <section>
+            <SectionHeading title="Episodes" count={episodes.length}>
+              <div className="ml-1 flex flex-wrap items-center gap-2 sm:gap-3">
+                <div className="flex items-center gap-1 rounded-lg border p-1 h-9">
+                  <button
+                    onClick={() => handleViewModeChange("cards")}
+                    className={cn(
+                      "rounded-md p-1.5 transition-colors",
+                      viewMode === "cards"
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                    )}
+                    title="Card view"
+                    aria-label="Card view"
+                  >
+                    <LayoutGrid className="h-4 w-4" />
+                  </button>
+                  <button
+                    onClick={() => handleViewModeChange("table")}
+                    className={cn(
+                      "rounded-md p-1.5 transition-colors",
+                      viewMode === "table"
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                    )}
+                    title="Table view"
+                    aria-label="Table view"
+                  >
+                    <TableProperties className="h-4 w-4" />
+                  </button>
+                </div>
+                {viewMode === "cards" && (
+                  <>
+                    <CardSizeControl size={size} onChange={setSize} />
+                    <CardDisplayControl prefs={prefs} config={SEASON_EPISODE_TOGGLES} onToggle={setVisible} />
+                  </>
+                )}
+              </div>
+            </SectionHeading>
+
+            {viewMode === "table" ? (
+              <MediaTable
+                items={sortedEpisodes}
+                onItemClick={openEpisode}
+                sortBy={sortBy}
+                sortOrder={sortOrder}
+                onSort={handleSort}
+                mediaType="SERIES"
+                hideParentTitle
+                renderHoverContent={episodeTableHover}
+              />
+            ) : (
+              <div style={landscapeGridStyle}>
+                {sortedEpisodes.map((ep) => (
+                  <MediaCard
+                    key={ep.id}
+                    imageUrl={`/api/media/${ep.id}/image`}
+                    title={ep.episodeNumber != null
+                      ? `${formatEpisodeCode(null, ep.episodeNumber)} — ${ep.title}`
+                      : ep.title}
+                    aspectRatio="landscape"
+                    fallbackIcon="series"
+                    href={`/library/series/episode/${ep.id}`}
+                    prefetchMediaId={ep.id}
+                    hoverContent={<MediaHoverPopover summaryUrl={hoverSummaryUrl(ep.id)} data={hoverDataFromListItem(ep)} />}
+                    metadata={
+                      <MetadataLine stacked>
+                        {show("metadata", "episodeLabel") && ep.seasonNumber != null && ep.episodeNumber != null && (
+                          <MetadataItem icon={<List />}>{formatEpisodeCode(ep.seasonNumber, ep.episodeNumber)}</MetadataItem>
+                        )}
+                        {show("metadata", "duration") && formatDuration(ep.duration) && <MetadataItem icon={<Clock />}>{formatDuration(ep.duration)}</MetadataItem>}
+                        {show("metadata", "fileSize") && formatFileSize(ep.fileSize) && <MetadataItem icon={<HardDrive />}>{formatFileSize(ep.fileSize)}</MetadataItem>}
+                      </MetadataLine>
+                    }
+                    qualityBar={qualitySegments(qualityChips(ep, "video"), getHex, (toggle) => show("badges", toggle))}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {item.parentTitle && (
+          <PlayHistory
+            seriesKey={item.seriesKey}
+            parentTitle={item.parentTitle}
+            seasonNumber={seasonNumber}
+            heading={`${seasonLabel} Watch History`}
+            refreshKey={syncTick}
+          />
+        )}
+
+      </DetailSections>
     </MediaDetailHero>
   );
 }

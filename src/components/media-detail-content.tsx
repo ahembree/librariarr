@@ -33,6 +33,7 @@ import { formatFileSize, formatDuration, formatDate, formatDateOnly } from "@/li
 import { SERVER_TYPE_STYLES, DEFAULT_SERVER_STYLE } from "@/lib/server-styles";
 import { FadeImage } from "@/components/fade-image";
 import { MediaStatTiles } from "@/components/media-stat-tiles";
+import { OverviewSection, SectionHeading } from "@/components/media-detail-parts";
 import type { MediaItemWithRelations } from "@/lib/types";
 import { detailPrefetch, mediaRecordUrl } from "@/lib/media/detail-prefetch";
 import { UserAvatar, mediaServerAvatarUrl } from "@/components/user-avatar";
@@ -371,6 +372,22 @@ export function MediaDetailContent({ item, children, hideVideo, compact, matched
     };
   }, [castApi]);
 
+  // The cast row's arrows, by its heading. Always mounted so they can fade:
+  // hidden (and both disabled, so out of the tab order) when it all fits. They
+  // render inside the carousel, whose context they read.
+  const castArrows = (
+    <div
+      className={cn(
+        "ml-auto flex items-center gap-1.5 transition-opacity duration-200",
+        castScroll.prev || castScroll.next ? "opacity-100" : "pointer-events-none opacity-0",
+      )}
+      aria-hidden={!(castScroll.prev || castScroll.next)}
+    >
+      <CarouselPrevious className="static size-8 translate-y-0 rounded-lg" />
+      <CarouselNext className="static size-8 translate-y-0 rounded-lg" />
+    </div>
+  );
+
   // A boolean, not the node itself: a fresh element every render would re-run
   // the effect (and refetch) on every parent render.
   const hasHistorySection = Boolean(historySection);
@@ -421,10 +438,7 @@ export function MediaDetailContent({ item, children, hideVideo, compact, matched
             compact ? (
               <p className="text-sm text-muted-foreground leading-relaxed">{merged.summary}</p>
             ) : (
-              <section>
-                <h2 className="mb-3 text-xl font-bold font-display">Overview</h2>
-                <p className="max-w-3xl text-[15px] leading-7 text-foreground/80">{merged.summary}</p>
-              </section>
+              <OverviewSection text={merged.summary} />
             )
           )}
 
@@ -455,29 +469,20 @@ export function MediaDetailContent({ item, children, hideVideo, compact, matched
               {/* The arrows sit by the heading, always visible: the row runs
                   past its column's edge, and they say there is more. */}
               <Carousel opts={{ align: "start", dragFree: true }} setApi={setCastApi} className="w-full">
-                <div className="mb-3 flex items-center gap-2">
-                  {compact ? (
+                {compact ? (
+                  <div className="mb-3 flex items-center gap-2">
                     <h3 className="eyebrow flex items-center gap-1.5">
                       <Users className="h-3.5 w-3.5" />
                       Cast
                     </h3>
-                  ) : (
-                    <h2 className="text-xl font-bold font-display">Cast</h2>
-                  )}
-                  <span className="font-mono text-xs text-muted-foreground tabular-nums">{castRoles.length}</span>
-                  {/* Always mounted so they can fade: hidden (and both
-                      disabled, so out of the tab order) when it all fits. */}
-                  <div
-                    className={cn(
-                      "ml-auto flex items-center gap-1.5 transition-opacity duration-200",
-                      castScroll.prev || castScroll.next ? "opacity-100" : "pointer-events-none opacity-0",
-                    )}
-                    aria-hidden={!(castScroll.prev || castScroll.next)}
-                  >
-                    <CarouselPrevious className="static size-8 translate-y-0 rounded-lg" />
-                    <CarouselNext className="static size-8 translate-y-0 rounded-lg" />
+                    <span className="font-mono text-xs text-muted-foreground tabular-nums">{castRoles.length}</span>
+                    {castArrows}
                   </div>
-                </div>
+                ) : (
+                  <SectionHeading title="Cast" count={castRoles.length}>
+                    {castArrows}
+                  </SectionHeading>
+                )}
                 {/* A fade at the right edge: the row scrolls, and a card
                     cut by the edge reads as more to come. */}
                 <div className="edge-fade-x" data-fade={castScroll.next ? "on" : "off"}>
