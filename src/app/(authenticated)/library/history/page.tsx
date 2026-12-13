@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { LoadingButton } from "@/components/loading-button";
@@ -56,6 +57,7 @@ import { dynamicRangeChipLabel, qualityChips, resolutionChipLabel } from "@/lib/
 import { MEDIA_TYPE_BADGE_COLORS, MEDIA_TYPE_LABELS } from "@/lib/theme/media-type-colors";
 import { EmptyState } from "@/components/empty-state";
 import { UserAvatar, mediaServerAvatarUrl } from "@/components/user-avatar";
+import { USER_NAME_PARAM, USER_SERVER_PARAM, mediaUserUrl } from "@/lib/media/user-url";
 
 // ── Types ────────────────────────────────────────────────────────
 
@@ -225,6 +227,21 @@ function getItemTitle(item: WatchHistoryItem): string {
 
 const historyRowKey = (item: WatchHistoryItem) => item.id;
 
+/** The User column's name, linking to the user's page (the row's own click opens the item). */
+function UserNameLink({ username }: { username: string }) {
+  const href = mediaUserUrl(username);
+  if (!href) return <span className="truncate">{username}</span>;
+  return (
+    <Link
+      href={href}
+      onClick={(e) => e.stopPropagation()}
+      className="truncate rounded-sm hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {username}
+    </Link>
+  );
+}
+
 /** The play's item, with the server the play happened on as its only server. */
 function historyHover(item: WatchHistoryItem) {
   return (
@@ -284,6 +301,23 @@ export default function HistoryPage() {
     setScopeLabel(null);
   }
   const { servers } = useServers();
+  // A user's page (and a detail page's View All) links here with
+  // `?username=` / `?serverId=`: the page opens filtered to them. Read once,
+  // as the filters' first values; the filters are the page's own from then on.
+  const linkedUsername = searchParams.get(USER_NAME_PARAM);
+  const linkedServerId = searchParams.get(USER_SERVER_PARAM);
+  // Once read, those two leave the address (kept there, a reload or a copied
+  // link would bring back a filter the user has since changed). The item/show
+  // scope stays: the page keeps reading it from the address.
+  useEffect(() => {
+    if (linkedUsername == null && linkedServerId == null) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete(USER_NAME_PARAM);
+    url.searchParams.delete(USER_SERVER_PARAM);
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}`);
+    // Read once, on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const detailPanel = useMediaDetailPanel();
 
   // Data
@@ -333,9 +367,9 @@ export default function HistoryPage() {
   const [search, setSearch] = useState("");
   // Debounced search value drives fetching so each keystroke doesn't fire a request.
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [selectedServerId, setSelectedServerId] = useState<string>(() => searchParams.get("serverId") || "all");
+  const [selectedServerId, setSelectedServerId] = useState<string>(() => linkedServerId || "all");
   const [selectedTypes, typeSelection] = useSetState<string>();
-  const [selectedUsernames, usernameSelection] = useSetState<string>();
+  const [selectedUsernames, usernameSelection] = useSetState<string>(() => (linkedUsername ? [linkedUsername] : []));
   const [selectedPlatforms, platformSelection] = useSetState<string>();
   const [selectedResolutions] = useSetState<string>();
 
@@ -381,7 +415,7 @@ export default function HistoryPage() {
       accessor: (item) => (
         <span className="flex min-w-0 items-center gap-1.5">
           <UserAvatar name={item.serverUsername} src={mediaServerAvatarUrl(item.serverUsername, item.server.id)} size="sm" />
-          <span className="truncate">{item.serverUsername}</span>
+          <UserNameLink username={item.serverUsername} />
         </span>
       ),
       sortValue: (item) => item.serverUsername,
@@ -635,7 +669,9 @@ export default function HistoryPage() {
     if (debouncedSearch) params.set("search", debouncedSearch);
     if (selectedServerId !== "all") params.set("serverId", selectedServerId);
     if (selectedTypes.size > 0) params.set("type", [...selectedTypes].join("|"));
-    if (selectedUsernames.size > 0) params.set("username", [...selectedUsernames].join("|"));
+    // One exact `user` param per name: a name may itself hold the "|" that
+    // `username` splits on.
+    for (const name of selectedUsernames) params.append("user", name);
     if (selectedPlatforms.size > 0) params.set("platform", [...selectedPlatforms].join("|"));
     if (selectedResolutions.size > 0) params.set("resolution", [...selectedResolutions].join("|"));
     for (const [key, value] of new URLSearchParams(scopeQuery)) params.set(key, value);

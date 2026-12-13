@@ -65,7 +65,7 @@ Real-browser tests in `e2e/*.spec.ts` (Playwright, separate from Vitest). Run wi
 
 **Stack:** Next.js 16 (App Router) · React 19 · TypeScript · PostgreSQL 18 · Prisma 7 · Tailwind CSS v4 · shadcn/ui · Docker
 
-- `src/app/(authenticated)/` — protected pages (`layout.tsx` validates the session and redirects): Dashboard (`/`), Settings (`/settings`), Library (`/library/movies`, `/library/series` with `/seasons` and `/episodes`, `/library/music`, `/library/history`, `/library/person/[id]`), Query, Lifecycle (`/lifecycle/rules`, `/lifecycle/matches`, `/lifecycle/pending`, `/lifecycle/exceptions`), Tools (`/tools/streams`, `/tools/preroll`, `/tools/trash`, `/tools/ai`), System Logs (`/system/logs`).
+- `src/app/(authenticated)/` — protected pages (`layout.tsx` validates the session and redirects): Dashboard (`/`), Settings (`/settings`), Library (`/library/movies`, `/library/series` with `/seasons` and `/episodes`, `/library/music`, `/library/history`, `/library/person/[id]`, `/library/user?username=`), Query, Lifecycle (`/lifecycle/rules`, `/lifecycle/matches`, `/lifecycle/pending`, `/lifecycle/exceptions`), Tools (`/tools/streams`, `/tools/preroll`, `/tools/trash`, `/tools/ai`), System Logs (`/system/logs`).
 - `src/app/login/`, `src/app/onboarding/` — public. After sign-in the login page goes to `/` or `/onboarding` by the response's `hasServers` (`userHasServers`, `src/lib/api/has-servers.ts`, returned by `POST /api/auth/local/login` and both `plex/token` branches).
 - `src/app/api/` — API routes; all require a session except the auth endpoints. `src/app/api/v1/` is the public API (API key only).
 - `src/lib/` — server and shared logic; `src/components/` — UI (`src/components/ui/` is shadcn/ui, never edited directly); `src/hooks/` — React hooks.

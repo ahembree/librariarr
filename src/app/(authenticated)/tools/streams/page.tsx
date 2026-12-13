@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { mediaUserUrl } from "@/lib/media/user-url";
 import { useState, useEffect, useCallback, useRef, memo } from "react";
 import { toast } from "sonner";
 import {
@@ -830,18 +832,12 @@ const SessionCard = memo(function SessionCard({
     .join(" · ");
 
   return (
+    // A click anywhere on the card opens it; keyboards and screen readers
+    // open it through the title's button, a sibling of the username link and
+    // the select toggle rather than a role wrapped around them.
     <div
-      role="button"
-      tabIndex={0}
-      aria-label={`View details for ${formatSessionMediaTitle(session)}`}
       onClick={() => onOpenDetail(session)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onOpenDetail(session);
-        }
-      }}
-      className={`group relative flex cursor-pointer overflow-hidden rounded-xl border bg-card text-left shadow-[var(--shadow-card)] transition-[border-color,box-shadow] duration-200 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${
+      className={`group relative flex cursor-pointer overflow-hidden rounded-xl border bg-card text-left shadow-[var(--shadow-card)] transition-[border-color,box-shadow] duration-200 focus-within:ring-2 focus-within:ring-ring ${
         selected
           ? "border-primary/60 ring-1 ring-primary/60"
           : "border-white/6 hover:border-border-strong"
@@ -905,7 +901,18 @@ const SessionCard = memo(function SessionCard({
             size="sm"
           />
           <span className="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground">
-            {session.username}
+            {mediaUserUrl(session.username, session.serverId) ? (
+              <Link
+                href={mediaUserUrl(session.username, session.serverId)!}
+                // The card's own click opens the session.
+                onClick={(e) => e.stopPropagation()}
+                className="rounded-sm hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {session.username}
+              </Link>
+            ) : (
+              session.username
+            )}
           </span>
           <ColorChip className={`gap-1 text-[11px] ${stateConfig.chip}`}>
             <StateIcon className={`h-3 w-3 ${session.player.state === "buffering" ? "animate-spin" : ""}`} />
@@ -915,7 +922,20 @@ const SessionCard = memo(function SessionCard({
 
         {/* What's playing */}
         <div className="min-w-0">
-          <p className="line-clamp-2 text-sm leading-snug font-semibold">{primary}</p>
+          <p className="line-clamp-2 text-sm leading-snug font-semibold">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenDetail(session);
+              }}
+              title={`View details for ${formatSessionMediaTitle(session)}`}
+              className="rounded-sm text-left focus-visible:outline-none"
+            >
+              <span className="sr-only">View details for </span>
+              {primary}
+            </button>
+          </p>
           {secondary && (
             <p className="mt-0.5 truncate text-xs text-muted-foreground">{secondary}</p>
           )}

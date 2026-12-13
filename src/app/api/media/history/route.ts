@@ -17,6 +17,16 @@ import { resolveSeriesScopeItems } from "@/lib/media/play-history";
  */
 const SPLIT_MAX_REACH = 10_000;
 
+/**
+ * An ISO 8601 date or date-time (`2026-06-09`, `2026-06-09T00:00:00.000Z`,
+ * an offset in place of the Z). `new Date()` alone also accepts loose forms
+ * ("0", "June 1") that would silently filter on the wrong instant.
+ */
+const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+
+/** How many `user` params one request may carry: one bind parameter each. */
+const MAX_EXACT_USERS = 200;
+
 /** Upper bound for the cached filter dropdown values (see below). */
 const FILTER_VALUES_TTL_MS = 10 * 60_000;
 
@@ -52,6 +62,19 @@ export const GET = withSession(async (session, request: NextRequest) => {
   const startsWith = searchParams.get("startsWith");
   const typeFilter = searchParams.get("type");
   const usernameFilter = searchParams.get("username");
+  // `user` names one account exactly and repeats for several. `username`
+  // splits on "|", so it cannot name an account whose name holds one (a
+  // Jellyfin or Emby name may): the app's own pages send `user`.
+  const exactUsers = searchParams.getAll("user");
+  if (exactUsers.length > MAX_EXACT_USERS) {
+    return NextResponse.json({ error: `At most ${MAX_EXACT_USERS} user params` }, { status: 400 });
+  }
+  // Only plays at or after this instant (ISO 8601): the user page's time filter.
+  const sinceParam = searchParams.get("since");
+  const since = sinceParam ? new Date(sinceParam) : null;
+  if (sinceParam && (!ISO_DATE_TIME.test(sinceParam) || Number.isNaN(since!.getTime()))) {
+    return NextResponse.json({ error: "since must be an ISO 8601 date-time" }, { status: 400 });
+  }
   const deviceFilter = searchParams.get("deviceName");
   const platformFilter = searchParams.get("platform");
   const resolution = searchParams.get("resolution");
@@ -143,8 +166,8 @@ export const GET = withSession(async (session, request: NextRequest) => {
     params.push(scopeItemIds);
   }
 
-  if (usernameFilter) {
-    const vals = usernameFilter.split("|").filter(Boolean);
+  if (usernameFilter || exactUsers.length > 0) {
+    const vals = [...new Set([...(usernameFilter?.split("|").filter(Boolean) ?? []), ...exactUsers])];
     if (vals.length === 1) {
       conditions.push(`wh."serverUsername" = $${paramIdx++}`);
       params.push(vals[0]);
@@ -153,6 +176,11 @@ export const GET = withSession(async (session, request: NextRequest) => {
       conditions.push(`wh."serverUsername" IN (${placeholders})`);
       params.push(...vals);
     }
+  }
+
+  if (since) {
+    conditions.push(`wh."watchedAt" >= $${paramIdx++}`);
+    params.push(since);
   }
 
   if (deviceFilter) {

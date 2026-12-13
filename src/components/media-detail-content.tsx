@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
+import { mediaUserUrl } from "@/lib/media/user-url";
 import { cn } from "@/lib/utils";
 import {
   audioCodecChipLabel,
@@ -507,7 +508,7 @@ export function MediaDetailContent({ item, children, hideVideo, compact, matched
                             <div className="flex min-w-0 items-start gap-2">
                               <UserAvatar name={entry.username} src={mediaServerAvatarUrl(entry.username, sh.serverId)} />
                               <div className="min-w-0">
-                                <span className="font-medium">{entry.username}</span>
+                                <UserLink username={entry.username} serverId={sh.serverId} />
                                 {entry.lastPlayedAt && (
                                   <p className="text-xs text-muted-foreground">
                                     Last: {new Date(entry.lastPlayedAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}
@@ -530,7 +531,7 @@ export function MediaDetailContent({ item, children, hideVideo, compact, matched
                         <div className="flex min-w-0 items-start gap-2">
                           <UserAvatar name={entry.username} src={mediaServerAvatarUrl(entry.username, serverHistories[0]?.serverId)} />
                           <div className="min-w-0">
-                            <span className="font-medium">{entry.username}</span>
+                            <UserLink username={entry.username} serverId={serverHistories[0]?.serverId} />
                             {entry.lastPlayedAt && (
                               <p className="text-xs text-muted-foreground">
                                 Last: {new Date(entry.lastPlayedAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}
@@ -917,5 +918,19 @@ export function MediaDetailContent({ item, children, hideVideo, compact, matched
         </aside>
       </div>
     </div>
+  );
+}
+
+/** A watched-by entry's name, linking to the user's page. */
+function UserLink({ username, serverId }: { username: string; serverId?: string | null }) {
+  const href = mediaUserUrl(username, serverId);
+  if (!href) return <span className="font-medium">{username}</span>;
+  return (
+    <Link
+      href={href}
+      className="rounded-sm font-medium hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {username}
+    </Link>
   );
 }

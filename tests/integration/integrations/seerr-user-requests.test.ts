@@ -152,7 +152,7 @@ describe("GET /api/seerr/users/[userKey]/requests", () => {
       requests: { seerrId: number; type: string }[];
     }>(await callRouteWithParams(GET, { userKey: "alice" }), 200);
 
-    expect(body.user).toEqual({ seerrUsername: "alice", plexUsername: "alice", avatar: null });
+    expect(body.user).toEqual({ seerrUsername: "alice", plexUsername: "alice", mediaUsername: "alice", avatar: null });
     expect(body.requests).toHaveLength(2);
     expect(body.requests.map((r) => r.seerrId).sort()).toEqual([1, 3]);
   });

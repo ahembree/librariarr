@@ -84,7 +84,7 @@ type Resolved = {
   watch: { correlatable: boolean; watched: boolean; episodesWatched: number; episodesAvailable: number };
 };
 type Body = {
-  user: { seerrUsername: string; plexUsername: string | null; avatar: string | null } | null;
+  user: { seerrUsername: string; plexUsername: string | null; mediaUsername: string | null; avatar: string | null } | null;
   partial: boolean;
   requests: Resolved[];
 };
@@ -123,7 +123,7 @@ describe("GET /api/seerr/users/[userKey]/requests — partial walks, fallbacks, 
     const first = await get();
     // The readable instance's requests are still listed, flagged as partial.
     expect(first.partial).toBe(true);
-    expect(first.user).toEqual({ seerrUsername: "alice", plexUsername: null, avatar: null });
+    expect(first.user).toEqual({ seerrUsername: "alice", plexUsername: null, mediaUsername: null, avatar: null });
     expect(first.requests.map((r) => r.seerrId)).toEqual([2]);
     expect(m.warn).toHaveBeenCalledWith(
       "Seerr",
@@ -160,6 +160,8 @@ describe("GET /api/seerr/users/[userKey]/requests — partial walks, fallbacks, 
     expect(body.user).toEqual({
       seerrUsername: "alice",
       plexUsername: "alice",
+      // Adopted from the later request too: the user page the dialog links to.
+      mediaUsername: "alice",
       avatar: "https://plex.tv/users/0f3a9c1e2b4d5a6f/avatar?c=1718000000",
     });
     expect(body.requests.map((r) => r.watch.correlatable)).toEqual([true, true]);
