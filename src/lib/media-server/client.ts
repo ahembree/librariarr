@@ -85,6 +85,14 @@ export interface MediaServerClient {
   // Item metadata
   getItemMetadata(ratingKey: string): Promise<MediaMetadataItem>;
   /**
+   * The external ids (TMDB, IMDb) of the given people, by the person id the
+   * server credits them under. Optional: Jellyfin/Emby, whose person ids are
+   * per server — the ids are what joins one person across two such servers
+   * (`recomputePersonLinks`). A person the server does not return is absent
+   * from the map; one it returns without ids maps to `{}`.
+   */
+  getPersonExternalIds?(personIds: string[]): Promise<Map<string, { tmdbId?: string; imdbId?: string }>>;
+  /**
    * Which library an item belongs to, as the `key` `getLibraries()` reports,
    * or null when it cannot be determined. Optional: Plex carries the section
    * on the item itself (`librarySectionID`), Jellyfin/Emby need a lookup. The

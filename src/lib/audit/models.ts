@@ -99,6 +99,11 @@ export const AUDIT_POLICIES: Record<Prisma.ModelName, AuditPolicy> = {
   OriginalAddedAt: { mode: "never", reason: "Derived from media rows by the sync." },
   MediaItemExternalId: { mode: "never", reason: "Synced from the media servers with their items." },
   MediaStream: { mode: "never", reason: "Synced from the media servers with their items." },
+  Person: { mode: "never", reason: "Derived by the sync from the people the media servers credit." },
+  PersonSource: { mode: "never", reason: "Synced from the media servers with their items." },
+  MediaItemCredit: { mode: "never", reason: "Synced from the media servers with their items." },
+  SeriesCast: { mode: "never", reason: "Synced from the media servers with their shows." },
+  SeriesCredit: { mode: "never", reason: "Synced from the media servers with their shows." },
   SyncJob: { mode: "never", reason: "Job bookkeeping; the sync logs each job it runs." },
   LogEntry: { mode: "never", reason: "The log itself, which these lines are written to." },
   KnownSignInAddress: {

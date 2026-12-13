@@ -115,11 +115,15 @@ export interface MediaInfo {
 // --- Metadata Tag Objects ---
 
 export interface MediaTag {
+  /** Plex: the tag's id on that server. */
   id?: number;
   tag: string;
+  /** Plex, on a person tag: the person's global id, the same on every Plex server. */
   tagKey?: string;
   filter?: string;
   thumb?: string;
+  /** Jellyfin/Emby, on a person tag: the person item's id on that server. */
+  personId?: string;
 }
 
 export interface MediaRole extends MediaTag {
@@ -157,6 +161,12 @@ export interface MediaMetadataItem {
   originallyAvailableAt?: string;
   addedAt?: number;
   updatedAt?: number;
+  /**
+   * Set by the sync on an item whose detail fetch failed, stored from the bulk
+   * listing alone: the listing carries only part of the cast and crew, so its
+   * credits are not written (`writeItemCredits`).
+   */
+  detailIncomplete?: boolean;
   viewCount?: number;
   lastViewedAt?: number;
   viewOffset?: number;

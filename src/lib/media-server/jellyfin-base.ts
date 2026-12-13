@@ -377,6 +377,30 @@ export abstract class JellyfinCompatClient implements MediaServerClient {
     return this.normalizeItem(response.data);
   }
 
+  async getPersonExternalIds(personIds: string[]): Promise<Map<string, { tmdbId?: string; imdbId?: string }>> {
+    const out = new Map<string, { tmdbId?: string; imdbId?: string }>();
+    // The ids travel in the query string, so only ones of the servers' own
+    // shape are sent (a GUID, with or without dashes, or Emby's numeric id).
+    const ids = [...new Set(personIds)].filter((id) => /^[A-Za-z0-9-]{1,64}$/.test(id));
+    if (ids.length === 0) return out;
+    const userId = await this.getUserId();
+    const response = await this.client.get<{
+      Items?: Array<{ Id?: string; ProviderIds?: Record<string, string | null | undefined> }>;
+    }>(`/Items`, {
+      params: { UserId: userId, Ids: ids.join(","), Fields: "ProviderIds", EnableUserData: false, EnableImages: false },
+    });
+    for (const item of response.data?.Items ?? []) {
+      if (!item?.Id) continue;
+      // Provider names differ in case between the two servers and their versions.
+      const byName = new Map<string, string>();
+      for (const [name, value] of Object.entries(item.ProviderIds ?? {})) {
+        if (typeof value === "string" && value.trim()) byName.set(name.toLowerCase(), value.trim());
+      }
+      out.set(item.Id, { tmdbId: byName.get("tmdb"), imdbId: byName.get("imdb") });
+    }
+    return out;
+  }
+
   async getWatchHistory(
     ratingKey: string
   ): Promise<WatchHistoryEntry[]> {
@@ -743,19 +767,25 @@ export abstract class JellyfinCompatClient implements MediaServerClient {
     const genres: MediaTag[] = genreSource.map((g) => ({ tag: g.Name }));
 
     const people = item.People ?? [];
+    const personThumb = (p: { Id?: string; PrimaryImageTag?: string }) =>
+      p.Id && p.PrimaryImageTag ? `/Items/${p.Id}/Images/Primary` : undefined;
+    // `personId` is the person item's id on this server: the identity the
+    // credits are keyed by (`personSourceKey`). An episode lists its guest
+    // stars under their own type, after the cast.
     const roles: MediaRole[] = people
-      .filter((p) => p.Type === "Actor")
+      .filter((p) => p.Type === "Actor" || p.Type === "GuestStar")
       .map((p) => ({
         tag: p.Name,
         role: p.Role ?? "",
-        thumb: p.Id && p.PrimaryImageTag ? `/Items/${p.Id}/Images/Primary` : undefined,
+        thumb: personThumb(p),
+        personId: p.Id,
       }));
     const directors: MediaTag[] = people
       .filter((p) => p.Type === "Director")
-      .map((p) => ({ tag: p.Name }));
+      .map((p) => ({ tag: p.Name, thumb: personThumb(p), personId: p.Id }));
     const writers: MediaTag[] = people
       .filter((p) => p.Type === "Writer")
-      .map((p) => ({ tag: p.Name }));
+      .map((p) => ({ tag: p.Name, thumb: personThumb(p), personId: p.Id }));
 
     const media: MediaInfo[] | undefined = item.MediaSources?.map((src) =>
       this.normalizeMediaSource(src)
