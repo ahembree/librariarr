@@ -553,6 +553,10 @@ tr[data-clickable]:hover > .data-table-pinned {
   .edge-fade-x {
     transition: none;
   }
+  [data-slot="collapsible-content"][data-state="open"],
+  [data-slot="collapsible-content"][data-state="closed"] {
+    animation: none;
+  }
   /* Keep the progress bar's determinate width transition, but drop the
      looping shimmer/indeterminate slider for reduced-motion users. */
   .animate-progress-shimmer {

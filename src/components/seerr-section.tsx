@@ -108,21 +108,25 @@ export function SeerrInstanceCard({ match }: { match: SeerrMatch }) {
   const mediaStatusStyle = match.mediaStatus != null ? MEDIA_STATUS_STYLES[match.mediaStatus] : null;
   const mediaStatus4kStyle = match.mediaStatus4k != null ? MEDIA_STATUS_STYLES[match.mediaStatus4k] : null;
 
+  // Undefined, not an empty fragment, when there is no status to show.
+  const status =
+    mediaStatusStyle || mediaStatus4kStyle ? (
+      <>
+        {mediaStatusStyle && (
+          <ColorChip className={mediaStatusStyle.classes} title="Media status">{mediaStatusStyle.label}</ColorChip>
+        )}
+        {mediaStatus4kStyle && (
+          <ColorChip className={mediaStatus4kStyle.classes} title="4K media status">4K {mediaStatus4kStyle.label}</ColorChip>
+        )}
+      </>
+    ) : undefined;
+
   return (
     <IntegrationCard
       app="seerr"
       instanceName={match.instanceName}
       href={match.seerrUrl}
-      status={
-        <>
-          {mediaStatusStyle && (
-            <ColorChip className={mediaStatusStyle.classes} title="Media status">{mediaStatusStyle.label}</ColorChip>
-          )}
-          {mediaStatus4kStyle && (
-            <ColorChip className={mediaStatus4kStyle.classes} title="4K media status">4K {mediaStatus4kStyle.label}</ColorChip>
-          )}
-        </>
-      }
+      status={status}
     >
       {(requestStatusStyle || has4k) && (
         <IntegrationFact label="Request">

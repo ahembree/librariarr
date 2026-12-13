@@ -306,6 +306,21 @@ Page elements use a staggered fade-in-up animation on load:
 
 Apply `animate-fade-in-up` for single elements, or `stagger-children` on a parent to auto-stagger up to 12 children (50ms intervals).
 
+Other entrances, all in `globals.css`:
+
+| Class | Use |
+|-|-|
+| `animate-fade-in` | Opacity only, 300ms — content that arrives after a load, or a value that changes in place |
+| `stagger-fade` | `stagger-children` with opacity only — for children that move on hover through their own `translate` (the integration cards), which a `transform` entrance would fight |
+| `animate-hero-settle` | A detail page's backdrop settling from `scale(1.08)` over 1.6s; held at its start while its `FadeImage` is still loading (`.opacity-0`) |
+| `edge-fade-x` | A horizontal scroller's right-edge fade, on while `data-fade="on"`; it slides in and out by `mask-position` (the cast row turns it on while there is more to scroll) |
+
+Figures that should count up when they first show (a detail page's plays, size and runtime tiles) use `CountUp` (`src/components/count-up.tsx`) with a `format`; `countUpParts` turns a formatted figure such as `57.74 GB` into a count within its own unit. Screen readers get the final figure only.
+
+A section that slides open and shut uses `Collapsible` (its content animates by `--radix-collapsible-content-height`) when its height is known as it opens. When it loads after opening (a viewer's plays in a watch history), use a grid row going `grid-rows-[0fr]` ↔ `grid-rows-[1fr]` instead, which follows the content's height as it grows.
+
+**Reduced motion**: every entrance, the settle, the collapsible slide and the edge-fade transition are off under `prefers-reduced-motion: reduce` (the block at the end of `globals.css`; a new animation class goes there too). Hover lifts use `motion-safe:`, and inline transitions add `motion-reduce:transition-none`.
+
 ### Transitions
 
 | Context | Duration | Easing |
@@ -321,6 +336,7 @@ Apply `animate-fade-in-up` for single elements, or `stagger-children` on a paren
 
 - **Buttons:** `active:scale-[0.98]` press feedback
 - **Media cards:** lift `hover:-translate-y-[5px]` with image `group-hover:scale-105`
+- **Detail pages:** the poster and the show page's season cards lift (`motion-safe:hover:-translate-y-1`), integration cards lift `motion-safe:hover:-translate-y-0.5` and brighten their border
 - **Nav items:** `hover:translate-x-px` subtle rightward shift
 
 ---

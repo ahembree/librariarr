@@ -22,7 +22,7 @@ import {
 import { ColorChip } from "@/components/color-chip";
 import { PaginationControls } from "@/components/pagination-controls";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { intentHandlers } from "@/lib/intent-prefetch";
 import { formatDurationClock, formatRelativeDate, formatWatchedAt } from "@/lib/format";
 import { decisionChipClass, streamDecision } from "@/lib/media/stream-decision";
 import { SERVER_TYPE_STYLES, DEFAULT_SERVER_STYLE } from "@/lib/server-styles";
@@ -919,6 +919,7 @@ function ViewerPlays({
         setRows(data.items);
         setTotalCount(data.pagination.totalCount);
         setPage(applied);
+        pageRef.current = applied;
         setError(false);
       } catch {
         if (token === reqToken.current) setError(true);
@@ -932,9 +933,11 @@ function ViewerPlays({
     [fetchPage],
   );
 
+  // The first page on mount; on `refreshKey` the page on screen, read again.
+  const pageRef = useRef(1);
   useEffect(() => {
     const token = ++reqToken.current;
-    void load(1, token);
+    void load(pageRef.current, token);
   }, [load, refreshKey]);
 
   const goToPage = (target: number) => {
@@ -986,6 +989,85 @@ function ViewerPlays({
 }
 
 /**
+ * One viewer in the grouped watch history: the row that opens and closes
+ * their plays (`children`), and the plays themselves.
+ *
+ * The plays slide open and shut by a grid row going 0fr ↔ 1fr, which follows
+ * their own height as they load (a height measured on opening would be the
+ * loading placeholder's). Once opened (`mounted`) they stay mounted, so
+ * reopening shows them at once without asking again; closed, they are inert.
+ */
+function ViewerRow({
+  viewer,
+  open,
+  mounted,
+  multiServer,
+  onToggle,
+  onWarm,
+  children,
+}: {
+  viewer: Viewer;
+  open: boolean;
+  mounted: boolean;
+  multiServer: boolean;
+  onToggle: () => void;
+  /** Warm the viewer's first page: the pointer rests on the row, or it is pressed or focused. */
+  onWarm: () => void;
+  children: React.ReactNode;
+}) {
+  const panelId = `viewer-plays-${viewerKey(viewer).replace(/[^\w-]/g, "_")}`;
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        aria-controls={panelId}
+        {...intentHandlers(onWarm)}
+        className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm transition-colors hover:bg-white/3"
+      >
+        <ChevronRight
+          className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none", open && "rotate-90")}
+        />
+        <UserAvatar name={viewer.username} src={mediaServerAvatarUrl(viewer.username, viewer.server.id)} size="lg" />
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{viewer.username}</span>
+            {multiServer && (
+              <ColorChip className={(SERVER_TYPE_STYLES[viewer.server.type] ?? DEFAULT_SERVER_STYLE).classes}>
+                {viewer.server.name}
+              </ColorChip>
+            )}
+          </div>
+          <div className="text-xs text-muted-foreground">{formatPlayCount(viewer.playCount)}</div>
+        </div>
+        {viewer.lastWatchedAt && (
+          <div className="shrink-0 text-right" title={formatWatchedAt(viewer.lastWatchedAt)}>
+            <div className="text-[13px] font-medium text-foreground/85">{formatRelativeDate(viewer.lastWatchedAt)}</div>
+            <div className="hidden font-mono text-[11px] tabular-nums text-muted-foreground sm:block">Last played</div>
+          </div>
+        )}
+      </button>
+      <div
+        id={panelId}
+        inert={!open}
+        className={cn(
+          "grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none",
+          open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+        )}
+      >
+        <div className="min-h-0 overflow-hidden">
+          {mounted && (
+            // Indented under the viewer's name, past the chevron and avatar.
+            <div className="mb-2 ml-9 border-l border-white/6 pl-2 sm:ml-[4.25rem]">{children}</div>
+          )}
+        </div>
+      </div>
+    </li>
+  );
+}
+
+/**
  * Watch history for a series, a single season, a single episode or one item,
  * grouped by viewer: each media-server account (per server) with their play
  * count and latest play, expanding into their own plays — device, completion
@@ -1025,6 +1107,12 @@ export function PlayHistory({
   // Expanded viewers by key; `null` until the viewers first load, when a lone
   // viewer is opened.
   const [expanded, setExpanded] = useState<Set<string> | null>(null);
+  // Every viewer opened so far in this scope: their plays stay mounted (and
+  // loaded) after they are closed.
+  const [opened, setOpened] = useState<Set<string>>(() => new Set());
+  // The same, for the warm-up below: its hover timer can fire after a click
+  // has already opened the row (and its plays taken the warmed answer).
+  const openedRef = useRef<Set<string>>(new Set());
   const reqToken = useRef(0);
 
   const scopeKey = `${mediaItemId ?? ""}|${seriesKey ?? parentTitle ?? ""}|${seasonNumber ?? ""}|${episodeNumber ?? ""}|${serverId ?? ""}`;
@@ -1039,6 +1127,7 @@ export function PlayHistory({
     setViewerCount(0);
     setViewerPage(1);
     setExpanded(null);
+    setOpened(new Set());
     setError(false);
     setLoading(true);
   }
@@ -1067,7 +1156,13 @@ export function PlayHistory({
         setTotalPlays(data.totalPlays);
         setViewerCount(data.pagination.totalCount);
         setViewerPage(applied);
+        viewerPageRef.current = applied;
         setError(false);
+        if (data.pagination.totalCount === 1) {
+          const only = viewerKey(list[0]);
+          openedRef.current.add(only);
+          setOpened((prev) => (prev.has(only) ? prev : new Set([...prev, only])));
+        }
         setExpanded((prev) => prev ?? new Set(data.pagination.totalCount === 1 ? [viewerKey(list[0])] : []));
       } catch {
         if (token === reqToken.current) setError(true);
@@ -1081,13 +1176,20 @@ export function PlayHistory({
     [mediaItemId, seriesKey, parentTitle, seasonNumber, episodeNumber, serverId],
   );
 
-  // The first page, on a new scope and on `refreshKey`.
+  // The first page on a new scope; on `refreshKey` the page on screen, read
+  // again (a page that no longer exists falls back to the first).
+  const viewerPageRef = useRef(1);
+  const loadedScopeRef = useRef<string | null>(null);
   useEffect(() => {
     const token = ++reqToken.current;
+    const sameScope = loadedScopeRef.current === scopeKey;
+    const target = sameScope ? viewerPageRef.current : 1;
+    if (!sameScope) openedRef.current = new Set();
+    loadedScopeRef.current = scopeKey;
     void (async () => {
-      await loadViewers(1, token);
+      await loadViewers(target, token);
     })();
-  }, [loadViewers, refreshKey]);
+  }, [loadViewers, refreshKey, scopeKey]);
 
   const goToViewerPage = (target: number) => {
     if (paging) return;
@@ -1095,13 +1197,31 @@ export function PlayHistory({
     void loadViewers(target, ++reqToken.current);
   };
 
-  const toggle = (key: string) =>
+  // A viewer's first page, warmed when the pointer rests on their row or it is
+  // pressed or focused, so it is usually in before the row opens.
+  const warmViewer = useCallback(
+    (viewer: Viewer) => {
+      if (openedRef.current.has(viewerKey(viewer))) return;
+      detailPrefetch.prefetch(
+        playHistoryUrl(
+          { mediaItemId, seriesKey, parentTitle, seasonNumber, episodeNumber },
+          { view: "plays", page: 1, username: viewer.username, serverId: viewer.server.id },
+        ),
+      );
+    },
+    [mediaItemId, seriesKey, parentTitle, seasonNumber, episodeNumber],
+  );
+
+  const toggle = (key: string) => {
+    openedRef.current.add(key);
+    setOpened((prev) => (prev.has(key) ? prev : new Set([...prev, key])));
     setExpanded((prev) => {
       const next = new Set(prev ?? []);
       if (next.has(key)) next.delete(key);
       else next.add(key);
       return next;
     });
+  };
 
   const card = variant === "card";
   // Only worth naming the server when the viewers span more than one.
@@ -1137,55 +1257,25 @@ export function PlayHistory({
     <ul className={cn("divide-y divide-white/5 stagger-children", paging && "opacity-60")}>
       {viewers.map((viewer) => {
         const key = viewerKey(viewer);
-        const open = expanded?.has(key) ?? false;
         return (
-          <li key={key}>
-            {/* A Collapsible so the plays slide open and shut, as the detail
-                cards do (the content unmounts once closed). */}
-            <Collapsible open={open} onOpenChange={() => toggle(key)}>
-              <CollapsibleTrigger asChild>
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm transition-colors hover:bg-white/3"
-                >
-                  <ChevronRight
-                    className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-200", open && "rotate-90")}
-                  />
-                  <UserAvatar name={viewer.username} src={mediaServerAvatarUrl(viewer.username, viewer.server.id)} size="lg" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                      <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{viewer.username}</span>
-                      {multiServer && (
-                        <ColorChip className={(SERVER_TYPE_STYLES[viewer.server.type] ?? DEFAULT_SERVER_STYLE).classes}>
-                          {viewer.server.name}
-                        </ColorChip>
-                      )}
-                    </div>
-                    <div className="text-xs text-muted-foreground">{formatPlayCount(viewer.playCount)}</div>
-                  </div>
-                  {viewer.lastWatchedAt && (
-                    <div className="shrink-0 text-right" title={formatWatchedAt(viewer.lastWatchedAt)}>
-                      <div className="text-[13px] font-medium text-foreground/85">{formatRelativeDate(viewer.lastWatchedAt)}</div>
-                      <div className="hidden font-mono text-[11px] tabular-nums text-muted-foreground sm:block">Last played</div>
-                    </div>
-                  )}
-                </button>
-              </CollapsibleTrigger>
-              <CollapsibleContent>
-                {/* Indented under the viewer's name, past the chevron and avatar. */}
-                <div className="mb-2 ml-9 border-l border-white/6 pl-2 sm:ml-[4.25rem]">
-                  <ViewerPlays
-                    scope={scope}
-                    viewer={viewer}
-                    currentEpisode={currentEpisode}
-                    singleItem={singleItem}
-                    refreshKey={refreshKey}
-                    compact={card}
-                  />
-                </div>
-              </CollapsibleContent>
-            </Collapsible>
-          </li>
+          <ViewerRow
+            key={key}
+            viewer={viewer}
+            open={expanded?.has(key) ?? false}
+            mounted={opened.has(key)}
+            multiServer={multiServer}
+            onToggle={() => toggle(key)}
+            onWarm={() => warmViewer(viewer)}
+          >
+            <ViewerPlays
+              scope={scope}
+              viewer={viewer}
+              currentEpisode={currentEpisode}
+              singleItem={singleItem}
+              refreshKey={refreshKey}
+              compact={card}
+            />
+          </ViewerRow>
         );
       })}
     </ul>
