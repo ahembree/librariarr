@@ -140,7 +140,10 @@ export const DIMENSION_REGISTRY: DimensionMeta[] = [
   // media server's own history records only the date, device and platform).
   {
     id: "playedAt", label: "Played Date", group: "Dates", dbField: "watchedAt", category: "play_date", nullLabel: "Unknown",
-    dateBucketGranularity: "month", playSql: `TO_CHAR(wh."watchedAt", 'YYYY-MM')`,
+    // A play dated before PLAUSIBLE_PLAY_FLOOR (src/lib/media/user-profile.ts:
+    // a server's placeholder, the epoch or year 1) has no believable month.
+    dateBucketGranularity: "month",
+    playSql: `CASE WHEN wh."watchedAt" >= TIMESTAMP '2000-01-01' THEN TO_CHAR(wh."watchedAt", 'YYYY-MM') END`,
   },
   {
     id: "streamDecision", label: "Stream Decision", group: "Playback", dbField: "isTranscode", category: "play", nullLabel: "Unknown",

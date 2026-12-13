@@ -464,9 +464,19 @@ function RequesterRequests({ requester, showName, since }: { requester: Requeste
 }
 
 /** The account's Seerr requests; also drawn by the page when the account has no plays. */
-export function RequestsCard({ username, since }: { username: string; since: string | null }) {
+export function RequestsCard({
+  username,
+  since,
+  onlyWhenConfigured,
+}: {
+  username: string;
+  since: string | null;
+  /** Draw nothing until Seerr has answered, nor where it is not set up (outside the grid, where the card cannot be removed). */
+  onlyWhenConfigured?: boolean;
+}) {
   const { data, loading } = useApiResource<RequestersAnswer>(`/api/users/requests?${new URLSearchParams({ username })}`);
   const { icon, title } = chromeOf("requests");
+  if (onlyWhenConfigured && !data?.configured) return null;
   const total = data?.requesters.reduce((sum, r) => sum + r.requestCount, 0) ?? 0;
   return (
     // The requesters' totals are all-time: under a time filter each requester counts its own.
@@ -507,6 +517,8 @@ function renderUserPageCard(card: CardEntry, ctx: UserCardContext): React.ReactN
         serverId={profile.serverId ?? undefined}
         availableTypes={ctx.availableTypes}
         userScope={ctx.userScope}
+        // The profile is re-read on every play and sync event: the card asks again with it.
+        refreshKey={profile}
         display={card.display}
         onDisplayChange={ctx.onDisplayChange && ((next) => ctx.onDisplayChange?.(card.id, next))}
         onEditConfig={ctx.onConfigChange && ((config) => ctx.onConfigChange?.(card.id, config))}

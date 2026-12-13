@@ -21,6 +21,13 @@ describe("parsePlayedBy", () => {
       since: new Date("2025-01-01T00:00:00.000Z"),
     });
     expect(parsePlayedBy(new URLSearchParams({ user: "alice", since: "soon" }))).toBe("invalid");
+    // ISO 8601 only, as the history route takes it.
+    expect(parsePlayedBy(new URLSearchParams({ user: "alice", since: "0" }))).toBe("invalid");
+    expect(parsePlayedBy(new URLSearchParams({ user: "alice", since: "June 1" }))).toBe("invalid");
+    expect(parsePlayedBy(new URLSearchParams({ user: "alice", since: "2025-01-01" }))).toEqual({
+      username: "alice",
+      since: new Date("2025-01-01T00:00:00.000Z"),
+    });
   });
 });
 

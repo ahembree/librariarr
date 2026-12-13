@@ -9,7 +9,7 @@ export const USER_PAGE_LAYOUT_URL = "/api/settings/user-page-layout";
 
 interface Saved {
   layout: unknown;
-  revision: number | null;
+  revision: number;
 }
 
 /** The saved layout and its revision, or null when it could not be read. */
@@ -18,7 +18,7 @@ async function readLayout(): Promise<Saved | null> {
     const res = await fetch(USER_PAGE_LAYOUT_URL);
     if (!res.ok) return null;
     const body = (await res.json()) as { layout?: unknown; revision?: unknown };
-    return { layout: body.layout ?? null, revision: typeof body.revision === "number" ? body.revision : null };
+    return { layout: body.layout ?? null, revision: typeof body.revision === "number" ? body.revision : 0 };
   } catch {
     return null;
   }
@@ -42,7 +42,10 @@ export function useUserPageLayout(): {
 } {
   const [saved, setSaved] = useState<unknown>(null);
   const [settled, setSettled] = useState(false);
-  const revision = useRef<number | null>(null);
+  // Every save carries one. Unread (the read failed), it is 0: a save then
+  // creates the layout where none is stored, and is refused (409, then a
+  // reload) where one is, rather than overwriting what every user's page shows.
+  const revision = useRef(0);
   // Saves run one at a time.
   const queue = useRef<Promise<void>>(Promise.resolve());
   // Bumped by each local edit, so a read that crossed one is not applied over it.
@@ -50,13 +53,14 @@ export function useUserPageLayout(): {
   // Edits up to this one are dropped unsaved: a save before them was refused.
   const dropThrough = useRef(0);
 
-  const apply = useCallback((answer: Saved | null, atEdit: number) => {
+  const apply = useCallback((answer: Saved | null, atEdit: number): boolean => {
     if (answer) {
       revision.current = answer.revision;
       if (edits.current === atEdit) setSaved(answer.layout);
     }
-    // Unread, the default is drawn and a save goes out unconditionally.
+    // Unread, the default is drawn.
     setSettled(true);
+    return answer !== null;
   }, []);
 
   useEffect(() => {
@@ -84,14 +88,18 @@ export function useUserPageLayout(): {
           const res = await fetch(USER_PAGE_LAYOUT_URL, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(revision.current === null ? { layout } : { layout, revision: revision.current }),
+            body: JSON.stringify({ layout, revision: revision.current }),
           });
           if (res.status === 409) {
-            toast.error("The user page layout was changed in another tab or on another device. The current one has been loaded; make the change again.");
             dropThrough.current = edits.current;
             edits.current += 1;
             const atEdit = edits.current;
-            apply(await readLayout(), atEdit);
+            if (apply(await readLayout(), atEdit)) {
+              toast.error("The user page layout was changed in another tab or on another device. The current one has been loaded; make the change again.");
+            } else {
+              // The next edit is refused again and tries the read once more.
+              toast.error("The user page layout was changed elsewhere and the current one could not be loaded. Reload the page before changing it.");
+            }
             return;
           }
           if (!res.ok) {

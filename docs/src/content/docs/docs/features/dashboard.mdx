@@ -222,6 +222,7 @@ A card with a **Playback** dimension or **Played Date** counts stored plays, not
 - Most Playback values come from [Tracearr](/docs/integrations/tracearr/). A media server's own history records only the date, the device and the platform, so its plays show as **Unknown** for the rest.
 - **Exclude Native Plays**, a switch in the dialog for these cards, counts Tracearr's plays only. The subtitle then reads **plays · Tracearr only**.
 - These cards have no search mode: the Query page finds items, not plays.
+- A play dated before 2000 (some servers store a placeholder date) still counts, but under **Unknown** on **Played Date**, and a **Played Date** timeline leaves it out.
 
 If a card's data fails to load, the card says so instead of showing an empty chart or the data from before an edit.
 

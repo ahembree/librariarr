@@ -5,6 +5,7 @@ import { excludedTypesSql, itemRestrictionSql } from "./breakdown";
 import { PLAYS_FROM, playLabelSql, playWhereSql, type PlayFilter } from "./play-scope";
 import { escapeSqlLiteral } from "./sql-literal";
 import { appCache } from "@/lib/cache/memory-cache";
+import { PLAUSIBLE_PLAY_FLOOR } from "./user-profile";
 
 export const ALLOWED_DATE_COLUMNS = new Set(["addedAt", "lastPlayedAt", "originallyAvailableAt"]);
 /** The date field of a timeline of plays (`WatchHistory.watchedAt`), which counts plays (`count` only). */
@@ -259,7 +260,15 @@ export async function computeTimeline(params: {
     queryParams.push(typeFilter);
     where += ` AND mi.type = $${queryParams.length}::"LibraryType"`;
   }
-  where += ` AND ${col} IS NOT NULL`;
+  if (ofPlays) {
+    // A placeholder play date (the epoch, year 1) would stretch the timeline
+    // over decades of empty buckets: such plays are not drawn, as on the user
+    // page's Activity chart.
+    queryParams.push(PLAUSIBLE_PLAY_FLOOR);
+    where += ` AND ${col} >= $${queryParams.length}`;
+  } else {
+    where += ` AND ${col} IS NOT NULL`;
+  }
 
   // The breakdown's expression: a play's value only on a timeline of plays.
   // None (json_unnest, stream_group, a date) falls back to the plain timeline.

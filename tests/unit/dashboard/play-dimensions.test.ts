@@ -1,4 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+
+vi.mock("@/lib/db", () => ({ prisma: {} }));
+
 import {
   DIMENSION_REGISTRY,
   PLAY_DATE_DIMENSION,
@@ -13,6 +16,7 @@ import { isValidCustomConfig } from "@/lib/dashboard/card-registry";
 import { customCardRequest } from "@/lib/dashboard/custom-card-data";
 import { countCardFilters, customDimensionFilter } from "@/lib/dashboard/breakdown-query";
 import { customStatsBatchSchema } from "@/lib/validation";
+import { PLAUSIBLE_PLAY_FLOOR } from "@/lib/media/user-profile";
 
 const meta = (id: string) => getDimensionMeta(id)!;
 const PLAY_IDS = DIMENSION_REGISTRY.filter((d) => isPlayDimension(d)).map((d) => d.id);
@@ -37,6 +41,10 @@ describe("play dimensions", () => {
     for (const d of DIMENSION_REGISTRY.filter((x) => x.group === "Playback")) expect(isPlayDimension(d)).toBe(true);
     // Each reads its value through a fixed expression or column of the play.
     for (const id of PLAY_IDS) expect(Boolean(meta(id).playSql || meta(id).playColumn), id).toBe(true);
+  });
+
+  it("give a play dated before the plausible floor no Played Date month", () => {
+    expect(meta("playedAt").playSql).toContain(`'${PLAUSIBLE_PLAY_FLOOR.toISOString().slice(0, 10)}'`);
   });
 
   it("are valid custom card dimensions", () => {

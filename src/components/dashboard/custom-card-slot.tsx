@@ -41,6 +41,12 @@ interface CustomCardSlotProps {
   onSearch?: (filters: BreakdownFilter[], mediaTypes: BreakdownMediaType[]) => void;
   /** On a media-server user's page: count only what that account played. */
   userScope?: CustomCardUserScope;
+  /**
+   * Asks again whenever it changes, for the same request: the user page
+   * passes its profile, re-read on every play or sync, so its cards follow
+   * the figures beside them.
+   */
+  refreshKey?: unknown;
 }
 
 const ALL_TYPES: BreakdownMediaType[] = ["MOVIE", "SERIES", "MUSIC"];
@@ -66,6 +72,7 @@ export function CustomCardSlot({
   onDisplayChange,
   onSearch,
   userScope,
+  refreshKey,
 }: CustomCardSlotProps) {
   // The card follows the Insights type selector, as the built-in cards do;
   // its own pick overrides it until the Insights one changes again. A pick of
@@ -93,7 +100,7 @@ export function CustomCardSlot({
     };
     // Keyed on what is asked, not on the request object rebuilt every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [requestKey]);
+  }, [requestKey, refreshKey]);
 
   // The types a search covers: the card's type, else every type it shows
   // (the library's, less any its dimensions leave out).

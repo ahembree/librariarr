@@ -9,6 +9,7 @@ import { clampSkip, parsePage } from "@/lib/api/pagination";
 import { INT_MAX, INT_MIN } from "@/lib/filters/build-where";
 import { formatEpisodeCode, formatMediaItemTitle } from "@/lib/media/display-title";
 import { resolveSeriesScopeItems } from "@/lib/media/play-history";
+import { ISO_DATE_TIME } from "@/lib/media/user-played-items";
 
 /**
  * How deep a descending page may reach before the index walk below costs more
@@ -22,7 +23,6 @@ const SPLIT_MAX_REACH = 10_000;
  * an offset in place of the Z). `new Date()` alone also accepts loose forms
  * ("0", "June 1") that would silently filter on the wrong instant.
  */
-const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
 
 /** How many `user` params one request may carry: one bind parameter each. */
 const MAX_EXACT_USERS = 200;

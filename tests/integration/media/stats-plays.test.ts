@@ -246,6 +246,22 @@ describe("custom cards over plays", () => {
     expect((await expectJson<{ error: string }>(size, 400)).error).toBe("Invalid measure");
   });
 
+  it("leaves a placeholder play date out of Played Date", async () => {
+    const { server } = await fixture();
+    const item = await prisma.mediaItem.findFirstOrThrow({ where: { title: "Movie 2" } });
+    await prisma.watchHistory.create({
+      data: { mediaItemId: item.id, mediaServerId: server.id, serverUsername: "alice", watchedAt: new Date(0) },
+    });
+    // Counted, under no month.
+    expect(await breakdown({ dimension: "playedAt", user: "alice" })).toEqual({ "2025-01/MOVIE": 1, "2025-03/MOVIE": 2, "null/MOVIE": 1 });
+    const res = await callRoute(timelineGet, {
+      url: "/api/media/stats/timeline",
+      searchParams: { dateField: "playedAt", bin: "year", user: "alice" },
+    });
+    const body = await expectJson<{ points: Array<{ date: string; total: number }> }>(res, 200);
+    expect(body.points).toEqual([{ date: "2025", total: 3 }]);
+  });
+
   it("passes the source through the batch", async () => {
     await fixture();
     const request = new NextRequest(new URL("http://localhost/api/media/stats/custom-batch"), {

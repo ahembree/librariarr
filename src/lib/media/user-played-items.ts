@@ -24,9 +24,15 @@ export function parsePlayedBy(params: URLSearchParams): PlayedByFilter | null | 
   const username = params.get("user") ?? "";
   const rawSince = params.get("since");
   if (!rawSince) return { username, since: null };
+  // ISO 8601 only, as `/api/media/history` takes it: `Date` reads "0" or
+  // "June 1" as some local instant, and the two would filter differently.
+  if (!ISO_DATE_TIME.test(rawSince)) return "invalid";
   const since = new Date(rawSince);
   return Number.isNaN(since.getTime()) ? "invalid" : { username, since };
 }
+
+/** An ISO 8601 date or date-time: the only `since` the history and stats routes take. */
+export const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
 
 /** The part of a cache key that tells one user's (and range's) figures from another's, or "" for the library's. */
 export function playedByCacheKey(filter: PlayedByFilter | null): string {

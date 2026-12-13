@@ -271,7 +271,7 @@ function UserView({ username, serverId, range }: { username: string; serverId: s
               }
             />
             <div className="mt-6 flex flex-col">
-              <RequestsCard username={username} since={null} />
+              <RequestsCard username={username} since={null} onlyWhenConfigured />
             </div>
           </>
         ) : (
@@ -401,7 +401,7 @@ function UserView({ username, serverId, range }: { username: string; serverId: s
 
       <section className="mt-8">
         <div className="mb-3 flex min-h-8 flex-wrap items-center justify-between gap-2">
-          <h2 className="eyebrow">Stats</h2>
+          <h2 className="text-xl font-bold font-display">Stats</h2>
           <div className="flex flex-wrap items-center gap-2">
             {editMode && (
               <Button variant="outline" onClick={handleResetLayout} title="Put the default cards back (you can undo it)">
