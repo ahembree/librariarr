@@ -1,5 +1,6 @@
 "use client";
 
+import { MediaStatTiles } from "@/components/media-stat-tiles";
 import { useState, useCallback, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useLocalStorage } from "@/hooks/use-local-storage";
@@ -116,6 +117,13 @@ export default function SeasonDetailPage() {
   const seasonNumber = item.seasonNumber ?? 0;
   const seasonLabel = seasonNumber === 0 ? "Specials" : `Season ${seasonNumber}`;
   const totalSize = episodes.reduce((sum, ep) => sum + (ep.fileSize ? Number(ep.fileSize) : 0), 0);
+  // The season's figures are its episodes'.
+  const totalPlays = episodes.reduce((sum, ep) => sum + ep.playCount, 0);
+  const totalDuration = episodes.reduce((sum, ep) => sum + (ep.duration ?? 0), 0);
+  const lastPlayed = episodes.reduce<string | null>(
+    (latest, ep) => (ep.lastPlayedAt && (!latest || ep.lastPlayedAt > latest) ? ep.lastPlayedAt : latest),
+    null,
+  );
 
   // Quality breakdown, under the standard labels the aggregate routes use
   const qualityCounts: Record<string, number> = {};
@@ -151,6 +159,15 @@ export default function SeasonDetailPage() {
       useParentArt
       playServers={playServers}
     >
+      <MediaStatTiles
+        className="mt-8"
+        plays={totalPlays}
+        lastPlayedAt={lastPlayed}
+        fileSize={totalSize}
+        duration={totalDuration}
+        aggregate
+      />
+
       <div className="mt-6">
         <IntegrationsSection itemId={item.id} mediaType="SERIES" hideQualityProfile />
       </div>

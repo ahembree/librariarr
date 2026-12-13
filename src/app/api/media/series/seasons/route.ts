@@ -75,6 +75,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
         episodeNumber: true,
         resolution: true,
         fileSize: true,
+        duration: true,
         thumbUrl: true,
         seasonThumbUrl: true,
         lastPlayedAt: true,
@@ -115,6 +116,8 @@ export const GET = withSession(async (session, request: NextRequest) => {
       seasonNumber: number;
       episodeCount: number;
       totalSize: bigint;
+      /** Every episode's runtime summed, in milliseconds. */
+      totalDuration: number;
       qualityCounts: Record<string, number>;
       mediaItemId: string;
       lastPlayed: Date | null;
@@ -142,6 +145,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
         seasonNumber: sn,
         episodeCount: 0,
         totalSize: BigInt(0),
+        totalDuration: 0,
         qualityCounts: {},
         mediaItemId: item.id,
         lastPlayed: null,
@@ -166,6 +170,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
     if (item.fileSize) {
       season.totalSize += item.fileSize;
     }
+    if (item.duration) season.totalDuration += item.duration;
 
     const label = getResolutionLabel(item.resolution);
     season.qualityCounts[label] = (season.qualityCounts[label] || 0) + 1;
@@ -213,6 +218,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
       seasonNumber: s.seasonNumber,
       episodeCount: s.episodeCount,
       totalSize: s.totalSize.toString(),
+      totalDuration: s.totalDuration,
       qualityCounts: s.qualityCounts,
       mediaItemId: s.mediaItemId,
       lastPlayed: s.lastPlayed,

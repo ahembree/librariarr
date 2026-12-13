@@ -1,5 +1,6 @@
 "use client";
 
+import { MediaStatTiles } from "@/components/media-stat-tiles";
 import { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
@@ -24,6 +25,8 @@ interface SeasonData {
   seasonNumber: number;
   episodeCount: number;
   totalSize: string;
+  /** Every episode's runtime summed, in milliseconds. */
+  totalDuration?: number;
   qualityCounts: Record<string, number>;
   mediaItemId: string;
   lastPlayed: string | null;
@@ -92,6 +95,13 @@ export default function SeriesDetailPage() {
   const seriesTitle = item.parentTitle || item.title;
   const totalEpisodes = seasons.reduce((sum, s) => sum + s.episodeCount, 0);
   const totalSize = seasons.reduce((sum, s) => sum + Number(s.totalSize), 0);
+  // The show's figures are its episodes', across every season.
+  const totalPlays = seasons.reduce((sum, s) => sum + s.totalPlayCount, 0);
+  const totalDuration = seasons.reduce((sum, s) => sum + (s.totalDuration ?? 0), 0);
+  const lastPlayed = seasons.reduce<string | null>(
+    (latest, s) => (s.lastPlayed && (!latest || s.lastPlayed > latest) ? s.lastPlayed : latest),
+    null,
+  );
 
   // Quality breakdown across all seasons
   const qualityCounts: Record<string, number> = {};
@@ -129,6 +139,15 @@ export default function SeriesDetailPage() {
       useParentArt
       playServers={playServers}
     >
+      <MediaStatTiles
+        className="mt-8"
+        plays={totalPlays}
+        lastPlayedAt={lastPlayed}
+        fileSize={totalSize}
+        duration={totalDuration}
+        aggregate
+      />
+
       {(seriesSummary || item.summary) && (
         <div className="mt-6">
           <p className="max-w-3xl text-[15px] leading-7 text-foreground/80">{seriesSummary || item.summary}</p>

@@ -29,10 +29,10 @@ import {
 } from "@/components/ui/carousel";
 import { IntegrationsSection } from "@/components/integrations-section";
 import { ServerChips } from "@/components/server-chips";
-import { formatFileSize, formatDuration, formatDate, formatDateOnly, formatRelativeDate } from "@/lib/format";
+import { formatFileSize, formatDuration, formatDate, formatDateOnly } from "@/lib/format";
 import { SERVER_TYPE_STYLES, DEFAULT_SERVER_STYLE } from "@/lib/server-styles";
 import { FadeImage } from "@/components/fade-image";
-import { CountUp, countUpParts } from "@/components/count-up";
+import { MediaStatTiles } from "@/components/media-stat-tiles";
 import type { MediaItemWithRelations } from "@/lib/types";
 import { detailPrefetch, mediaRecordUrl } from "@/lib/media/detail-prefetch";
 import { UserAvatar, mediaServerAvatarUrl } from "@/components/user-avatar";
@@ -50,22 +50,6 @@ function chipValue(category: ChipColorCategory, label: string | null, raw?: stri
       chip={{ category, label }}
       title={raw && raw !== label ? raw : undefined}
     />
-  );
-}
-
-/** A formatted figure that counts up within its own unit, or the text as it is. */
-function countUpText(text: string): React.ReactNode {
-  const parts = countUpParts(text);
-  return parts ? <CountUp value={parts.value} format={parts.format} /> : text;
-}
-
-/** One figure in the side column's at-a-glance grid. */
-function StatTile({ label, value, tone, title }: { label: string; value: React.ReactNode; tone?: string; title?: string }) {
-  return (
-    <div className="bg-card px-4 py-3.5" title={title}>
-      <div className="eyebrow">{label}</div>
-      <div className={cn("mt-1 truncate font-display text-xl font-semibold tabular-nums", tone)}>{value}</div>
-    </div>
   );
 }
 
@@ -660,35 +644,13 @@ export function MediaDetailContent({ item, children, hideVideo, compact, matched
               {/* At a glance: the four figures people look for first. The
                   File and Playback rows below keep the exact values. */}
               {!compact && (
-                <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-white/6 bg-white/6 shadow-[var(--shadow-card)] sm:grid-cols-4 @5xl:grid-cols-2">
-                  {/* The figures count up as the page opens. */}
-                  <StatTile
-                    label="Plays"
-                    value={<CountUp value={merged.playCount} format={(n) => String(Math.round(n))} />}
-                    tone={merged.playCount > 0 ? "text-green" : undefined}
-                  />
-                  <StatTile
-                    label="Last Played"
-                    value={
-                      <span key={merged.lastPlayedAt ?? "never"} className="animate-fade-in">
-                        {merged.lastPlayedAt ? formatRelativeDate(merged.lastPlayedAt) : "Never"}
-                      </span>
-                    }
-                    title={merged.lastPlayedAt ? formatDate(merged.lastPlayedAt) : undefined}
-                  />
-                  <StatTile label="Size" value={countUpText(merged.fileSize ? formatFileSize(merged.fileSize) : "-")} />
-                  <StatTile
-                    label="Runtime"
-                    value={
-                      merged.duration ? (
-                        // Whole minutes, so the count reads 0m … 1h 59m … 2h 22m.
-                        <CountUp value={merged.duration} format={(n) => (n < 60_000 ? "0m" : formatDuration(n))} />
-                      ) : (
-                        "-"
-                      )
-                    }
-                  />
-                </div>
+                <MediaStatTiles
+                  plays={merged.playCount}
+                  lastPlayedAt={merged.lastPlayedAt}
+                  fileSize={merged.fileSize}
+                  duration={merged.duration}
+                  className="@5xl:grid-cols-2"
+                />
               )}
 
               {/* Column 2: File, Playback, Subtitles, Metadata */}
