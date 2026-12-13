@@ -1,13 +1,16 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Calendar, Clapperboard, Film, Layers, LayoutGrid, PenLine, TableProperties, Tv, UserRound, UserRoundSearch } from "lucide-react";
+import { ArrowLeft, Calendar, Clapperboard, Columns3, Film, Layers, PenLine, Tv, UserRound, UserRoundSearch } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
+import { LibraryToolbar } from "@/components/library-toolbar";
+import { ListSearchInput } from "@/components/list-search-input";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { UserAvatar } from "@/components/user-avatar";
 import { MediaCard, MediaCardPlaceholder } from "@/components/media-card";
 import { MediaHoverPopover, hoverDataFromListItem, hoverDataFromSeriesGroup, hoverSummaryUrl } from "@/components/media-hover-popover";
@@ -25,6 +28,7 @@ import { useCardSize } from "@/hooks/use-card-size";
 import { useCardDisplay } from "@/hooks/use-card-display";
 import { useHashTab } from "@/hooks/use-hash-tab";
 import { useLocalStorage } from "@/hooks/use-local-storage";
+import { useStoredSet } from "@/hooks/use-stored-set";
 import { useLibraryList } from "@/hooks/use-library-list";
 import type { LibraryViewMode } from "@/hooks/use-library-list-state";
 import { useScrollRestoration } from "@/hooks/use-scroll-restoration";
@@ -80,6 +84,7 @@ const seriesKeyOf = (s: PersonSeries) => s.seriesKey ?? s.parentTitle;
 const POSTER_PLACEHOLDER = <MediaCardPlaceholder aspectRatio="poster" />;
 
 type SortOrder = "asc" | "desc";
+const flip = (order: SortOrder): SortOrder => (order === "asc" ? "desc" : "asc");
 
 const muted = "text-muted-foreground";
 
@@ -122,12 +127,51 @@ function seriesTableHover(s: PersonSeries) {
   return <MediaHoverPopover imageUrl={`/api/media/${s.mediaItemId}/image?type=parent`} data={hoverDataFromSeriesGroup(s)} />;
 }
 
-interface PersonListProps {
+// The sorts each listing route answers, as the library pages offer them.
+const MOVIE_SORT_OPTIONS = [
+  { value: "title", label: "Name" },
+  { value: "year", label: "Year" },
+  { value: "addedAt", label: "Date Added" },
+  { value: "lastPlayedAt", label: "Last Played" },
+  { value: "fileSize", label: "File Size" },
+  { value: "duration", label: "Duration" },
+  { value: "rating", label: "Rating" },
+];
+const SERIES_SORT_OPTIONS = [
+  { value: "parentTitle", label: "Name" },
+  { value: "seasonCount", label: "Seasons" },
+  { value: "episodeCount", label: "Episodes" },
+  { value: "totalSize", label: "Size" },
+  { value: "lastPlayed", label: "Last Watched" },
+  { value: "addedAt", label: "Date Added" },
+];
+
+interface ListSort {
+  sortBy: string;
+  sortOrder: SortOrder;
+}
+// A filmography reads newest first; shows by name.
+const DEFAULT_SORTS: Record<Tab, ListSort> = {
+  movies: { sortBy: "year", sortOrder: "desc" },
+  series: { sortBy: "parentTitle", sortOrder: "asc" },
+};
+/** The column a row is named by: always shown. */
+const TITLE_COLUMNS: ReadonlySet<string> = new Set(["title", "parentTitle"]);
+/** How long typing rests before the list is searched. */
+const SEARCH_DEBOUNCE_MS = 300;
+
+interface PersonListProps<T> {
   personId: string;
   role: CreditKind | null;
   serverId: string;
   multiServer: boolean;
   viewMode: LibraryViewMode;
+  sort: ListSort;
+  onSortChange: (sortBy: string, sortOrder: SortOrder) => void;
+  /** The title search in force (already debounced), or "". */
+  search: string;
+  /** The table's columns, less the ones hidden. */
+  columns: DataTableColumn<T>[];
 }
 
 const KIND_ICONS: Record<CreditKind, typeof UserRound> = { ACTOR: UserRound, DIRECTOR: Clapperboard, WRITER: PenLine };
@@ -177,43 +221,22 @@ function Segment({ active, onClick, disabled, children }: { active: boolean; onC
   );
 }
 
-/** One side of the card/table switch, drawn as the library toolbar draws its own. */
-function ViewButton({ active, onClick, label, children }: { active: boolean; onClick: () => void; label: string; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      className={cn(
-        "rounded-md p-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        active ? "bg-brand-dim text-brand-bright" : "text-muted-foreground hover:bg-surface-2 hover:text-foreground",
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
-function listParamsFor(personId: string, role: CreditKind | null, serverId: string, sort: { sortBy: string; sortOrder: SortOrder }) {
+function listParamsFor(personId: string, role: CreditKind | null, serverId: string, sort: ListSort, search: string) {
   const params = new URLSearchParams({ personId, sortBy: sort.sortBy, sortOrder: sort.sortOrder });
+  if (search) params.set("search", search);
   if (role) params.set("creditKind", role);
   if (serverId !== "all") params.set("serverId", serverId);
   return params;
 }
 
-function PersonMovies({ personId, role, serverId, multiServer, viewMode }: PersonListProps) {
+function PersonMovies({ personId, role, serverId, multiServer, viewMode, sort, onSortChange, search, columns: tableColumns }: PersonListProps<PersonMovie>) {
   const router = useRouter();
   const { columns } = useCardSize();
-  // A filmography: newest first, until a table header asks otherwise.
-  const [sort, setSort] = useState<{ sortBy: string; sortOrder: SortOrder }>({ sortBy: "year", sortOrder: "desc" });
-  const onSortChange = useCallback((sortBy: string, sortOrder: SortOrder) => setSort({ sortBy, sortOrder }), []);
   const { getHex } = useChipColors();
   const { show, showServers } = useCardDisplay("MOVIE");
   const { items, loading, requestRange } = useLibraryList({
     url: "/api/media/movies",
-    params: listParamsFor(personId, role, serverId, sort),
+    params: listParamsFor(personId, role, serverId, sort, search),
     select: selectListItems<PersonMovie>,
     syncScope: { types: "MOVIE", serverId },
     debounceMs: 0,
@@ -265,11 +288,11 @@ function PersonMovies({ personId, role, serverId, multiServer, viewMode }: Perso
   );
 
   if (loading) return <MediaGridSkeleton />;
-  if (items.length === 0) return <EmptyState icon={Film} title="No movies found." />;
+  if (items.length === 0) return <EmptyState icon={Film} title={search ? `No movies match "${search}".` : "No movies found."} />;
   if (viewMode === "table") {
     return (
       <DataTable<PersonMovie>
-        columns={MOVIE_TABLE_COLUMNS}
+        columns={tableColumns}
         data={items}
         keyExtractor={movieKey}
         defaultSortId={sort.sortBy}
@@ -294,16 +317,14 @@ function PersonMovies({ personId, role, serverId, multiServer, viewMode }: Perso
   );
 }
 
-function PersonShows({ personId, role, serverId, multiServer, viewMode }: PersonListProps) {
+function PersonShows({ personId, role, serverId, multiServer, viewMode, sort, onSortChange, search, columns: tableColumns }: PersonListProps<PersonSeries>) {
   const router = useRouter();
   const { columns } = useCardSize();
-  const [sort, setSort] = useState<{ sortBy: string; sortOrder: SortOrder }>({ sortBy: "parentTitle", sortOrder: "asc" });
-  const onSortChange = useCallback((sortBy: string, sortOrder: SortOrder) => setSort({ sortBy, sortOrder }), []);
   const { getHex } = useChipColors();
   const { show, showServers } = useCardDisplay("SERIES");
   const { items, loading, requestRange } = useLibraryList({
     url: "/api/media/series/grouped",
-    params: listParamsFor(personId, role, serverId, sort),
+    params: listParamsFor(personId, role, serverId, sort, search),
     select: selectSeries,
     syncScope: { types: "SERIES", serverId },
     debounceMs: 0,
@@ -361,11 +382,11 @@ function PersonShows({ personId, role, serverId, multiServer, viewMode }: Person
   );
 
   if (loading) return <MediaGridSkeleton />;
-  if (items.length === 0) return <EmptyState icon={Tv} title="No series found." />;
+  if (items.length === 0) return <EmptyState icon={Tv} title={search ? `No series match "${search}".` : "No series found."} />;
   if (viewMode === "table") {
     return (
       <DataTable<PersonSeries>
-        columns={SERIES_TABLE_COLUMNS}
+        columns={tableColumns}
         data={items}
         keyExtractor={seriesKeyOf}
         defaultSortId={sort.sortBy}
@@ -406,6 +427,33 @@ function PersonView({ id }: { id: string }) {
   // Cards or a table, remembered as the library pages remember theirs.
   const [storedViewMode, setViewMode] = useLocalStorage<LibraryViewMode>("person-view-mode", "cards");
   const viewMode: LibraryViewMode = storedViewMode === "table" ? "table" : "cards";
+  const { size: cardSize, setSize: setCardSize } = useCardSize();
+
+  // Each list keeps its own sort; the toolbar and the table's headings both set it.
+  const [sorts, setSorts] = useState<Record<Tab, ListSort>>(DEFAULT_SORTS);
+  const setMovieSort = useCallback((sortBy: string, sortOrder: SortOrder) => setSorts((all) => ({ ...all, movies: { sortBy, sortOrder } })), []);
+  const setSeriesSort = useCallback((sortBy: string, sortOrder: SortOrder) => setSorts((all) => ({ ...all, series: { sortBy, sortOrder } })), []);
+
+  // One search for both lists: the title typed, applied once typing rests.
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    const next = searchInput.trim();
+    if (!next) return;
+    const timer = setTimeout(() => setSearch(next), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+  const onSearchInput = useCallback((value: string) => {
+    setSearchInput(value);
+    // Clearing the box answers at once.
+    if (!value.trim()) setSearch("");
+  }, []);
+
+  // The table's hidden columns, remembered per list.
+  const [hiddenMovieColumns, movieColumnActions] = useStoredSet("person-movies-hidden-columns");
+  const [hiddenSeriesColumns, seriesColumnActions] = useStoredSet("person-series-hidden-columns");
+  const movieColumns = useMemo(() => MOVIE_TABLE_COLUMNS.filter((col) => !hiddenMovieColumns.has(col.id)), [hiddenMovieColumns]);
+  const seriesColumns = useMemo(() => SERIES_TABLE_COLUMNS.filter((col) => !hiddenSeriesColumns.has(col.id)), [hiddenSeriesColumns]);
 
   const goBack = useCallback(() => {
     // A page opened directly has nowhere to go back to.
@@ -452,6 +500,11 @@ function PersonView({ id }: { id: string }) {
     ? (counts.movies === 0 && counts.series > 0 ? "series" : "movies")
     : (counts.series === 0 && counts.movies > 0 ? "movies" : "series");
   const multiServer = servers.length > 1;
+  const sort = sorts[tab];
+  const setSort = tab === "movies" ? setMovieSort : setSeriesSort;
+  const allColumns: ReadonlyArray<{ id: string; header: React.ReactNode }> = tab === "movies" ? MOVIE_TABLE_COLUMNS : SERIES_TABLE_COLUMNS;
+  const hiddenColumns = tab === "movies" ? hiddenMovieColumns : hiddenSeriesColumns;
+  const columnActions = tab === "movies" ? movieColumnActions : seriesColumnActions;
 
   return (
     <div className="p-4 sm:p-6 lg:p-8">
@@ -486,7 +539,7 @@ function PersonView({ id }: { id: string }) {
         </p>
       )}
 
-      <div className="mb-6 flex flex-wrap items-center gap-3">
+      <div className="mb-3 flex flex-wrap items-center gap-3">
         <div role="group" aria-label="Library" className="inline-flex h-9 max-w-full items-center gap-1 overflow-x-auto rounded-lg border p-1">
           {/* A list with nothing in it under the credit chosen cannot be opened. */}
           <Segment active={tab === "movies"} onClick={() => setTab("movies")} disabled={counts.movies === 0 && counts.series > 0}>
@@ -500,14 +553,6 @@ function PersonView({ id }: { id: string }) {
             <span className="font-mono text-[11px] tabular-nums opacity-70">{counts.series.toLocaleString()}</span>
           </Segment>
         </div>
-        <div role="group" aria-label="View" className="flex h-9 items-center gap-1 rounded-lg border p-1">
-          <ViewButton active={viewMode === "cards"} onClick={() => setViewMode("cards")} label="Card view">
-            <LayoutGrid className="h-4 w-4" />
-          </ViewButton>
-          <ViewButton active={viewMode === "table"} onClick={() => setViewMode("table")} label="Table view">
-            <TableProperties className="h-4 w-4" />
-          </ViewButton>
-        </div>
         {roles.length > 1 && (
           <div role="group" aria-label="Credit" className="inline-flex h-9 max-w-full items-center gap-1 overflow-x-auto rounded-lg border p-1">
             <Segment active={activeRole === null} onClick={() => setRole(null)}>All</Segment>
@@ -518,10 +563,58 @@ function PersonView({ id }: { id: string }) {
         )}
       </div>
 
+      <div className="mb-6 flex flex-wrap items-center gap-2 sm:gap-3">
+        <LibraryToolbar
+          viewMode={viewMode}
+          onViewModeChange={setViewMode}
+          cardSize={cardSize}
+          onCardSizeChange={setCardSize}
+          sortOptions={tab === "movies" ? MOVIE_SORT_OPTIONS : SERIES_SORT_OPTIONS}
+          sortBy={sort.sortBy}
+          sortOrder={sort.sortOrder}
+          onSortChange={(field) => setSort(field, field === sort.sortBy ? flip(sort.sortOrder) : "asc")}
+          onSortOrderToggle={() => setSort(sort.sortBy, flip(sort.sortOrder))}
+        >
+          {viewMode === "table" && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="default">
+                  <Columns3 className="mr-1.5 h-3.5 w-3.5" />
+                  Columns
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52 max-w-[calc(100vw-2rem)]">
+                {allColumns.filter((col) => !TITLE_COLUMNS.has(col.id)).map((col) => (
+                  <DropdownMenuCheckboxItem
+                    key={col.id}
+                    checked={!hiddenColumns.has(col.id)}
+                    onCheckedChange={() => columnActions.toggle(col.id)}
+                    onSelect={(e) => e.preventDefault()}
+                  >
+                    {col.header}
+                  </DropdownMenuCheckboxItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </LibraryToolbar>
+        <ListSearchInput
+          value={searchInput}
+          onChange={onSearchInput}
+          placeholder={tab === "movies" ? "Search movies..." : "Search series..."}
+          label={tab === "movies" ? "Search this person's movies" : "Search this person's series"}
+          className="w-full sm:w-64"
+        />
+      </div>
+
       {tab === "movies" ? (
-        <PersonMovies personId={person.id} role={activeRole} serverId={selectedServerId} multiServer={multiServer} viewMode={viewMode} />
+        <PersonMovies personId={person.id} role={activeRole} serverId={selectedServerId} multiServer={multiServer} viewMode={viewMode}
+          sort={sorts.movies} onSortChange={setMovieSort} search={search} columns={movieColumns}
+        />
       ) : (
-        <PersonShows personId={person.id} role={activeRole} serverId={selectedServerId} multiServer={multiServer} viewMode={viewMode} />
+        <PersonShows personId={person.id} role={activeRole} serverId={selectedServerId} multiServer={multiServer} viewMode={viewMode}
+          sort={sorts.series} onSortChange={setSeriesSort} search={search} columns={seriesColumns}
+        />
       )}
     </div>
   );

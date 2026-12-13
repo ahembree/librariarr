@@ -59,6 +59,51 @@ test.describe("people", () => {
     await expect(page.getByRole("link", { name: new RegExp(S.showTitle) })).toBeVisible();
   });
 
+  test("the person's lists can be searched, sorted, and their table's columns chosen", async ({ page }) => {
+    await page.goto(`/library/person/${S.director.id}`);
+    const [first, second] = S.movies;
+    const cards = page.getByRole("link", { name: /E2E People Movie/ });
+
+    // A filmography opens newest first.
+    await expect(cards).toHaveCount(2);
+    await expect(cards.first()).toContainText(second.title);
+
+    // By name, then the other way round.
+    await page.getByRole("combobox").filter({ hasText: "Year" }).click();
+    await page.getByRole("option", { name: "Name" }).click();
+    await expect(cards.first()).toContainText(first.title);
+    await page.getByRole("button", { name: /^Sorted/ }).click();
+    await expect(cards.first()).toContainText(second.title);
+
+    // The search narrows the list to the titles that hold it, and clears.
+    const search = page.getByLabel("Search this person's movies");
+    await search.fill(second.title);
+    await expect(cards).toHaveCount(1);
+    await expect(cards.first()).toContainText(second.title);
+    await search.fill("no such title");
+    await expect(page.getByText('No movies match "no such title".')).toBeVisible();
+    await page.getByRole("button", { name: "Clear search" }).click();
+    await expect(cards).toHaveCount(2);
+
+    // The table's columns can be hidden, and stay hidden.
+    await page.getByRole("button", { name: "Table view" }).click();
+    await expect(page.getByRole("columnheader", { name: "Duration" })).toBeVisible();
+    await page.getByRole("button", { name: "Columns" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Duration" }).click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("columnheader", { name: "Duration" })).toHaveCount(0);
+    await expect(page.getByRole("columnheader", { name: "Credit" })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("columnheader", { name: "Credit" })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: "Duration" })).toHaveCount(0);
+
+    // Leave the browser's choices as the other tests expect them.
+    await page.getByRole("button", { name: "Columns" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Duration" }).click();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Card view" }).click();
+  });
+
   test("a person with a namesake links to them, and each keeps their own titles", async ({ page }) => {
     await page.goto(`/library/person/${S.actor.id}`);
     await expect(page.getByText("Others with this name")).toBeVisible();
