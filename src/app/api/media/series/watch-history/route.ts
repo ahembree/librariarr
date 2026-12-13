@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withSession } from "@/lib/auth/with-session";
-import { prisma } from "@/lib/db";
-import { fetchPlayHistory, fetchPlayHistoryViewers, parsePlayHistoryQuery } from "@/lib/media/play-history";
+import {
+  fetchPlayHistory,
+  fetchPlayHistoryViewers,
+  parsePlayHistoryQuery,
+  resolveSeriesScopeItems,
+} from "@/lib/media/play-history";
 import { INT_MAX, INT_MIN } from "@/lib/filters/build-where";
 
 /**
@@ -63,39 +67,17 @@ export const GET = withSession(async (session, request: NextRequest) => {
     return NextResponse.json(await answer([]));
   }
 
-  // Resolve the episodes in scope FIRST, keyed by series identity (`seriesKey`
-  // — the same key /api/media/series/grouped groups shows on). This keeps the
-  // two properties that matter here: two different shows sharing a title stay
-  // separate (distinct seriesKey), and the SAME show on two servers still
-  // merges — its episodes share a TVDB-derived seriesKey, so a household member
-  // watching on either server contributes to the show's history. That
-  // cross-server merge is exactly what this route must preserve (it doesn't
-  // apply dedup). The legacy `parentTitle` param falls back to the old
-  // case/space-insensitive title match.
-  //
-  // Filtering by the resolved ids also lets the history query use
-  // WatchHistory(mediaItemId) instead of joining and filtering MediaItem.
-  //
-  // A season's history (season 0, no episode) takes the episodes with no
-  // season too, as the season listings group them under Specials
-  // (`COALESCE("seasonNumber", 0)`) and the season page lists them; one
-  // episode is still matched by its own numbers.
-  const scopedItems = await prisma.$queryRaw<Array<{ id: string }>>`
-    SELECT mi."id"
-    FROM "MediaItem" mi
-    JOIN "Library" l ON l."id" = mi."libraryId"
-    JOIN "MediaServer" ms ON ms."id" = l."mediaServerId"
-    WHERE ms."userId" = ${session.userId}
-      AND mi."type" = 'SERIES'::"LibraryType"
-      AND (
-        (${seriesKey}::text IS NOT NULL AND mi."seriesKey" = ${seriesKey}::text)
-        OR (${seriesKey}::text IS NULL AND mi."parentTitle" IS NOT NULL
-            AND LOWER(TRIM(mi."parentTitle")) = LOWER(TRIM(${parentTitle}::text)))
-      )
-      AND (${seasonNumber}::int IS NULL OR mi."seasonNumber" = ${seasonNumber}::int
-        OR (${seasonNumber}::int = 0 AND ${episodeNumber}::int IS NULL AND mi."seasonNumber" IS NULL))
-      AND (${episodeNumber}::int IS NULL OR mi."episodeNumber" = ${episodeNumber}::int)
-  `;
+  // Resolve the episodes in scope FIRST (`resolveSeriesScopeItems`, shared
+  // with the History page's scope), then read their plays: filtering by the
+  // resolved ids lets the history query use WatchHistory(mediaItemId) instead
+  // of joining and filtering MediaItem.
+  const scopedItems = await resolveSeriesScopeItems({
+    userId: session.userId,
+    seriesKey,
+    parentTitle,
+    seasonNumber,
+    episodeNumber,
+  });
 
   return NextResponse.json(await answer(scopedItems.map((i) => i.id)));
 });

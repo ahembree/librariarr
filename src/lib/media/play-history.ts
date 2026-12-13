@@ -297,3 +297,49 @@ export function parsePlayHistoryPaging(searchParams: URLSearchParams) {
   );
   return { page, limit, serverId: searchParams.get("serverId") };
 }
+
+/**
+ * The episodes of one show in scope, keyed by series identity: `seriesKey`, or
+ * the legacy `parentTitle` matched case- and space-insensitively when no key is
+ * given. Shared by `/api/media/series/watch-history` and the History page's
+ * scope on `/api/media/history`, so the two always list the same plays.
+ *
+ * - `seasonNumber` narrows to a season. Season 0 without an episode takes the
+ *   episodes with no season too, as the season listings group them under
+ *   Specials (`COALESCE("seasonNumber", 0)`) and the season page lists them.
+ * - `episodeNumber` narrows to one episode of that season; given without a
+ *   season it is the episode the server stored with NO season, never episode N
+ *   of every season (an episode page for such an episode passes no season).
+ *
+ * The same show on two servers merges (its episodes share a seriesKey); two
+ * shows sharing a title stay apart. Each row carries its `parentTitle`, the
+ * show's name for a caller that labels the scope.
+ */
+export async function resolveSeriesScopeItems(options: {
+  userId: string;
+  seriesKey: string | null;
+  parentTitle: string | null;
+  seasonNumber: number | null;
+  episodeNumber: number | null;
+}): Promise<Array<{ id: string; parentTitle: string | null }>> {
+  const { userId, seriesKey, parentTitle, seasonNumber, episodeNumber } = options;
+  return prisma.$queryRaw<Array<{ id: string; parentTitle: string | null }>>`
+    SELECT mi."id", mi."parentTitle"
+    FROM "MediaItem" mi
+    JOIN "Library" l ON l."id" = mi."libraryId"
+    JOIN "MediaServer" ms ON ms."id" = l."mediaServerId"
+    WHERE ms."userId" = ${userId}
+      AND mi."type" = 'SERIES'::"LibraryType"
+      AND (
+        (${seriesKey}::text IS NOT NULL AND mi."seriesKey" = ${seriesKey}::text)
+        OR (${seriesKey}::text IS NULL AND mi."parentTitle" IS NOT NULL
+            AND LOWER(TRIM(mi."parentTitle")) = LOWER(TRIM(${parentTitle}::text)))
+      )
+      AND (
+        (${seasonNumber}::int IS NULL AND (${episodeNumber}::int IS NULL OR mi."seasonNumber" IS NULL))
+        OR mi."seasonNumber" = ${seasonNumber}::int
+        OR (${seasonNumber}::int = 0 AND ${episodeNumber}::int IS NULL AND mi."seasonNumber" IS NULL)
+      )
+      AND (${episodeNumber}::int IS NULL OR mi."episodeNumber" = ${episodeNumber}::int)
+  `;
+}
