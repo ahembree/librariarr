@@ -626,7 +626,9 @@ export default function HistoryPage() {
     if (debouncedSearch) params.set("search", debouncedSearch);
     if (selectedServerId !== "all") params.set("serverId", selectedServerId);
     if (selectedTypes.size > 0) params.set("type", [...selectedTypes].join("|"));
-    if (selectedUsernames.size > 0) params.set("username", [...selectedUsernames].join("|"));
+    // One exact `user` param per name: a name may itself hold the "|" that
+    // `username` splits on.
+    for (const name of selectedUsernames) params.append("user", name);
     if (selectedPlatforms.size > 0) params.set("platform", [...selectedPlatforms].join("|"));
     if (selectedResolutions.size > 0) params.set("resolution", [...selectedResolutions].join("|"));
     const query = params.toString();

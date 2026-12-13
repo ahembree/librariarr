@@ -156,6 +156,15 @@ describe("GET /api/users/profile", () => {
     await expectJson(await callRoute(GET, { url: url({ username: "alice", serverId: serverB.id }) }), 404);
   });
 
+  it("names a show whose episode carries no show title as the other pages do", async () => {
+    const { user, serverA, ep1 } = await fixture();
+    await prisma.mediaItem.update({ where: { id: ep1.id }, data: { parentTitle: null } });
+    await play(ep1.id, serverA.id, "alice", new Date("2026-06-01T00:00:00Z"));
+    const profile = await loadUserProfile({ userId: user.id, username: "alice", now: NOW });
+    // seriesTitleOf: no parentTitle → the episode's own title.
+    expect(profile!.topShows.map((s) => s.title)).toEqual(["Pilot"]);
+  });
+
   it("matches the account name exactly", async () => {
     const { user, serverA, movie1 } = await fixture();
     await play(movie1.id, serverA.id, "Alice", new Date("2026-06-01T00:00:00Z"));

@@ -838,6 +838,10 @@ const SessionCard = memo(function SessionCard({
       aria-label={`View details for ${formatSessionMediaTitle(session)}`}
       onClick={() => onOpenDetail(session)}
       onKeyDown={(e) => {
+        // Only a key pressed on the card itself opens it: Enter on the
+        // username link or the select toggle inside it is theirs (cancelling
+        // it here would stop the link from navigating).
+        if (e.target !== e.currentTarget) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           onOpenDetail(session);

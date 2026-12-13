@@ -20,6 +20,10 @@ function countUpText(text: string): React.ReactNode {
   return parts ? <CountUp value={parts.value} format={parts.format} /> : text;
 }
 
+/** The bordered grid `StatTile`s sit in: two across on a phone, four from `sm`. */
+export const STAT_TILE_GRID_CLASS =
+  "grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-white/6 bg-white/6 shadow-[var(--shadow-card)] sm:grid-cols-4";
+
 /**
  * The four figures people look for first on a detail page — plays, last
  * played, size and runtime — as one grid of tiles whose numbers count up as
@@ -30,10 +34,6 @@ function countUpText(text: string): React.ReactNode {
  * summed, the latest play, the runtime summed — with `aggregate`, which
  * labels the runtime as a total and shows it in days and months past a day.
  */
-/** The bordered grid `StatTile`s sit in: two across on a phone, four from `sm`. */
-export const STAT_TILE_GRID_CLASS =
-  "grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-white/6 bg-white/6 shadow-[var(--shadow-card)] sm:grid-cols-4";
-
 export function MediaStatTiles({
   plays,
   lastPlayedAt,

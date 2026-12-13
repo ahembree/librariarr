@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { completedPlaySql } from "@/lib/media/watch-completion";
+import { seriesTitleOf } from "@/lib/media/display-title";
 
 /**
  * One media-server user's watch profile — an account name as plays record it
@@ -144,6 +145,7 @@ interface TotalsRow {
 interface TopRow {
   mediaItemId: string;
   title: string | null;
+  episodeTitle: string | null;
   year: number | null;
   plays: number;
   items: number;
@@ -182,6 +184,7 @@ async function loadTopTitles(scope: Scope, type: "MOVIE" | "SERIES" | "MUSIC"): 
   const rows = await prisma.$queryRawUnsafe<TopRow[]>(
     `SELECT ${latest("mi.id")} AS "mediaItemId",
        ${latest(title)} AS "title",
+       ${type === "SERIES" ? latest("mi.title") : "NULL::text"} AS "episodeTitle",
        ${type === "MOVIE" ? latest("mi.year") : "NULL::int"} AS "year",
        COUNT(*)::int AS "plays",
        COUNT(DISTINCT ${TITLE_IDENTITY_SQL})::int AS "items",
@@ -196,7 +199,12 @@ async function loadTopTitles(scope: Scope, type: "MOVIE" | "SERIES" | "MUSIC"): 
     type,
     USER_PROFILE_TOP_LIMIT,
   );
-  return rows.map((row) => ({ ...row, title: row.title ?? "" }));
+  // A show is named as everywhere else (`seriesTitleOf`): its episode's
+  // `parentTitle`, else the episode's own title, else "Unknown".
+  return rows.map(({ episodeTitle, ...row }) => ({
+    ...row,
+    title: type === "SERIES" ? seriesTitleOf({ parentTitle: row.title, title: episodeTitle }) : row.title ?? "",
+  }));
 }
 
 async function loadBreakdown(scope: Scope, column: "platform" | "deviceName"): Promise<UserProfileBreakdownEntry[]> {

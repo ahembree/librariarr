@@ -90,6 +90,18 @@ export function formatDurationClock(ms: number): string {
  * Format a date string for display: "January 1, 2024".
  * Returns the fallback string for null values (defaults to "-").
  */
+/**
+ * A calendar month given as `YYYY-MM` (read in UTC, as the routes that group
+ * by month answer it): "Mar", or "Mar 2026" with `withYear`.
+ */
+export function formatMonth(month: string, { withYear = false }: { withYear?: boolean } = {}): string {
+  return new Date(`${month}-01T00:00:00.000Z`).toLocaleDateString("en-US", {
+    month: "short",
+    year: withYear ? "numeric" : undefined,
+    timeZone: "UTC",
+  });
+}
+
 export function formatDate(date: string | null, fallback: string = "-"): string {
   if (!date) return fallback;
   return new Date(date).toLocaleDateString("en-US", {

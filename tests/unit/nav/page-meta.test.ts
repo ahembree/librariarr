@@ -37,6 +37,7 @@ describe("getPageMeta", () => {
     expect(getPageMeta("/library/query")).toEqual({ group: "Library", title: "Query" });
     // A person's page is named for what it is, never by the id in its path.
     expect(getPageMeta("/library/person/some-id")).toEqual({ group: "Library", title: "Person" });
+    expect(getPageMeta("/library/user")).toEqual({ group: "Library", title: "User" });
     // "/library/movies-archive" starts with "/library/movies" but is not under it.
     expect(getPageMeta("/library/movies-archive")).toEqual({ group: "Librariarr", title: "Movies archive" });
   });

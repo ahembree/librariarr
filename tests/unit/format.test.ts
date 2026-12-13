@@ -506,3 +506,12 @@ describe("formatRelativeDate and formatUntil against a given time", () => {
     expect(formatRelativeDate(new Date(Date.now() - 120_000), { now: undefined })).toBe("2m ago");
   });
 });
+
+describe("formatMonth", () => {
+  it("names a YYYY-MM month in UTC, with the year when asked", async () => {
+    const { formatMonth } = await import("@/lib/format");
+    expect(formatMonth("2026-03")).toBe("Mar");
+    expect(formatMonth("2026-03", { withYear: true })).toBe("Mar 2026");
+    expect(formatMonth("2025-12")).toBe("Dec");
+  });
+});

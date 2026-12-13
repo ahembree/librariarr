@@ -13,7 +13,7 @@ vi.mock("@/lib/logger", () => ({
   dbLogger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-const mockGetRequests = vi.fn();
+const mockGetRequests = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/seerr/seerr-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/seerr/seerr-client")>()),
   SeerrClient: vi.fn().mockImplementation(function () {

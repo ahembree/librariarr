@@ -17,9 +17,9 @@ const V1_ROOT = path.resolve(__dirname, "../../../src/app/api/v1");
 const API_ROOT = path.resolve(__dirname, "../../../src/app/api");
 const SRC_ROOT = path.resolve(__dirname, "../../../src");
 
-/** Every `x.get("name")` a source file makes — the query parameters it reads. */
+/** Every `x.get("name")` / `x.getAll("name")` a source file makes — the query parameters it reads. */
 function namesRead(source: string): Set<string> {
-  return new Set([...source.matchAll(/\.get\(\s*"(\w+)"\s*\)/g)].map((m) => m[1]));
+  return new Set([...source.matchAll(/\.get(?:All)?\(\s*"(\w+)"\s*\)/g)].map((m) => m[1]));
 }
 
 /**

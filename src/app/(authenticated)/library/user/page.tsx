@@ -35,7 +35,7 @@ import { DEFAULT_SERVER_STYLE, SERVER_TYPE_STYLES } from "@/lib/server-styles";
 import { MEDIA_TYPE_BADGE_COLORS, MEDIA_TYPE_LABELS } from "@/lib/theme/media-type-colors";
 import { decisionChipClass, type StreamDecisionKind } from "@/lib/media/stream-decision";
 import { formatMediaItemTitle } from "@/lib/media/display-title";
-import { formatDate, formatDurationLarge, formatRelativeDate, formatWatchedAt } from "@/lib/format";
+import { formatDate, formatDurationLarge, formatMonth, formatRelativeDate, formatWatchedAt } from "@/lib/format";
 import {
   USER_NAME_PARAM,
   USER_SERVER_PARAM,
@@ -151,12 +151,6 @@ function playHref(item: RecentPlay["mediaItem"]): string {
   return `/library/movies/${item.id}`;
 }
 
-/** `2026-03` → `Mar`, read in UTC like the route's months. */
-function monthLabel(month: string, withYear: boolean): string {
-  const date = new Date(`${month}-01T00:00:00.000Z`);
-  return date.toLocaleDateString(undefined, { month: "short", year: withYear ? "numeric" : undefined, timeZone: "UTC" });
-}
-
 // ── Sections ────────────────────────────────────────────────────────
 
 /** Plays per month as a row of bars, the busiest month full height. */
@@ -173,7 +167,7 @@ function ActivitySection({ monthly }: { monthly: Profile["monthly"] }) {
               key={m.month}
               role="listitem"
               className="flex h-full min-w-0 flex-1 flex-col justify-end"
-              title={`${monthLabel(m.month, true)}: ${plural(m.plays, "play")}`}
+              title={`${formatMonth(m.month, { withYear: true })}: ${plural(m.plays, "play")}`}
             >
               <div
                 className={cn("w-full rounded-t-sm", m.plays > 0 ? "bg-chart-1" : "bg-muted/40")}
@@ -186,7 +180,7 @@ function ActivitySection({ monthly }: { monthly: Profile["monthly"] }) {
           {monthly.map((m, i) => (
             <span key={m.month} className="min-w-0 flex-1 truncate text-center font-mono text-[10px] text-faint">
               {/* Every other month on a phone, so the labels fit. */}
-              <span className={cn(i % 2 === 1 && "hidden sm:inline")}>{monthLabel(m.month, false)}</span>
+              <span className={cn(i % 2 === 1 && "hidden sm:inline")}>{formatMonth(m.month)}</span>
             </span>
           ))}
         </div>
@@ -288,7 +282,8 @@ function BreakdownList({ title, icon: Icon, rows }: { title: string; icon: typeo
 
 function RecentHistorySection({ username, serverId, multiServer }: { username: string; serverId: string | null; multiServer: boolean }) {
   const historyHref = mediaUserHistoryUrl(username, serverId);
-  const params = new URLSearchParams({ username, limit: String(RECENT_PLAYS), sortBy: "watchedAt", sortOrder: "desc" });
+  // `user`, not `username`: the route splits `username` on "|", which an account name may hold.
+  const params = new URLSearchParams({ user: username, limit: String(RECENT_PLAYS), sortBy: "watchedAt", sortOrder: "desc" });
   if (serverId) params.set("serverId", serverId);
   const { data: plays, loading } = useApiResource<RecentPlay[], { items?: RecentPlay[] }>(`/api/media/history?${params}`, {
     select: selectRecent,
@@ -459,21 +454,48 @@ function UserView({ username, serverId }: { username: string; serverId: string |
   );
 
   if (!profile) {
+    // No play recorded under the name (yet: a first stream before history
+    // syncs, or a Seerr requester who never watched) is not an unknown user:
+    // the name and their requests are still worth a page.
+    const noPlays = error === "Not found";
     return (
       <div className="p-4 sm:p-6 lg:p-8">
         {back}
-        {loading ? (
+        {loading && !error ? (
           <MediaGridSkeleton />
+        ) : noPlays ? (
+          <>
+            <PageHeader
+              className="mb-4"
+              title={
+                <span className="flex items-center gap-3">
+                  <UserAvatar name={username} src={mediaServerAvatarUrl(username, serverId)} size="lg" className="h-12 w-12 text-lg sm:h-14 sm:w-14" />
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{username}</span>
+                </span>
+              }
+            />
+            <EmptyState
+              icon={History}
+              title="No plays recorded"
+              description={
+                serverId
+                  ? "No play on this server is recorded under this account."
+                  : "No play on your servers is recorded under this account yet. Plays appear after the next watch-history sync."
+              }
+              action={
+                serverId ? (
+                  <Button variant="outline" asChild>
+                    <Link href={mediaUserUrl(username) ?? "/library/history"}>All Servers</Link>
+                  </Button>
+                ) : undefined
+              }
+            />
+            <DetailSections>
+              <RequestsSection username={username} />
+            </DetailSections>
+          </>
         ) : (
-          <EmptyState
-            icon={UserRoundSearch}
-            title="User not found"
-            description={
-              error === "Not found"
-                ? "No play on your servers is recorded under this account."
-                : "This user could not be loaded."
-            }
-          />
+          <EmptyState icon={UserRoundSearch} title="User not found" description="This user could not be loaded." />
         )}
       </div>
     );

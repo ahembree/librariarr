@@ -14,6 +14,9 @@ import { clampSkip, parsePage } from "@/lib/api/pagination";
  */
 const SPLIT_MAX_REACH = 10_000;
 
+/** How many `user` params one request may carry: one bind parameter each. */
+const MAX_EXACT_USERS = 200;
+
 /** Upper bound for the cached filter dropdown values (see below). */
 const FILTER_VALUES_TTL_MS = 10 * 60_000;
 
@@ -49,6 +52,13 @@ export const GET = withSession(async (session, request: NextRequest) => {
   const startsWith = searchParams.get("startsWith");
   const typeFilter = searchParams.get("type");
   const usernameFilter = searchParams.get("username");
+  // `user` names one account exactly and repeats for several. `username`
+  // splits on "|", so it cannot name an account whose name holds one (a
+  // Jellyfin or Emby name may): the app's own pages send `user`.
+  const exactUsers = searchParams.getAll("user");
+  if (exactUsers.length > MAX_EXACT_USERS) {
+    return NextResponse.json({ error: `At most ${MAX_EXACT_USERS} user params` }, { status: 400 });
+  }
   const deviceFilter = searchParams.get("deviceName");
   const platformFilter = searchParams.get("platform");
   const resolution = searchParams.get("resolution");
@@ -80,8 +90,8 @@ export const GET = withSession(async (session, request: NextRequest) => {
     params.push(serverId);
   }
 
-  if (usernameFilter) {
-    const vals = usernameFilter.split("|").filter(Boolean);
+  if (usernameFilter || exactUsers.length > 0) {
+    const vals = [...new Set([...(usernameFilter?.split("|").filter(Boolean) ?? []), ...exactUsers])];
     if (vals.length === 1) {
       conditions.push(`wh."serverUsername" = $${paramIdx++}`);
       params.push(vals[0]);
