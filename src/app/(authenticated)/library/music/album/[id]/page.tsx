@@ -1,5 +1,6 @@
 "use client";
 
+import { MediaStatTiles } from "@/components/media-stat-tiles";
 import { useState, useCallback, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useLocalStorage } from "@/hooks/use-local-storage";
@@ -121,6 +122,13 @@ export default function AlbumDetailPage() {
   // from, and the tracks listed below), not an album named after the track.
   const albumTitle = albumTitleDisplay((item as MediaItemWithRelations & { albumTitle?: string | null }).albumTitle ?? null);
   const totalSize = tracks.reduce((sum, t) => sum + (t.fileSize ? Number(t.fileSize) : 0), 0);
+  // The album's figures are its tracks'.
+  const totalPlays = tracks.reduce((sum, t) => sum + t.playCount, 0);
+  const totalDuration = tracks.reduce((sum, t) => sum + (t.duration ?? 0), 0);
+  const lastPlayed = tracks.reduce<string | null>(
+    (latest, t) => (t.lastPlayedAt && (!latest || t.lastPlayedAt > latest) ? t.lastPlayedAt : latest),
+    null,
+  );
 
   // Audio codec breakdown
   const codecCounts: Record<string, number> = {};
@@ -157,6 +165,15 @@ export default function AlbumDetailPage() {
       posterAspectRatio="1/1"
       playServers={playServers}
     >
+      <MediaStatTiles
+        className="mt-8"
+        plays={totalPlays}
+        lastPlayedAt={lastPlayed}
+        fileSize={totalSize}
+        duration={totalDuration}
+        aggregate
+      />
+
       {tracks.length > 0 && (
         <section className="mt-6">
           <div className="mb-3 flex flex-wrap items-center gap-2 sm:gap-3">

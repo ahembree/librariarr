@@ -1,5 +1,6 @@
 "use client";
 
+import { MediaStatTiles } from "@/components/media-stat-tiles";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { useChipColors } from "@/components/chip-color-provider";
@@ -21,6 +22,8 @@ interface AlbumData {
   albumTitle: string;
   trackCount: number;
   totalSize: string;
+  /** Every track's runtime summed, in milliseconds. */
+  totalDuration?: number;
   audioCodecCounts: Record<string, number>;
   mediaItemId: string;
   totalPlayCount: number;
@@ -71,6 +74,13 @@ export default function ArtistDetailPage() {
   const artistName = item.parentTitle || item.title;
   const totalTracks = albums.reduce((sum, a) => sum + a.trackCount, 0);
   const totalSize = albums.reduce((sum, a) => sum + (a.totalSize ? Number(a.totalSize) : 0), 0);
+  // The artist's figures are its tracks', across every album.
+  const totalPlays = albums.reduce((sum, a) => sum + a.totalPlayCount, 0);
+  const totalDuration = albums.reduce((sum, a) => sum + (a.totalDuration ?? 0), 0);
+  const lastPlayed = albums.reduce<string | null>(
+    (latest, a) => (a.lastPlayed && (!latest || a.lastPlayed > latest) ? a.lastPlayed : latest),
+    null,
+  );
 
   // Audio codec breakdown across all albums
   const codecCounts: Record<string, number> = {};
@@ -108,6 +118,15 @@ export default function ArtistDetailPage() {
       posterAspectRatio="1/1"
       playServers={playServers}
     >
+      <MediaStatTiles
+        className="mt-8"
+        plays={totalPlays}
+        lastPlayedAt={lastPlayed}
+        fileSize={totalSize}
+        duration={totalDuration}
+        aggregate
+      />
+
       {item.summary && (
         <div className="mt-6">
           <p className="text-sm text-muted-foreground leading-relaxed">{item.summary}</p>

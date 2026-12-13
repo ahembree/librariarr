@@ -78,6 +78,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
         albumTitle: true,
         audioCodec: true,
         fileSize: true,
+        duration: true,
         playCount: true,
         lastPlayedAt: true,
         addedAt: true,
@@ -123,6 +124,8 @@ export const GET = withSession(async (session, request: NextRequest) => {
       albumTitle: string;
       trackCount: number;
       totalSize: bigint;
+      /** Every track's runtime summed, in milliseconds. */
+      totalDuration: number;
       audioCodecCounts: Record<string, number>;
       mediaItemId: string;
       /** Whether `mediaItemId` is a track with album art. */
@@ -156,6 +159,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
         albumTitle: album,
         trackCount: 0,
         totalSize: BigInt(0),
+        totalDuration: 0,
         audioCodecCounts: {},
         mediaItemId: item.id,
         hasArt: false,
@@ -181,6 +185,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
     if (item.fileSize) {
       albumGroup.totalSize += item.fileSize;
     }
+    if (item.duration) albumGroup.totalDuration += item.duration;
 
     albumGroup.totalPlayCount += item.playCount;
     if (item.lastPlayedAt && (!albumGroup.lastPlayed || item.lastPlayedAt > albumGroup.lastPlayed)) {
@@ -228,6 +233,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
       albumTitle: a.albumTitle,
       trackCount: a.trackCount,
       totalSize: a.totalSize.toString(),
+      totalDuration: a.totalDuration,
       audioCodecCounts: a.audioCodecCounts,
       mediaItemId: a.mediaItemId,
       totalPlayCount: a.totalPlayCount,
