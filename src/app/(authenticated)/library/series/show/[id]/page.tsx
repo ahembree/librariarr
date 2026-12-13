@@ -20,6 +20,8 @@ import { useMediaDetailRecord } from "@/hooks/use-media-detail-record";
 import { useDetailChildren } from "@/hooks/use-detail-children";
 import { IntegrationsSection } from "@/components/integrations-section";
 import { PlayHistory } from "@/components/play-history";
+import { CastCarousel, type CastMember } from "@/components/cast-carousel";
+import { personUrl } from "@/lib/people/types";
 
 interface SeasonData {
   seasonNumber: number;
@@ -111,6 +113,19 @@ export default function SeriesDetailPage() {
     }
   }
 
+  // The show's own cast (`seriesCast`, stored per show by the sync): the
+  // record is one of its episodes, whose own list is that episode's guests.
+  // Read through this episode, which names the library and the show.
+  const cast: CastMember[] = (item.seriesCast ?? [])
+    .filter((credit) => credit.kind === "ACTOR")
+    .map((credit) => ({
+      key: `${credit.personId}-${credit.position}`,
+      name: credit.name,
+      character: credit.character,
+      imageUrl: credit.hasThumb ? `/api/media/${item.id}/image?type=seriesCredit&kind=ACTOR&index=${credit.position}` : null,
+      href: personUrl(credit.personId),
+    }));
+
   return (
     <MediaDetailHero
       itemId={item.id}
@@ -149,6 +164,8 @@ export default function SeriesDetailPage() {
         />
 
         {(seriesSummary || item.summary) && <OverviewSection text={(seriesSummary || item.summary)!} />}
+
+        <CastCarousel members={cast} />
 
         <IntegrationsSection itemId={item.id} mediaType="SERIES" />
 

@@ -15,6 +15,7 @@ import { firstNonNullSql, qualityCountsSql, resolutionLabelSql } from "@/lib/med
 import { loadMissingSummaries } from "@/lib/media/group-summaries";
 import { letterOffsets, sumOf, wantsListIndex, type ListIndex } from "@/lib/media/list-index";
 import { memoListRows } from "@/lib/api/list-rows-memo";
+import { loadPersonSeriesCredits, parseCreditKind } from "@/lib/people/person-credits";
 import type { Prisma } from "@/generated/prisma/client";
 
 interface SeriesGroupRow {
@@ -232,10 +233,19 @@ const listGet = withSession(async (session, request: NextRequest) => {
 
   // The presence of just the shows being returned, on copies: the rows may be
   // the shared ones above.
+  // With `?personId=`, how the person is credited on each show returned —
+  // on copies too.
+  const personId = searchParams.get("personId");
+  const personCredits = personId
+    ? await loadPersonSeriesCredits(personId, sf.serverIds, parseCreditKind(searchParams.get("creditKind")))
+    : null;
   const withPresence = async <T extends { seriesKey: string; servers: ServerPresence[] }>(rows: T[]) => {
-    if (!presenceAfterPaging) return rows;
+    const credited = personCredits
+      ? rows.map((row) => ({ ...row, credit: personCredits.bySeriesKey.get(row.seriesKey) ?? [] }))
+      : rows;
+    if (!presenceAfterPaging) return credited;
     const presence = await getServerPresenceByGroup("SERIES", sf.serverIds, presenceScope(rows.map((r) => r.seriesKey)));
-    return rows.map((row) => ({ ...row, servers: presence.get(row.seriesKey) ?? [] }));
+    return credited.map((row) => ({ ...row, servers: presence.get(row.seriesKey) ?? [] }));
   };
   if (paged) {
     const pageRows = sorted.slice(skip, skip + limit + 1);
@@ -355,6 +365,18 @@ async function loadSortedSeries(
       },
     });
     qualifyingKeys = qualifying.flatMap((r) => (r.seriesKey ? [r.seriesKey] : []));
+  }
+  // `?personId=` (the person page): only the shows that person is credited
+  // on — in the show's own cast, or on any of its episodes — whole, like every
+  // other filter here.
+  const personId = searchParams.get("personId");
+  if (personId) {
+    const credited = await loadPersonSeriesCredits(personId, sf.serverIds, parseCreditKind(searchParams.get("creditKind")));
+    qualifyingKeys = qualifyingKeys === null
+      ? [...credited.bySeriesKey.keys()]
+      : qualifyingKeys.filter((key) => credited.bySeriesKey.has(key));
+  }
+  if (qualifyingKeys !== null) {
     params.push(qualifyingKeys);
     filters.push(`AND mi."seriesKey" = ANY($${params.length}::text[])`);
   }

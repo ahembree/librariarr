@@ -26,6 +26,7 @@
  *        - `resolution`         → caught by `hasResolutionRules`
  *        - JSON-array fields    → caught by `hasArrayFieldRules`
  *        - `userLastPlayedAt`   → caught by `hasUserLastPlayedRules`
+ *        - the people fields    → caught by `hasCreditRules`
  *
  *   2. If neither is true, the engine's safety net at the bottom of
  *      `evaluateLifecycleRules` (look for "Safety net: if all rules produced empty
@@ -56,3 +57,4 @@ export * from "./array-field-eval";
 export * from "./external-id-eval";
 export * from "./name-list-eval";
 export * from "./user-last-played";
+export * from "./credit-fields";

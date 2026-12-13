@@ -61,6 +61,11 @@ const AT_GROUP_SCOPE: Record<string, Row> = {
   genre: both("blocked", "an episode keeps its own genres (the show's only when it has none); a track its own, no artist fallback"),
   labels: both("blocked", "each item's own Plex labels"),
   country: both("blocked", "each item's own Plex country tags"),
+  // People: one episode's own credits differ from the next's; the show's cast is stored once per show.
+  actor: both("blocked", "the people credited on one episode: its guest stars"),
+  director: both("blocked", "the director of one episode"),
+  writer: both("blocked", "the writer of one episode"),
+  seriesCast: both("allowed", "the show's own cast, stored once per show"),
   // Activity
   playCount: both("allowed", "the group's total over every member"),
   watchedByUser: both("allowed", "everyone who watched any member"),
@@ -177,6 +182,9 @@ const UNDER_WHOLE_RECORD_ACTION: Record<string, Row> = Object.fromEntries(
   CONDITION_FIELDS.map((f): [string, Row] => {
     if (f.value === "parentTitle") return [f.value, both("allowed", "the show's or artist's name, on every member")];
     if (f.value === "hasExternalId") return [f.value, AT_GROUP_SCOPE.hasExternalId];
+    if (f.value === "seriesCast") {
+      return [f.value, { SERIES: "allowed", MUSIC: "blocked", why: "one stored cast per show, the same on every episode of it; an artist has none" }];
+    }
     if (f.requiresArr) return [f.value, both("allowed", ARR)];
     if (f.requiresSeerr) return [f.value, both("allowed", SEERR)];
     if (f.isSeriesAggregate) return [f.value, both("allowed", "injected as the show's constants into each episode")];

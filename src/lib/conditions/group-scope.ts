@@ -55,6 +55,7 @@
  */
 import { CONDITION_FIELDS, getConditionField } from "./fields";
 import { isStreamQueryField } from "./stream-query";
+import { ITEM_CREDIT_FIELDS, SERIES_CAST_FIELD } from "./credit-fields";
 import { MUSIC_ACTION_TYPES, SERIES_ACTION_TYPES, actionCanScopeToEpisodes } from "../lifecycle/action-types";
 
 /** The library types with a whole-show / whole-artist scope. */
@@ -135,6 +136,15 @@ const PER_FILE_OR_ITEM_FIELDS = [
 const PER_MEMBER_METADATA_FIELDS = ["genre", "studio", "labels", "contentRating", "country", "isWatchlisted"] as const;
 
 /**
+ * The people credited on ONE episode: its guest stars (Cast), its director,
+ * its writer. A show's episodes credit different people, and a group matches
+ * through any one of them — "Director is X" under Delete from Sonarr would
+ * delete a show X directed one episode of. Series Cast is the show's own cast,
+ * stored once per show, and stays allowed.
+ */
+const PER_MEMBER_CREDIT_FIELDS: readonly string[] = ITEM_CREDIT_FIELDS;
+
+/**
  * The per-episode criteria (`episodeLevel` in the registry): Season Number,
  * Episode Number and Seasons Behind Latest. Each is where one episode sits in
  * its show — a whole show has none of them, and one episode's must never
@@ -157,8 +167,8 @@ const PER_EPISODE_FIELDS: readonly string[] = CONDITION_FIELDS.filter((f) => f.e
  * tracks need not all carry the artist's id.
  */
 export const GROUP_SCOPE_BLOCKED_FIELDS: Readonly<Record<GroupScopeType, ReadonlySet<string>>> = {
-  SERIES: new Set<string>([...PER_FILE_OR_ITEM_FIELDS, ...PER_MEMBER_METADATA_FIELDS, ...PER_EPISODE_FIELDS]),
-  MUSIC: new Set<string>([...PER_FILE_OR_ITEM_FIELDS, ...PER_MEMBER_METADATA_FIELDS, ...PER_EPISODE_FIELDS, "hasExternalId"]),
+  SERIES: new Set<string>([...PER_FILE_OR_ITEM_FIELDS, ...PER_MEMBER_METADATA_FIELDS, ...PER_MEMBER_CREDIT_FIELDS, ...PER_EPISODE_FIELDS]),
+  MUSIC: new Set<string>([...PER_FILE_OR_ITEM_FIELDS, ...PER_MEMBER_METADATA_FIELDS, ...PER_MEMBER_CREDIT_FIELDS, ...PER_EPISODE_FIELDS, "hasExternalId"]),
 };
 
 /**
@@ -170,7 +180,8 @@ export const GROUP_SCOPE_BLOCKED_FIELDS: Readonly<Record<GroupScopeType, Readonl
  * cross-system values, and every per-item field — is the member's own.
  */
 const MEMBER_CONSTANT_FIELDS: Readonly<Record<GroupScopeType, ReadonlySet<string>>> = {
-  SERIES: new Set(["parentTitle", "hasExternalId"]),
+  // Series Cast: one stored cast per show, so every episode of it reads the same.
+  SERIES: new Set(["parentTitle", "hasExternalId", SERIES_CAST_FIELD]),
   MUSIC: new Set(["parentTitle"]),
 };
 

@@ -7,7 +7,8 @@ import { gzipSync, gunzipSync } from "zlib";
 const { mockPrismaModels, TABLE_NAMES, mockFs } = vi.hoisted(() => {
   const TABLE_NAMES = [
     "systemConfig", "user", "appSettings", "mediaServer", "library",
-    "mediaItem", "mediaItemExternalId", "mediaStream", "originalAddedAt", "syncJob",
+    "mediaItem", "mediaItemExternalId", "mediaStream", "person", "personSource", "mediaItemCredit",
+    "seriesCast", "seriesCredit", "originalAddedAt", "syncJob",
     "sonarrInstance", "radarrInstance", "lidarrInstance", "seerrInstance",
     "tracearrInstance", "trashManagedResource", "collection",
     "ruleSet", "ruleMatch", "lifecycleAction", "lifecycleException",

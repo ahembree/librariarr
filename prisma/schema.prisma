@@ -210,7 +210,7 @@ model MediaServer {
   /// deliberately not stored, so a record-count bar could never reach 100%.
   /// Time coverage can: the walk is finished exactly when it reaches this
   /// instant. Null until measured.
-  tracearrOldestPlayAt DateTime?
+  tracearrOldestPlayAt     DateTime?
   /// Set when this server's stored watch history was deliberately cleared and
   /// has not yet been repopulated; null once a sync has refilled it.
   ///
@@ -238,7 +238,7 @@ model MediaServer {
   /// `tracearrBackfillComplete` cannot serve here: unlinking sets
   /// `tracearrServerId` to null, so the server stops looking Tracearr-mapped at
   /// exactly the moment its history is emptiest.
-  watchHistorySyncedAt DateTime?
+  watchHistorySyncedAt     DateTime?
   /// How far back the backfill has actually WALKED, as opposed to how far back
   /// it has stored rows.
   ///
@@ -263,7 +263,7 @@ model MediaServer {
   /// window reaches back to this instant instead, and an exhausted forward walk
   /// clears it. Reset with the rest of the Tracearr state (mapping change,
   /// `restartTracearrBackfill`, the importer's stale-state reset).
-  tracearrForwardResumeAt DateTime?
+  tracearrForwardResumeAt  DateTime?
   /// Whether the one-time backfill of this server's Tracearr history has walked
   /// all the way to the oldest play.
   ///
@@ -276,6 +276,7 @@ model MediaServer {
   /// because the rows it describes are wiped at the same time.
   tracearrBackfillComplete Boolean         @default(false)
   libraries                Library[]
+  personSources            PersonSource[]
   syncJobs                 SyncJob[]
   watchHistory             WatchHistory[]
   createdAt                DateTime        @default(now())
@@ -330,17 +331,17 @@ model LidarrInstance {
 }
 
 model SeerrInstance {
-  id        String   @id @default(cuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name      String
-  url       String
-  apiKey    String
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  url         String
+  apiKey      String
   /// Browser-facing base URL for "Open in Seerr" links; `url` is used when null.
   externalUrl String?
-  enabled   Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  enabled     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   @@index([userId])
 }
@@ -369,18 +370,19 @@ enum LibraryType {
 }
 
 model Library {
-  id            String       @id @default(cuid())
-  mediaServerId String?
-  mediaServer   MediaServer? @relation(fields: [mediaServerId], references: [id], onDelete: SetNull)
-  key           String
-  title         String
-  type          LibraryType
-  enabled       Boolean      @default(true)
-  lastSyncedAt  DateTime?
-  mediaItems    MediaItem[]
+  id              String            @id @default(cuid())
+  mediaServerId   String?
+  mediaServer     MediaServer?      @relation(fields: [mediaServerId], references: [id], onDelete: SetNull)
+  key             String
+  title           String
+  type            LibraryType
+  enabled         Boolean           @default(true)
+  lastSyncedAt    DateTime?
+  mediaItems      MediaItem[]
   originalAddedAt OriginalAddedAt[]
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
+  seriesCasts     SeriesCast[]
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
 
   @@unique([mediaServerId, key])
 }
@@ -499,8 +501,14 @@ model MediaItem {
   // ambiguous parentTitle. Null for movies and tracks.
   seriesKey              String?
   isWatchlisted          Boolean               @default(false)
+  // When a sync first wrote this row's `MediaItemCredit` rows from a complete
+  // read of the item (src/lib/people/credits.ts). Null: not read yet — criteria
+  // on cast and crew wait for it (lifecycle/evaluability.ts), and a Plex sync
+  // re-reads the item whatever its `serverUpdatedAt`.
+  creditsSyncedAt        DateTime?
   streams                MediaStream[]
   externalIds            MediaItemExternalId[]
+  credits                MediaItemCredit[]
   lifecycleActions       LifecycleAction[]
   lifecycleExceptions    LifecycleException[]
   ruleMatches            RuleMatch[]
@@ -543,6 +551,109 @@ model MediaItemExternalId {
 
   @@unique([mediaItemId, source])
   @@index([source, externalId])
+}
+
+/// How a person is credited on an item or a show.
+enum CreditKind {
+  ACTOR
+  DIRECTOR
+  WRITER
+}
+
+/// One real person, as far as the sync can tell (see `src/lib/people/`).
+/// Derived: a row groups the `PersonSource` identities the linking pass
+/// (`recomputePersonLinks`) found to be the same person. Never keyed by name —
+/// two people who share a name stay two rows unless a source id, an external
+/// id or a title in common says they are one.
+model Person {
+  id        String         @id @default(cuid())
+  name      String
+  sources   PersonSource[]
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+}
+
+/// One identity a media server gives a person. `key` is that identity:
+/// `plex:<tagKey>` (Plex's global person id, the same on every Plex server),
+/// `plextag:<serverId>:<id>` (a Plex tag without one) or
+/// `jf:<serverId>:<itemId>` (a Jellyfin/Emby person item). Credits point here,
+/// so regrouping people never rewrites a credit, and a rule names a person by
+/// these keys (they survive a re-sync; a `Person.id` does not).
+model PersonSource {
+  id                   String            @id @default(cuid())
+  key                  String            @unique
+  personId             String
+  person               Person            @relation(fields: [personId], references: [id], onDelete: Cascade)
+  /// The server a server-scoped key belongs to; null for `plex:<tagKey>`.
+  mediaServerId        String?
+  mediaServer          MediaServer?      @relation(fields: [mediaServerId], references: [id], onDelete: Cascade)
+  name                 String
+  /// `normalizePersonName(name)`, what the name-and-shared-title link compares.
+  nameKey              String
+  tmdbId               String?
+  imdbId               String?
+  /// When the server was last asked for this person's external ids
+  /// (Jellyfin/Emby); null until then.
+  externalIdsCheckedAt DateTime?
+  /// The person's photo as the server stores it (a path, or for Plex an
+  /// absolute URL), fetched through a library that credits them.
+  thumb                String?
+  itemCredits          MediaItemCredit[]
+  seriesCredits        SeriesCredit[]
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  @@index([personId])
+  @@index([nameKey])
+}
+
+/// A person's credit on one movie or episode. `position` is the credit's place
+/// in the server's list for that `kind`; for `ACTOR` it is also the index into
+/// `MediaItem.roles`, which the role image route reads.
+model MediaItemCredit {
+  mediaItemId    String
+  mediaItem      MediaItem    @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+  kind           CreditKind
+  position       Int
+  personSourceId String
+  personSource   PersonSource @relation(fields: [personSourceId], references: [id], onDelete: Cascade)
+  /// The part played (`ACTOR` only).
+  character      String?
+
+  @@id([mediaItemId, kind, position])
+  @@index([personSourceId])
+}
+
+/// One show of a library, as the holder of its show-level credits: episodes
+/// are the only stored rows of a series, and a show's cast belongs to none of
+/// them. `seriesKey` is the show's `MediaItem.seriesKey`; `serverUpdatedAt`
+/// lets a Plex sync skip a show whose metadata has not changed.
+model SeriesCast {
+  id              String         @id @default(cuid())
+  libraryId       String
+  library         Library        @relation(fields: [libraryId], references: [id], onDelete: Cascade)
+  showRatingKey   String
+  seriesKey       String
+  serverUpdatedAt DateTime?
+  credits         SeriesCredit[]
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@unique([libraryId, showRatingKey])
+}
+
+/// A person's credit on a whole show.
+model SeriesCredit {
+  seriesCastId   String
+  seriesCast     SeriesCast   @relation(fields: [seriesCastId], references: [id], onDelete: Cascade)
+  kind           CreditKind
+  position       Int
+  personSourceId String
+  personSource   PersonSource @relation(fields: [personSourceId], references: [id], onDelete: Cascade)
+  character      String?
+
+  @@id([seriesCastId, kind, position])
+  @@index([personSourceId])
 }
 
 model MediaStream {

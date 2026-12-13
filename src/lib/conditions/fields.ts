@@ -20,6 +20,16 @@ export const CONDITION_FIELDS: ConditionField[] = [
   // episodes carry no country tag and there is no show-level fallback, so the
   // field is gated to MOVIE.
   { value: "country", label: "Country", type: "text", section: "content", enumerable: true, invalidForLibraryType: ["SERIES", "MUSIC"] },
+  // People (credit-fields.ts): whether a named person (`Condition.person`) is
+  // credited. Cast, Director and Writer read the item's own credits — a
+  // movie's, or ONE episode's (its guest stars, its director); Series Cast the
+  // show's own cast, one value for the whole show. Phase 2 only (forced by
+  // `hasCreditRules`); the credits wait for a sync to have read them
+  // (`checkCreditsCompleteness`).
+  { value: "actor", label: "Cast", type: "text", section: "content", requiresPerson: true, invalidForLibraryType: ["MUSIC"] },
+  { value: "director", label: "Director", type: "text", section: "content", requiresPerson: true, invalidForLibraryType: ["MUSIC"] },
+  { value: "writer", label: "Writer", type: "text", section: "content", requiresPerson: true, invalidForLibraryType: ["MUSIC"] },
+  { value: "seriesCast", label: "Series Cast", type: "text", section: "content", requiresPerson: true, invalidForLibraryType: ["MOVIE", "MUSIC"] },
 
   // ─── Activity ───────────────────────────────────────────────────────────
   { value: "playCount", label: "Play Count", type: "number", section: "activity", readsPlayActivity: true },

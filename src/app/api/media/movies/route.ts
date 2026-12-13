@@ -14,6 +14,7 @@ import { parseListPagination } from "@/lib/api/pagination";
 import { getServerPresenceByDedupKey } from "@/lib/dedup/server-presence";
 import { letterOffsets, wantsListIndex, type ListIndex } from "@/lib/media/list-index";
 import { memoListRows } from "@/lib/api/list-rows-memo";
+import { loadPersonMovieCredits, parseCreditKind } from "@/lib/people/person-credits";
 import { listSortTerm } from "@/lib/api/sort-term";
 
 // Valid MediaItem scalar sort columns; anything else falls back to title.
@@ -102,6 +103,21 @@ const listGet = withSession(async (session, request: NextRequest) => {
     loadResolutionSpellings(searchParams),
   ]);
   applyCommonFilters(where, searchParams, genreSpellings, resolutionSpellings);
+
+  // `?personId=` (the person page): only the movies that person is credited
+  // on, optionally for one kind of credit. A movie is matched through any of
+  // its copies — the credited copy need not be the canonical one listed.
+  const personId = searchParams.get("personId");
+  const personCredits = personId
+    ? await loadPersonMovieCredits(personId, sf.serverIds, parseCreditKind(searchParams.get("creditKind")))
+    : null;
+  if (personCredits) {
+    const and = Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : [];
+    where.AND = [
+      ...and,
+      { OR: [{ id: { in: personCredits.itemIds } }, { dedupKey: { in: personCredits.dedupKeys } }] },
+    ];
+  }
 
   // Stream count filters (audio track count, subtitle count), applied below.
   const streamCounts = parseStreamCountFilters(searchParams);
@@ -232,6 +248,8 @@ const listGet = withSession(async (session, request: NextRequest) => {
   const serializedItems = await mapInSlices(items, (item) => ({
     ...item,
     fileSize: item.fileSize?.toString() ?? null,
+    // How the person is credited on it, with `?personId=`.
+    ...(personCredits && { credit: personCredits.creditsOf(item) }),
     servers: serversByKey?.get(item.dedupKey!) ?? [
       {
         serverId: item.library.mediaServer!.id,

@@ -4,6 +4,8 @@ import { hasProviderRatingRules as hasProviderRatingGroupRules } from "@/lib/con
 import { legacyRulesToGroups } from "@/lib/rules/legacy";
 import type { ConditionGroup } from "@/lib/conditions/types";
 import { countPendingProviderRatings } from "@/lib/sync/provider-ratings";
+import { hasCreditRules as hasCreditGroupRules, hasSeriesCastRules as hasSeriesCastGroupRules } from "@/lib/conditions/helpers";
+import { countPendingCredits, countShowsWithoutCast } from "@/lib/people/credit-values";
 import { prisma } from "@/lib/db";
 import { hasEnabledArrInstances, arrFamilyLabel, resolveArrInstanceScope } from "@/lib/lifecycle/fetch-arr-metadata";
 import { hasEnabledSeerrInstances } from "@/lib/lifecycle/fetch-seerr-metadata";
@@ -206,6 +208,62 @@ export async function checkProviderRatingsCompleteness(
   };
 }
 
+function rulesAsGroups(rules: LifecycleRule[] | LifecycleRuleGroup[]): ConditionGroup[] {
+  const groups = rules.length > 0 && "rules" in rules[0]
+    ? (rules as LifecycleRuleGroup[])
+    : legacyRulesToGroups(rules as LifecycleRule[]);
+  return groups as ConditionGroup[];
+}
+
+/**
+ * Whether the credits the people criteria read (Cast, Director, Writer, Series
+ * Cast) have been read for every movie or episode (`type`) in scope — the
+ * fifth dependency that fails like the others.
+ *
+ * Credits are written when a full sync reads an item (`creditsSyncedAt`) and
+ * a show (`SeriesCast`). A row from before they existed, restored from an
+ * older backup, or new with a failed detail fetch credits NOBODY until then,
+ * which is what an item with no cast looks like: `Cast is not <person>` and
+ * `Director is empty` match every such row. The criteria wait until none is
+ * pending on the servers the rules read (`serverIds`; every server when
+ * omitted). `seriesCast`: also until every show there has its cast stored.
+ * Always transient: a full sync settles it.
+ */
+export async function checkCreditsCompleteness(
+  userId: string,
+  type: "MOVIE" | "SERIES" | "MUSIC",
+  options: { serverIds?: string[]; seriesCast?: boolean } = {},
+): Promise<{ complete: true } | { complete: false; reason: string }> {
+  if (type === "MUSIC") return { complete: true };
+  const NAMED = 5;
+  const list = (rows: Array<{ name: string; pending: number }>, noun: string) =>
+    rows.slice(0, NAMED).map((p) => `"${p.name}" (${p.pending} ${noun})`).join("; ") +
+    (rows.length > NAMED ? `; and ${rows.length - NAMED} more` : "");
+
+  const pending = await countPendingCredits(userId, type, options.serverIds);
+  if (pending.length > 0) {
+    return {
+      complete: false,
+      reason:
+        `${pending.length} server(s) have items whose cast and crew a full sync has not read yet — ` +
+        `${list(pending, type === "MOVIE" ? "movie(s)" : "episode(s)")}. Evaluating these criteria now ` +
+        `would read those items as crediting nobody`,
+    };
+  }
+  if (options.seriesCast && type === "SERIES") {
+    const shows = await countShowsWithoutCast(userId, options.serverIds);
+    if (shows.length > 0) {
+      return {
+        complete: false,
+        reason:
+          `${shows.length} server(s) have shows whose cast a full sync has not stored yet — ` +
+          `${list(shows, "show(s)")}. Evaluating Series Cast now would read those shows as having no cast`,
+      };
+    }
+  }
+  return { complete: true };
+}
+
 export async function checkLifecycleRuleEvaluability(
   userId: string,
   type: "MOVIE" | "SERIES" | "MUSIC",
@@ -307,6 +365,23 @@ export async function checkLifecycleRuleEvaluability(
         evaluable: false,
         permanent: false,
         reason: `Rules read Plex ratings but ${ratings.reason}`,
+      };
+    }
+  }
+
+  // The people criteria, the same way: an item or a show whose credits no
+  // sync has read yet reads as crediting nobody.
+  const groups = rulesAsGroups(rules);
+  if (hasCreditGroupRules(groups)) {
+    const credits = await checkCreditsCompleteness(userId, type, {
+      serverIds,
+      seriesCast: hasSeriesCastGroupRules(groups),
+    });
+    if (!credits.complete) {
+      return {
+        evaluable: false,
+        permanent: false,
+        reason: `Rules read cast and crew but ${credits.reason}`,
       };
     }
   }

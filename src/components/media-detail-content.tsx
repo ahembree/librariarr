@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import {
   audioCodecChipLabel,
@@ -18,15 +19,9 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { Loader2, ChevronDown, ChevronRight, Database, History, FileText, Play, Monitor, Volume2, Subtitles, Users } from "lucide-react";
-import {
-  Carousel,
-  CarouselContent,
-  CarouselItem,
-  CarouselNext,
-  CarouselPrevious,
-  type CarouselApi,
-} from "@/components/ui/carousel";
+import { Loader2, ChevronDown, ChevronRight, Database, History, FileText, Play, Monitor, Volume2, Subtitles } from "lucide-react";
+import { CastCarousel, type CastMember } from "@/components/cast-carousel";
+import { creditPersonId, personUrl } from "@/lib/people/types";
 import { IntegrationsSection } from "@/components/integrations-section";
 import { ServerChips } from "@/components/server-chips";
 import { formatFileSize, formatDuration, formatDate, formatDateOnly } from "@/lib/format";
@@ -263,8 +258,19 @@ export function MediaDetailContent({ item, children, hideVideo, compact, matched
 
   // Credits & cast helpers
   const castRoles = (merged.roles ?? []) as Array<{ tag: string; role: string | null; thumb: string | null }>;
+  // Who each name is (`credits`, from the record): a name the sync has
+  // identified links to everything else that person is in.
+  const castMembers: CastMember[] = castRoles.map((actor, i) => {
+    const personId = creditPersonId(merged.credits, "ACTOR", i, actor.tag);
+    return {
+      key: `${actor.tag}-${i}`,
+      name: actor.tag,
+      character: actor.role,
+      imageUrl: actor.thumb ? `/api/media/${item.id}/image?type=role&index=${i}` : null,
+      href: personId ? personUrl(personId) : null,
+    };
+  });
   const hasCredits = (merged.directors && merged.directors.length > 0) || (merged.writers && merged.writers.length > 0) || (merged.countries && merged.countries.length > 0);
-  const hasCast = castRoles.length > 0;
 
   // Token guards against a stale slow response landing after item.id changes
   // and overwriting the current item's detail/history.
@@ -350,44 +356,6 @@ export function MediaDetailContent({ item, children, hideVideo, compact, matched
     setAudioOpen(false);
   }
 
-  // Which ways the cast row can still scroll: the arrows show, and the right
-  // edge fades, only while there is more of it.
-  const [castApi, setCastApi] = useState<CarouselApi>();
-  const [castScroll, setCastScroll] = useState({ prev: false, next: false });
-  useEffect(() => {
-    if (!castApi) return;
-    const update = () => {
-      setCastScroll((was) => {
-        const prev = castApi.canScrollPrev();
-        const next = castApi.canScrollNext();
-        return was.prev === prev && was.next === next ? was : { prev, next };
-      });
-    };
-    castApi.on("init", update).on("reInit", update).on("select", update).on("scroll", update).on("settle", update);
-    // The first reading, a frame after mount (the carousel measures first).
-    const frame = requestAnimationFrame(update);
-    return () => {
-      cancelAnimationFrame(frame);
-      castApi.off("init", update).off("reInit", update).off("select", update).off("scroll", update).off("settle", update);
-    };
-  }, [castApi]);
-
-  // The cast row's arrows, by its heading. Always mounted so they can fade:
-  // hidden (and both disabled, so out of the tab order) when it all fits. They
-  // render inside the carousel, whose context they read.
-  const castArrows = (
-    <div
-      className={cn(
-        "ml-auto flex items-center gap-1.5 transition-opacity duration-200",
-        castScroll.prev || castScroll.next ? "opacity-100" : "pointer-events-none opacity-0",
-      )}
-      aria-hidden={!(castScroll.prev || castScroll.next)}
-    >
-      <CarouselPrevious className="static size-8 translate-y-0 rounded-lg" />
-      <CarouselNext className="static size-8 translate-y-0 rounded-lg" />
-    </div>
-  );
-
   // A boolean, not the node itself: a fresh element every render would re-run
   // the effect (and refetch) on every parent render.
   const hasHistorySection = Boolean(historySection);
@@ -449,79 +417,41 @@ export function MediaDetailContent({ item, children, hideVideo, compact, matched
           {hasCredits && (
             <dl className={cn("grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-6 gap-y-2 text-sm", !compact && "max-w-3xl")}>
               {([
-                [merged.directors, "Director", "Directors"],
-                [merged.writers, "Writer", "Writers"],
-                [merged.countries, "Country", "Countries"],
-              ] as const).map(([values, one, many]) =>
+                [merged.directors, "Director", "Directors", "DIRECTOR"],
+                [merged.writers, "Writer", "Writers", "WRITER"],
+                [merged.countries, "Country", "Countries", null],
+              ] as const).map(([values, one, many, kind]) =>
                 values && values.length > 0 ? (
                   <div key={one} className="contents">
                     <dt className="eyebrow">{values.length === 1 ? one : many}</dt>
-                    <dd className="text-foreground/85">{values.join(", ")}</dd>
+                    <dd className="text-foreground/85">
+                      {values.map((name, i) => {
+                        const personId = kind ? creditPersonId(merged.credits, kind, i, name) : null;
+                        return (
+                          <span key={`${name}-${i}`}>
+                            {i > 0 && ", "}
+                            {personId && kind ? (
+                              <Link
+                                href={personUrl(personId, kind)}
+                                className="rounded-sm underline decoration-border underline-offset-4 transition-colors hover:text-primary hover:decoration-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              >
+                                {name}
+                              </Link>
+                            ) : (
+                              name
+                            )}
+                          </span>
+                        );
+                      })}
+                    </dd>
                   </div>
                 ) : null,
               )}
             </dl>
           )}
 
-          {/* Cast carousel */}
-          {hasCast && (
-            <section>
-              {/* The arrows sit by the heading, always visible: the row runs
-                  past its column's edge, and they say there is more. */}
-              <Carousel opts={{ align: "start", dragFree: true }} setApi={setCastApi} className="w-full">
-                {compact ? (
-                  <div className="mb-3 flex items-center gap-2">
-                    <h3 className="eyebrow flex items-center gap-1.5">
-                      <Users className="h-3.5 w-3.5" />
-                      Cast
-                    </h3>
-                    <span className="font-mono text-xs text-muted-foreground tabular-nums">{castRoles.length}</span>
-                    {castArrows}
-                  </div>
-                ) : (
-                  <SectionHeading title="Cast" count={castRoles.length}>
-                    {castArrows}
-                  </SectionHeading>
-                )}
-                {/* A fade at the right edge: the row scrolls, and a card
-                    cut by the edge reads as more to come. */}
-                <div className="edge-fade-x" data-fade={castScroll.next ? "on" : "off"}>
-                  <CarouselContent className="-ml-3 stagger-children">
-                    {castRoles.map((actor, i) => (
-                      <CarouselItem
-                        key={`${actor.tag}-${i}`}
-                        className={compact ? "basis-20 pl-3" : "basis-[7.5rem] sm:basis-32 @5xl:basis-36 pl-3"}
-                      >
-                        <div className="group/actor">
-                          <div className="relative aspect-[3/4] overflow-hidden rounded-xl bg-muted ring-1 ring-white/6">
-                            {actor.thumb ? (
-                              <FadeImage
-                                src={`/api/media/${item.id}/image?type=role&index=${i}`}
-                                alt={actor.tag}
-                                className="h-full w-full object-cover transition-transform duration-300 group-hover/actor:scale-105"
-                                loading="lazy"
-                                onError={(e) => {
-                                  (e.target as HTMLImageElement).style.display = "none";
-                                }}
-                              />
-                            ) : (
-                              <div className="flex h-full w-full items-center justify-center font-display text-2xl font-semibold text-muted-foreground">
-                                {actor.tag.charAt(0).toUpperCase()}
-                              </div>
-                            )}
-                          </div>
-                          <div className="mt-2 min-w-0 px-0.5">
-                            <p className="truncate text-[13px] font-semibold leading-tight">{actor.tag}</p>
-                            <p className="mt-0.5 truncate text-xs text-muted-foreground">{actor.role || "\u00A0"}</p>
-                          </div>
-                        </div>
-                      </CarouselItem>
-                    ))}
-                  </CarouselContent>
-                </div>
-              </Carousel>
-            </section>
-          )}
+          {/* Cast: each card opens the person's page */}
+          <CastCarousel members={castMembers} compact={compact} />
 
           {/* Page-specific children (e.g., horizontal media lists) */}
           {children}

@@ -16,6 +16,8 @@ import {
 } from "@/lib/sync/original-added-at";
 import { loadWatchCountsFromHistory } from "@/lib/sync/watch-reconcile";
 import { recomputeCanonical } from "@/lib/dedup/recompute-canonical";
+import { alignSeriesCastKeys, seriesKeyOfShow, writeSeriesCast, type PeopleServer } from "@/lib/people/credits";
+import { recomputePersonLinks } from "@/lib/people/person-links";
 import { invalidateMediaCaches } from "@/lib/cache/invalidate";
 import { invalidateCachedUrls } from "@/lib/image-cache/image-cache";
 import { eventBus } from "@/lib/events/event-bus";
@@ -412,6 +414,8 @@ export async function syncMediaServerItems(
   // abort the whole run (see below), and dedeuping across groups also avoids
   // re-fetching a show that two libraries both carry.
   const showGuidsMap = new Map<string, Array<{ id: string }>>();
+  // Each show's metadata as fetched, for its own cast (`writeSeriesCast`).
+  const showMetadata = new Map<string, MediaMetadataItem>();
   const showGenreMap = new Map<string, string[]>();
   const showSummaryMap = new Map<string, string>();
   const seriesIds = [
@@ -430,6 +434,7 @@ export async function syncMediaServerItems(
       } catch (error) {
         throw new TransientFetchError(`show metadata fetch failed for ${seriesId}`, error);
       }
+      if (show) showMetadata.set(seriesId, show);
       if (show?.Guid) showGuidsMap.set(seriesId, show.Guid);
       if (show?.Genre) showGenreMap.set(seriesId, show.Genre.map((g) => g.tag));
       if (show?.summary) showSummaryMap.set(seriesId, show.summary);
@@ -492,6 +497,9 @@ export async function syncMediaServerItems(
   }
   // Library types whose rows this run wrote or removed, for `sync:completed`.
   const touchedTypes = new Set<SyncLibraryType>();
+  // The person identities this run's credits name: only those are linked.
+  const touchedPersonSourceIds = new Set<string>();
+  const peopleServer: PeopleServer = { id: serverId, type: server.type as PeopleServer["type"] };
 
   // Upsert each library group via the shared batch processor.
   let upserted = 0;
@@ -529,14 +537,32 @@ export async function syncMediaServerItems(
     // *defined* map as authoritative.
     const isSeries = lib.type === "SERIES";
 
-    const { dedupKeys, addedAtCorrections } = await processBatch(
+    const { dedupKeys, addedAtCorrections, personSourceIds } = await processBatch(
       items, libraryId, lib.type, watchCounts, existingThumbUrls,
       isSeries ? showGenreMap : undefined,
       isSeries ? showGuidsMap : undefined,
       undefined,
       isSeries ? showSummaryMap : undefined,
-      { keepProviderRatings: server.type !== "PLEX", preserveAddedAt: addedAtSettings.preserve },
+      { keepProviderRatings: server.type !== "PLEX", preserveAddedAt: addedAtSettings.preserve, people: peopleServer },
     );
+    for (const id of personSourceIds) touchedPersonSourceIds.add(id);
+    // The shows of the episodes just written: their own cast, from the
+    // metadata fetched above. Best effort — the next full sync stores it too.
+    if (isSeries) {
+      const shows = [...new Set(items.map((it) => it.grandparentRatingKey).filter((x): x is string => !!x))]
+        .map((showRatingKey) => ({ showRatingKey, show: showMetadata.get(showRatingKey) }))
+        .filter((entry): entry is { showRatingKey: string; show: MediaMetadataItem } => !!entry.show);
+      try {
+        const sourceIds = await writeSeriesCast(
+          peopleServer, libraryId,
+          shows.map(({ showRatingKey, show }) => ({ showRatingKey, seriesKey: seriesKeyOfShow(show), show })),
+        );
+        await alignSeriesCastKeys(libraryId);
+        for (const id of sourceIds) touchedPersonSourceIds.add(id);
+      } catch (castError) {
+        logger.error("SyncIncremental", "Storing the shows' cast failed", { error: String(castError) });
+      }
+    }
     if (addedAtSettings.restoreServer) {
       await restoreServerAddedAt(client, server, { key: lib.key, type: lib.type }, addedAtCorrections, addedAtRestore);
     }
@@ -648,6 +674,11 @@ export async function syncMediaServerItems(
   if (upserted > 0 || deleted > 0) {
     await recomputeCanonical(server.userId, { dedupKeys: [...touchedDedupKeys] }).catch((e) =>
       logger.error("SyncIncremental", "recomputeCanonical failed", { error: String(e) }),
+    );
+    // Join the identities this run's credits name to the people they are. The
+    // identities a delete left without a credit are dropped by the full sync.
+    await recomputePersonLinks({ sourceIds: [...touchedPersonSourceIds] }).catch((e) =>
+      logger.error("SyncIncremental", "Linking people failed", { error: String(e) }),
     );
     invalidateMediaCaches();
     eventBus.emit({

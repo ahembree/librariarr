@@ -169,6 +169,8 @@ A pending action whose own action is such a one is held the same way.
 
 See [Criteria not allowed with series scope on](/docs/features/lifecycle-rules/#criteria-not-allowed-with-series-scope-on) and [Actions on the whole show with series scope off](/docs/features/lifecycle-rules/#actions-on-the-whole-show-with-series-scope-off).
 
+Cast and crew are stored by a full sync too. A rule set or query action using the [people criteria](/docs/features/lifecycle-rules/#people) (*Cast*, *Director*, *Writer*, *Series Cast*) is skipped while a server it targets has items whose credits have not been read yet, since such an item would look like it credits nobody and *Cast Not Equals someone* would match it.
+
 Play history is the third outside dependency, and it fails the same way. Until a server's watch history has been synced, every item on it looks never watched, so *Play Count = 0* or *Last Played more than 180 days ago* would match the whole library.
 
 A rule set that reads play activity (*Watched By User*, *Play Count*, *Last Played*, and the series rollups built on them) is therefore skipped while any server it targets has no established play history:

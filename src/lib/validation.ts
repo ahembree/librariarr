@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import { MAX_COLUMN_VALUE_ITEMS, MAX_QUERY_ACTION_ITEMS, MAX_QUERY_SERVER_IDS } from "@/lib/query/constants";
 import { MAX_TERMINATION_DELAY_SECONDS } from "@/lib/maintenance/limits";
 import { MASKED_VALUE } from "@/lib/api/sanitize";
+import { MAX_PERSON_KEYS, MAX_PERSON_KEY_LENGTH } from "@/lib/conditions/credit-fields";
 import { API_SCOPES } from "@/lib/api-keys/scopes";
 import { API_DESTRUCTIVE_PER_REQUEST } from "@/lib/api-keys/limits";
 import { apiKeyNameProblem } from "@/lib/api-keys/name-rules";
@@ -446,6 +447,21 @@ export const prerollScheduleUpdateSchema = prerollScheduleCreateSchema.partial()
  *  empty WHERE clauses that match everything. */
 const VALID_STREAM_QUERY_TYPES = new Set(["audio", "video", "subtitle"]);
 
+/**
+ * The person a people criterion names (`Condition.person`): absent, or a
+ * bounded list of identity keys. Anything else is a malformed rule.
+ */
+function isValidRulePerson(rule: Record<string, unknown>): boolean {
+  if (!("person" in rule) || rule.person == null) return true;
+  const keys = (rule.person as { keys?: unknown }).keys;
+  return (
+    typeof rule.person === "object" &&
+    Array.isArray(keys) &&
+    keys.length <= MAX_PERSON_KEYS &&
+    keys.every((key) => typeof key === "string" && key.length <= MAX_PERSON_KEY_LENGTH)
+  );
+}
+
 function validateRuleStructure(rules: Record<string, unknown>[]): boolean {
   for (const item of rules) {
     if ("rules" in item) {
@@ -461,6 +477,7 @@ function validateRuleStructure(rules: Record<string, unknown>[]): boolean {
         if (typeof rule !== "object" || rule === null) return false;
         if (!("field" in rule) || !("operator" in rule)) return false;
         if (typeof rule.field !== "string" || typeof rule.operator !== "string") return false;
+        if (!isValidRulePerson(rule)) return false;
       }
       if ("groups" in item && Array.isArray(item.groups)) {
         if (!validateRuleStructure(item.groups as Record<string, unknown>[])) return false;
@@ -469,6 +486,7 @@ function validateRuleStructure(rules: Record<string, unknown>[]): boolean {
       // Flat Rule format: must have field and operator
       if (!("field" in item) || !("operator" in item)) return false;
       if (typeof item.field !== "string" || typeof item.operator !== "string") return false;
+      if (!isValidRulePerson(item)) return false;
     }
   }
   return true;
@@ -1093,6 +1111,9 @@ const queryRuleSchema: z.ZodType = z.object({
   enabled: z.boolean().optional(),
   // The user a per-user criterion compares for (User Last Played).
   user: z.string().max(200).optional(),
+  // The person a people criterion compares for (Cast, Director, Writer,
+  // Series Cast): their identity keys. `value` holds the name.
+  person: z.object({ keys: z.array(z.string().max(MAX_PERSON_KEY_LENGTH)).max(MAX_PERSON_KEYS) }).optional(),
 });
 
 const queryGroupSchema: z.ZodType = z.lazy(() =>

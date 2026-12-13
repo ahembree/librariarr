@@ -177,6 +177,10 @@ Each table gives the **Label** the rule editor shows and the **Field** name it s
 | Genre | `genre` | Genre(s) | equals, contains |
 | Label | `labels` | **Label** tags set on the media server | equals, contains |
 | Country | `country` | Country of origin — multi-select (movies only) | equals, contains, notContains |
+| Cast | `actor` | A person credited in the item's own cast — a movie's cast, or one episode's (its guest stars). Pick the person; see [People](#people) | equals, notEquals, isNull, isNotNull |
+| Director | `director` | A person credited as director of the movie or the episode. See [People](#people) | equals, notEquals, isNull, isNotNull |
+| Writer | `writer` | A person credited as writer of the movie or the episode. See [People](#people) | equals, notEquals, isNull, isNotNull |
+| Series Cast | `seriesCast` | A person in the show's own cast, the same for every episode of the show (Series rule sets only). See [People](#people) | equals, notEquals, isNull, isNotNull |
 | Duration (min) | `duration` | Duration in minutes | greaterThan, lessThan, etc. |
 | Has External ID | `hasExternalId` | Which external-id sources the item carries (TMDB, TVDB, IMDB, MUSICBRAINZ) — multi-select | equals, notEquals, contains, notContains, matchesWildcard, isNull, isNotNull |
 
@@ -355,6 +359,30 @@ With no Seerr instance connected — after **importing** a rule set, say — the
 Seerr fields work on **movie and series** rule sets only; Seerr doesn't manage music requests, so music rule sets reject them at save time. A music rule set that somehow already carries Seerr criteria is disarmed — its matches are cleared and its pending actions cancelled.
 :::
 
+### People
+
+**Cast**, **Director**, **Writer** and **Series Cast** ask whether one **person** is credited. Movie and Series rule sets only; music has no credits.
+
+| Criterion | Reads |
+|-----------|-------|
+| **Cast** | The item's own cast: a movie's, or one episode's (its guest stars) |
+| **Director** | Who directed the movie, or that episode |
+| **Writer** | Who wrote the movie, or that episode |
+| **Series Cast** | The show's own cast, the same for every episode of the show (Series only) |
+
+- **You pick the person, you don't type a name.** Choose the criterion, then search for the person in the picker beside it. Two people who share a name are two entries, each listed with how many credits they have and a few of their titles.
+- **The rule stores who the person is**, as your media servers identify them, and shows their name. Renaming them on the server, or a sync finding that two entries are the same person, doesn't break the rule.
+- **Operators**: *Equals* (the person is credited), *Not Equals* (they are not), *Is Empty* (nobody is credited) and *Is Not Empty*. There is no *Contains* or wildcard: those would match by name.
+- ***Not Equals* matches an item crediting nobody**, as *Genre Not Equals* matches an item with no genres.
+- **A rule whose person is no longer in your libraries matches nothing**, negated or not, so *NOT (Cast Equals a person who has since left the library)* never matches everything. Pick the person again if they return under a new entry.
+- **Episodes credit their own people.** On a Series rule set, **Cast**, **Director** and **Writer** describe one episode, so they can't be used with **Match against entire series** on, nor under an action on the whole show (see [Series scope and aggregate fields](#series-scope-and-aggregate-fields)). **Series Cast** describes the show and can.
+- **Waiting for a sync.** Credits are stored when a full sync reads an item, and a show's cast when it reads the show.
+  - Until every movie (or episode) on the servers the rule set targets has been read, a rule set or Query action using one of these criteria is skipped, with the server and the number of items left named. **Series Cast** also waits until every show there has its cast stored.
+  - An item that has not been read yet matches none of these criteria, whichever operator is used and negated or not, so a Query run before the sync finishes leaves it out instead of treating it as crediting nobody. The same holds for a music track, and for **Series Cast** on a movie or on a show whose cast is not stored.
+- As Query page columns, they list the names credited on each row.
+
+How people are identified, and what happens to two people with one name, is described under [People](/docs/features/library/#people) in the library docs.
+
 ## Operators
 
 | Operator | Label | Applicable Types | Description |
@@ -393,6 +421,7 @@ field's shape:
 |-------------|----------|--------------------|
 | Nullable column | `studio`, `rating`, `lastPlayedAt`, `arrQualityName`, `arrEnded` | The value is missing |
 | List | `genre`, `labels`, `country`, `arrTag`, `seerrRequestedBy`, `watchedByUser`, `matchedByRuleSet` | The list has no entries — e.g. an item that is in *arr but carries no tags |
+| People | `actor`, `director`, `writer`, `seriesCast` | Nobody is credited under that heading |
 | Always-present text | `title`, `arrQualityProfile` | The value is the empty string |
 
 Fields whose value is always present and has no meaningful "empty" reading —
@@ -579,7 +608,9 @@ Preview is **refused** whenever the rules can't be evaluated faithfully, and the
     - A server that is **still importing** clears itself when the import finishes (Settings → Media Servers shows its progress).
     - One where **no sync has established what was played** clears on the next successful watch-history sync. Run one from **Library → History → Refresh**.
 
-The last case also shows a **"Play history not established yet"** warning in the rule editor, naming the servers involved, so you can see a rule set is paused without having to run anything. It clears itself when the import finishes — no reload needed. The same warning pattern already covers a missing *arr or Seerr instance.
+- The [people criteria](#people) (*Cast*, *Director*, *Writer*, *Series Cast*) while a targeted server has movies or episodes whose credits a full sync has not read yet, or, for *Series Cast*, shows whose cast it has not stored. A full sync settles it.
+
+The play-activity case also shows a **"Play history not established yet"** warning in the rule editor, naming the servers involved, so you can see a rule set is paused without having to run anything. It clears itself when the import finishes — no reload needed. The same warning pattern already covers a missing *arr or Seerr instance.
 
 Saving with **Save and re-detect** (then **Confirm and Save**) reports the same thing: if detection refuses the rule set, you stay on the editor with the reason rather than being sent to Matches, where the previous run's matches would otherwise look like the new result.
 
@@ -837,6 +868,7 @@ With series scope on, a rule judges the **whole show**, and its action covers ev
 - **Watched By User** (anyone who watched an episode)
 - **User Last Played** (the user's latest play of any episode)
 - **Has External ID** (the show's ids, which every episode stores)
+- **Series Cast** (the show's own cast)
 - the series-aggregate fields below
 - every *arr and Seerr field
 
@@ -854,6 +886,7 @@ Criteria that describe **one episode or its file** can't be used with series sco
 - **Album**
 - the [episode fields](#season-and-episode-criteria) (**Season Number**, **Episode Number**, **Seasons Behind Latest**)
 - the metadata Librariarr stores per episode: **Genre**, **Studio**, **Content Rating**, **Label**, **Country** and **Is Watchlisted**
+- the people credited on one episode: **Cast** (its guest stars), **Director** and **Writer**
 
 Judging a whole show by one of them lets a single episode decide for every other: *Resolution = 4K* matched a show with one 4K episode, and **Delete from Sonarr** then deleted every 1080p episode with it.
 
@@ -891,6 +924,7 @@ Those actions (**Delete from Sonarr**, **Monitor & Delete Files**, **Change Qual
 
 - **Artist / Series** (the show's name)
 - **Has External ID**
+- **Series Cast**
 - the series-aggregate fields
 - every *arr and Seerr field
 

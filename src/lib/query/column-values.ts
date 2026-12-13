@@ -10,6 +10,8 @@ import {
 } from "@/lib/conditions/series-aggregates";
 import { COMPLETED_PLAY_FILTER } from "@/lib/media/watch-completion";
 import { attachSeasonsBehindLatest } from "@/lib/conditions/episode-fields";
+import { SERIES_CAST_FIELD, isCreditField } from "@/lib/conditions/credit-fields";
+import { loadCreditNames } from "@/lib/people/credit-values";
 import { USER_LAST_PLAYED_FIELD, USER_LAST_PLAYED_MAP, latestPlayByUser, type UserPlayRow } from "@/lib/conditions/user-last-played";
 import { lookupSeerrMeta } from "@/lib/rules/lifecycle-engine";
 import type { ArrDataMap, ArrMetadata, SeerrDataMap, SeerrMetadata } from "@/lib/rules/lifecycle-engine";
@@ -119,7 +121,9 @@ export function isColumnFieldHandled(field: string): boolean {
     field === "hasExternalId" || field === "watchedByUser" || field === USER_LAST_PLAYED_FIELD ||
     field === "audioLanguage" || field === "subtitleLanguage" || field === "streamAudioCodec" ||
     field === "audioStreamCount" || field === "subtitleStreamCount" ||
-    field === "serverCount" || field === "matchedByRuleSet" || field === "hasPendingAction";
+    field === "serverCount" || field === "matchedByRuleSet" || field === "hasPendingAction" ||
+    // The people columns: names read beside the rows (`loadCreditNames`).
+    isCreditField(field);
 }
 
 function normalize(v: unknown): QueryColumnValue {
@@ -315,6 +319,12 @@ export async function computeQueryColumnValues(
   const fieldDefs = fields.map((f) => FIELD_DEFS.get(f)!);
   const types = [...new Set(rows.map((r) => r.type as string))];
 
+  // The people columns: who is credited on each row, and in its show's cast.
+  const creditNames = await loadCreditNames(
+    rows.map((r) => ({ id: r.id as string, libraryId: r.libraryId as string | null, seriesKey: r.seriesKey as string | null })),
+    fields,
+  );
+
   let cross: Map<string, CrossSystemDataEntry> | undefined;
   if (fieldDefs.some((f) => f.section === "cross")) {
     cross = await fetchCrossSystemData([
@@ -380,6 +390,11 @@ export async function computeQueryColumnValues(
           (def.episodeLevel && (grouped || type !== "SERIES")) ||
           (grouped && (EPISODE_ONLY_SECTIONS.has(def.section) || EPISODE_ONLY_FIELDS.has(def.value)))) {
         out[def.value] = null;
+        continue;
+      }
+      if (isCreditField(def.value)) {
+        // One episode's own credits say nothing of a whole show's row.
+        out[def.value] = grouped && def.value !== SERIES_CAST_FIELD ? null : creditNames.get(id)?.[def.value] ?? [];
         continue;
       }
       out[def.value] = columnValueOf(def.value, item, ctx);
