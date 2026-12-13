@@ -18,6 +18,7 @@ import {
   Monitor,
   MonitorPlay,
   Repeat,
+  UserRound,
 } from "lucide-react";
 import { ColorChip } from "@/components/color-chip";
 import { PaginationControls } from "@/components/pagination-controls";
@@ -29,6 +30,7 @@ import { decisionChipClass, streamDecision } from "@/lib/media/stream-decision";
 import { SERVER_TYPE_STYLES, DEFAULT_SERVER_STYLE } from "@/lib/server-styles";
 import { cn } from "@/lib/utils";
 import { UserAvatar, mediaServerAvatarUrl } from "@/components/user-avatar";
+import { mediaUserUrl } from "@/lib/media/user-url";
 
 /** How many plays one page shows; the footer steps between pages. */
 const PAGE_SIZE = PLAY_HISTORY_PAGE_SIZE;
@@ -772,9 +774,11 @@ function PlayRow({ row, currentEpisode, singleItem, multiServer, hideViewer = fa
         <div className={cn("flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5", (episode || hideViewer) && "text-xs text-muted-foreground")}>
           {/* Wraps rather than truncates: the name is the row's subject. */}
           {!hideViewer && (
-            <span className={cn("min-w-0 [overflow-wrap:anywhere]", episode ? "font-medium text-foreground/85" : "font-semibold")}>
-              {row.serverUsername}
-            </span>
+            <ViewerName
+              username={row.serverUsername}
+              serverId={row.server.id}
+              className={cn("min-w-0 [overflow-wrap:anywhere]", episode ? "font-medium text-foreground/85" : "font-semibold")}
+            />
           )}
           {!episode && !hideViewer && (device || serverChip) && <span className="text-muted-foreground/40" aria-hidden>·</span>}
           {device && (
@@ -989,6 +993,17 @@ function ViewerPlays({
   );
 }
 
+/** A viewer's name, linking to their user page (plain text for an empty account name). */
+function ViewerName({ username, serverId, className }: { username: string; serverId: string; className?: string }) {
+  const href = mediaUserUrl(username, serverId);
+  if (!href) return <span className={className}>{username}</span>;
+  return (
+    <Link href={href} className={cn(className, "rounded-sm hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}>
+      {username}
+    </Link>
+  );
+}
+
 /**
  * One viewer in the grouped watch history: the row that opens and closes
  * their plays (`children`), and the plays themselves.
@@ -1017,15 +1032,17 @@ function ViewerRow({
   children: React.ReactNode;
 }) {
   const panelId = `viewer-plays-${viewerKey(viewer).replace(/[^\w-]/g, "_")}`;
+  const userHref = mediaUserUrl(viewer.username, viewer.server.id);
   return (
     <li>
+      <div className="flex items-center gap-1 rounded-lg transition-colors hover:bg-white/3">
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
         aria-controls={panelId}
         {...intentHandlers(onWarm)}
-        className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm transition-colors hover:bg-white/3"
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-3 text-left text-sm"
       >
         <ChevronRight
           className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none", open && "rotate-90")}
@@ -1049,6 +1066,18 @@ function ViewerRow({
           </div>
         )}
       </button>
+      {/* A sibling of the expand button, never inside it (no link in a button). */}
+      {userHref && (
+        <Link
+          href={userHref}
+          aria-label={`Open ${viewer.username}'s page`}
+          title="Open user"
+          className="mr-2 inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <UserRound className="size-4" />
+        </Link>
+      )}
+      </div>
       <div
         id={panelId}
         inert={!open}

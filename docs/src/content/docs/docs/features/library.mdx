@@ -423,7 +423,36 @@ The **Stream** columns default to **hidden**. They are only populated for a serv
 | Users | Multi-select by username |
 | Platforms | Multi-select by platform (Plex only) |
 
-Click any row to open the detail side panel with full metadata for that media item.
+Click any row to open the detail side panel with full metadata for that media item. Click a name in the **User** column to open that [user's page](#user-pages).
+
+### User Pages
+
+Every media-server user has a page of their own. Click a user's name to open it from:
+
+- the History page's **User** column;
+- the play lists on detail pages (the name on a play, or the person icon at the end of a viewer's row);
+- the per-user list in a detail page's **Watch History** card;
+- a [Stream Manager](/docs/features/stream-manager/) session card;
+- the dashboard's Seerr request drill-down (**Open User**), for a requester Seerr links to a media-server account.
+
+A user is the account name their plays are recorded under. The same name on two servers is shown as one user, with a switch at the top to narrow the page to one server (**All Servers** or a server's name, with its play count).
+
+The page shows:
+
+| Section | Contents |
+|-|-|
+| **Header** | The user's picture and name, their play count, first and last play, the servers they played on and their plays per media type. **View All History** opens the History page filtered to the user (and to the server, when one is chosen). |
+| **Stats** | **Plays**, **Watch Time**, **Titles** (hover for movies, episodes, shows, tracks and artists) and **Last Played**. |
+| **Activity** | Plays per month for the last twelve months. |
+| **Most Played** | Their ten most-played shows, movies and artists, each linking to its page. A film on two servers counts once; two shows that share a title stay two. |
+| **Playback** | Their top platforms and devices, and how their plays were delivered (Direct Play, Direct Stream, Transcode) where the play records it. |
+| **Recent History** | Their ten latest plays, with **View All History** for the rest. |
+| **Requests** | Their [Seerr](/docs/integrations/seerr/) requests, with the same filters, sort and search as the dashboard's request drill-down. Shown only when a Seerr instance is enabled. |
+
+- **Plays** counts every stored play, partial ones included, as the History page does, so it matches the filtered History page.
+- **Watch Time** is the time a [Tracearr](/docs/integrations/tracearr/) play records; for a play from the server's native history, which records none, it is the item's runtime when the play counts as finished.
+- **Requests** are matched through the media-server account Seerr links the requester to (their Plex or Jellyfin username). A Seerr user with no linked account cannot be matched, and two Seerr users linked to one account are both listed.
+- Months are calendar months in UTC.
 
 ### User Avatars
 

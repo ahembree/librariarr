@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { LoadingButton } from "@/components/loading-button";
 import { PageHeader } from "@/components/page-header";
@@ -54,6 +56,7 @@ import { dynamicRangeChipLabel, qualityChips, resolutionChipLabel } from "@/lib/
 import { MEDIA_TYPE_BADGE_COLORS, MEDIA_TYPE_LABELS } from "@/lib/theme/media-type-colors";
 import { EmptyState } from "@/components/empty-state";
 import { UserAvatar, mediaServerAvatarUrl } from "@/components/user-avatar";
+import { USER_NAME_PARAM, USER_SERVER_PARAM, mediaUserUrl } from "@/lib/media/user-url";
 
 // ── Types ────────────────────────────────────────────────────────
 
@@ -214,6 +217,21 @@ function getItemTitle(item: WatchHistoryItem): string {
 
 const historyRowKey = (item: WatchHistoryItem) => item.id;
 
+/** The User column's name, linking to the user's page (the row's own click opens the item). */
+function UserNameLink({ username }: { username: string }) {
+  const href = mediaUserUrl(username);
+  if (!href) return <span className="truncate">{username}</span>;
+  return (
+    <Link
+      href={href}
+      onClick={(e) => e.stopPropagation()}
+      className="truncate rounded-sm hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {username}
+    </Link>
+  );
+}
+
 /** The play's item, with the server the play happened on as its only server. */
 function historyHover(item: WatchHistoryItem) {
   return (
@@ -251,6 +269,12 @@ const COLUMN_GROUPS: Record<string, string> = {
 
 export default function HistoryPage() {
   const { servers } = useServers();
+  // A user's page links here with `?username=` (and `?serverId=`): the page
+  // opens filtered to that user's plays. Read once, as the filters' first
+  // values; the filters are the page's own from then on.
+  const searchParams = useSearchParams();
+  const linkedUsername = searchParams.get(USER_NAME_PARAM);
+  const linkedServerId = searchParams.get(USER_SERVER_PARAM);
   const detailPanel = useMediaDetailPanel();
 
   // Data
@@ -300,9 +324,9 @@ export default function HistoryPage() {
   const [search, setSearch] = useState("");
   // Debounced search value drives fetching so each keystroke doesn't fire a request.
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [selectedServerId, setSelectedServerId] = useState<string>("all");
+  const [selectedServerId, setSelectedServerId] = useState<string>(() => linkedServerId || "all");
   const [selectedTypes, typeSelection] = useSetState<string>();
-  const [selectedUsernames, usernameSelection] = useSetState<string>();
+  const [selectedUsernames, usernameSelection] = useSetState<string>(() => (linkedUsername ? [linkedUsername] : []));
   const [selectedPlatforms, platformSelection] = useSetState<string>();
   const [selectedResolutions] = useSetState<string>();
 
@@ -348,7 +372,7 @@ export default function HistoryPage() {
       accessor: (item) => (
         <span className="flex min-w-0 items-center gap-1.5">
           <UserAvatar name={item.serverUsername} src={mediaServerAvatarUrl(item.serverUsername, item.server.id)} size="sm" />
-          <span className="truncate">{item.serverUsername}</span>
+          <UserNameLink username={item.serverUsername} />
         </span>
       ),
       sortValue: (item) => item.serverUsername,

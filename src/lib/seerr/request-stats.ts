@@ -97,11 +97,13 @@ function rememberAvatarSources(users: SeerrUserRequestStats[]): void {
   appCache.set(AVATAR_SOURCES_CACHE_KEY, sources, AVATAR_SOURCES_TTL_MS);
 }
 
-interface SeerrUserRequestStats {
+export interface SeerrUserRequestStats {
   /** Stable identity key — see `seerrRequesterKey`. */
   userKey: string;
   seerrUsername: string;
   plexUsername: string | null;
+  /** The media-server account name watch history is matched on (`seerrMediaUsername`); null when Seerr knows none. */
+  mediaUsername: string | null;
   avatar: string | null;
   /** The instance `avatar` came from — a relative avatar path is fetched from it (`/api/seerr/users/[userKey]/avatar`). */
   avatarInstanceId: string | null;
@@ -324,6 +326,7 @@ async function computeSeerrRequestStats(
       userKey,
       seerrUsername: acc.seerrUsername,
       plexUsername: acc.plexUsername,
+      mediaUsername: acc.mediaUsername,
       avatar: acc.avatar,
       avatarInstanceId: acc.avatarInstanceId,
       requestCount: acc.total,

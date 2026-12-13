@@ -42,5 +42,6 @@ The client is built on `createIntegrationHttp` and its routes on `instance-route
     - Never a Prisma `in` there: the list is as long as the library (`tests/integration/integrations/seerr-large-library.test.ts`).
     - An instance whose walk fails marks the result `partial` and it is not cached (`shouldCache`).
     - Caches: one key for the card, `seerr-user-requests:<userKey>` for the drill-down; `invalidateSeerrCaches()` on Seerr instance writes.
+    - Each stats row carries `mediaUsername` (`seerrMediaUsername`), and the drill-down's `user.mediaUsername` the same: `GET /api/users/requests?username=` answers the stats rows whose `mediaUsername` equals a media-server account exactly (the user page's Requests section), and the dialog's **Open User** links to that account's page.
   - `seerr-info` reports each copy a request exists for — `mediaStatus` (standard, any non-4K request) and `mediaStatus4k` (any 4K request), as Seerr shows each request the status of its own copy — and runs its TVDB-only walk for series only.
   - The manual Execute and force-retry routes refuse (Execute also disarms) a MUSIC rule set with Seerr criteria.

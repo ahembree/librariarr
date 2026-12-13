@@ -5,7 +5,7 @@ import { CountUp, countUpParts } from "@/components/count-up";
 import { formatDate, formatDuration, formatDurationLarge, formatFileSize, formatRelativeDate } from "@/lib/format";
 
 /** One figure in the at-a-glance grid. */
-function StatTile({ label, value, tone, title }: { label: string; value: React.ReactNode; tone?: string; title?: string }) {
+export function StatTile({ label, value, tone, title }: { label: string; value: React.ReactNode; tone?: string; title?: string }) {
   return (
     <div className="bg-card px-4 py-3.5" title={title}>
       <div className="eyebrow">{label}</div>
@@ -30,6 +30,10 @@ function countUpText(text: string): React.ReactNode {
  * summed, the latest play, the runtime summed — with `aggregate`, which
  * labels the runtime as a total and shows it in days and months past a day.
  */
+/** The bordered grid `StatTile`s sit in: two across on a phone, four from `sm`. */
+export const STAT_TILE_GRID_CLASS =
+  "grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-white/6 bg-white/6 shadow-[var(--shadow-card)] sm:grid-cols-4";
+
 export function MediaStatTiles({
   plays,
   lastPlayedAt,
@@ -52,10 +56,7 @@ export function MediaStatTiles({
   const lastPlayed = lastPlayedAt ? new Date(lastPlayedAt) : null;
   return (
     <div
-      className={cn(
-        "grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-white/6 bg-white/6 shadow-[var(--shadow-card)] sm:grid-cols-4",
-        className,
-      )}
+      className={cn(STAT_TILE_GRID_CLASS, className)}
     >
       <StatTile
         label="Plays"

@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { mediaUserUrl } from "@/lib/media/user-url";
 import { useState, useEffect, useCallback, useRef, memo } from "react";
 import { toast } from "sonner";
 import {
@@ -905,7 +907,18 @@ const SessionCard = memo(function SessionCard({
             size="sm"
           />
           <span className="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground">
-            {session.username}
+            {mediaUserUrl(session.username, session.serverId) ? (
+              <Link
+                href={mediaUserUrl(session.username, session.serverId)!}
+                // The card's own click opens the session.
+                onClick={(e) => e.stopPropagation()}
+                className="rounded-sm hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {session.username}
+              </Link>
+            ) : (
+              session.username
+            )}
           </span>
           <ColorChip className={`gap-1 text-[11px] ${stateConfig.chip}`}>
             <StateIcon className={`h-3 w-3 ${session.player.state === "buffering" ? "animate-spin" : ""}`} />

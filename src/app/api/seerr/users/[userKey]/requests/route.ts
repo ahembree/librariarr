@@ -49,6 +49,8 @@ interface ResolveResult {
   user: {
     seerrUsername: string;
     plexUsername: string | null;
+    /** The media-server account watch history is matched on (`seerrMediaUsername`): the user page to link to. */
+    mediaUsername: string | null;
     avatar: string | null;
   } | null;
   /** True when an instance's request list could not be read in full. */
@@ -143,6 +145,7 @@ async function resolveUserRequests(
         userInfo = {
           seerrUsername: r.username || r.plexUsername || r.jellyfinUsername || r.email,
           plexUsername: r.plexUsername ?? null,
+          mediaUsername: null,
           avatar: r.avatar || null,
         };
       }
@@ -153,6 +156,7 @@ async function resolveUserRequests(
       if (mediaUsername == null) mediaUsername = seerrMediaUsername(r);
     }
   }
+  if (userInfo) userInfo.mediaUsername = mediaUsername;
 
   if (matched.length === 0) {
     return { user: userInfo, partial, requests: [] };
