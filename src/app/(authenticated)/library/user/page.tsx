@@ -157,6 +157,19 @@ function playHref(item: RecentPlay["mediaItem"]): string {
   return `/library/movies/${item.id}`;
 }
 
+/** The text colour of a chip's classes (`text-…`), to colour a tile's value as the chip was. */
+function textClassOf(classes: string | undefined): string | undefined {
+  return classes?.split(/\s+/).find((c) => c.startsWith("text-"));
+}
+
+/** The identity row's columns: one per tile, on a phone too (at most four, two a row on a phone). */
+const IDENTITY_GRID_COLUMNS: Record<number, string> = {
+  1: "grid-cols-1 sm:grid-cols-1",
+  2: "grid-cols-2 sm:grid-cols-2",
+  3: "grid-cols-3 sm:grid-cols-3",
+  4: "grid-cols-2 sm:grid-cols-4",
+};
+
 // ── Sections ────────────────────────────────────────────────────────
 
 /** A bucket's name: its day, the week it starts, or its month. */
@@ -499,12 +512,13 @@ function UserView({ username, serverId, range }: { username: string; serverId: s
       .map((type) => ({ type, plays: profile.playsByType[type] }));
   }, [profile]);
 
-  const back = (
-    <Button variant="ghost" size="sm" onClick={goBack} className="-ml-2 mb-3 text-muted-foreground">
+  const backButton = (
+    <Button variant="ghost" size="sm" onClick={goBack} className="-ml-2 text-muted-foreground">
       <ArrowLeft />
       Back
     </Button>
   );
+  const back = <div className="mb-3">{backButton}</div>;
 
   if (!profile) {
     // No play recorded under the name (yet: a first stream before history
@@ -559,10 +573,45 @@ function UserView({ username, serverId, range }: { username: string; serverId: s
   const historyHref = mediaUserHistoryUrl(username, serverId);
   const multiServer = profile.servers.length > 1;
   const decided = profile.streams.directPlay + profile.streams.directStream + profile.streams.transcode;
+  const shownServer = serverId ? profile.servers.find((server) => server.id === serverId) : multiServer ? null : profile.servers[0];
+  const serverTile = shownServer ? (
+    <StatTile
+      label="Server"
+      value={shownServer.name}
+      title={shownServer.name}
+      tone={textClassOf((SERVER_TYPE_STYLES[shownServer.type] ?? DEFAULT_SERVER_STYLE).classes)}
+    />
+  ) : (
+    <StatTile
+      label="Servers"
+      value={plural(profile.servers.length, "server")}
+      title={profile.servers.map((server) => server.name).join(", ")}
+    />
+  );
 
   return (
     <div className="p-4 sm:p-6 lg:p-8">
-      {back}
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        {backButton}
+        <div role="group" aria-label="Time" className="inline-flex h-9 max-w-full items-center gap-1 overflow-x-auto rounded-lg border p-1">
+          {USER_RANGES.map((r) => (
+            <Segment key={r.key} active={range === r.key} href={mediaUserUrl(username, serverId, r.key) ?? ""}>
+              {r.label}
+            </Segment>
+          ))}
+        </div>
+        {multiServer && (
+          <div role="group" aria-label="Server" className="inline-flex h-9 max-w-full items-center gap-1 overflow-x-auto rounded-lg border p-1">
+            <Segment active={serverId == null} href={mediaUserUrl(username, null, range) ?? ""}>All Servers</Segment>
+            {profile.servers.map((server) => (
+              <Segment key={server.id} active={serverId === server.id} href={mediaUserUrl(username, server.id, range) ?? ""}>
+                {server.name}
+                <span className="font-mono text-[11px] tabular-nums opacity-70">{server.plays.toLocaleString()}</span>
+              </Segment>
+            ))}
+          </div>
+        )}
+      </div>
       <PageHeader
         className="mb-4"
         title={
@@ -595,36 +644,16 @@ function UserView({ username, serverId, range }: { username: string; serverId: s
         }
       />
 
-      <div className="mb-6 flex flex-wrap items-center gap-2">
-        {multiServer ? (
-          <div role="group" aria-label="Server" className="inline-flex h-9 max-w-full items-center gap-1 overflow-x-auto rounded-lg border p-1">
-            <Segment active={serverId == null} href={mediaUserUrl(username, null, range) ?? ""}>All Servers</Segment>
-            {profile.servers.map((server) => (
-              <Segment key={server.id} active={serverId === server.id} href={mediaUserUrl(username, server.id, range) ?? ""}>
-                {server.name}
-                <span className="font-mono text-[11px] tabular-nums opacity-70">{server.plays.toLocaleString()}</span>
-              </Segment>
-            ))}
-          </div>
-        ) : (
-          profile.servers.map((server) => (
-            <ColorChip key={server.id} className={(SERVER_TYPE_STYLES[server.type] ?? DEFAULT_SERVER_STYLE).classes}>
-              {server.name}
-            </ColorChip>
-          ))
-        )}
-        <div role="group" aria-label="Time" className="inline-flex h-9 max-w-full items-center gap-1 overflow-x-auto rounded-lg border p-1">
-          {USER_RANGES.map((r) => (
-            <Segment key={r.key} active={range === r.key} href={mediaUserUrl(username, serverId, r.key) ?? ""}>
-              {r.label}
-            </Segment>
-          ))}
-        </div>
+      {/* Where and what: the server(s), then the plays per media type. */}
+      <div className={cn(STAT_TILE_GRID_CLASS, IDENTITY_GRID_COLUMNS[Math.min(1 + typeChips.length, 4)], "mb-3")}>
+        {serverTile}
         {typeChips.map(({ type, plays }) => (
-          <ColorChip key={type} className={MEDIA_TYPE_BADGE_COLORS[type]}>
-            {MEDIA_TYPE_LABELS[type] ?? type}
-            <span className="ml-1.5 font-mono tabular-nums opacity-80">{plays.toLocaleString()}</span>
-          </ColorChip>
+          <StatTile
+            key={type}
+            label={`${MEDIA_TYPE_LABELS[type] ?? type} Plays`}
+            value={plays.toLocaleString()}
+            tone={textClassOf(MEDIA_TYPE_BADGE_COLORS[type])}
+          />
         ))}
       </div>
 
