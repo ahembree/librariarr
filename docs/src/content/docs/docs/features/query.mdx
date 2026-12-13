@@ -35,6 +35,8 @@ The criteria builder is the lifecycle rule builder:
 - drag to reorder;
 - the **Logic Preview** beside it, spelling out the exact grouping with parentheses.
 
+To find what a person is in, use the [people criteria](/docs/features/lifecycle-rules/#people): **Director** *Equals* a person lists every movie and episode they directed, **Cast** every one they appear in, and **Series Cast** the shows whose cast they are in. The value is a person you pick, not a name you type.
+
 Every field and operator is described in the [lifecycle rules field reference](/docs/features/lifecycle-rules/#available-fields), and the [operators](/docs/features/lifecycle-rules/#operators) and [Is Empty](/docs/features/lifecycle-rules/#what-is-empty-means-per-field) sections apply here unchanged. The two share one evaluation engine, so a query returns exactly what a rule set with the same criteria would match.
 
 What the scope changes in the builder:
@@ -258,6 +260,7 @@ The action is refused, with the reason, before anything runs when:
 - **The query reads play activity that isn't known yet.** Criteria reading play history (**Watched By User**, **User Last Played**, **Play Count**, **Last Played** and the series aggregates built on them) are refused while a server the query searches has never completed a watch-history sync, or is still importing its history from [Tracearr](/docs/integrations/tracearr/#play-activity-rules-pause-until-a-servers-history-is-known).
   - This matters most here: a query action executes immediately, with no Pending page to catch a library that suddenly reads as never watched.
   - It is scoped to the query's own servers.
+- **The query reads cast and crew that haven't been synced yet.** The [people criteria](/docs/features/lifecycle-rules/#people) are refused while a server the query searches has movies or episodes whose credits a full sync has not read, or, for **Series Cast**, shows whose cast it has not stored. Until then such an item looks like it credits nobody.
 - **The run would exceed your deletion limit** (below).
 - **Another action is running.** One query action runs at a time ("A query action is already running — wait for it to finish"). A query action and a rule set's actions never run at the same time either, since they can reach the same *arr record through different copies or tracks:
   - While a query action runs, scheduled actions wait for the next execution run and **Execute** or **Retry** on the Pending page is refused.

@@ -206,6 +206,25 @@ The panel is the same wherever it opens: the History page, [Query](/docs/feature
 - Where a lifecycle rule set matched the item (the rule editor's preview and **Matches**), the panel lists the matched criteria and the rule set's **Logic Preview** with those rules highlighted.
 - Its width, set by dragging its left edge (double-click to reset), is remembered in this browser and shared by every page.
 
+### People
+
+Each cast member's card, and each director's and writer's name, on a movie, episode or show page (and in the detail panel) is a link to that **person's page**: everything else in your libraries they are credited on.
+
+- **Movies** and **Series** are listed separately, each card saying how they are credited: the part they play, *Director*, *Writer*, or for a show *Guest · 3 ep* or *Directed 2 ep* when the credit is on some of its episodes.
+- **Acting**, **Directing** and **Writing** filter the page to one kind of credit when the person has more than one. A director's or writer's name opens the page already filtered.
+- A show page lists the **show's own cast**. An episode page lists that episode's cast, which on most servers is its guest stars.
+
+A person is identified by who your media server says they are, never by their name alone:
+
+- Two people who share a name are two entries, each with their own page. The page of one lists the **others with this name**.
+- The same person on two servers is one entry when the servers identify them alike: every Plex server shares Plex's own id for a person, and Jellyfin and Emby servers are matched by the person's TMDB or IMDb id.
+- Plex and Jellyfin/Emby share no id. A person on both is joined into one entry once a title they are both credited on is in both libraries. Until then they show as two entries with the same name.
+- Jellyfin and Emby keep one entry per name themselves, so two people who share a name on such a server arrive as one.
+
+Credits are stored by a full sync. After upgrading to a version with this feature, names become links once the next full sync has read each item; a show's cast appears once that sync has read the show.
+
+The same people can be used in [Query](/docs/features/query/) and in [lifecycle rules](/docs/features/lifecycle-rules/#people).
+
 ### Actions from Detail Panel
 
 Depending on configuration:

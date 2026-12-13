@@ -51,6 +51,15 @@ The rules every route follows (`parseListPagination`, total order, `resolveServe
 - Likewise the season page (`/api/media/series?itemId=` or `seasonNumber=0`) and a season's watch history put NULL-season episodes in season 0, as the season listings' `COALESCE("seasonNumber", 0)` does.
 - Filters stay Prisma's: when `search`, `startsWith` or `applyCommonFilters` narrows the listing, Prisma resolves matching ids first and the aggregate runs over `mi.id = ANY($n)`.
 
+## People
+
+- `?personId=` (optional `creditKind=ACTOR|DIRECTOR|WRITER`, anything else ignored) on `movies` and `series/grouped` lists only what one person is credited on, and each row then carries `credit: [{ kind, character, episodeCount }]` (attached on copies of the memoized rows). Readers in `src/lib/people/person-credits.ts`.
+  - Movies: a movie is matched through any of its copies (`id` or `dedupKey` of a credited row), so the canonical copy lists even when only another server's copy holds the credit.
+  - Shows: by the show's own cast (`SeriesCredit`, `episodeCount: null`) or by credits on its episodes (`episodeCount` set); per kind the show's own credit wins. The keys go into the aggregate's `seriesKey = ANY(…)` conjunct, intersected with any other filter's.
+- `GET /api/people/[id]` (name, `imageUrl`, `keys`, counts in all and per kind, `sameName`; 404 without a credit on the caller's servers) and `GET /api/people?search=` (the rule builder's picker: name through `escapeLike`, most credited first, with `keys` and `knownFor`).
+- `GET /api/media/[id]` returns `credits` (`loadItemCredits`) and, for an episode, `seriesCast` (`loadSeriesCastOf`; null until the show is stored). The image proxy serves a credited person's photo with `type=credit|seriesCredit&kind=&index=`.
+- Tests: `tests/integration/people/routes.test.ts`, `credit-image.test.ts`.
+
 ## Server presence and canonical copies
 
 - `dedupKey` is a normalized hash of item metadata (`computeDedupKey`, `src/lib/dedup/compute-dedup-key.ts`; no SQL twin); `dedupCanonical = true` marks the preferred copy.

@@ -605,9 +605,6 @@ model PersonSource {
 
   @@index([personId])
   @@index([nameKey])
-  @@index([tmdbId])
-  @@index([imdbId])
-  @@index([mediaServerId])
 }
 
 /// A person's credit on one movie or episode. `position` is the credit's place
@@ -643,7 +640,6 @@ model SeriesCast {
   updatedAt       DateTime       @updatedAt
 
   @@unique([libraryId, showRatingKey])
-  @@index([seriesKey])
 }
 
 /// A person's credit on a whole show.
