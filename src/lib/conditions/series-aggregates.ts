@@ -11,6 +11,7 @@ import {
 } from "@/lib/conditions/helpers";
 import { isStreamQueryField, isStreamQueryGroup } from "@/lib/conditions/stream-query";
 import type { ConditionGroup } from "@/lib/conditions/types";
+import { CREDIT_FIELD_COLUMNS, SERIES_CAST_FIELD } from "@/lib/conditions/credit-fields";
 import { USER_LAST_PLAYED_FIELD, USER_LAST_PLAYED_MAP, latestPlayByUser } from "@/lib/conditions/user-last-played";
 
 /**
@@ -274,6 +275,8 @@ const GROUP_VALUE_FIELDS = new Set([
   "watchedByUser",
   USER_LAST_PLAYED_FIELD,
   "hasExternalId",
+  // The show's own cast: stored once per show (`SeriesCast`).
+  SERIES_CAST_FIELD,
 ]);
 
 /**
@@ -313,7 +316,7 @@ export function isEveryMemberField(field: string): boolean {
 }
 
 /** The record key a condition field reads where it differs from the field's name. */
-const FIELD_COLUMN: Record<string, string> = { genre: "genres", country: "countries" };
+const FIELD_COLUMN: Record<string, string> = { genre: "genres", country: "countries", ...CREDIT_FIELD_COLUMNS };
 
 /**
  * The columns of a member a group record takes from that member: those of every

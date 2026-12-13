@@ -8,6 +8,9 @@ import {
   createTestServer,
   createTestLibrary,
   createTestMediaItem,
+  createTestPersonSource,
+  createTestCredit,
+  createTestSeriesCredit,
 } from "../../setup/test-helpers";
 
 /**
@@ -303,5 +306,82 @@ describe("POST /api/lifecycle/rules/test-item — season and episode criteria", 
     expect((await expectJson<{ error: string }>(response, 400)).error).toMatch(
       /"Monitor & Delete Files"\) acts on the whole show but follows per-episode criteria \(Seasons Behind Latest\)/,
     );
+  });
+
+  describe("the people criteria", () => {
+    const personGroup = (field: string, operator: string, keys: string[]) => [
+      {
+        id: "g1",
+        condition: "AND",
+        rules: [{ id: "r1", field, operator, value: "Alex Example", person: { keys }, condition: "AND" }],
+        groups: [],
+      },
+    ];
+
+    it("answers Cast and Director from the movie's own credits, by person and not by name", async () => {
+      const user = await createTestUser();
+      setMockSession({ userId: user.id, isLoggedIn: true });
+      const server = await createTestServer(user.id);
+      const library = await createTestLibrary(server.id, { type: "MOVIE" });
+      const movie = await createTestMediaItem(library.id, { title: "Movie 1", type: "MOVIE" });
+      const alex = await createTestPersonSource("Alex Example", { key: "plex:alex" });
+      // Somebody else with the same name, credited elsewhere.
+      const namesake = await createTestPersonSource("Alex Example", { key: "plex:namesake" });
+      await createTestCredit(movie.id, alex, { kind: "DIRECTOR" });
+      const other = await createTestMediaItem(library.id, { title: "Movie 2", type: "MOVIE" });
+      await createTestCredit(other.id, namesake, { kind: "DIRECTOR" });
+
+      const base = { type: "MOVIE", mediaItemId: movie.id, serverIds: [server.id] };
+      expect(await testItem({ ...base, rules: personGroup("director", "equals", ["plex:alex"]) })).toBe(true);
+      expect(await testItem({ ...base, rules: personGroup("director", "equals", ["plex:namesake"]) })).toBe(false);
+      expect(await testItem({ ...base, rules: personGroup("actor", "equals", ["plex:alex"]) })).toBe(false);
+      expect(await testItem({ ...base, rules: personGroup("director", "notEquals", ["plex:alex"]) })).toBe(false);
+      // A person the library does not have: no answer either way.
+      expect(await testItem({ ...base, rules: personGroup("director", "notEquals", ["plex:gone"]) })).toBe(false);
+    });
+
+    it("answers Series Cast for the whole show at series scope, whichever episode is tested", async () => {
+      const user = await createTestUser();
+      setMockSession({ userId: user.id, isLoggedIn: true });
+      const server = await createTestServer(user.id);
+      const library = await createTestLibrary(server.id, { type: "SERIES" });
+      const episodes = [];
+      for (const n of [1, 2]) {
+        const ep = await createTestMediaItem(library.id, {
+          type: "SERIES", title: `Episode ${n}`, parentTitle: "Show 1", seriesKey: "tvdb:1", seasonNumber: 1, episodeNumber: n,
+        });
+        await getTestPrisma().mediaItem.update({ where: { id: ep.id }, data: { grandparentRatingKey: "show-1", creditsSyncedAt: new Date() } });
+        episodes.push(ep);
+      }
+      const alex = await createTestPersonSource("Alex Example", { key: "plex:alex" });
+      await createTestSeriesCredit(library.id, { showRatingKey: "show-1", seriesKey: "tvdb:1" }, alex);
+
+      for (const episode of episodes) {
+        const base = { type: "SERIES", seriesScope: true, mediaItemId: episode.id, serverIds: [server.id] };
+        expect(await testItem({ ...base, rules: personGroup("seriesCast", "equals", ["plex:alex"]) })).toBe(true);
+        expect(await testItem({ ...base, rules: personGroup("seriesCast", "notEquals", ["plex:alex"]) })).toBe(false);
+      }
+      // With the scope off, each episode reads its show's cast too.
+      expect(await testItem({
+        type: "SERIES", seriesScope: false, mediaItemId: episodes[1].id, serverIds: [server.id],
+        rules: personGroup("seriesCast", "equals", ["plex:alex"]),
+      })).toBe(true);
+    });
+
+    it("refuses while the movie's credits have not been read by a sync", async () => {
+      const user = await createTestUser();
+      setMockSession({ userId: user.id, isLoggedIn: true });
+      const server = await createTestServer(user.id, { name: "Main" });
+      const library = await createTestLibrary(server.id, { type: "MOVIE" });
+      const movie = await createTestMediaItem(library.id, { title: "Unread", type: "MOVIE" });
+
+      const response = await callRoute(POST, {
+        url: "/api/lifecycle/rules/test-item",
+        method: "POST",
+        body: { type: "MOVIE", mediaItemId: movie.id, serverIds: [server.id], rules: personGroup("actor", "notEquals", ["plex:alex"]) },
+      });
+      const body = await expectJson<{ error: string }>(response, 400);
+      expect(body.error).toContain("Rules read cast and crew but 1 server(s) have items whose cast and crew a full sync has not read yet");
+    });
   });
 });

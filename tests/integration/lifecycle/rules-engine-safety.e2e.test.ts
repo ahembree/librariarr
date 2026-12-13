@@ -43,6 +43,8 @@ const SEED_COUNT = 50;
 const SERIES_SHOWS = 3;
 /** The user whose plays the seed records (User Last Played needs one). */
 const WATCHER = "alice";
+/** The person the seed credits (the people criteria name one by identity key). */
+const PERSON_KEY = "plex:seeded-person";
 let serverId: string;
 
 /**
@@ -291,6 +293,19 @@ beforeAll(async () => {
     MUSIC: await prisma.ruleSet.create({ data: { userId: user.id, name: "Keep Music", type: "MUSIC", rules: [] } }),
   };
 
+  // The person the people criteria are asked about, and the show whose own
+  // cast they are in: the first seeded show with an id.
+  const person = await prisma.person.create({ data: { name: "Alex Example" } });
+  const personSource = await prisma.personSource.create({
+    data: { key: PERSON_KEY, personId: person.id, name: "Alex Example", nameKey: "alex example" },
+  });
+  const seriesCast = await prisma.seriesCast.create({
+    data: { libraryId: libraries.SERIES.id, showRatingKey: "show-1", seriesKey: "tvdb:2001" },
+  });
+  await prisma.seriesCredit.create({
+    data: { seriesCastId: seriesCast.id, kind: "ACTOR", position: 0, personSourceId: personSource.id },
+  });
+
   for (const row of rows) {
     const item = await prisma.mediaItem.create({
       data: { libraryId: libraries[row.type].id, ratingKey: row.ratingKey, type: row.type, ...row.columns },
@@ -318,6 +333,14 @@ beforeAll(async () => {
         watchedAt: new Date("2024-06-01T12:00:00Z"),
       },
     });
+    // Cast and crew: the full rows credit the seeded person under every kind.
+    if (row.type !== "MUSIC") {
+      await prisma.mediaItemCredit.createMany({
+        data: (["ACTOR", "DIRECTOR", "WRITER"] as const).map((kind) => ({
+          mediaItemId: item.id, kind, position: 0, personSourceId: personSource.id,
+        })),
+      });
+    }
     await prisma.ruleMatch.create({
       data: { ruleSetId: ruleSets[row.type].id, mediaItemId: item.id, itemData: {} },
     });
@@ -578,6 +601,7 @@ describe("Rule engine — every field and operator rejects an unusable rule", ()
           negate,
           condition: "AND",
           ...(field.requiresUser ? { user: WATCHER } : {}),
+          ...(field.requiresPerson ? { person: { keys: [PERSON_KEY] } } : {}),
         });
         const operators = CONDITION_OPERATORS.map((o) => o.value).filter((o) => isOperatorApplicable(o, field.value));
 
@@ -675,4 +699,82 @@ describe("Rule engine — every field and operator rejects an unusable rule", ()
       });
     });
   }
+});
+
+describe("Rule engine — the people criteria never match on an unanswerable rule", () => {
+  const rule = (field: string, operator: string, extra: Record<string, unknown> = {}): LifecycleRuleGroup[] =>
+    group([{ id: "r", field, operator, value: "Alex Example", condition: "AND", ...extra } as LifecycleRule]);
+  const movies = async (rules: LifecycleRuleGroup[]) => (await evaluateLifecycleRules(rules, "MOVIE", [serverId])).length;
+  const episodes = async (rules: LifecycleRuleGroup[]) => (await evaluateLifecycleRules(rules, "SERIES", [serverId])).length;
+  const known = { person: { keys: [PERSON_KEY] } };
+
+  it("is / is not split the library by whether the person is credited", async () => {
+    const credited = await movies(rule("actor", "equals", known));
+    expect(credited).toBeGreaterThan(0);
+    expect(credited).toBeLessThan(baselines.MOVIE);
+    expect(await movies(rule("actor", "notEquals", known))).toBe(baselines.MOVIE - credited);
+    // Negation is the complement.
+    expect(await movies(rule("actor", "equals", { ...known, negate: true }))).toBe(baselines.MOVIE - credited);
+    expect(await movies(rule("director", "equals", known))).toBe(credited);
+    expect(await movies(rule("writer", "equals", known))).toBe(credited);
+  });
+
+  it("a rule that names nobody matches nothing, negated or not", async () => {
+    for (const field of ["actor", "director", "writer"]) {
+      for (const operator of ["equals", "notEquals"]) {
+        for (const negate of [false, true]) {
+          expect(await movies(rule(field, operator, { negate })), `${field} ${operator} ${negate}`).toBe(0);
+          expect(await movies(rule(field, operator, { negate, person: { keys: [] } }))).toBe(0);
+          expect(await movies(rule(field, operator, { negate, person: { keys: ["*"] } }))).toBe(0);
+        }
+      }
+    }
+  });
+
+  it("a rule naming someone no longer in the library matches nothing, negated or not", async () => {
+    const gone = { person: { keys: ["plex:nobody-here"] } };
+    for (const operator of ["equals", "notEquals"]) {
+      for (const negate of [false, true]) {
+        expect(await movies(rule("actor", operator, { ...gone, negate })), `${operator} ${negate}`).toBe(0);
+        expect(await episodes(rule("seriesCast", operator, { ...gone, negate }))).toBe(0);
+      }
+    }
+  });
+
+  it("matches the person through any key they go by, and one stale key does not kill the rule", async () => {
+    const credited = await movies(rule("actor", "equals", known));
+    expect(await movies(rule("actor", "equals", { person: { keys: ["plex:nobody-here", PERSON_KEY] } }))).toBe(credited);
+  });
+
+  it("an operator the people criteria do not take matches nothing", async () => {
+    for (const operator of ["contains", "notContains", "matchesWildcard", "notMatchesWildcard", "greaterThan"]) {
+      for (const negate of [false, true]) {
+        expect(await movies(rule("actor", operator, { ...known, negate })), `${operator} ${negate}`).toBe(0);
+      }
+    }
+  });
+
+  it("is empty / is not empty split the library by whether anyone is credited", async () => {
+    const some = await movies(rule("director", "isNotNull"));
+    const none = await movies(rule("director", "isNull"));
+    expect(some).toBeGreaterThan(0);
+    expect(some + none).toBe(baselines.MOVIE);
+  });
+
+  it("Series Cast reads the show's own cast: every episode of the show, and only those", async () => {
+    // Show 1 (tvdb:2001) has four episodes.
+    expect(await episodes(rule("seriesCast", "equals", known))).toBe(4);
+    expect(await episodes(rule("seriesCast", "notEquals", known))).toBe(baselines.SERIES - 4);
+    expect(await episodes(rule("seriesCast", "isNotNull"))).toBe(4);
+    // At series scope the show itself matches, once.
+    const shows = await evaluateSeriesScope(rule("seriesCast", "equals", known), [serverId]);
+    expect(shows).toHaveLength(1);
+    const others = await evaluateSeriesScope(rule("seriesCast", "notEquals", known), [serverId]);
+    expect(others).toHaveLength(SERIES_SHOWS - 1);
+  });
+
+  it("an episode's own credits are refused at series scope", async () => {
+    // One episode's director must not decide for its show (`groupScopeViolation`).
+    expect(await evaluateSeriesScope(rule("director", "equals", known), [serverId])).toEqual([]);
+  });
 });

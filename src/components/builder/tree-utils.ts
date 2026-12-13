@@ -57,6 +57,8 @@ export function validateAllRules<R extends BaseRule>(
   isValuelessOperator?: (op: string) => boolean,
   /** Whether a field also names a user (User Last Played): a rule on one needs it. */
   requiresUser?: (field: string) => boolean,
+  /** Whether a field's value is a person (Cast, Director, …): a comparison on one needs their keys. */
+  requiresPerson?: (field: string) => boolean,
 ): boolean {
   for (const g of groups) {
     if (g.enabled === false) continue;
@@ -64,6 +66,8 @@ export function validateAllRules<R extends BaseRule>(
       if (rule.enabled === false) continue;
       if (requiresUser?.(rule.field) && !(typeof rule.user === "string" && rule.user.trim() !== "")) return false;
       if (isValuelessOperator?.(rule.operator)) continue;
+      // A person is picked, never typed: a name without keys names nobody.
+      if (requiresPerson?.(rule.field) && !(Array.isArray(rule.person?.keys) && rule.person.keys.length > 0)) return false;
       const val = String(rule.value).trim();
       if (val === "") return false;
       const fieldType = getFieldType(rule.field);
@@ -89,7 +93,7 @@ export function validateAllRules<R extends BaseRule>(
         if (isNaN(Number(val))) return false;
       }
     }
-    if (!validateAllRules(g.groups ?? [], getFieldType, isValuelessOperator, requiresUser))
+    if (!validateAllRules(g.groups ?? [], getFieldType, isValuelessOperator, requiresUser, requiresPerson))
       return false;
   }
   return true;

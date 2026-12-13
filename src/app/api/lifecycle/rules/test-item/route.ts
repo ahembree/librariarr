@@ -16,6 +16,7 @@ import {
   hasCrossSystemFieldRules,
   hasCustomFormatScoreRules,
   hasSeasonsBehindLatestRules,
+  attachCreditKeysForRules,
   lookupSeerrMeta,
 } from "@/lib/rules/lifecycle-engine";
 import { attachSeasonsBehindLatest } from "@/lib/conditions/episode-fields";
@@ -149,6 +150,8 @@ export const POST = withSession(async (session, request: NextRequest) => {
   // Seasons Behind Latest, measured against the show's newest season in the
   // episode's library, as the engines attach it.
   if (hasSeasonsBehindLatestRules(typedRules)) await attachSeasonsBehindLatest([single]);
+  // The people criteria: the item's own credits and its show's cast.
+  await attachCreditKeysForRules([single], typedRules);
 
   // A SERIES rule reading a series-aggregate field is evaluated at the series
   // level even with seriesScope off, exactly as detection routes it
@@ -304,6 +307,9 @@ export const POST = withSession(async (session, request: NextRequest) => {
         )
       ),
     });
+    // The people criteria: the show's own cast on the group, and each
+    // member's own credits for a group judged through its members.
+    await attachCreditKeysForRules([group, ...(groupMembers as Array<Record<string, unknown>>)], typedRules);
   }
 
   // What is evaluated: the group in group scope; in a forced-aggregate run,

@@ -177,6 +177,10 @@ Each table gives the **Label** the rule editor shows and the **Field** name it s
 | Genre | `genre` | Genre(s) | equals, contains |
 | Label | `labels` | **Label** tags set on the media server | equals, contains |
 | Country | `country` | Country of origin — multi-select (movies only) | equals, contains, notContains |
+| Cast | `actor` | A person credited in the item's own cast — a movie's cast, or one episode's (its guest stars). Pick the person; see [People](#people) | equals, notEquals, isNull, isNotNull |
+| Director | `director` | A person credited as director of the movie or the episode. See [People](#people) | equals, notEquals, isNull, isNotNull |
+| Writer | `writer` | A person credited as writer of the movie or the episode. See [People](#people) | equals, notEquals, isNull, isNotNull |
+| Series Cast | `seriesCast` | A person in the show's own cast, the same for every episode of the show (Series rule sets only). See [People](#people) | equals, notEquals, isNull, isNotNull |
 | Duration (min) | `duration` | Duration in minutes | greaterThan, lessThan, etc. |
 | Has External ID | `hasExternalId` | Which external-id sources the item carries (TMDB, TVDB, IMDB, MUSICBRAINZ) — multi-select | equals, notEquals, contains, notContains, matchesWildcard, isNull, isNotNull |
 

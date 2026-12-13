@@ -4,7 +4,7 @@ import { jsonResponse } from "@/lib/api/json-response";
 import { prisma } from "@/lib/db";
 import { findExceptedItemIds } from "@/lib/lifecycle/exception-guard";
 import { copyRank, crossServerCopyKeys } from "@/lib/lifecycle/cross-server-copies";
-import { hasAnyActiveRules, hasWatchedByUserRules, hasSeasonsBehindLatestRules, getMatchedCriteriaForItems, getActualValuesForAllRules } from "@/lib/rules/lifecycle-engine";
+import { hasAnyActiveRules, hasWatchedByUserRules, hasSeasonsBehindLatestRules, attachCreditKeysForRules, getMatchedCriteriaForItems, getActualValuesForAllRules } from "@/lib/rules/lifecycle-engine";
 import { evaluateEditorRuleSet } from "@/lib/lifecycle/editor-evaluation";
 import type { LifecycleRuleGroup, LifecycleRule } from "@/lib/rules/types";
 import { loadPreviewMetadata } from "@/lib/lifecycle/preview-metadata";
@@ -297,6 +297,8 @@ export const POST = withSession(async (
     // Seasons Behind Latest has no column: measured as the engines measure it,
     // or a removed episode would report no value for it.
     if (hasSeasonsBehindLatestRules(typedRules)) await attachSeasonsBehindLatest(removedRecords);
+    // Likewise the people criteria's credits.
+    await attachCreditKeysForRules(removedRecords, typedRules);
     const removedCriteriaMap = getMatchedCriteriaForItems(removedRecords, typedRules, type, arrData, seerrData);
     const removedActualMap = getActualValuesForAllRules(removedRecords, typedRules, type, arrData, seerrData);
     removedItems = await applyGroupShape(

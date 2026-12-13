@@ -45,6 +45,14 @@ export interface Condition {
    * such a field without one is dead (matches nothing, `negate` aside).
    */
   user?: string;
+  /**
+   * The person a people criterion compares for (`requiresPerson` in the
+   * registry — Cast, Director, Writer, Series Cast): the identity keys the
+   * media servers give them (`PersonSource.key`). `value` holds their name,
+   * for display. A comparison naming nobody is dead (matches nothing,
+   * `negate` aside). See credit-fields.ts.
+   */
+  person?: { keys: string[] };
 }
 
 export interface ConditionGroup {
@@ -140,6 +148,12 @@ export interface ConditionField {
    * picker, and a rule without a user is invalid (`ruleUserOf`).
    */
   requiresUser?: boolean;
+  /**
+   * The criterion compares for one PERSON (`Condition.person`): the builder
+   * shows a person picker in place of a value, and the field takes only Is,
+   * Is Not, Is Empty and Is Not Empty (`CREDIT_FIELD_OPERATORS`).
+   */
+  requiresPerson?: boolean;
 }
 
 export interface ConditionOperatorDef {

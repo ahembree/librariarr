@@ -11,6 +11,11 @@ export interface BaseRule {
   enabled?: boolean;
   /** The user a per-user field compares for (`FieldDef.requiresUser`). */
   user?: string;
+  /**
+   * The person a people field compares for (`FieldDef.requiresPerson`): their
+   * identity keys. `value` holds the person's name.
+   */
+  person?: { keys: string[] };
 }
 
 /** Constraint for any group type (LifecycleRuleGroup & QueryGroup both satisfy this) */
@@ -38,6 +43,8 @@ interface FieldDef {
   knownValues?: string[];
   /** The criterion also names a user (`BaseRule.user`): the row shows a user picker. */
   requiresUser?: boolean;
+  /** The criterion's value is a person (`BaseRule.person`): the row shows a person picker. */
+  requiresPerson?: boolean;
 }
 
 /** Operator definition */

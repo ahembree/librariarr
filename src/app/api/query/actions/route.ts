@@ -17,7 +17,8 @@ import { arrFamilyLabel } from "@/lib/lifecycle/fetch-arr-metadata";
 import { ARR_FAMILY_FOR_TYPE, ARR_TYPE_FOR_FAMILY, familyOfArrInstance, findArrInstance } from "@/lib/arr/instances";
 import { hasEnabledSeerrInstances } from "@/lib/lifecycle/fetch-seerr-metadata";
 import { hasArrRules, hasSeerrRules, hasPlayActivityRules, hasProviderRatingRules } from "@/lib/conditions/helpers";
-import { checkWatchHistoryCompleteness, checkProviderRatingsCompleteness } from "@/lib/lifecycle/evaluability";
+import { checkWatchHistoryCompleteness, checkProviderRatingsCompleteness, checkCreditsCompleteness } from "@/lib/lifecycle/evaluability";
+import { hasCreditRules, hasSeriesCastRules } from "@/lib/conditions/helpers";
 import { checkDeleteCeilingForRun } from "@/lib/lifecycle/delete-ceiling";
 import { notifyDeleteCeilingHeld } from "@/lib/lifecycle/deletion-held-notice";
 import { beginQueryExecution, endQueryExecution } from "@/lib/lifecycle/execute-in-flight";
@@ -236,6 +237,21 @@ export const POST = withSession(async (session, request: NextRequest) => {
     if (!ratings.complete) {
       return NextResponse.json(
         { error: `The query uses Plex rating criteria but ${ratings.reason}` },
+        { status: 400 },
+      );
+    }
+  }
+
+  // And a fifth time for the people criteria (`checkCreditsCompleteness`): an
+  // item whose credits no sync has read yet reads as crediting nobody.
+  if (hasCreditRules(queryGroups)) {
+    const credits = await checkCreditsCompleteness(userId, resolvedType, {
+      serverIds: query.serverIds,
+      seriesCast: hasSeriesCastRules(queryGroups),
+    });
+    if (!credits.complete) {
+      return NextResponse.json(
+        { error: `The query uses cast and crew criteria but ${credits.reason}` },
         { status: 400 },
       );
     }

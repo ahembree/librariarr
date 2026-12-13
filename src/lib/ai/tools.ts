@@ -27,7 +27,10 @@ export const MAX_SEARCH_VALUE_LENGTH = 500;
 // evaluate against an empty map and vacuously match — the exact hazard the
 // lifecycle evaluability guard exists to prevent. Series-aggregate fields are
 // allowed (the query engine routes them correctly).
-export const SEARCH_FIELDS = CONDITION_FIELDS.filter((f) => !f.requiresArr && !f.requiresSeerr);
+// The people fields (Cast, Director, Writer, Series Cast) name a person by
+// identity keys picked in the builder, which the model cannot supply: a rule
+// without them matches nothing, which would read as "nobody is in it".
+export const SEARCH_FIELDS = CONDITION_FIELDS.filter((f) => !f.requiresArr && !f.requiresSeerr && !f.requiresPerson);
 const SEARCH_FIELD_SET = new Set(SEARCH_FIELDS.map((f) => f.value));
 
 const NO_SERVERS = { data: { note: "No media servers are connected yet, so there's nothing to analyze." } };
@@ -326,7 +329,7 @@ const searchMedia: AiTool = {
       if (!SEARCH_FIELD_SET.has(field)) {
         return {
           data: {
-            error: `Field "${field}" is not available. Arr/Seerr-specific fields aren't supported by the assistant. Valid fields include: ${SEARCH_FIELDS.slice(0, 40).map((x) => x.value).join(", ")} …`,
+            error: `Field "${field}" is not available. Arr/Seerr-specific fields and the people fields aren't supported by the assistant. Valid fields include: ${SEARCH_FIELDS.slice(0, 40).map((x) => x.value).join(", ")} …`,
           },
         };
       }

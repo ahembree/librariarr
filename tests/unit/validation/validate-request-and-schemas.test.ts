@@ -256,6 +256,20 @@ describe("executeQuerySchema", () => {
     ).toBe(false);
   });
 
+  it("keeps a people criterion's person, and bounds its keys", () => {
+    const personRule = { ...rule, field: "director", operator: "equals", value: "Alex Example", person: { keys: ["plex:a", "jf:s1:p1"] } };
+    const parsed = executeQuerySchema.parse({ query: query([group({ rules: [personRule] })]) });
+    expect((parsed.query.groups[0] as { rules: Array<{ person?: { keys: string[] } }> }).rules[0].person).toEqual({
+      keys: ["plex:a", "jf:s1:p1"],
+    });
+    const refused = (person: unknown) =>
+      executeQuerySchema.safeParse({ query: query([group({ rules: [{ ...personRule, person }] })]) }).success;
+    expect(refused({ keys: Array.from({ length: 51 }, (_, i) => `plex:${i}`) })).toBe(false);
+    expect(refused({ keys: ["x".repeat(501)] })).toBe(false);
+    expect(refused({ keys: "plex:a" })).toBe(false);
+    expect(refused("plex:a")).toBe(false);
+  });
+
   it("refuses a malformed nested group", () => {
     expect(
       executeQuerySchema.safeParse({ query: query([group({ groups: [group({ condition: "XOR" })] })]) }).success,
