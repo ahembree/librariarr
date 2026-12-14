@@ -16,7 +16,7 @@ import { MediaCard } from "@/components/media-card";
 import { ColorChip } from "@/components/color-chip";
 import { LayoutGrid, TableProperties, List, Clock, HardDrive } from "lucide-react";
 import { formatFileSize, formatDuration } from "@/lib/format";
-import { formatEpisodeCode } from "@/lib/media/display-title";
+import { formatEpisodeCode, formatSeasonLabel } from "@/lib/media/display-title";
 import { useCardSize } from "@/hooks/use-card-size";
 import { useCardDisplay, SEASON_EPISODE_TOGGLES } from "@/hooks/use-card-display";
 import { CardSizeControl } from "@/components/card-size-control";
@@ -114,7 +114,7 @@ export default function SeasonDetailPage() {
 
   const seriesTitle = item.parentTitle || item.title;
   const seasonNumber = item.seasonNumber ?? 0;
-  const seasonLabel = seasonNumber === 0 ? "Specials" : `Season ${seasonNumber}`;
+  const seasonLabel = formatSeasonLabel(seasonNumber);
   const totalSize = episodes.reduce((sum, ep) => sum + (ep.fileSize ? Number(ep.fileSize) : 0), 0);
   // The season's figures are its episodes'.
   const totalPlays = episodes.reduce((sum, ep) => sum + ep.playCount, 0);

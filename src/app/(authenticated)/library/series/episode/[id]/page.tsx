@@ -8,7 +8,7 @@ import { MediaDetailContent } from "@/components/media-detail-content";
 import { DetailPageStates, RatingChips, genreChips } from "@/components/media-detail-parts";
 import { ColorChip } from "@/components/color-chip";
 import { formatFileSize, formatDuration } from "@/lib/format";
-import { formatEpisodeCode } from "@/lib/media/display-title";
+import { formatEpisodeCode, formatSeasonLabel } from "@/lib/media/display-title";
 import { useBackOverride, useMediaDetailRecord } from "@/hooks/use-media-detail-record";
 import { PlayHistory } from "@/components/play-history";
 
@@ -72,8 +72,10 @@ export default function EpisodeDetailPage() {
       ratings={<RatingChips item={item} />}
       genres={genreChips(item.genres)}
       artUrl={`/api/media/${item.id}/image`}
-      backHref={backOverride?.href ?? `/library/series/show/${item.id}`}
-      backLabel={backOverride?.label ?? (item.parentTitle || "Series")}
+      // Up one level: episode → season → show. The season page resolves its
+      // season from any of its episodes' ids (a NULL season is season 0).
+      backHref={backOverride?.href ?? `/library/series/season/${item.id}`}
+      backLabel={backOverride?.label ?? `${item.parentTitle || "Series"} · ${formatSeasonLabel(item.seasonNumber)}`}
       useParentArt
       playServers={playServers}
     >

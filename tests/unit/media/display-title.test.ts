@@ -3,6 +3,7 @@ import {
   formatEpisodeCode,
   formatEpisodeTitle,
   formatMediaItemTitle,
+  formatSeasonLabel,
   seriesTitleOf,
 } from "@/lib/media/display-title";
 
@@ -71,5 +72,18 @@ describe("formatMediaItemTitle", () => {
     expect(formatMediaItemTitle({ type: "MUSIC", title: "Teardrop", parentTitle: "Massive Attack" })).toBe(
       "Teardrop",
     );
+  });
+});
+
+describe("formatSeasonLabel", () => {
+  it("names a numbered season", () => {
+    expect(formatSeasonLabel(1)).toBe("Season 1");
+    expect(formatSeasonLabel(12)).toBe("Season 12");
+  });
+
+  it("names season 0 and a missing season as Specials", () => {
+    expect(formatSeasonLabel(0)).toBe("Specials");
+    expect(formatSeasonLabel(null)).toBe("Specials");
+    expect(formatSeasonLabel(undefined)).toBe("Specials");
   });
 });
