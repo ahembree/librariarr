@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.38.0](https://github.com/ahembree/librariarr/compare/v0.37.0...v0.38.0) (2026-12-14)
+
+
+### Features
+
+* add cast and crew support with person pages and criteria ([#635](https://github.com/ahembree/librariarr/issues/635)) ([343ead1](https://github.com/ahembree/librariarr/commit/343ead1ff3bc9c5e3184fcc1e931efcdfe0acea1))
+* add encryption at rest for stored credentials ([#624](https://github.com/ahembree/librariarr/issues/624)) ([c566054](https://github.com/ahembree/librariarr/commit/c5660543fd47306bbd28a41372cebd40aa661d0e))
+* **dashboard:** redesign the Seerr Requests card and dialog, with proxied avatars ([#632](https://github.com/ahembree/librariarr/issues/632)) ([fa7a468](https://github.com/ahembree/librariarr/commit/fa7a4685c434973c4351dfc4ef4c7ef960f921a2))
+* **library:** add view all from detail page watch history to the history page ([#637](https://github.com/ahembree/librariarr/issues/637)) ([144f943](https://github.com/ahembree/librariarr/commit/144f9439ad3331e3a91d3d34559881766ebc6918))
+* **ui:** add media-server user pages with watch stats, history and requests ([#638](https://github.com/ahembree/librariarr/issues/638)) ([f0ba3b1](https://github.com/ahembree/librariarr/commit/f0ba3b104d8f7e856c48dbce70121c2958719f7d))
+* **ui:** add stats tiles to series, season, artist and album pages ([#636](https://github.com/ahembree/librariarr/issues/636)) ([3413f42](https://github.com/ahembree/librariarr/commit/3413f42d8edfec8d1a32189b466b1955887e25c8))
+* **ui:** make the user page customizable and add play dimensions to custom cards ([#640](https://github.com/ahembree/librariarr/issues/640)) ([f596bad](https://github.com/ahembree/librariarr/commit/f596badae6eb17706e1de666f326a9922633800b))
+* **ui:** redesign media detail pages and group watch history by viewer ([#634](https://github.com/ahembree/librariarr/issues/634)) ([3cee757](https://github.com/ahembree/librariarr/commit/3cee757a274281e89f63b1c6a3b88df167604fcf))
+
+
+### Bug Fixes
+
+* **dev:** stop next dev writing AGENTS.md into the project root ([78a74b9](https://github.com/ahembree/librariarr/commit/78a74b9c084aeb4847e1a205d33d3be9b3fb1af3))
+* **library:** episode back link steps up to its season, then the show ([#639](https://github.com/ahembree/librariarr/issues/639)) ([e40e5b8](https://github.com/ahembree/librariarr/commit/e40e5b803573ccaa5cd4997e1cc0a695722be89a))
+* **play-history:** improve username wrapping in narrow columns ([#633](https://github.com/ahembree/librariarr/issues/633)) ([435a405](https://github.com/ahembree/librariarr/commit/435a40531176b25c566879ce319aeaede658495e))
+* **query:** compare file size and duration as lifecycle rules do ([78a74b9](https://github.com/ahembree/librariarr/commit/78a74b9c084aeb4847e1a205d33d3be9b3fb1af3))
+* **rules:** match nothing on a stored date that does not parse ([#630](https://github.com/ahembree/librariarr/issues/630)) ([30f0027](https://github.com/ahembree/librariarr/commit/30f0027e605a997585cf3b6933c45c65aa4f4576))
+* **rules:** stop a stream with no codec matching an empty or wildcard codec rule ([78a74b9](https://github.com/ahembree/librariarr/commit/78a74b9c084aeb4847e1a205d33d3be9b3fb1af3))
+* **rules:** treat a stored date that does not parse as empty ([78a74b9](https://github.com/ahembree/librariarr/commit/78a74b9c084aeb4847e1a205d33d3be9b3fb1af3))
+* **streams:** stop custom message input stealing focus on page load ([#631](https://github.com/ahembree/librariarr/issues/631)) ([f7f3ca6](https://github.com/ahembree/librariarr/commit/f7f3ca6eb9760ca029df71393c272d0ea6188eb3))
+* **trash:** fix mobile layout of the TRaSH Guide Sync page ([#627](https://github.com/ahembree/librariarr/issues/627)) ([ebf7f7e](https://github.com/ahembree/librariarr/commit/ebf7f7ea1bd8cac97ad8cc72b8c613a6b0227736))
+
 ## [0.37.0](https://github.com/ahembree/librariarr/compare/v0.36.0...v0.37.0) (2026-12-10)
 
 
