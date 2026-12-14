@@ -264,6 +264,27 @@ export interface TracearrHistoryRecord {
   user: TracearrHistoryUser;
 }
 
+/**
+ * One server's copy of a canonical media item (`MediaAvailability`). A copy the
+ * server no longer holds is kept as a tombstone with `removed_at` set.
+ */
+export interface TracearrMediaAvailability {
+  server_id: string;
+  /** The server's CURRENT id for this copy, not the one a play was recorded under. */
+  rating_key: string | null;
+  removed_at: string | null;
+}
+
+/** The parts of `MediaResource` (`GET /api/v2/public/media/{ref}`) the importer reads. */
+export interface TracearrMediaResource {
+  id: string;
+  media_type: TracearrMediaType;
+  imdb_id: string | null;
+  tmdb_id: number | null;
+  tvdb_id: number | null;
+  availability: TracearrMediaAvailability[];
+}
+
 interface TracearrHistoryPage {
   records: TracearrHistoryRecord[];
   /** Opaque keyset cursor; null when there are no further pages. */
@@ -557,6 +578,49 @@ export class TracearrClient {
     }
 
     return records;
+  }
+
+  /**
+   * The canonical media item a history record's `media_id` names, with every
+   * server's copy of it (tombstones included), or null when Tracearr no longer
+   * knows the id (404).
+   *
+   * This is how a play recorded under a `rating_key` the server has since
+   * replaced (the item was deleted and re-added, or re-matched) reaches the
+   * item's current key: Tracearr follows the item across that change, the
+   * record does not. A merged id resolves to the canonical winner server-side.
+   * Uses the bulk 429 budget: the importer asks once per distinct id it could
+   * not resolve, inside a paging walk that is throttled by design.
+   */
+  async getMedia(
+    ref: string,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<TracearrMediaResource | null> {
+    try {
+      const data = await this.getWithRateLimitRetry<TracearrMediaResource>(
+        `/api/v2/public/media/${encodeURIComponent(ref)}`,
+        {},
+        { maxRetries: BULK_RATE_LIMIT_MAX_RETRIES, signal: options.signal },
+      );
+      if (!data || typeof data !== "object" || typeof data.id !== "string") return null;
+      return {
+        id: data.id,
+        media_type: data.media_type,
+        imdb_id: data.imdb_id ?? null,
+        tmdb_id: data.tmdb_id ?? null,
+        tvdb_id: data.tvdb_id ?? null,
+        availability: Array.isArray(data.availability) ? data.availability : [],
+      };
+    } catch (error: unknown) {
+      const status =
+        error instanceof IntegrationError
+          ? error.status
+          : isAxiosError(error)
+            ? (error.response?.status ?? null)
+            : null;
+      if (status === 404) return null;
+      throw error;
+    }
   }
 
   /**

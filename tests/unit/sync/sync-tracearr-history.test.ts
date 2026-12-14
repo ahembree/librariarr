@@ -73,6 +73,10 @@ vi.mock("@/lib/tracearr/tracearr-client", () => ({
 vi.mock("@/lib/sync/tracearr-join", () => ({
   buildTracearrJoinIndex: mockBuildIndex,
   resolveMediaItemId: mockResolve,
+  // The canonical-media fallback has its own tests (tracearr-join.test.ts and
+  // tests/integration/sync/tracearr-replaced-rating-key.test.ts); off here.
+  canResolveByCanonicalMedia: () => false,
+  resolveByCanonicalMedia: vi.fn(),
 }));
 
 vi.mock("@/lib/sync/watch-reconcile", () => ({

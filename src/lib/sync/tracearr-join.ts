@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import type { LibraryType } from "@/generated/prisma/client";
 import type {
   TracearrHistoryRecord,
+  TracearrMediaResource,
   TracearrMediaType,
 } from "@/lib/tracearr/tracearr-client";
 
@@ -64,7 +65,10 @@ export type TracearrJoinRecord = Pick<
   | "tvdb_id"
   | "tmdb_id"
   | "imdb_id"
->;
+> & {
+  /** Tracearr's canonical media id — read only by `resolveByCanonicalMedia`. */
+  media_id?: string | null;
+};
 
 /** A candidate row, carrying just enough to apply the narrowing constraints. */
 interface JoinCandidate {
@@ -388,4 +392,83 @@ export function resolveMediaItemId(
   }
 
   return { skipped: "unresolved" };
+}
+
+/**
+ * Whether a record `resolveMediaItemId` left unresolved is worth asking
+ * Tracearr about by its canonical `media_id` (`resolveByCanonicalMedia`).
+ */
+export function canResolveByCanonicalMedia(record: TracearrJoinRecord): boolean {
+  return Boolean(record.media_id?.trim()) && MEDIA_TYPE_TO_LIBRARY_TYPE[record.media_type] != null;
+}
+
+/**
+ * Second chance for a record `resolveMediaItemId` left `unresolved`, through
+ * the canonical media item Tracearr filed the play under (`media_id` →
+ * `GET /media/{id}`).
+ *
+ * A play keeps the `rating_key` it was recorded under. When the server has
+ * since given the item a new key (deleted and re-added, re-matched, moved
+ * between libraries) that key finds nothing here, and a record without a TMDB
+ * or IMDB id of its own (older plays, episodes) had no other way in — so the
+ * play was dropped although the item is in the library. Tracearr follows the
+ * item across that change: its availability lists this server's CURRENT key.
+ *
+ * Held to the same bar as the rating-key path — a dropped play beats a wrong
+ * one:
+ *  - the resource must be the record's own media type;
+ *  - only this server's live copies count (a tombstone's key may since name
+ *    something else), and they must resolve to exactly one row of that type;
+ *  - that row must not contradict the resource's TMDB/IMDB ids (movies and
+ *    tracks; an episode row holds series-level ids, see `contradictsIdentity`).
+ * A movie or track whose live copy is not listed falls back to the resource's
+ * TMDB/IMDB ids, exactly as `resolveMediaItemId` would for the record's own.
+ */
+export function resolveByCanonicalMedia(
+  index: TracearrJoinIndex,
+  record: TracearrJoinRecord,
+  resource: TracearrMediaResource,
+  tracearrServerId: string,
+): TracearrJoinResult {
+  const expectedType = MEDIA_TYPE_TO_LIBRARY_TYPE[record.media_type];
+  if (!expectedType) return { skipped: "unsupported-type" };
+  if (resource.media_type !== record.media_type) return { skipped: "unresolved" };
+
+  const identity: TracearrJoinRecord = {
+    media_type: record.media_type,
+    rating_key: null,
+    grandparent_rating_key: null,
+    season_number: null,
+    episode_number: null,
+    tvdb_id: resource.tvdb_id,
+    tmdb_id: resource.tmdb_id,
+    imdb_id: resource.imdb_id,
+    media_id: resource.id,
+  };
+
+  const liveKeys = new Set<string>();
+  for (const copy of resource.availability ?? []) {
+    if (copy.server_id !== tracearrServerId || copy.removed_at) continue;
+    const key = copy.rating_key?.trim();
+    if (key) liveKeys.add(key);
+  }
+
+  if (liveKeys.size > 0) {
+    const hits = new Map<string, JoinCandidate>();
+    for (const key of liveKeys) {
+      for (const candidate of index.byRatingKey.get(key) ?? []) {
+        if (candidate.type === expectedType) hits.set(candidate.id, candidate);
+      }
+    }
+    if (hits.size > 1) return { skipped: "ambiguous" };
+    if (hits.size === 1) {
+      const hit = [...hits.values()][0];
+      if (contradictsIdentity(hit, identity)) return { skipped: "ambiguous" };
+      return { mediaItemId: hit.id };
+    }
+  }
+
+  // No live copy of this server in our index: the provider-id fallback, on the
+  // resource's ids (never for an episode — see `resolveMediaItemId`).
+  return resolveMediaItemId(index, identity);
 }

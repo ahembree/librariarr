@@ -1061,6 +1061,87 @@ describe("TracearrClient", () => {
     });
   });
 
+  describe("getMedia", () => {
+    const MEDIA_ID = "33333333-3333-3333-3333-333333333333";
+
+    it("reads the canonical item and its per-server copies", async () => {
+      mockAxiosInstance.get.mockResolvedValueOnce({
+        data: {
+          id: MEDIA_ID,
+          media_type: "movie",
+          title: "Movie 1",
+          year: 2020,
+          imdb_id: "tt0000001",
+          tmdb_id: 101,
+          tvdb_id: null,
+          genres: [],
+          merged_ids: [],
+          availability: [
+            { server_id: "srv-1", rating_key: "200", removed_at: null },
+            { server_id: "srv-1", rating_key: "100", removed_at: "2024-01-01T00:00:00.000Z" },
+          ],
+        },
+      });
+
+      const media = await client.getMedia(MEDIA_ID);
+
+      expect(mockAxiosInstance.get).toHaveBeenCalledWith(
+        `/api/v2/public/media/${MEDIA_ID}`,
+        expect.objectContaining({ params: {} }),
+      );
+      expect(media).toEqual({
+        id: MEDIA_ID,
+        media_type: "movie",
+        imdb_id: "tt0000001",
+        tmdb_id: 101,
+        tvdb_id: null,
+        availability: [
+          { server_id: "srv-1", rating_key: "200", removed_at: null },
+          { server_id: "srv-1", rating_key: "100", removed_at: "2024-01-01T00:00:00.000Z" },
+        ],
+      });
+    });
+
+    it("encodes the ref as one path segment", async () => {
+      mockAxiosInstance.get.mockResolvedValueOnce({ data: { id: "x", media_type: "movie" } });
+      await client.getMedia("a/b?c");
+      expect(mockAxiosInstance.get.mock.calls[0][0]).toBe("/api/v2/public/media/a%2Fb%3Fc");
+    });
+
+    it("answers null for an id Tracearr does not know (404)", async () => {
+      mockAxiosInstance.get.mockRejectedValueOnce(
+        new IntegrationError("Tracearr", axiosFailure(404)),
+      );
+      await expect(client.getMedia(MEDIA_ID)).resolves.toBeNull();
+    });
+
+    it("answers null for a body that is not a media resource, with no availability defaulting to empty", async () => {
+      mockAxiosInstance.get.mockResolvedValueOnce({ data: "<html>" });
+      await expect(client.getMedia(MEDIA_ID)).resolves.toBeNull();
+
+      mockAxiosInstance.get.mockResolvedValueOnce({ data: { id: MEDIA_ID, media_type: "episode" } });
+      await expect(client.getMedia(MEDIA_ID)).resolves.toEqual({
+        id: MEDIA_ID,
+        media_type: "episode",
+        imdb_id: null,
+        tmdb_id: null,
+        tvdb_id: null,
+        availability: [],
+      });
+    });
+
+    it("throws any other failure", async () => {
+      mockAxiosInstance.get.mockRejectedValueOnce(
+        new IntegrationError("Tracearr", axiosFailure(500)),
+      );
+      await expect(client.getMedia(MEDIA_ID)).rejects.toBeInstanceOf(IntegrationError);
+
+      const boom = new Error("boom");
+      mockAxiosInstance.get.mockRejectedValueOnce(boom);
+      await expect(client.getMedia(MEDIA_ID)).rejects.toBe(boom);
+    });
+  });
+
   describe("getHistoryForItem", () => {
     /** One film's whole history, generously: a daily rewatch for five years. */
     const LONGEST_ITEM_PLAYS = 5 * 365;

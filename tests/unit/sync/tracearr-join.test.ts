@@ -14,10 +14,13 @@ vi.mock("@/lib/logger", () => ({
 
 import {
   buildTracearrJoinIndex,
+  canResolveByCanonicalMedia,
+  resolveByCanonicalMedia,
   resolveMediaItemId,
   type TracearrJoinIndex,
   type TracearrJoinRecord,
 } from "@/lib/sync/tracearr-join";
+import type { TracearrMediaResource } from "@/lib/tracearr/tracearr-client";
 
 interface ItemRow {
   id: string;
@@ -522,5 +525,180 @@ describe("resolveMediaItemId — episodes are corroborated on the show, not on p
         }),
       ),
     ).toEqual({ mediaItemId: "ep-1" });
+  });
+});
+
+describe("resolveByCanonicalMedia — a play recorded under a replaced rating key", () => {
+  const SERVER = "tracearr-server-1";
+
+  function resource(overrides: Partial<TracearrMediaResource> = {}): TracearrMediaResource {
+    return {
+      id: "media-1",
+      media_type: "movie",
+      imdb_id: null,
+      tmdb_id: null,
+      tvdb_id: null,
+      availability: [],
+      ...overrides,
+    };
+  }
+
+  const live = (ratingKey: string, serverId = SERVER) => ({
+    server_id: serverId,
+    rating_key: ratingKey,
+    removed_at: null,
+  });
+
+  it("offers only records that carry a media id and a library media type", () => {
+    expect(canResolveByCanonicalMedia(record({ media_id: "media-1" }))).toBe(true);
+    expect(canResolveByCanonicalMedia(record({ media_id: "  " }))).toBe(false);
+    expect(canResolveByCanonicalMedia(record({ media_id: null }))).toBe(false);
+    expect(canResolveByCanonicalMedia(record())).toBe(false);
+    expect(canResolveByCanonicalMedia(record({ media_type: "trailer", media_id: "media-1" }))).toBe(false);
+  });
+
+  it("resolves a movie through this server's current key for the canonical item", async () => {
+    const index = await buildIndex([movie("item-new", "200")]);
+    const stale = record({ rating_key: "100", media_id: "media-1" });
+
+    expect(resolveMediaItemId(index, stale)).toEqual({ skipped: "unresolved" });
+    expect(
+      resolveByCanonicalMedia(index, stale, resource({ availability: [live("200")] }), SERVER),
+    ).toEqual({ mediaItemId: "item-new" });
+  });
+
+  it("resolves an episode through its current key, without provider ids", async () => {
+    const index = await buildIndex([episode("ep-new", "500", 1, 2)]);
+    const stale = record({ media_type: "episode", rating_key: "400", media_id: "media-ep" });
+
+    expect(
+      resolveByCanonicalMedia(
+        index,
+        stale,
+        resource({ id: "media-ep", media_type: "episode", tvdb_id: 999, availability: [live("500")] }),
+        SERVER,
+      ),
+    ).toEqual({ mediaItemId: "ep-new" });
+  });
+
+  it("ignores another server's copies and this server's removed ones", async () => {
+    const index = await buildIndex([movie("item-a", "200"), movie("item-b", "300")]);
+    const result = resolveByCanonicalMedia(
+      index,
+      record({ media_id: "media-1" }),
+      resource({
+        availability: [
+          live("200", "another-server"),
+          { server_id: SERVER, rating_key: "300", removed_at: "2024-01-01T00:00:00.000Z" },
+        ],
+      }),
+      SERVER,
+    );
+    expect(result).toEqual({ skipped: "unresolved" });
+  });
+
+  it("refuses a resource of another media type", async () => {
+    const index = await buildIndex([movie("item-new", "200")]);
+    expect(
+      resolveByCanonicalMedia(
+        index,
+        record({ media_id: "media-1" }),
+        resource({ media_type: "episode", availability: [live("200")] }),
+        SERVER,
+      ),
+    ).toEqual({ skipped: "unresolved" });
+  });
+
+  it("skips when the live keys name rows of the wrong type", async () => {
+    const index = await buildIndex([episode("ep-1", "200", 1, 1)]);
+    expect(
+      resolveByCanonicalMedia(
+        index,
+        record({ media_id: "media-1" }),
+        resource({ availability: [live("200")] }),
+        SERVER,
+      ),
+    ).toEqual({ skipped: "unresolved" });
+  });
+
+  it("skips as ambiguous when the live copies resolve to two rows", async () => {
+    const index = await buildIndex([movie("item-a", "200"), movie("item-b", "300")]);
+    expect(
+      resolveByCanonicalMedia(
+        index,
+        record({ media_id: "media-1" }),
+        resource({ availability: [live("200"), live("300")] }),
+        SERVER,
+      ),
+    ).toEqual({ skipped: "ambiguous" });
+  });
+
+  it("accepts two live copies that are the same row", async () => {
+    const index = await buildIndex([movie("item-a", "200")]);
+    expect(
+      resolveByCanonicalMedia(
+        index,
+        record({ media_id: "media-1" }),
+        resource({ availability: [live("200"), live(" 200 ")] }),
+        SERVER,
+      ),
+    ).toEqual({ mediaItemId: "item-a" });
+  });
+
+  it("refuses a live-key hit whose TMDB id contradicts the canonical item's", async () => {
+    const index = await buildIndex(
+      [movie("item-a", "200")],
+      [{ mediaItemId: "item-a", source: "TMDB", externalId: "111" }],
+    );
+    expect(
+      resolveByCanonicalMedia(
+        index,
+        record({ media_id: "media-1" }),
+        resource({ tmdb_id: 222, availability: [live("200")] }),
+        SERVER,
+      ),
+    ).toEqual({ skipped: "ambiguous" });
+  });
+
+  it("falls back to the canonical item's TMDB id when no live copy is indexed", async () => {
+    const index = await buildIndex(
+      [movie("item-a", "200")],
+      [{ mediaItemId: "item-a", source: "TMDB", externalId: "111" }],
+    );
+    expect(
+      resolveByCanonicalMedia(
+        index,
+        record({ media_id: "media-1" }),
+        resource({ tmdb_id: 111 }),
+        SERVER,
+      ),
+    ).toEqual({ mediaItemId: "item-a" });
+  });
+
+  it("never falls back to provider ids for an episode", async () => {
+    const index = await buildIndex(
+      [episode("ep-1", "500", 1, 1)],
+      [{ mediaItemId: "ep-1", source: "TMDB", externalId: "111" }],
+    );
+    expect(
+      resolveByCanonicalMedia(
+        index,
+        record({ media_type: "episode", media_id: "media-ep" }),
+        resource({ media_type: "episode", tmdb_id: 111 }),
+        SERVER,
+      ),
+    ).toEqual({ skipped: "unresolved" });
+  });
+
+  it("refuses an unsupported record type", async () => {
+    const index = await buildIndex([movie("item-a", "200")]);
+    expect(
+      resolveByCanonicalMedia(
+        index,
+        record({ media_type: "live", media_id: "media-1" }),
+        resource({ availability: [live("200")] }),
+        SERVER,
+      ),
+    ).toEqual({ skipped: "unsupported-type" });
   });
 });
