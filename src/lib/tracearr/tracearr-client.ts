@@ -278,7 +278,10 @@ export interface TracearrMediaAvailability {
 /** The parts of `MediaResource` (`GET /api/v2/public/media/{ref}`) the importer reads. */
 export interface TracearrMediaResource {
   id: string;
-  media_type: TracearrMediaType;
+  /** A history record's types, plus the `show`/`season` an episode belongs to. */
+  media_type: TracearrMediaType | "show" | "season";
+  /** Seasons and episodes: the canonical id of the show. */
+  show_media_id: string | null;
   imdb_id: string | null;
   tmdb_id: number | null;
   tvdb_id: number | null;
@@ -603,13 +606,34 @@ export class TracearrClient {
         { maxRetries: BULK_RATE_LIMIT_MAX_RETRIES, signal: options.signal },
       );
       if (!data || typeof data !== "object" || typeof data.id !== "string") return null;
+      if (typeof data.media_type !== "string") return null;
+      // Only well-formed copies: the join reads these fields unguarded, and one
+      // malformed entry must not fail every run at the same page.
+      const availability = Array.isArray(data.availability)
+        ? data.availability.flatMap((copy: unknown): TracearrMediaAvailability[] => {
+            if (!copy || typeof copy !== "object") return [];
+            const { server_id, rating_key, removed_at } = copy as Record<string, unknown>;
+            if (typeof server_id !== "string") return [];
+            return [{
+              server_id,
+              rating_key:
+                typeof rating_key === "string" ? rating_key
+                : typeof rating_key === "number" ? String(rating_key)
+                : null,
+              removed_at: typeof removed_at === "string" ? removed_at : removed_at == null ? null : "removed",
+            }];
+          })
+        : [];
+      const text = (value: unknown) => (typeof value === "string" ? value : null);
+      const int = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : null);
       return {
         id: data.id,
-        media_type: data.media_type,
-        imdb_id: data.imdb_id ?? null,
-        tmdb_id: data.tmdb_id ?? null,
-        tvdb_id: data.tvdb_id ?? null,
-        availability: Array.isArray(data.availability) ? data.availability : [],
+        media_type: data.media_type as TracearrMediaResource["media_type"],
+        show_media_id: text(data.show_media_id),
+        imdb_id: text(data.imdb_id),
+        tmdb_id: int(data.tmdb_id),
+        tvdb_id: int(data.tvdb_id),
+        availability,
       };
     } catch (error: unknown) {
       const status =

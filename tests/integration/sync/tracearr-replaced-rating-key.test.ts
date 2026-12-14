@@ -90,6 +90,7 @@ function resource(overrides: Partial<TracearrMediaResource> = {}): TracearrMedia
   return {
     id: "media-1",
     media_type: "movie",
+    show_media_id: null,
     imdb_id: null,
     tmdb_id: null,
     tvdb_id: null,
@@ -176,20 +177,97 @@ describe("plays recorded under a replaced rating key", () => {
     expect(rows.map((r) => r.mediaItemId)).toEqual([item.id]);
   });
 
-  it("leave the rest of the import intact when a lookup fails, and stop asking for the run", async () => {
+  it("are asked about once across runs", async () => {
+    const { server } = await setup();
+    fake.archive = [play("p1", new Date(Date.now() - 10 * DAY))];
+    fake.media.set("media-1", resource());
+
+    await syncTracearrHistory(server.id, { passes: "both" });
+    await syncTracearrHistory(server.id, { passes: "forward" });
+
+    expect(fake.mediaRequests).toEqual(["media-1"]);
+  });
+
+  it("keep their page unread when a lookup fails, so the next run reads it again", async () => {
     const { server, item } = await setup();
     fake.archive = [
       play("ok", new Date(Date.now() - 5 * DAY), { rating_key: "rk-new" }),
       play("p1", new Date(Date.now() - 10 * DAY)),
-      play("p2", new Date(Date.now() - 20 * DAY), { media_id: "media-2" }),
     ];
     fake.mediaFailure = new Error("unreachable");
 
     await syncTracearrHistory(server.id, { passes: "both" });
 
-    expect(fake.mediaRequests).toEqual(["media-1"]);
-    const rows = await prisma.watchHistory.findMany({ where: { mediaServerId: server.id } });
-    expect(rows.map((r) => [r.mediaItemId, r.sourceEventId])).toEqual([[item.id, "ok"]]);
-    expect(vi.mocked(logger.warn).mock.calls.some((call) => String(call[1]).includes("Media lookups stopped"))).toBe(true);
+    expect(await prisma.watchHistory.count({ where: { mediaServerId: server.id } })).toBe(0);
+    expect((await prisma.mediaServer.findUniqueOrThrow({ where: { id: server.id } })).tracearrBackfillComplete).toBe(false);
+    expect(vi.mocked(logger.warn).mock.calls.some((call) => String(call[1]).includes("stopped early"))).toBe(true);
+
+    // Tracearr answers again: both plays land.
+    fake.mediaFailure = null;
+    fake.media.set("media-1", resource());
+    await syncTracearrHistory(server.id, { passes: "both" });
+
+    const rows = await prisma.watchHistory.findMany({
+      where: { mediaServerId: server.id },
+      orderBy: { watchedAt: "desc" },
+    });
+    expect(rows.map((r) => [r.mediaItemId, r.sourceEventId])).toEqual([
+      [item.id, "ok"],
+      [item.id, "p1"],
+    ]);
   });
+
+  it("place an episode only under a live copy of its show", async () => {
+    const user = await createTestUser();
+    await prisma.tracearrInstance.create({ data: { userId: user.id, name: "T", url: "http://t", apiKey: "k" } });
+    const server = await createTestServer(user.id, { type: "PLEX", tracearrServerId: T });
+    const lib = await createTestLibrary(server.id, { key: "2", type: "SERIES" });
+    const ep = await createTestMediaItem(lib.id, {
+      type: "SERIES",
+      ratingKey: "ep-new",
+      parentTitle: "Show 1",
+      title: "Episode 1",
+      seasonNumber: 1,
+      episodeNumber: 1,
+    });
+    const other = await createTestMediaItem(lib.id, {
+      type: "SERIES",
+      ratingKey: "ep-reused",
+      parentTitle: "Show 2",
+      title: "Episode 1",
+      seasonNumber: 1,
+      episodeNumber: 1,
+    });
+    await prisma.mediaItem.update({ where: { id: ep.id }, data: { grandparentRatingKey: "show-new" } });
+    await prisma.mediaItem.update({ where: { id: other.id }, data: { grandparentRatingKey: "show-other" } });
+    const when = new Date(Date.now() - 30 * DAY);
+    fake.archive = [
+      play("e1", when, { media_type: "episode", rating_key: "ep-old", media_id: "media-ep" }),
+      play("e2", when, { media_type: "episode", rating_key: "ep-old-2", media_id: "media-ep-2" }),
+    ];
+    fake.media.set("media-ep", resource({
+      id: "media-ep",
+      media_type: "episode",
+      show_media_id: "media-show",
+      availability: [{ server_id: T, rating_key: "ep-new", removed_at: null }],
+    }));
+    // Tracearr still lists a key the server has since given to another show's episode.
+    fake.media.set("media-ep-2", resource({
+      id: "media-ep-2",
+      media_type: "episode",
+      show_media_id: "media-show",
+      availability: [{ server_id: T, rating_key: "ep-reused", removed_at: null }],
+    }));
+    fake.media.set("media-show", resource({
+      id: "media-show",
+      media_type: "show",
+      availability: [{ server_id: T, rating_key: "show-new", removed_at: null }],
+    }));
+
+    await syncTracearrHistory(server.id, { passes: "both" });
+
+    const rows = await prisma.watchHistory.findMany({ where: { mediaServerId: server.id } });
+    expect(rows.map((r) => [r.mediaItemId, r.sourceEventId])).toEqual([[ep.id, "e1"]]);
+  });
+
 });

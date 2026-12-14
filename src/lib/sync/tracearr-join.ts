@@ -66,8 +66,9 @@ export type TracearrJoinRecord = Pick<
   | "tmdb_id"
   | "imdb_id"
 > & {
-  /** Tracearr's canonical media id — read only by `resolveByCanonicalMedia`. */
+  /** Tracearr's canonical media ids — read only by the canonical-media fallback. */
   media_id?: string | null;
+  show_media_id?: string | null;
 };
 
 /** A candidate row, carrying just enough to apply the narrowing constraints. */
@@ -419,8 +420,13 @@ export function canResolveByCanonicalMedia(record: TracearrJoinRecord): boolean 
  *  - the resource must be the record's own media type;
  *  - only this server's live copies count (a tombstone's key may since name
  *    something else), and they must resolve to exactly one row of that type;
- *  - that row must not contradict the resource's TMDB/IMDB ids (movies and
- *    tracks; an episode row holds series-level ids, see `contradictsIdentity`).
+ *  - a movie or track row must not contradict the resource's TMDB/IMDB ids;
+ *  - an episode row must sit under a live copy of the episode's SHOW on this
+ *    server (`options.show`, its show's canonical resource): its stored
+ *    `grandparentRatingKey` must be one of the show's live keys. A key Tracearr
+ *    still lists as live but the server has since given to another episode
+ *    then fails, as would a reused key on the rating-key path. No show, or a
+ *    row with no show key, is a skip.
  * A movie or track whose live copy is not listed falls back to the resource's
  * TMDB/IMDB ids, exactly as `resolveMediaItemId` would for the record's own.
  */
@@ -429,6 +435,7 @@ export function resolveByCanonicalMedia(
   record: TracearrJoinRecord,
   resource: TracearrMediaResource,
   tracearrServerId: string,
+  options: { show?: TracearrMediaResource | null } = {},
 ): TracearrJoinResult {
   const expectedType = MEDIA_TYPE_TO_LIBRARY_TYPE[record.media_type];
   if (!expectedType) return { skipped: "unsupported-type" };
@@ -446,12 +453,7 @@ export function resolveByCanonicalMedia(
     media_id: resource.id,
   };
 
-  const liveKeys = new Set<string>();
-  for (const copy of resource.availability ?? []) {
-    if (copy.server_id !== tracearrServerId || copy.removed_at) continue;
-    const key = copy.rating_key?.trim();
-    if (key) liveKeys.add(key);
-  }
+  const liveKeys = liveKeysOn(resource, tracearrServerId);
 
   if (liveKeys.size > 0) {
     const hits = new Map<string, JoinCandidate>();
@@ -463,6 +465,16 @@ export function resolveByCanonicalMedia(
     if (hits.size > 1) return { skipped: "ambiguous" };
     if (hits.size === 1) {
       const hit = [...hits.values()][0];
+      if (record.media_type === "episode") {
+        const show = options.show;
+        if (!show || show.media_type !== "show" || !hit.grandparentRatingKey) {
+          return { skipped: "unresolved" };
+        }
+        if (!liveKeysOn(show, tracearrServerId).has(hit.grandparentRatingKey)) {
+          return { skipped: "ambiguous" };
+        }
+        return { mediaItemId: hit.id };
+      }
       if (contradictsIdentity(hit, identity)) return { skipped: "ambiguous" };
       return { mediaItemId: hit.id };
     }
@@ -471,4 +483,15 @@ export function resolveByCanonicalMedia(
   // No live copy of this server in our index: the provider-id fallback, on the
   // resource's ids (never for an episode — see `resolveMediaItemId`).
   return resolveMediaItemId(index, identity);
+}
+
+/** The rating keys of a canonical item's live (not removed) copies on one server. */
+function liveKeysOn(resource: TracearrMediaResource, tracearrServerId: string): Set<string> {
+  const keys = new Set<string>();
+  for (const copy of resource.availability) {
+    if (copy.server_id !== tracearrServerId || copy.removed_at) continue;
+    const key = copy.rating_key?.trim();
+    if (key) keys.add(key);
+  }
+  return keys;
 }

@@ -535,6 +535,7 @@ describe("resolveByCanonicalMedia — a play recorded under a replaced rating ke
     return {
       id: "media-1",
       media_type: "movie",
+      show_media_id: null,
       imdb_id: null,
       tmdb_id: null,
       tvdb_id: null,
@@ -567,19 +568,55 @@ describe("resolveByCanonicalMedia — a play recorded under a replaced rating ke
     ).toEqual({ mediaItemId: "item-new" });
   });
 
-  it("resolves an episode through its current key, without provider ids", async () => {
-    const index = await buildIndex([episode("ep-new", "500", 1, 2)]);
-    const stale = record({ media_type: "episode", rating_key: "400", media_id: "media-ep" });
+  const episodeRow = (id: string, ratingKey: string, showKey: string | null): ItemRow => ({
+    ...episode(id, ratingKey, 1, 2),
+    grandparentRatingKey: showKey,
+  });
+  const show = (keys: string[]) =>
+    resource({ id: "media-show", media_type: "show", availability: keys.map((key) => live(key)) });
+  const episodeResource = resource({
+    id: "media-ep",
+    media_type: "episode",
+    show_media_id: "media-show",
+    tvdb_id: 999,
+    availability: [live("500")],
+  });
+  const staleEpisode = record({ media_type: "episode", rating_key: "400", media_id: "media-ep" });
 
+  it("resolves an episode through its current key when it sits under a live copy of its show", async () => {
+    const index = await buildIndex([episodeRow("ep-new", "500", "show-new")]);
     expect(
-      resolveByCanonicalMedia(
-        index,
-        stale,
-        resource({ id: "media-ep", media_type: "episode", tvdb_id: 999, availability: [live("500")] }),
-        SERVER,
-      ),
+      resolveByCanonicalMedia(index, staleEpisode, episodeResource, SERVER, { show: show(["show-new"]) }),
     ).toEqual({ mediaItemId: "ep-new" });
   });
+
+  it("refuses an episode row under a different show — a live key the server has since reused", async () => {
+    const index = await buildIndex([episodeRow("ep-other", "500", "show-other")]);
+    expect(
+      resolveByCanonicalMedia(index, staleEpisode, episodeResource, SERVER, { show: show(["show-new"]) }),
+    ).toEqual({ skipped: "ambiguous" });
+  });
+
+  it("skips an episode it cannot corroborate: no show, a show of no live copy here, or a row with no show key", async () => {
+    const withShow = await buildIndex([episodeRow("ep-new", "500", "show-new")]);
+    expect(resolveByCanonicalMedia(withShow, staleEpisode, episodeResource, SERVER)).toEqual({
+      skipped: "unresolved",
+    });
+    expect(
+      resolveByCanonicalMedia(withShow, staleEpisode, episodeResource, SERVER, {
+        show: resource({ id: "media-show", media_type: "movie", availability: [live("show-new")] }),
+      }),
+    ).toEqual({ skipped: "unresolved" });
+    expect(
+      resolveByCanonicalMedia(withShow, staleEpisode, episodeResource, SERVER, { show: show(["show-x"]) }),
+    ).toEqual({ skipped: "ambiguous" });
+
+    const noShowKey = await buildIndex([episodeRow("ep-new", "500", null)]);
+    expect(
+      resolveByCanonicalMedia(noShowKey, staleEpisode, episodeResource, SERVER, { show: show(["show-new"]) }),
+    ).toEqual({ skipped: "unresolved" });
+  });
+
 
   it("ignores another server's copies and this server's removed ones", async () => {
     const index = await buildIndex([movie("item-a", "200"), movie("item-b", "300")]);

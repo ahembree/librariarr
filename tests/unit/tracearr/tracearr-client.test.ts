@@ -1092,6 +1092,7 @@ describe("TracearrClient", () => {
       expect(media).toEqual({
         id: MEDIA_ID,
         media_type: "movie",
+        show_media_id: null,
         imdb_id: "tt0000001",
         tmdb_id: 101,
         tvdb_id: null,
@@ -1119,16 +1120,53 @@ describe("TracearrClient", () => {
       mockAxiosInstance.get.mockResolvedValueOnce({ data: "<html>" });
       await expect(client.getMedia(MEDIA_ID)).resolves.toBeNull();
 
-      mockAxiosInstance.get.mockResolvedValueOnce({ data: { id: MEDIA_ID, media_type: "episode" } });
+      mockAxiosInstance.get.mockResolvedValueOnce({ data: { id: MEDIA_ID } });
+      await expect(client.getMedia(MEDIA_ID)).resolves.toBeNull();
+
+      mockAxiosInstance.get.mockResolvedValueOnce({
+        data: { id: MEDIA_ID, media_type: "episode", show_media_id: "show-1" },
+      });
       await expect(client.getMedia(MEDIA_ID)).resolves.toEqual({
         id: MEDIA_ID,
         media_type: "episode",
+        show_media_id: "show-1",
         imdb_id: null,
         tmdb_id: null,
         tvdb_id: null,
         availability: [],
       });
     });
+
+    it("keeps only well-formed copies, a numeric key as text and an odd removal as removed", async () => {
+      mockAxiosInstance.get.mockResolvedValueOnce({
+        data: {
+          id: MEDIA_ID,
+          media_type: "movie",
+          imdb_id: 7,
+          tmdb_id: "101",
+          availability: [
+            null,
+            "srv-1",
+            { rating_key: "1" },
+            { server_id: "srv-1", rating_key: 42, removed_at: null },
+            { server_id: "srv-1", rating_key: { bad: true }, removed_at: true },
+          ],
+        },
+      });
+      await expect(client.getMedia(MEDIA_ID)).resolves.toEqual({
+        id: MEDIA_ID,
+        media_type: "movie",
+        show_media_id: null,
+        imdb_id: null,
+        tmdb_id: null,
+        tvdb_id: null,
+        availability: [
+          { server_id: "srv-1", rating_key: "42", removed_at: null },
+          { server_id: "srv-1", rating_key: null, removed_at: "removed" },
+        ],
+      });
+    });
+
 
     it("throws any other failure", async () => {
       mockAxiosInstance.get.mockRejectedValueOnce(
