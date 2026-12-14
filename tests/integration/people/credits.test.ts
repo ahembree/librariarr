@@ -22,6 +22,7 @@ import {
   loadSeriesCastVersions,
   MAX_CREDITS_PER_KIND,
   pruneOrphanPeople,
+  PRUNE_BATCH_SIZE,
   pruneSeriesCast,
   seriesKeyOfShow,
   writeItemCredits,
@@ -342,6 +343,26 @@ describe("pruneOrphanPeople", () => {
     expect((await prisma.personSource.findMany({ orderBy: { key: "asc" } })).map((s) => s.key)).toEqual(["plex:a", "plex:c"]);
     expect(await prisma.person.count()).toBe(2);
     expect(await pruneOrphanPeople()).toEqual({ sources: 0, people: 0 });
+  });
+
+  it("prunes more orphans than one batch holds, keeping every credited identity", async () => {
+    const { server, library } = await setup();
+    const item = await createTestMediaItem(library.id);
+    await writeItemCredits(server, [{ mediaItemId: item.id, item: metadata({ Role: [{ tag: "Alex Example", tagKey: "a" }] }) }]);
+    const count = PRUNE_BATCH_SIZE + 25;
+    await prisma.person.createMany({ data: Array.from({ length: count }, (_, i) => ({ id: `orphan-person-${i}`, name: `Person ${i}` })) });
+    await prisma.personSource.createMany({
+      data: Array.from({ length: count }, (_, i) => ({
+        key: `plex:orphan-${i}`,
+        personId: `orphan-person-${i}`,
+        name: `Person ${i}`,
+        nameKey: `person ${i}`,
+      })),
+    });
+
+    expect(await pruneOrphanPeople()).toEqual({ sources: count, people: count });
+    expect((await prisma.personSource.findMany()).map((s) => s.key)).toEqual(["plex:a"]);
+    expect(await prisma.person.count()).toBe(1);
   });
 
   it("waits for a credit write under way, so it never deletes an identity that write is crediting", async () => {

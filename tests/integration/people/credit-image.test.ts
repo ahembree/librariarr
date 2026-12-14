@@ -94,6 +94,10 @@ describe("GET /api/media/[id]/image — a credited person's photo", () => {
       { type: "credit", kind: "ACTOR", index: "5" },
       { type: "credit", kind: "PRODUCER", index: "0" },
       { type: "credit", kind: "ACTOR", index: "-1" },
+      // Past any credit the sync keeps, and past an int: no photo, not a database error.
+      { type: "credit", kind: "ACTOR", index: "200" },
+      { type: "credit", kind: "ACTOR", index: "3000000000" },
+      { type: "seriesCredit", kind: "ACTOR", index: "3000000000" },
       { type: "credit", kind: "ACTOR" },
       { type: "credit", index: "0" },
       { type: "seriesCredit", kind: "ACTOR", index: "0" },

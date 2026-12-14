@@ -166,33 +166,68 @@ export async function fetchPlayHistory(options: {
     return { items: [], pagination: { page, limit, hasMore: false, totalCount: 0 } };
   }
 
-  const where: Prisma.WatchHistoryWhereInput = {
-    mediaItemId: { in: mediaItemIds },
-    ...(username != null ? { serverUsername: username } : {}),
-    // Ownership guard: only history recorded on this user's servers.
-    mediaServer: { userId, ...(serverId ? { id: serverId } : {}) },
-  };
-
-  const [rows, totalCount] = await Promise.all([
-    prisma.watchHistory.findMany({
-      where,
-      // Newest play first. A unique tiebreaker after the user-visible sort keeps
-      // the order total, so paging can't duplicate or drop rows in a tie block.
-      orderBy: [{ watchedAt: { sort: "desc", nulls: "last" } }, { id: "asc" }],
-      take: limit + 1,
-      skip: clampSkip((page - 1) * limit),
-      select: PLAY_HISTORY_SELECT,
-    }),
-    prisma.watchHistory.count({ where }),
+  // The page's play ids and the total in SQL, the item ids as one array
+  // parameter: a show's episodes can outnumber the bind parameters one
+  // statement takes, which a Prisma `in` list with `orderBy`/`take` or a
+  // `count` refuses (P2029). The page's rows are then read by id.
+  const params: unknown[] = [];
+  const where = playScopeSql({ userId, mediaItemIds, serverId, username }, params);
+  const pageParams = [...params, limit + 1, clampSkip((page - 1) * limit)];
+  const [pageIds, counted] = await Promise.all([
+    prisma.$queryRawUnsafe<Array<{ id: string }>>(
+      `SELECT wh.id FROM "WatchHistory" wh
+         JOIN "MediaServer" ms ON ms.id = wh."mediaServerId"
+        WHERE ${where}
+        -- Newest play first. A unique tiebreaker after the user-visible sort
+        -- keeps the order total, so paging can't duplicate or drop rows in a tie block.
+        ORDER BY wh."watchedAt" DESC NULLS LAST, wh.id ASC
+        LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      ...pageParams,
+    ),
+    prisma.$queryRawUnsafe<Array<{ count: number }>>(
+      `SELECT COUNT(*)::int AS count FROM "WatchHistory" wh
+         JOIN "MediaServer" ms ON ms.id = wh."mediaServerId"
+        WHERE ${where}`,
+      ...params,
+    ),
   ]);
 
-  const hasMore = rows.length > limit;
-  if (hasMore) rows.pop();
+  const hasMore = pageIds.length > limit;
+  if (hasMore) pageIds.pop();
+  const ids = pageIds.map((r) => r.id);
+  const found = ids.length > 0
+    ? await prisma.watchHistory.findMany({ where: { id: { in: ids } }, select: PLAY_HISTORY_SELECT })
+    : [];
+  const byId = new Map(found.map((row) => [row.id, row]));
+  const rows = ids.flatMap((id) => byId.get(id) ?? []);
 
   return {
     items: rows.map(serializePlayRow),
-    pagination: { page, limit, hasMore, totalCount },
+    pagination: { page, limit, hasMore, totalCount: counted[0]?.count ?? 0 },
   };
+}
+
+/**
+ * The WHERE body of the plays in scope (`wh` joined to its server as `ms`),
+ * its values appended to `params`: the items as one array parameter, the
+ * ownership guard (only history recorded on this user's servers), and the
+ * optional server and account (exact match, an empty name included).
+ */
+function playScopeSql(
+  scope: { userId: string; mediaItemIds: string[]; serverId?: string | null; username?: string | null },
+  params: unknown[],
+): string {
+  params.push(scope.mediaItemIds, scope.userId);
+  let where = `wh."mediaItemId" = ANY($1::text[]) AND ms."userId" = $2`;
+  if (scope.serverId) {
+    params.push(scope.serverId);
+    where += ` AND wh."mediaServerId" = $${params.length}`;
+  }
+  if (scope.username != null) {
+    params.push(scope.username);
+    where += ` AND wh."serverUsername" = $${params.length}`;
+  }
+  return where;
 }
 
 /**
@@ -217,16 +252,26 @@ export async function fetchPlayHistoryViewers(options: {
     return { viewers: [], totalPlays: 0, pagination: { page, limit, hasMore: false, totalCount: 0 } };
   }
 
-  const groups = await prisma.watchHistory.groupBy({
-    by: ["serverUsername", "mediaServerId"],
-    where: {
-      mediaItemId: { in: mediaItemIds },
-      // Ownership guard, as in fetchPlayHistory.
-      mediaServer: { userId, ...(serverId ? { id: serverId } : {}) },
-    },
-    _count: { _all: true },
-    _max: { watchedAt: true },
-  });
+  // Grouped in SQL with the item ids as one array parameter: a Prisma
+  // `groupBy` would bind every id and refuse a long show (P2029).
+  const params: unknown[] = [];
+  const where = playScopeSql({ userId, mediaItemIds, serverId }, params);
+  const rawGroups = await prisma.$queryRawUnsafe<
+    Array<{ serverUsername: string; mediaServerId: string; plays: number; lastWatchedAt: Date | null }>
+  >(
+    `SELECT wh."serverUsername", wh."mediaServerId", COUNT(*)::int AS plays, MAX(wh."watchedAt") AS "lastWatchedAt"
+       FROM "WatchHistory" wh
+       JOIN "MediaServer" ms ON ms.id = wh."mediaServerId"
+      WHERE ${where}
+      GROUP BY wh."serverUsername", wh."mediaServerId"`,
+    ...params,
+  );
+  const groups = rawGroups.map((g) => ({
+    serverUsername: g.serverUsername,
+    mediaServerId: g.mediaServerId,
+    _count: { _all: g.plays },
+    _max: { watchedAt: g.lastWatchedAt },
+  }));
 
   const servers = await prisma.mediaServer.findMany({
     where: { id: { in: [...new Set(groups.map((g) => g.mediaServerId))] }, userId },

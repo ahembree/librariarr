@@ -73,6 +73,12 @@ describe("GET /api/media/history — exact user filter", () => {
     expect(names(await get(qs))).toEqual(["a", "carol"]);
   });
 
+  it("refuses a user param longer than a play list takes", async () => {
+    const res = await callRoute(GET, { url: `http://localhost/api/media/history?${new URLSearchParams({ user: "a".repeat(257) })}` });
+    expect((await expectJson<{ error: string }>(res, 400)).error).toBe("A user param is at most 256 characters");
+    await expectJson(await callRoute(GET, { url: `http://localhost/api/media/history?${new URLSearchParams({ user: "a".repeat(256) })}` }), 200);
+  });
+
   it("refuses more than 200 user params", async () => {
     const qs = new URLSearchParams(Array.from({ length: 201 }, (_, i) => ["user", `u${i}`])).toString();
     await expectJson(await callRoute(GET, { url: `http://localhost/api/media/history?${qs}` }), 400);

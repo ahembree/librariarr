@@ -8,7 +8,7 @@ import { jsonResponse } from "@/lib/api/json-response";
 import { clampSkip, parsePage } from "@/lib/api/pagination";
 import { INT_MAX, INT_MIN } from "@/lib/filters/build-where";
 import { formatEpisodeCode, formatMediaItemTitle } from "@/lib/media/display-title";
-import { resolveSeriesScopeItems } from "@/lib/media/play-history";
+import { MAX_PLAY_HISTORY_USERNAME_LENGTH, resolveSeriesScopeItems } from "@/lib/media/play-history";
 import { ISO_DATE_TIME } from "@/lib/media/user-played-items";
 
 /**
@@ -68,6 +68,13 @@ export const GET = withSession(async (session, request: NextRequest) => {
   const exactUsers = searchParams.getAll("user");
   if (exactUsers.length > MAX_EXACT_USERS) {
     return NextResponse.json({ error: `At most ${MAX_EXACT_USERS} user params` }, { status: 400 });
+  }
+  // As long as a name the play lists take, and no longer.
+  if (exactUsers.some((name) => name.length > MAX_PLAY_HISTORY_USERNAME_LENGTH)) {
+    return NextResponse.json(
+      { error: `A user param is at most ${MAX_PLAY_HISTORY_USERNAME_LENGTH} characters` },
+      { status: 400 },
+    );
   }
   // Only plays at or after this instant (ISO 8601): the user page's time filter.
   const sinceParam = searchParams.get("since");
