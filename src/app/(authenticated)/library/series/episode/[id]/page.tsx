@@ -23,6 +23,11 @@ const BACK_LABELS = {
   "/library/series/seasons": "All Seasons",
 };
 
+function seasonBackLabel(seasonNumber: number | null | undefined): string {
+  const n = seasonNumber ?? 0;
+  return n === 0 ? "Specials" : `Season ${n}`;
+}
+
 export default function EpisodeDetailPage() {
   const { id } = useParams<{ id: string }>();
   // The watch-history card below reads the *stored* WatchHistory table, so —
@@ -72,8 +77,10 @@ export default function EpisodeDetailPage() {
       ratings={<RatingChips item={item} />}
       genres={genreChips(item.genres)}
       artUrl={`/api/media/${item.id}/image`}
-      backHref={backOverride?.href ?? `/library/series/show/${item.id}`}
-      backLabel={backOverride?.label ?? (item.parentTitle || "Series")}
+      // Up one level: episode → season → show. The season page resolves its
+      // season from any of its episodes' ids (a NULL season is season 0).
+      backHref={backOverride?.href ?? `/library/series/season/${item.id}`}
+      backLabel={backOverride?.label ?? seasonBackLabel(item.seasonNumber)}
       useParentArt
       playServers={playServers}
     >
