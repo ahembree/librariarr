@@ -6,7 +6,11 @@ type DimensionCategory =
   | "json_unnest"
   | "numeric_bucket"
   | "stream_group"
-  | "date_bucket";
+  | "date_bucket"
+  // A play's own value (`WatchHistory`): these count plays, not items.
+  | "play"
+  // The play's date (`WatchHistory.watchedAt`): a timeline of plays, or plays per month.
+  | "play_date";
 
 export interface DimensionMeta {
   id: CustomDimension;
@@ -25,6 +29,14 @@ export interface DimensionMeta {
   streamField?: string;
   /** For date_bucket: the granularity */
   dateBucketGranularity?: "month" | "year";
+  /**
+   * For play: the `WatchHistory` column (aliased `wh`) the value is read from,
+   * bucketed by `bucketConfig` when it has one, a blank read as no value.
+   * A fixed SQL fragment, never request input.
+   */
+  playColumn?: string;
+  /** For play / play_date: the whole label expression over `wh`, NULL for no value (in place of `playColumn`). */
+  playSql?: string;
 }
 
 export const DIMENSION_REGISTRY: DimensionMeta[] = [
@@ -123,6 +135,71 @@ export const DIMENSION_REGISTRY: DimensionMeta[] = [
   {
     id: "originallyAvailableAt", label: "Release Date", group: "Dates", dbField: "originallyAvailableAt", category: "date_bucket", nullLabel: "Unknown",
     dateBucketGranularity: "month",
+  },
+  // Playback: one row per stored play (Tracearr records most of these; a
+  // media server's own history records only the date, device and platform).
+  {
+    id: "playedAt", label: "Played Date", group: "Dates", dbField: "watchedAt", category: "play_date", nullLabel: "Unknown",
+    // A play dated before PLAUSIBLE_PLAY_FLOOR (src/lib/media/user-profile.ts:
+    // a server's placeholder, the epoch or year 1) has no believable month.
+    dateBucketGranularity: "month",
+    playSql: `CASE WHEN wh."watchedAt" >= TIMESTAMP '2000-01-01' THEN TO_CHAR(wh."watchedAt", 'YYYY-MM') END`,
+  },
+  {
+    id: "streamDecision", label: "Stream Decision", group: "Playback", dbField: "isTranscode", category: "play", nullLabel: "Unknown",
+    // `streamDecision()` (src/lib/media/stream-decision.ts) in SQL; a play recording none is no value.
+    playSql: `CASE
+      WHEN wh."isTranscode" IS NULL AND COALESCE(wh."videoDecision", '') = '' AND COALESCE(wh."audioDecision", '') = '' THEN NULL
+      WHEN wh."isTranscode" IS TRUE OR wh."videoDecision" = 'transcode' OR wh."audioDecision" = 'transcode' THEN 'Transcode'
+      WHEN wh."videoDecision" = 'copy' OR wh."audioDecision" = 'copy' THEN 'Direct Stream'
+      ELSE 'Direct Play'
+    END`,
+  },
+  { id: "playPlayer", label: "Player", group: "Playback", dbField: "player", category: "play", nullLabel: "Unknown", playColumn: `wh."player"` },
+  { id: "playProduct", label: "Product", group: "Playback", dbField: "product", category: "play", nullLabel: "Unknown", playColumn: `wh."product"` },
+  { id: "playPlatform", label: "Platform", group: "Playback", dbField: "platform", category: "play", nullLabel: "Unknown", playColumn: `wh."platform"` },
+  { id: "playDevice", label: "Device", group: "Playback", dbField: "deviceName", category: "play", nullLabel: "Unknown", playColumn: `wh."deviceName"` },
+  {
+    id: "streamResolution", label: "Streamed Resolution", group: "Playback", dbField: "resolution", category: "play", nullLabel: "Unknown",
+    playColumn: `wh."resolution"`, valueMapFn: normalizeResolutionBin,
+  },
+  { id: "streamVideoCodec", label: "Streamed Video Codec", group: "Playback", dbField: "streamVideoCodec", category: "play", nullLabel: "Unknown", playColumn: `wh."streamVideoCodec"` },
+  { id: "streamAudioCodec", label: "Streamed Audio Codec", group: "Playback", dbField: "streamAudioCodec", category: "play", nullLabel: "Unknown", playColumn: `wh."streamAudioCodec"` },
+  {
+    // Tracearr records it in kbps.
+    id: "streamBitrate", label: "Stream Bitrate", group: "Playback", dbField: "bitrate", category: "play", nullLabel: "Unknown",
+    playColumn: `wh."bitrate"`,
+    bucketConfig: {
+      ranges: [
+        [null, 2_000, "< 2 Mbps"],
+        [2_000, 5_000, "2–5 Mbps"],
+        [5_000, 10_000, "5–10 Mbps"],
+        [10_000, 20_000, "10–20 Mbps"],
+        [20_000, 40_000, "20–40 Mbps"],
+        [40_000, null, "40+ Mbps"],
+      ],
+    },
+  },
+  {
+    id: "playCompletion", label: "Completion", group: "Playback", dbField: "percentComplete", category: "play", nullLabel: "Unknown",
+    playColumn: `wh."percentComplete"`,
+    bucketConfig: {
+      ranges: [
+        [null, 25, "< 25%"],
+        [25, 50, "25–50%"],
+        [50, 75, "50–75%"],
+        [75, 90, "75–90%"],
+        [90, null, "90%+"],
+      ],
+    },
+  },
+  {
+    id: "playFinished", label: "Finished", group: "Playback", dbField: "watched", category: "play", nullLabel: "Unknown",
+    playSql: `CASE WHEN wh."watched" IS TRUE THEN 'Finished' WHEN wh."watched" IS FALSE THEN 'Not Finished' END`,
+  },
+  {
+    id: "playSource", label: "Play Source", group: "Playback", dbField: "source", category: "play", nullLabel: "Unknown",
+    playSql: `CASE WHEN wh."source" = 'NATIVE' THEN 'Media Server' ELSE 'Tracearr' END`,
   },
   // Engagement
   {
@@ -239,8 +316,24 @@ function normalizeResolutionBin(raw: string | null): string {
 }
 
 export const DATE_DIMENSION_IDS = new Set<string>(
-  DIMENSION_REGISTRY.filter((d) => d.category === "date_bucket").map((d) => d.id)
+  DIMENSION_REGISTRY.filter((d) => d.category === "date_bucket" || d.category === "play_date").map((d) => d.id)
 );
+
+/** The timeline date field that buckets plays (`WatchHistory.watchedAt`) rather than items. */
+export const PLAY_DATE_DIMENSION = "playedAt";
+
+/** Whether a dimension is read from each play (`WatchHistory`), so a card over it counts plays. */
+export function isPlayDimension(meta: Pick<DimensionMeta, "category"> | undefined): boolean {
+  return meta?.category === "play" || meta?.category === "play_date";
+}
+
+/** Whether a custom card counts plays: one of its dimensions is a play's own (or the timeline is of plays). */
+export function customCardCountsPlays(config: Pick<CustomCardConfig, "dimension" | "dimension2">): boolean {
+  return (
+    isPlayDimension(getDimensionMeta(config.dimension)) ||
+    (config.dimension2 !== undefined && isPlayDimension(getDimensionMeta(config.dimension2)))
+  );
+}
 
 export function getDimensionMeta(id: string): DimensionMeta | undefined {
   return DIMENSION_REGISTRY.find((d) => d.id === id);
@@ -267,7 +360,18 @@ export function getDimensionsByGroup(): Map<string, DimensionMeta[]> {
 export function supportsTimelineBreakdown(meta: DimensionMeta): boolean {
   return meta.category !== "json_unnest"
     && meta.category !== "stream_group"
-    && meta.category !== "date_bucket";
+    && meta.category !== "date_bucket"
+    && meta.category !== "play_date";
+}
+
+/**
+ * Whether a timeline over `dateField` can be coloured by `meta`: a dimension
+ * of its own (`supportsTimelineBreakdown`), and a play's value only on a
+ * timeline of plays (Played Date) — a timeline of items has no play to read.
+ */
+export function canColorTimeline(dateField: string, meta: DimensionMeta): boolean {
+  if (!supportsTimelineBreakdown(meta)) return false;
+  return meta.category !== "play" || dateField === PLAY_DATE_DIMENSION;
 }
 
 /**
@@ -277,7 +381,9 @@ export function supportsTimelineBreakdown(meta: DimensionMeta): boolean {
  */
 export function canCrossTabulate(a: DimensionMeta, b: DimensionMeta): boolean {
   if (a.id === b.id) return false;
-  return !(a.category === "stream_group" && b.category === "stream_group");
+  if (a.category === "stream_group" && b.category === "stream_group") return false;
+  // A play crossed with a stream would count each play once per stream.
+  return !((isPlayDimension(a) && b.category === "stream_group") || (isPlayDimension(b) && a.category === "stream_group"));
 }
 
 /**
@@ -311,7 +417,7 @@ export function isSubmittableCustomCard(
     if (!DATE_DIMENSION_IDS.has(dimension)) return false;
     if (!dimension2) return true;
     const meta2 = getDimensionMeta(dimension2);
-    return !!meta2 && supportsTimelineBreakdown(meta2);
+    return !!meta2 && canColorTimeline(dimension, meta2);
   }
   return true;
 }

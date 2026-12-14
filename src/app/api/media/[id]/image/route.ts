@@ -8,6 +8,7 @@ import { imageFailureCacheKey } from "@/lib/cache/invalidate";
 import { isUnreachable } from "@/lib/media-server/health-cache";
 import { isCreditKind } from "@/lib/people/person-key";
 import { loadItemCreditThumb, loadSeriesCreditThumb } from "@/lib/people/item-credits";
+import { MAX_CREDITS_PER_KIND } from "@/lib/people/credits";
 import {
   cacheImage,
   getCachedImageInfo,
@@ -87,7 +88,9 @@ export const GET = withSession(async (
     // one the sync stored for the person, read through this item's server.
     const index = parseInt(searchParams.get("index") ?? "", 10);
     const kind = searchParams.get("kind");
-    thumbPath = isCreditKind(kind) && !isNaN(index) && index >= 0
+    // No credit sits past the sync's cap; a larger index (bound against an
+    // `int` column) would be a database error, not "no photo".
+    thumbPath = isCreditKind(kind) && !isNaN(index) && index >= 0 && index < MAX_CREDITS_PER_KIND
       ? await appCache.getOrSet(
           `image-meta:${id}:${type}:${kind}:${index}`,
           () => type === "credit"

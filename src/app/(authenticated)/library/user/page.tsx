@@ -1,50 +1,35 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import {
-  ArrowLeft,
-  Disc3,
-  Film,
-  History,
-  Inbox,
-  Monitor,
-  MonitorSmartphone,
-  Tv,
-  UserRoundSearch,
-} from "lucide-react";
-import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+import { ArrowLeft, Check, History, Pencil, RotateCcw, UserRoundSearch } from "lucide-react";
+import { cn, generateId } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
-import { ColorChip } from "@/components/color-chip";
 import { DotSeparated } from "@/components/dot-separated";
-import { MediaGridSkeleton } from "@/components/skeletons";
-import { SectionHeading, DetailSections } from "@/components/media-detail-parts";
+import { InsightsSkeleton, MediaGridSkeleton } from "@/components/skeletons";
 import { StatTile, STAT_TILE_GRID_CLASS } from "@/components/media-stat-tiles";
-import { UserAvatar, mediaServerAvatarUrl, seerrAvatarUrl } from "@/components/user-avatar";
-import {
-  SeerrRequestsBrowser,
-  pctTone,
-  seerrRequestCounts,
-  useSeerrUserRequests,
-} from "@/components/seerr-user-requests";
+import { UserAvatar, mediaServerAvatarUrl } from "@/components/user-avatar";
+import { lazyComponent } from "@/components/lazy-component";
+import { RequestsCard, UserPageCardGrid } from "@/components/user-page/user-page-cards";
+import { PROFILE_EVENTS, plural, type Profile } from "@/components/user-page/types";
 import { useApiResource } from "@/hooks/use-api-resource";
+import { useUserPageLayout } from "@/hooks/use-user-page-layout";
 import { DEFAULT_SERVER_STYLE, SERVER_TYPE_STYLES } from "@/lib/server-styles";
 import { MEDIA_TYPE_BADGE_COLORS, MEDIA_TYPE_LABELS } from "@/lib/theme/media-type-colors";
-import { decisionChipClass, type StreamDecisionKind } from "@/lib/media/stream-decision";
-import { formatMediaItemTitle } from "@/lib/media/display-title";
 import { formatDate, formatDurationLarge, formatRelativeDate, formatWatchedAt } from "@/lib/format";
+import { CUSTOM_CARD_DEFINITION, isCustomCardId, type CardEntry, type CustomCardConfig } from "@/lib/dashboard/card-registry";
+import type { CardDisplay } from "@/lib/dashboard/card-display";
+import type { CustomCardUserScope } from "@/lib/dashboard/custom-card-data";
 import {
-  ACTIVITY_MEDIA_TYPES,
-  ACTIVITY_TYPE_SERIES,
-  ActivityLineChart,
-  activityBucketLabel,
-  type ActivityPoint,
-} from "@/components/activity-line-chart";
-import { useLocalStorage } from "@/hooks/use-local-storage";
-import { useStoredSet } from "@/hooks/use-stored-set";
+  USER_PAGE_CARDS,
+  getDefaultUserPageCards,
+  getUserPageCardDefinition,
+  userPageCardChrome,
+} from "@/lib/user-page/card-registry";
 import {
   USER_NAME_PARAM,
   USER_RANGE_PARAM,
@@ -56,116 +41,18 @@ import {
   mediaUserUrl,
 } from "@/lib/media/user-url";
 
-// ── Types (the JSON of GET /api/users/profile) ─────────────────────
+// Needed only while customizing: the add-card menu while editing, the custom
+// card dialog once a custom card is edited.
+const AddCardDropdown = lazyComponent(
+  () => import("@/components/add-card-dropdown").then((m) => m.AddCardDropdown),
+  () => null,
+);
+const CustomCardDialog = lazyComponent(
+  () => import("@/components/custom-card-dialog").then((m) => m.CustomCardDialog),
+  () => null,
+);
 
-interface ProfileServer {
-  id: string;
-  name: string;
-  type: string;
-  plays: number;
-  firstPlayedAt: string | null;
-  lastPlayedAt: string | null;
-}
-
-interface TopTitle {
-  mediaItemId: string;
-  title: string;
-  year: number | null;
-  plays: number;
-  items: number;
-  lastPlayedAt: string | null;
-  seriesKey: string | null;
-}
-
-interface BreakdownEntry {
-  name: string;
-  plays: number;
-}
-
-interface Profile {
-  username: string;
-  servers: ProfileServer[];
-  totals: {
-    plays: number;
-    completedPlays: number;
-    items: number;
-    movies: number;
-    episodes: number;
-    shows: number;
-    tracks: number;
-    artists: number;
-    watchTimeMs: number;
-    firstPlayedAt: string | null;
-    lastPlayedAt: string | null;
-  };
-  playsByType: { MOVIE: number; SERIES: number; MUSIC: number };
-  range: UserRange;
-  serverId: string | null;
-  since: string | null;
-  activity: { unit: "day" | "week" | "month"; buckets: ActivityPoint[] };
-  topMovies: TopTitle[];
-  topShows: TopTitle[];
-  topArtists: TopTitle[];
-  platforms: BreakdownEntry[];
-  devices: BreakdownEntry[];
-  streams: { directPlay: number; directStream: number; transcode: number; unknown: number };
-}
-
-interface Requester {
-  userKey: string;
-  seerrUsername: string;
-  avatar: string | null;
-  requestCount: number;
-}
-
-interface RequestersAnswer {
-  configured: boolean;
-  partial: boolean;
-  requesters: Requester[];
-}
-
-interface RecentPlay {
-  id: string;
-  watchedAt: string | null;
-  deviceName: string | null;
-  platform: string | null;
-  mediaItem: {
-    id: string;
-    title: string;
-    parentTitle: string | null;
-    seasonNumber: number | null;
-    episodeNumber: number | null;
-    type: string;
-  };
-  server: { id: string; name: string; type: string };
-}
-
-const PROFILE_EVENTS = ["watch-history:updated", "server:changed", "sync:completed"] as const;
 const selectProfile = (body: { profile: Profile }) => body.profile;
-const selectRecent = (body: { items?: RecentPlay[] }) => body.items ?? [];
-
-/** How many of the latest plays the page lists before "View All History". */
-const RECENT_PLAYS = 10;
-
-const DECISIONS: Array<{ key: keyof Profile["streams"]; kind: StreamDecisionKind; label: string }> = [
-  { key: "directPlay", kind: "direct-play", label: "Direct Play" },
-  { key: "directStream", kind: "direct-stream", label: "Direct Stream" },
-  { key: "transcode", kind: "transcode", label: "Transcode" },
-];
-
-const linkClass =
-  "rounded-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-
-function plural(n: number, one: string, many: string = `${one}s`): string {
-  return `${n.toLocaleString()} ${n === 1 ? one : many}`;
-}
-
-/** A play's item page: the episode, the track or the movie. */
-function playHref(item: RecentPlay["mediaItem"]): string {
-  if (item.type === "SERIES") return `/library/series/episode/${item.id}`;
-  if (item.type === "MUSIC") return `/library/music/track/${item.id}`;
-  return `/library/movies/${item.id}`;
-}
 
 /** The text colour of a chip's classes (`text-…`), to colour a tile's value as the chip was. */
 function textClassOf(classes: string | undefined): string | undefined {
@@ -180,344 +67,8 @@ const IDENTITY_GRID_COLUMNS: Record<number, string> = {
   4: "grid-cols-2 sm:grid-cols-4",
 };
 
-// ── Sections ────────────────────────────────────────────────────────
-
-/** One choice of the Activity chart's switches: the view, or a media type's line. */
-function ChartToggle({
-  pressed,
-  onClick,
-  disabled,
-  title,
-  children,
-}: {
-  pressed: boolean;
-  onClick: () => void;
-  disabled?: boolean;
-  title?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      disabled={disabled}
-      title={title}
-      onClick={onClick}
-      className={cn(
-        "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed",
-        pressed ? "bg-brand-dim text-brand-bright" : "text-muted-foreground hover:bg-surface-2 hover:text-foreground",
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
-type ActivityMode = "combined" | "type";
-
-/**
- * Plays per day, week or month as a line, scaled to the busiest point: one
- * line for every play, or one per media type with a toggle (and legend entry)
- * for each. The view and the hidden types are remembered in this browser.
- */
-function ActivitySection({ activity, range }: { activity: Profile["activity"]; range: UserRange }) {
-  const { unit, buckets } = activity;
-  const [storedMode, setMode] = useLocalStorage<ActivityMode>("user-activity-mode", "combined");
-  const mode: ActivityMode = storedMode === "type" ? "type" : "combined";
-  const [hiddenTypes, hiddenActions] = useStoredSet("user-activity-hidden-types");
-  const total = buckets.reduce((sum, b) => sum + b.plays, 0);
-  // Only the types this range holds plays of get a line and a toggle.
-  const present = ACTIVITY_MEDIA_TYPES.filter((t) => buckets.some((b) => b.byType[t] > 0));
-  const chosen = new Set(ACTIVITY_MEDIA_TYPES.filter((t) => hiddenTypes.has(t) || !present.includes(t)));
-  // The choice is remembered across users: one that would hide every type
-  // this user has falls back to showing them all.
-  const hidden = present.some((t) => !chosen.has(t))
-    ? chosen
-    : new Set(ACTIVITY_MEDIA_TYPES.filter((t) => !present.includes(t)));
-  const visibleCount = present.filter((t) => !hidden.has(t)).length;
-  const first = buckets[0];
-  const count = range === "all" && first
-    ? `${plural(total, "play")} · per ${unit} since ${activityBucketLabel(unit, first.start, true).replace(/^Week of /, "")}`
-    : `${plural(total, "play")} · per ${unit}`;
-  return (
-    <section>
-      <SectionHeading title="Activity" count={count}>
-        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
-          {mode === "type" && present.length > 0 && (
-            <div role="group" aria-label="Media types shown" className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-lg border p-0.5">
-              {present.map((t) => {
-                const shown = !hidden.has(t);
-                // The last line drawn cannot be hidden: the chart would be empty.
-                const last = shown && visibleCount === 1;
-                return (
-                  <ChartToggle
-                    key={t}
-                    pressed={shown}
-                    disabled={last}
-                    title={last ? "At least one type stays shown" : shown ? `Hide ${ACTIVITY_TYPE_SERIES[t].label}` : `Show ${ACTIVITY_TYPE_SERIES[t].label}`}
-                    onClick={() => hiddenActions.toggle(t)}
-                  >
-                    <span
-                      className={cn("size-2 rounded-full", !shown && "opacity-40")}
-                      style={{ backgroundColor: ACTIVITY_TYPE_SERIES[t].color }}
-                      aria-hidden
-                    />
-                    {ACTIVITY_TYPE_SERIES[t].label}
-                  </ChartToggle>
-                );
-              })}
-            </div>
-          )}
-          <div role="group" aria-label="Activity view" className="inline-flex items-center gap-1 rounded-lg border p-0.5">
-            <ChartToggle pressed={mode === "combined"} onClick={() => setMode("combined")}>Combined</ChartToggle>
-            <ChartToggle pressed={mode === "type"} onClick={() => setMode("type")}>By Type</ChartToggle>
-          </div>
-        </div>
-      </SectionHeading>
-      <div className="rounded-xl border border-white/6 bg-card p-4 shadow-[var(--shadow-card)]">
-        <ActivityLineChart points={buckets} unit={unit} mode={mode} hidden={hidden} />
-      </div>
-    </section>
-  );
-}
-
-/** A small poster, or the list's icon where the image cannot be loaded. */
-function Poster({ src, icon: Icon }: { src: string; icon: typeof Film }) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <span className="relative grid h-[54px] w-9 shrink-0 place-items-center overflow-hidden rounded-[5px] border border-white/5 bg-muted">
-      {failed ? (
-        <Icon className="h-3.5 w-3.5 text-muted-foreground" />
-      ) : (
-        // eslint-disable-next-line @next/next/no-img-element -- a small same-origin poster; next/image adds nothing here
-        <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" onError={() => setFailed(true)} />
-      )}
-    </span>
-  );
-}
-
-function TopList({
-  title,
-  icon: Icon,
-  rows,
-  hrefOf,
-  imageOf,
-  unitOf,
-}: {
-  title: string;
-  icon: typeof Film;
-  rows: TopTitle[];
-  hrefOf: (row: TopTitle) => string;
-  imageOf: (row: TopTitle) => string;
-  /** The line under the title beside the plays: "12 episodes", "2019". */
-  unitOf: (row: TopTitle) => string | null;
-}) {
-  if (rows.length === 0) return null;
-  return (
-    <div className="min-w-0 rounded-xl border border-white/6 bg-card p-2 shadow-[var(--shadow-card)]">
-      <p className="eyebrow flex items-center gap-1.5 px-2 pt-1.5 pb-2">
-        <Icon className="h-3.5 w-3.5" />
-        {title}
-      </p>
-      <ol className="space-y-0.5">
-        {rows.map((row, i) => (
-          <li key={row.mediaItemId}>
-            <Link
-              href={hrefOf(row)}
-              className="group flex min-w-0 items-center gap-3 rounded-md px-2 py-1.5 transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            >
-              <span className="w-5 shrink-0 text-right font-mono text-[11px] tabular-nums text-faint">{i + 1}</span>
-              <Poster src={imageOf(row)} icon={Icon} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-medium group-hover:text-primary" title={row.title}>
-                  {row.title}
-                </span>
-                <DotSeparated className="mt-0.5 font-mono text-[10.5px] text-faint">
-                  {unitOf(row) && <span>{unitOf(row)}</span>}
-                  {row.lastPlayedAt && <span>{formatRelativeDate(row.lastPlayedAt).toLowerCase()}</span>}
-                </DotSeparated>
-              </span>
-              <span className="shrink-0 font-mono text-[12px] tabular-nums text-foreground/85">{plural(row.plays, "play")}</span>
-            </Link>
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-}
-
-function BreakdownList({ title, icon: Icon, rows }: { title: string; icon: typeof Monitor; rows: BreakdownEntry[] }) {
-  if (rows.length === 0) return null;
-  const max = Math.max(1, ...rows.map((r) => r.plays));
-  return (
-    <div className="min-w-0 rounded-xl border border-white/6 bg-card p-4 shadow-[var(--shadow-card)]">
-      <p className="eyebrow mb-3 flex items-center gap-1.5">
-        <Icon className="h-3.5 w-3.5" />
-        {title}
-      </p>
-      <ul className="space-y-2.5">
-        {rows.map((row) => (
-          <li key={row.name} className="min-w-0">
-            <div className="flex min-w-0 items-baseline justify-between gap-3 text-[13px]">
-              <span className="truncate" title={row.name}>{row.name}</span>
-              <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">{row.plays.toLocaleString()}</span>
-            </div>
-            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted/40">
-              <div className="h-full rounded-full bg-chart-1" style={{ width: `${(row.plays / max) * 100}%` }} />
-            </div>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function RecentHistorySection({
-  username,
-  serverId,
-  since,
-  rangePhrase,
-  multiServer,
-}: {
-  username: string;
-  serverId: string | null;
-  /** The time filter's first instant (the profile's own), or null for all time. */
-  since: string | null;
-  rangePhrase: string | null;
-  multiServer: boolean;
-}) {
-  const historyHref = mediaUserHistoryUrl(username, serverId);
-  // `user`, not `username`: the route splits `username` on "|", which an account name may hold.
-  const params = new URLSearchParams({ user: username, limit: String(RECENT_PLAYS), sortBy: "watchedAt", sortOrder: "desc" });
-  if (serverId) params.set("serverId", serverId);
-  if (since) params.set("since", since);
-  const { data: plays, loading } = useApiResource<RecentPlay[], { items?: RecentPlay[] }>(`/api/media/history?${params}`, {
-    select: selectRecent,
-    realtime: PROFILE_EVENTS,
-    // A new range swaps the rows in place once they arrive.
-    keepPrevious: true,
-  });
-
-  return (
-    <section>
-      <SectionHeading title="Recent History">
-        {historyHref && (
-          <Button variant="outline" size="sm" asChild className="ml-auto">
-            <Link href={historyHref}>
-              <History />
-              View All History
-            </Link>
-          </Button>
-        )}
-      </SectionHeading>
-      {!plays ? (
-        loading ? <div className="h-40 animate-pulse rounded-xl bg-muted/30" /> : <EmptyState icon={History} title="Recent plays could not be loaded." />
-      ) : plays.length === 0 ? (
-        <EmptyState icon={History} title={rangePhrase ? `No plays in ${rangePhrase}.` : "No plays recorded."} />
-      ) : (
-        <ul className="divide-y divide-white/5 overflow-hidden rounded-xl border border-white/6 bg-card shadow-[var(--shadow-card)]">
-          {plays.map((play) => (
-            <li key={play.id} className="flex min-w-0 items-center gap-3 px-4 py-2.5 text-sm">
-              <ColorChip className={MEDIA_TYPE_BADGE_COLORS[play.mediaItem.type]}>
-                {MEDIA_TYPE_LABELS[play.mediaItem.type] ?? play.mediaItem.type}
-              </ColorChip>
-              <div className="min-w-0 flex-1">
-                <Link href={playHref(play.mediaItem)} className={cn("block truncate font-medium", linkClass)}>
-                  {play.mediaItem.type === "MUSIC" && play.mediaItem.parentTitle
-                    ? `${play.mediaItem.parentTitle} — ${play.mediaItem.title}`
-                    : formatMediaItemTitle(play.mediaItem)}
-                </Link>
-                <DotSeparated className="mt-0.5 text-xs text-muted-foreground">
-                  {play.deviceName && <span>{play.deviceName}</span>}
-                  {play.platform && <span>{play.platform}</span>}
-                  {multiServer && <span>{play.server.name}</span>}
-                </DotSeparated>
-              </div>
-              {play.watchedAt && (
-                <div className="shrink-0 text-right" title={formatWatchedAt(play.watchedAt)}>
-                  <div className="text-[13px] text-foreground/85">{formatRelativeDate(play.watchedAt)}</div>
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-/** One Seerr requester's requests, under the summary line the drill-down dialog shows. */
-function RequesterRequests({ requester, showName, since }: { requester: Requester; showName: boolean; since: string | null }) {
-  const { data: all, loading, error } = useSeerrUserRequests(requester.userKey);
-  // The time filter keeps the requests made inside it.
-  const data = useMemo(() => {
-    if (!all || !since) return all;
-    const from = new Date(since).getTime();
-    return { ...all, requests: all.requests.filter((r) => new Date(r.createdAt).getTime() >= from) };
-  }, [all, since]);
-  const counts = seerrRequestCounts(data);
-  return (
-    <div className="rounded-xl border border-white/6 bg-card shadow-[var(--shadow-card)]">
-      <div className="flex min-w-0 items-center gap-3 border-b border-border px-4 py-3">
-        {showName && (
-          <>
-            <UserAvatar name={requester.seerrUsername} src={seerrAvatarUrl(requester.userKey, requester.avatar)} />
-            <span className="truncate text-sm font-semibold">{requester.seerrUsername}</span>
-          </>
-        )}
-        <DotSeparated className="font-mono text-[10.5px] text-faint">
-          <span>{plural(data ? counts.total : requester.requestCount, "request")}</span>
-          {data && <span>{plural(counts.movies, "movie")}</span>}
-          {data && <span>{counts.series} series</span>}
-          {counts.watchedPct != null && (
-            <span>
-              <span className={pctTone(counts.watchedPct)}>{counts.watchedPct}%</span> watched
-            </span>
-          )}
-        </DotSeparated>
-      </div>
-      <SeerrRequestsBrowser
-        data={data}
-        loading={loading}
-        error={error}
-        counts={counts}
-        toolbarClassName="border-b border-border px-4 py-3"
-        listClassName="max-h-[32rem] overflow-y-auto px-2 py-2"
-      />
-    </div>
-  );
-}
-
-function RequestsSection({ username, since }: { username: string; since: string | null }) {
-  const { data } = useApiResource<RequestersAnswer>(`/api/users/requests?${new URLSearchParams({ username })}`);
-  // Nothing to say where Seerr is not set up, or before it has answered.
-  if (!data || !data.configured) return null;
-  const total = data.requesters.reduce((sum, r) => sum + r.requestCount, 0);
-  return (
-    <section>
-      {/* The requesters' totals are all-time: under a time filter each card counts its own. */}
-      <SectionHeading title="Requests" count={data.requesters.length > 0 && !since ? total.toLocaleString() : undefined} />
-      {data.requesters.length === 0 ? (
-        <EmptyState
-          icon={Inbox}
-          title={data.partial ? "Seerr could not be read in full." : "No Seerr requests."}
-          description={
-            data.partial
-              ? "An instance did not answer; try again shortly."
-              : "No Seerr user is linked to this media-server account."
-          }
-        />
-      ) : (
-        <div className="space-y-4">
-          {data.requesters.map((requester) => (
-            <RequesterRequests key={requester.userKey} requester={requester} showName={data.requesters.length > 1} since={since} />
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
+/** The built-in cards the add-card menu offers. */
+const ADD_CARD_OPTIONS = USER_PAGE_CARDS.map(({ id, label, description, icon }) => ({ id, label, description, icon }));
 
 // ── Page ────────────────────────────────────────────────────────────
 
@@ -569,6 +120,111 @@ function UserView({ username, serverId, range }: { username: string; serverId: s
       .map((type) => ({ type, plays: profile.playsByType[type] }));
   }, [profile]);
 
+  // ── The customizable cards: one saved layout, drawn for every user ──
+  const { cards, settled: layoutSettled, update } = useUserPageLayout();
+  const [editMode, setEditMode] = useState(false);
+  const [editingCustomCard, setEditingCustomCard] = useState<{ cardId: string; config: CustomCardConfig } | null>(null);
+  // The edit dialog's code loads from the first edit on, then stays mounted.
+  const [customCardDialogUsed, setCustomCardDialogUsed] = useState(false);
+  if (editingCustomCard !== null && !customCardDialogUsed) setCustomCardDialogUsed(true);
+
+  // The cards as last rendered, for the editing callbacks: they stay the same
+  // functions across edits (the grid and its cards are memoised on them) and
+  // still start from the current cards.
+  const cardsRef = useRef(cards);
+  useLayoutEffect(() => {
+    cardsRef.current = cards;
+  }, [cards]);
+  const updateCards = useCallback(
+    (next: CardEntry[]) => {
+      cardsRef.current = next;
+      update(next);
+    },
+    [update],
+  );
+
+  /** A custom card's display choices (type pick, hidden values), saved with the layout. */
+  const handleDisplayChange = useCallback(
+    (cardId: string, display: CardDisplay | undefined) => {
+      updateCards(
+        cardsRef.current.map((c) => {
+          if (c.id !== cardId) return c;
+          const { display: _old, ...rest } = c;
+          void _old;
+          return display ? { ...rest, display } : rest;
+        }),
+      );
+    },
+    [updateCards],
+  );
+
+  /** Remove a card, with an Undo that puts it back where it was. */
+  const handleCardRemove = useCallback(
+    (cardId: string) => {
+      const current = cardsRef.current;
+      const index = current.findIndex((c) => c.id === cardId);
+      if (index === -1) return;
+      const removed = current[index];
+      updateCards(current.filter((c) => c.id !== cardId));
+      toast(`Removed ${userPageCardChrome(removed).label}`, {
+        action: {
+          label: "Undo",
+          onClick: () => {
+            const now = cardsRef.current;
+            if (now.some((c) => c.id === removed.id)) return;
+            const at = Math.min(index, now.length);
+            updateCards([...now.slice(0, at), removed, ...now.slice(at)]);
+          },
+        },
+      });
+    },
+    [updateCards],
+  );
+
+  /** Put the default cards back, with an Undo that restores the layout it replaced. */
+  const handleResetLayout = useCallback(() => {
+    const previous = cardsRef.current;
+    updateCards(getDefaultUserPageCards());
+    toast("User page reset to the default layout", {
+      action: { label: "Undo", onClick: () => updateCards(previous) },
+    });
+  }, [updateCards]);
+
+  const handleAddCard = useCallback(
+    (cardId: string) => {
+      const def = getUserPageCardDefinition(cardId);
+      if (!def || cardsRef.current.some((c) => c.id === cardId)) return;
+      updateCards([...cardsRef.current, { id: cardId, size: def.defaultSize }]);
+    },
+    [updateCards],
+  );
+
+  const handleAddCustom = useCallback(
+    (config: CustomCardConfig) => {
+      updateCards([...cardsRef.current, { id: `custom-${generateId()}`, size: CUSTOM_CARD_DEFINITION.defaultSize, config }]);
+    },
+    [updateCards],
+  );
+
+  const handleConfigChange = useCallback((cardId: string, config: CustomCardConfig) => {
+    if (isCustomCardId(cardId)) setEditingCustomCard({ cardId, config });
+  }, []);
+
+  const handleConfigSave = useCallback(
+    (config: CustomCardConfig) => {
+      if (!editingCustomCard) return;
+      updateCards(cardsRef.current.map((c) => (c.id === editingCustomCard.cardId ? { ...c, config } : c)));
+      setEditingCustomCard(null);
+    },
+    [editingCustomCard, updateCards],
+  );
+
+  const profileServerId = profile?.serverId ?? null;
+  const since = profile?.since ?? null;
+  // What a custom card counts: the items this account played in the figures' scope.
+  const userScope = useMemo<CustomCardUserScope>(() => ({ username, since }), [username, since]);
+  const availableTypes = useMemo(() => typeChips.map((t) => t.type as string), [typeChips]);
+
   const backButton = (
     <Button variant="ghost" size="sm" onClick={goBack} className="-ml-2 text-muted-foreground">
       <ArrowLeft />
@@ -614,9 +270,9 @@ function UserView({ username, serverId, range }: { username: string; serverId: s
                 ) : undefined
               }
             />
-            <DetailSections>
-              <RequestsSection username={username} since={null} />
-            </DetailSections>
+            <div className="mt-6 flex flex-col">
+              <RequestsCard username={username} since={null} onlyWhenConfigured />
+            </div>
           </>
         ) : (
           <EmptyState icon={UserRoundSearch} title="User not found" description="This user could not be loaded." />
@@ -629,7 +285,6 @@ function UserView({ username, serverId, range }: { username: string; serverId: s
   const avatarServerId = serverId ?? profile.servers[0]?.id ?? null;
   const historyHref = mediaUserHistoryUrl(username, serverId);
   const multiServer = profile.servers.length > 1;
-  const decided = profile.streams.directPlay + profile.streams.directStream + profile.streams.transcode;
   // The server the figures on screen cover (a server just picked shows once its figures arrive).
   const shownServer = profile.serverId
     ? profile.servers.find((server) => server.id === profile.serverId)
@@ -744,76 +399,74 @@ function UserView({ username, serverId, range }: { username: string; serverId: s
         />
       </div>
 
-      <DetailSections>
-        <ActivitySection activity={profile.activity} range={profile.range} />
-
-        {(profile.topShows.length > 0 || profile.topMovies.length > 0 || profile.topArtists.length > 0) && (
-          <section>
-            <SectionHeading title="Most Played" />
-            <div className="grid items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
-              <TopList
-                title="Shows"
-                icon={Tv}
-                rows={profile.topShows}
-                hrefOf={(row) => `/library/series/show/${row.mediaItemId}`}
-                imageOf={(row) => `/api/media/${row.mediaItemId}/image?type=parent`}
-                unitOf={(row) => plural(row.items, "episode")}
-              />
-              <TopList
-                title="Movies"
-                icon={Film}
-                rows={profile.topMovies}
-                hrefOf={(row) => `/library/movies/${row.mediaItemId}`}
-                imageOf={(row) => `/api/media/${row.mediaItemId}/image`}
-                unitOf={(row) => (row.year ? String(row.year) : null)}
-              />
-              <TopList
-                title="Artists"
-                icon={Disc3}
-                rows={profile.topArtists}
-                hrefOf={(row) => `/library/music/artist/${row.mediaItemId}`}
-                imageOf={(row) => `/api/media/${row.mediaItemId}/image?type=parent`}
-                unitOf={(row) => plural(row.items, "track")}
-              />
-            </div>
-          </section>
-        )}
-
-        {(profile.platforms.length > 0 || profile.devices.length > 0 || decided > 0) && (
-          <section>
-            <SectionHeading title="Playback" />
-            <div className="grid items-start gap-4 md:grid-cols-2">
-              <BreakdownList title="Platforms" icon={MonitorSmartphone} rows={profile.platforms} />
-              <BreakdownList title="Devices" icon={Monitor} rows={profile.devices} />
-            </div>
-            {decided > 0 && (
-              <div className="mt-4 flex flex-wrap items-center gap-2">
-                <span className="eyebrow mr-1">Stream</span>
-                {DECISIONS.filter((d) => profile.streams[d.key] > 0).map((d) => (
-                  <ColorChip key={d.key} className={decisionChipClass(d.kind)}>
-                    {d.label}
-                    <span className="ml-1.5 font-mono tabular-nums opacity-80">
-                      {Math.round((profile.streams[d.key] / decided) * 100)}%
-                    </span>
-                  </ColorChip>
-                ))}
-                <span className="text-xs text-muted-foreground">of {plural(decided, "play")} with stream detail</span>
-              </div>
+      <section className="mt-8">
+        <div className="mb-3 flex min-h-8 flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xl font-bold font-display">Stats</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            {editMode && (
+              <Button variant="outline" onClick={handleResetLayout} title="Put the default cards back (you can undo it)">
+                <RotateCcw className="mr-2 h-4 w-4" />
+                Reset
+              </Button>
             )}
-          </section>
+            {editMode && (
+              <AddCardDropdown
+                options={ADD_CARD_OPTIONS}
+                existingCards={cards.map((c) => c.id)}
+                onAdd={handleAddCard}
+                onAddCustom={handleAddCustom}
+                serverId={profile.serverId ?? undefined}
+                availableTypes={availableTypes}
+                userScope={userScope}
+              />
+            )}
+            <Button
+              variant="outline"
+              disabled={!layoutSettled}
+              onClick={() => setEditMode(!editMode)}
+              title={editMode ? undefined : "Arrange the cards of every user's page"}
+            >
+              {editMode ? <Check className="mr-2 h-4 w-4" /> : <Pencil className="mr-2 h-4 w-4" />}
+              {editMode ? "Done" : "Customize"}
+            </Button>
+          </div>
+        </div>
+        {!layoutSettled ? (
+          <InsightsSkeleton />
+        ) : cards.length === 0 && !editMode ? (
+          <EmptyState icon={Pencil} title="No cards" description="Customize to add cards to every user's page." />
+        ) : (
+          <UserPageCardGrid
+            cards={cards}
+            editMode={editMode}
+            profile={profile}
+            username={username}
+            rangePhrase={rangePhrase}
+            availableTypes={availableTypes}
+            userScope={userScope}
+            onConfigChange={handleConfigChange}
+            onDisplayChange={handleDisplayChange}
+            onLayoutChange={updateCards}
+            onCardRemove={handleCardRemove}
+          />
         )}
-
-        <RecentHistorySection
-          username={username}
-          serverId={profile.serverId}
-          since={profile.since}
-          rangePhrase={rangePhrase}
-          multiServer={multiServer && !profile.serverId}
-        />
-
-        <RequestsSection username={username} since={profile.since} />
-      </DetailSections>
+      </section>
       </div>
+
+      {/* Edit custom card dialog — mounted from the first edit on */}
+      {customCardDialogUsed && (
+        <CustomCardDialog
+          open={editingCustomCard !== null}
+          onOpenChange={(open) => {
+            if (!open) setEditingCustomCard(null);
+          }}
+          onConfirm={handleConfigSave}
+          initialConfig={editingCustomCard?.config}
+          serverId={profileServerId ?? undefined}
+          availableTypes={availableTypes}
+          userScope={userScope}
+        />
+      )}
     </div>
   );
 }

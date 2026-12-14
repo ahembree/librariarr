@@ -7,13 +7,14 @@ import { useDashboardCardDisplay } from "@/hooks/use-dashboard-card-display";
 import { effectiveCardType, toggleHiddenValue, type CardDisplay, type CardMediaType } from "@/lib/dashboard/card-display";
 import type { CustomCardConfig } from "@/lib/dashboard/card-registry";
 import type { BreakdownFilter, BreakdownMediaType } from "@/lib/dashboard/breakdown-query";
-import { getDimensionMeta } from "@/lib/dashboard/custom-dimensions";
+import { customCardCountsPlays, getDimensionMeta } from "@/lib/dashboard/custom-dimensions";
 import {
   customCardBatcher,
   customCardDataFrom,
   customCardRequest,
   customCardRequestKey,
   type CustomCardData,
+  type CustomCardUserScope,
 } from "@/lib/dashboard/custom-card-data";
 
 // Loaded on demand: it is the only dashboard card built on recharts (~500 KB
@@ -38,6 +39,14 @@ interface CustomCardSlotProps {
   onDisplayChange?: (next: CardDisplay | undefined) => void;
   /** Open the Query page for clicked values (search mode); without it the card offers no search mode. */
   onSearch?: (filters: BreakdownFilter[], mediaTypes: BreakdownMediaType[]) => void;
+  /** On a media-server user's page: count only what that account played. */
+  userScope?: CustomCardUserScope;
+  /**
+   * Asks again whenever it changes, for the same request: the user page
+   * passes its profile, re-read on every play or sync, so its cards follow
+   * the figures beside them.
+   */
+  refreshKey?: unknown;
 }
 
 const ALL_TYPES: BreakdownMediaType[] = ["MOVIE", "SERIES", "MUSIC"];
@@ -62,6 +71,8 @@ export function CustomCardSlot({
   display,
   onDisplayChange,
   onSearch,
+  userScope,
+  refreshKey,
 }: CustomCardSlotProps) {
   // The card follows the Insights type selector, as the built-in cards do;
   // its own pick overrides it until the Insights one changes again. A pick of
@@ -72,7 +83,7 @@ export function CustomCardSlot({
   const localFilter = localType ?? "ALL";
   const filterType = lockedFilterType ? externalFilterType : localType;
 
-  const request = customCardRequest(config, { serverId, filterType });
+  const request = customCardRequest(config, { serverId, filterType, user: userScope });
   const requestKey = customCardRequestKey(request);
   // The answer and the request it answers. Keyed so an older request's slow
   // answer never lands under an edited card's new title, and a failed load
@@ -89,7 +100,7 @@ export function CustomCardSlot({
     };
     // Keyed on what is asked, not on the request object rebuilt every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [requestKey]);
+  }, [requestKey, refreshKey]);
 
   // The types a search covers: the card's type, else every type it shows
   // (the library's, less any its dimensions leave out).
@@ -119,7 +130,8 @@ export function CustomCardSlot({
       onToggleHidden={(label) => updateChoices({ hidden: toggleHiddenValue(choices.hidden, label) })}
       searchMode={choices.click === "search"}
       onSearchModeChange={(search) => updateChoices({ click: search ? "search" : undefined })}
-      onSearch={onSearch ? (filters) => onSearch(filters, searchTypes()) : undefined}
+      // A card counting plays has no search: the Query page finds items, not plays.
+      onSearch={onSearch && !customCardCountsPlays(config) ? (filters) => onSearch(filters, searchTypes()) : undefined}
       loading={loading}
       failed={!loading && data === null}
       data={data}

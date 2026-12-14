@@ -104,7 +104,10 @@ export type CustomDimension =
   | "videoFrameRate" | "videoBitDepth" | "videoBitrate"
   | "audioProfile" | "audioSamplingRate" | "audioBitrate"
   | "audioLanguage" | "subtitleLanguage"
-  | "addedAt" | "lastPlayedAt" | "originallyAvailableAt";
+  | "addedAt" | "lastPlayedAt" | "originallyAvailableAt"
+  | "playedAt" | "streamDecision" | "playPlayer" | "playProduct" | "playPlatform" | "playDevice"
+  | "streamResolution" | "streamVideoCodec" | "streamAudioCodec" | "streamBitrate"
+  | "playCompletion" | "playFinished" | "playSource";
 
 export interface CustomCardConfig {
   chartType: CustomChartType;
@@ -116,6 +119,11 @@ export interface CustomCardConfig {
   heatmapGradient?: string;
   countValues?: string[];
   timelineBin?: TimelineBin;
+  /**
+   * A card counting plays: leave out the plays from a media server's own
+   * history (which record no stream detail), keeping Tracearr's.
+   */
+  excludeNative?: boolean;
 }
 
 /**
@@ -322,7 +330,7 @@ export function isCustomCardId(id: string): boolean {
 
 const VALID_CHART_TYPES = new Set<string>(["bar", "pie", "line", "area", "radar", "treemap", "heatmap", "count", "timeline"]);
 const VALID_TIMELINE_BINS = new Set<string>(["day", "week", "month", "quarter", "year"]);
-const DATE_DIMENSIONS = new Set<string>(["addedAt", "lastPlayedAt", "originallyAvailableAt"]);
+const DATE_DIMENSIONS = new Set<string>(["addedAt", "lastPlayedAt", "originallyAvailableAt", "playedAt"]);
 const VALID_DIMENSIONS = new Set<string>([
   "resolution", "videoCodec", "audioCodec", "contentRating", "dynamicRange",
   "audioChannels", "genre", "year", "studio", "container", "videoProfile",
@@ -333,9 +341,13 @@ const VALID_DIMENSIONS = new Set<string>([
   "audioProfile", "audioSamplingRate", "audioBitrate",
   "audioLanguage", "subtitleLanguage",
   "addedAt", "lastPlayedAt", "originallyAvailableAt",
+  "playedAt", "streamDecision", "playPlayer", "playProduct", "playPlatform", "playDevice",
+  "streamResolution", "streamVideoCodec", "streamAudioCodec", "streamBitrate",
+  "playCompletion", "playFinished", "playSource",
 ]);
 
-function isValidCustomConfig(config: unknown): config is CustomCardConfig {
+/** Whether `config` is a custom card's config every chart and route accepts (also the user page's custom cards). */
+export function isValidCustomConfig(config: unknown): config is CustomCardConfig {
   if (!config || typeof config !== "object") return false;
   const c = config as Record<string, unknown>;
   if (!VALID_CHART_TYPES.has(c.chartType as string)) return false;
@@ -344,6 +356,7 @@ function isValidCustomConfig(config: unknown): config is CustomCardConfig {
   if (c.icon !== undefined && !VALID_CUSTOM_ICONS.has(c.icon as string)) return false;
   if (c.topN !== undefined && c.topN !== null && (typeof c.topN !== "number" || c.topN < 1)) return false;
   if (c.heatmapGradient !== undefined && !VALID_HEATMAP_GRADIENT_IDS.has(c.heatmapGradient as string)) return false;
+  if (c.excludeNative !== undefined && typeof c.excludeNative !== "boolean") return false;
   if (c.countValues !== undefined && (!Array.isArray(c.countValues) || !c.countValues.every((v: unknown) => typeof v === "string"))) return false;
   if (c.chartType === "heatmap") {
     if (!VALID_DIMENSIONS.has(c.dimension2 as string)) return false;
@@ -378,7 +391,8 @@ export function getDefaultLayout(): DashboardLayout {
   };
 }
 
-function clampHeight(raw: unknown): number | undefined {
+/** A saved card height inside the editor's bounds, or undefined when there is none to keep. */
+export function clampCardHeight(raw: unknown): number | undefined {
   if (typeof raw !== "number" || !Number.isFinite(raw)) return undefined;
   return Math.max(MIN_CARD_HEIGHT, Math.min(MAX_CARD_HEIGHT, Math.round(raw)));
 }
@@ -418,7 +432,7 @@ function normalizeTab(raw: unknown[], tab: DashboardTab): CardEntry[] {
         typeof entry.size === "number"
           ? Math.max(CUSTOM_CARD_DEFINITION.minSize, Math.min(CUSTOM_CARD_DEFINITION.maxSize, entry.size))
           : CUSTOM_CARD_DEFINITION.defaultSize;
-      const heightPx = clampHeight(entry.heightPx);
+      const heightPx = clampCardHeight(entry.heightPx);
       const display = normalizeCardDisplay(entry.display);
       result.push({
         id: entry.id,
@@ -439,7 +453,7 @@ function normalizeTab(raw: unknown[], tab: DashboardTab): CardEntry[] {
       typeof entry.size === "number" && def
         ? Math.max(def.minSize, Math.min(def.maxSize, entry.size))
         : CARD_DEFAULTS.get(entry.id) ?? 12;
-    const heightPx = clampHeight(entry.heightPx);
+    const heightPx = clampCardHeight(entry.heightPx);
     const display = normalizeCardDisplay(entry.display);
     result.push({ id: entry.id, size, ...(heightPx != null && { heightPx }), ...(display && { display }) });
   }

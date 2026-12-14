@@ -62,6 +62,10 @@ model AppSettings {
   dashboardLayout                 Json?
   /// Bumped on every dashboard layout save; a save based on an older one is refused.
   dashboardLayoutRevision         Int       @default(0)
+  /// The media-server user page's cards (`src/lib/user-page/card-registry.ts`), one layout for every user's page.
+  userPageLayout                  Json?
+  /// Bumped on every user page layout save; a save based on an older one is refused.
+  userPageLayoutRevision          Int       @default(0)
   columnPreferences               Json?
   /// Bumped on every column preferences save; a save based on an older one is refused.
   columnPreferencesRevision       Int       @default(0)

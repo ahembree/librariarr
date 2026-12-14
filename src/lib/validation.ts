@@ -232,6 +232,15 @@ export const dashboardLayoutSchema = z.object({
   revision: settingsRevisionSchema,
 });
 
+/** The media-server user page's card layout (`src/lib/user-page/card-registry.ts` checks the cards themselves). */
+export const userPageLayoutSchema = z.object({
+  layout: z.object({ cards: z.array(z.unknown()).max(100) }).refine(
+    (val) => JSON.stringify(val).length <= 32_000,
+    "Layout data exceeds maximum size"
+  ),
+  revision: settingsRevisionSchema,
+});
+
 const discordWebhookUrlSchema = z
   .string()
   .refine(
@@ -1382,6 +1391,17 @@ export const MAX_CUSTOM_STATS_BATCH = 50;
 
 const statsServerIdSchema = z.string().min(1).max(200).optional();
 const statsDimensionSchema = z.string().min(1).max(64);
+/**
+ * A user page's custom card: count only the items this media-server account
+ * played (`user`, an account name as plays record it, which may be empty),
+ * since `since` when given. The route checks `since` parses as a date.
+ */
+const statsUserScope = {
+  user: z.string().max(500).optional(),
+  since: z.string().min(1).max(40).optional(),
+  /** A card over plays: Tracearr's plays only (the native ones left out). */
+  source: z.literal("tracearr").optional(),
+};
 
 /**
  * One custom dashboard card's data request, as the card sends it to the route
@@ -1399,17 +1419,20 @@ const customStatsCardRequestSchema = z.discriminatedUnion("kind", [
     topN: z.number().int().min(0).max(10_000).nullable().optional(),
     type: z.string().max(16).optional(),
     serverId: statsServerIdSchema,
+    ...statsUserScope,
   }),
   z.object({
     kind: z.literal("crossTab"),
     dimension1: statsDimensionSchema,
     dimension2: statsDimensionSchema,
     serverId: statsServerIdSchema,
+    ...statsUserScope,
   }),
   z.object({
     kind: z.literal("custom"),
     dimension: statsDimensionSchema,
     serverId: statsServerIdSchema,
+    ...statsUserScope,
   }),
 ]);
 

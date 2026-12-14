@@ -104,6 +104,14 @@ async function lockPeopleForCleanup(tx: Prisma.TransactionClient): Promise<void>
 }
 
 /**
+ * The credit transactions' bounds. Prisma's default (5 s to run, 2 s to
+ * start) is shorter than a writer can wait on the lock behind a prune batch,
+ * or a large item batch takes to write, and a timed-out write leaves the
+ * library's credits unsynced. As `recomputeCanonical` sets its own.
+ */
+const PEOPLE_TRANSACTION = { maxWait: 10_000, timeout: 60_000 } as const;
+
+/**
  * Make sure a `PersonSource` row exists for every identity in `credits` and
  * return key → source id. A new identity gets a `Person` of its own; which
  * identities are one person is the linking pass's decision, never this one's.
@@ -290,7 +298,7 @@ export async function writeItemCredits(
         itemIds, now,
       );
       return [...new Set(sourceIdByKey.values())];
-    }),
+    }, PEOPLE_TRANSACTION),
   );
 }
 
@@ -395,7 +403,7 @@ export async function writeSeriesCast(
         );
       }
       return [...new Set(sourceIdByKey.values())];
-    }),
+    }, PEOPLE_TRANSACTION),
   );
 }
 
@@ -429,19 +437,43 @@ export async function pruneSeriesCast(libraryId: string, listedShowRatingKeys: r
  * stores it again under the same key.
  */
 export async function pruneOrphanPeople(): Promise<{ sources: number; people: number }> {
-  return withDeadlockRetry("pruneOrphanPeople", () =>
-    prisma.$transaction(async (tx) => {
-      // After every credit write under way has committed, and before the next.
-      await lockPeopleForCleanup(tx);
-      const sources = await tx.$executeRawUnsafe(
-        `DELETE FROM "PersonSource" ps
-          WHERE NOT EXISTS (SELECT 1 FROM "MediaItemCredit" c WHERE c."personSourceId" = ps."id")
-            AND NOT EXISTS (SELECT 1 FROM "SeriesCredit" c WHERE c."personSourceId" = ps."id")`,
-      );
-      const people = await tx.$executeRawUnsafe(
-        `DELETE FROM "Person" p WHERE NOT EXISTS (SELECT 1 FROM "PersonSource" ps WHERE ps."personId" = p."id")`,
-      );
-      return { sources, people };
-    }),
+  // In batches, each its own transaction under the exclusive lock: one
+  // statement over every orphan of a removed library (thousands, each
+  // cascading) outlasted a transaction's time and held the credit writers of
+  // every other sync waiting behind the lock. Between batches they run.
+  const sources = await pruneInBatches(
+    "pruneOrphanPeople:sources",
+    `DELETE FROM "PersonSource" WHERE "id" IN (
+       SELECT ps."id" FROM "PersonSource" ps
+        WHERE NOT EXISTS (SELECT 1 FROM "MediaItemCredit" c WHERE c."personSourceId" = ps."id")
+          AND NOT EXISTS (SELECT 1 FROM "SeriesCredit" c WHERE c."personSourceId" = ps."id")
+        LIMIT ${PRUNE_BATCH_SIZE})`,
   );
+  const people = await pruneInBatches(
+    "pruneOrphanPeople:people",
+    `DELETE FROM "Person" WHERE "id" IN (
+       SELECT p."id" FROM "Person" p
+        WHERE NOT EXISTS (SELECT 1 FROM "PersonSource" ps WHERE ps."personId" = p."id")
+        LIMIT ${PRUNE_BATCH_SIZE})`,
+  );
+  return { sources, people };
+}
+
+/** Orphans deleted per transaction of the prune. */
+export const PRUNE_BATCH_SIZE = 2_000;
+
+/** Run one batch delete until a batch comes back short; the rows deleted. */
+async function pruneInBatches(label: string, statement: string): Promise<number> {
+  let total = 0;
+  for (;;) {
+    const deleted = await withDeadlockRetry(label, () =>
+      prisma.$transaction(async (tx) => {
+        // After every credit write under way has committed, and before the next.
+        await lockPeopleForCleanup(tx);
+        return tx.$executeRawUnsafe(statement);
+      }, PEOPLE_TRANSACTION),
+    );
+    total += deleted;
+    if (deleted < PRUNE_BATCH_SIZE) return total;
+  }
 }

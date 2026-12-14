@@ -8,7 +8,7 @@
 import type { Condition, ConditionGroup } from "@/lib/conditions/types";
 import { CONDITION_FIELDS } from "@/lib/conditions/fields";
 import { DURATION_MS_PER_MIN, MB_IN_BYTES } from "@/lib/conditions/constants";
-import { getDimensionMeta } from "@/lib/dashboard/custom-dimensions";
+import { getDimensionMeta, isPlayDimension } from "@/lib/dashboard/custom-dimensions";
 import type { QueryDefinition } from "@/lib/query/types";
 import { generateId } from "@/lib/utils";
 
@@ -315,7 +315,8 @@ export function countCardFilters(dimensionId: string, values: readonly string[] 
  */
 export function customDimensionFilter(dimensionId: string, label: string): BreakdownFilter | null {
   const meta = getDimensionMeta(dimensionId);
-  if (!meta) return null;
+  // A play's value (stream decision, player, …) is no criterion of an item.
+  if (!meta || isPlayDimension(meta)) return null;
   const field = DIMENSION_FIELD[meta.id] ?? meta.id;
 
   if (meta.category === "numeric_bucket") {

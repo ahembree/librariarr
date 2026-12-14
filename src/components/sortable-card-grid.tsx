@@ -45,6 +45,8 @@ export interface SortableCardGridProps {
   onLayoutChange: (cards: CardEntry[]) => void;
   /** Remove a card (the dashboard offers to undo it). */
   onRemove: (cardId: string) => void;
+  /** A card's name and icon for the drag label; the dashboard's cards' by default. */
+  chromeOf?: (card: CardEntry) => { label: string; icon: LucideIcon };
 }
 
 /**
@@ -105,7 +107,14 @@ function cardChrome(card: CardEntry): { label: string; icon: LucideIcon } {
  * reflow until the drop, and a small label follows the pointer instead of the
  * whole card.
  */
-export function SortableCardGrid({ cards, limitsOf, renderCard, onLayoutChange, onRemove }: SortableCardGridProps) {
+export function SortableCardGrid({
+  cards,
+  limitsOf,
+  renderCard,
+  onLayoutChange,
+  onRemove,
+  chromeOf = cardChrome,
+}: SortableCardGridProps) {
   const ids = useMemo(() => cards.map((c) => c.id), [cards]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [marker, setMarker] = useState<DropMarker | null>(null);
@@ -194,7 +203,7 @@ export function SortableCardGrid({ cards, limitsOf, renderCard, onLayoutChange, 
     onLayoutChange(cards.map((c) => (c.id === cardId ? change(c) : c)));
 
   const activeCard = activeId !== null ? cards.find((c) => c.id === activeId) : undefined;
-  const activeChrome = activeCard ? cardChrome(activeCard) : null;
+  const activeChrome = activeCard ? chromeOf(activeCard) : null;
 
   return (
     <DndContext
