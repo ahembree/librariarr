@@ -21,6 +21,7 @@ import { IntegrationsSection } from "@/components/integrations-section";
 import { PlayHistory } from "@/components/play-history";
 import { CastCarousel, type CastMember } from "@/components/cast-carousel";
 import { personUrl } from "@/lib/people/types";
+import { formatSeasonLabel } from "@/lib/media/display-title";
 
 interface SeasonData {
   seasonNumber: number;
@@ -173,7 +174,7 @@ export default function SeriesDetailPage() {
             <SectionHeading title="Seasons" count={seasons.length} />
             <div className="flex flex-wrap gap-3">
               {seasons.map((s) => {
-                const title = s.seasonNumber === 0 ? "Specials" : `Season ${s.seasonNumber}`;
+                const title = formatSeasonLabel(s.seasonNumber);
                 const imageUrl = `/api/media/${s.mediaItemId}/image?type=season`;
                 return (
                   <HoverCard key={s.mediaItemId} openDelay={400} closeDelay={150}>

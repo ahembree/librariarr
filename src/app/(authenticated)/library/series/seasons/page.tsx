@@ -29,6 +29,7 @@ import { MediaGridSkeleton } from "@/components/skeletons";
 import { LibraryTabs, SERIES_TABS } from "@/components/library-tabs";
 import { VirtualCardGrid, type GridCardContext } from "@/components/virtual-card-grid";
 import { useScrollRestoration } from "@/hooks/use-scroll-restoration";
+import { formatSeasonLabel } from "@/lib/media/display-title";
 
 interface SeasonEntry {
   parentTitle: string;
@@ -78,7 +79,7 @@ const SEASON_TABLE_COLUMNS: DataTableColumn<SeasonEntry>[] = [
     id: "seasonNumber",
     header: "Season",
     defaultWidth: 110,
-    accessor: (s) => s.seasonNumber === 0 ? "Specials" : `Season ${s.seasonNumber}`,
+    accessor: (s) => formatSeasonLabel(s.seasonNumber),
     sortValue: (s) => s.seasonNumber,
     sortable: true,
   },

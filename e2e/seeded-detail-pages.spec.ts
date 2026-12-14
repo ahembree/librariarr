@@ -49,6 +49,20 @@ test.describe("seeded series detail pages", () => {
     await expect(page.getByText("Episode not found")).toHaveCount(0);
   });
 
+  test("the episode page's back link opens its season, and the season's its show", async ({ page }) => {
+    await page.goto(`/library/series/episode/${S.episodes[0].id}`);
+    const toSeason = page.getByRole("link", { name: `${S.showTitle} · Season 1` });
+    await expect(toSeason).toHaveAttribute("href", `/library/series/season/${S.episodes[0].id}`);
+
+    await toSeason.click();
+    await page.waitForURL(new RegExp(`/library/series/season/${S.episodes[0].id}$`));
+    await expect(page.getByText(S.episodes[1].title).first()).toBeVisible();
+
+    await page.getByRole("link", { name: S.showTitle, exact: true }).click();
+    await page.waitForURL(new RegExp(`/library/series/show/${S.episodes[0].id}$`));
+    await expect(page.getByText("Series not found")).toHaveCount(0);
+  });
+
   test("an unknown id shows the not-found state", async ({ page }) => {
     await page.goto("/library/series/episode/e2e-no-such-episode");
     await expect(page.getByText("Episode not found")).toBeVisible();
