@@ -88,7 +88,7 @@ vi.mock("@/lib/cache/invalidate", () => ({
 }));
 
 import { logger } from "@/lib/logger";
-import { importTracearrRecords, syncTracearrHistory } from "@/lib/sync/sync-tracearr-history";
+import { asInt, importTracearrRecords, syncTracearrHistory } from "@/lib/sync/sync-tracearr-history";
 import type { TracearrJoinIndex } from "@/lib/sync/tracearr-join";
 
 const TRACEARR_SERVER_ID = "11111111-2222-3333-4444-555555555555";
@@ -3602,5 +3602,27 @@ describe("syncTracearrHistory", () => {
       expect(resumeWrites()).toEqual([]);
       expect(insertCalls()).toHaveLength(1);
     });
+  });
+});
+
+describe("asInt — the WatchHistory Int columns", () => {
+  it("rounds a fraction and reads the int64 string encoding", () => {
+    expect(asInt(12.6)).toBe(13);
+    expect(asInt("42")).toBe(42);
+  });
+
+  it("drops a value a Postgres INTEGER cannot hold instead of failing the page", () => {
+    expect(asInt(2_147_483_647)).toBe(2_147_483_647);
+    expect(asInt(-2_147_483_648)).toBe(-2_147_483_648);
+    expect(asInt(2_748_050_000)).toBeNull();
+    expect(asInt("2748050000")).toBeNull();
+    expect(asInt(-3_000_000_000)).toBeNull();
+  });
+
+  it("treats missing and unparseable values as null", () => {
+    expect(asInt(null)).toBeNull();
+    expect(asInt(undefined)).toBeNull();
+    expect(asInt("")).toBeNull();
+    expect(asInt("abc")).toBeNull();
   });
 });

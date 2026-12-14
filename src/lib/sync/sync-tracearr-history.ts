@@ -2486,14 +2486,22 @@ function toNumber(value: number | string | null | undefined): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** Postgres `INTEGER` bounds — what every `Int` column of `WatchHistory` holds. */
+const PG_INT_MIN = -2_147_483_648;
+const PG_INT_MAX = 2_147_483_647;
+
 /**
- * Guard the `Int` columns. The spec types these as integers, but an upstream
- * change that started sending a fractional value would abort the whole INSERT —
- * and take the rest of the batch with it — so round rather than trust.
+ * Guard the `Int` columns. The spec types these as integers, but a fractional
+ * or out-of-range value aborts the whole INSERT — and with it the rest of the
+ * page, on every retry, so the walk never gets past it. Round a fraction; drop
+ * a value the column cannot hold (a runtime of weeks is a bad record, not a
+ * play worth losing).
  */
-function asInt(value: number | string | null | undefined): number | null {
+export function asInt(value: number | string | null | undefined): number | null {
   const n = toNumber(value);
-  return n === null ? null : Math.round(n);
+  if (n === null) return null;
+  const rounded = Math.round(n);
+  return rounded < PG_INT_MIN || rounded > PG_INT_MAX ? null : rounded;
 }
 
 function asFloat(value: number | string | null | undefined): number | null {
