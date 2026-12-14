@@ -9,6 +9,7 @@
  */
 
 import { mediaRecordUrl } from "@/lib/media/detail-prefetch";
+import { formatSeasonLabel } from "@/lib/media/display-title";
 
 export interface MediaHoverData {
   title: string;
@@ -188,7 +189,7 @@ export interface SeasonRow extends Omit<SeriesGroupRow, "seasonCount"> {
 
 /** "The Show — Season 2", "The Show — Specials". */
 export function seasonHoverTitle(parentTitle: string, seasonNumber: number): string {
-  return `${parentTitle} — ${seasonNumber === 0 ? "Specials" : `Season ${seasonNumber}`}`;
+  return `${parentTitle} — ${formatSeasonLabel(seasonNumber)}`;
 }
 
 /** A season (`/api/media/series/all-seasons`, a show's seasons). */

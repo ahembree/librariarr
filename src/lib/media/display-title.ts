@@ -47,6 +47,12 @@ export function formatEpisodeCode(
   return season || episode ? `${season}${episode}` : null;
 }
 
+/** A season by its number: "Season 2"; season 0, or none stored, is "Specials". */
+export function formatSeasonLabel(seasonNumber: number | null | undefined): string {
+  const n = seasonNumber ?? 0;
+  return n === 0 ? "Specials" : `Season ${n}`;
+}
+
 /** The show an episode row belongs to; its own title only when the row names no show. */
 export function seriesTitleOf(item: { title?: string | null; parentTitle?: string | null }): string {
   return nonEmpty(item.parentTitle) ?? nonEmpty(item.title) ?? "Unknown";

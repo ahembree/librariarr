@@ -7,7 +7,7 @@ import { appCache } from "@/lib/cache/memory-cache";
 import { jsonResponse } from "@/lib/api/json-response";
 import { clampSkip, parsePage } from "@/lib/api/pagination";
 import { INT_MAX, INT_MIN } from "@/lib/filters/build-where";
-import { formatEpisodeCode, formatMediaItemTitle } from "@/lib/media/display-title";
+import { formatEpisodeCode, formatMediaItemTitle, formatSeasonLabel } from "@/lib/media/display-title";
 import { resolveSeriesScopeItems } from "@/lib/media/play-history";
 
 /**
@@ -131,7 +131,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
     const show = scoped.find((i) => i.parentTitle?.trim())?.parentTitle?.trim() ?? null;
     if (show) {
       if (episodeNumber != null) scopeLabel = `${show} ${formatEpisodeCode(seasonNumber, episodeNumber)}`;
-      else if (seasonNumber != null) scopeLabel = `${show} · ${seasonNumber === 0 ? "Specials" : `Season ${seasonNumber}`}`;
+      else if (seasonNumber != null) scopeLabel = `${show} · ${formatSeasonLabel(seasonNumber)}`;
       else scopeLabel = show;
     }
   }

@@ -8,7 +8,7 @@ import { MediaDetailContent } from "@/components/media-detail-content";
 import { DetailPageStates, RatingChips, genreChips } from "@/components/media-detail-parts";
 import { ColorChip } from "@/components/color-chip";
 import { formatFileSize, formatDuration } from "@/lib/format";
-import { formatEpisodeCode } from "@/lib/media/display-title";
+import { formatEpisodeCode, formatSeasonLabel } from "@/lib/media/display-title";
 import { useBackOverride, useMediaDetailRecord } from "@/hooks/use-media-detail-record";
 import { PlayHistory } from "@/components/play-history";
 
@@ -22,11 +22,6 @@ const BACK_LABELS = {
   "/library/series/episodes": "All Episodes",
   "/library/series/seasons": "All Seasons",
 };
-
-function seasonBackLabel(seasonNumber: number | null | undefined): string {
-  const n = seasonNumber ?? 0;
-  return n === 0 ? "Specials" : `Season ${n}`;
-}
 
 export default function EpisodeDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -80,7 +75,7 @@ export default function EpisodeDetailPage() {
       // Up one level: episode → season → show. The season page resolves its
       // season from any of its episodes' ids (a NULL season is season 0).
       backHref={backOverride?.href ?? `/library/series/season/${item.id}`}
-      backLabel={backOverride?.label ?? seasonBackLabel(item.seasonNumber)}
+      backLabel={backOverride?.label ?? `${item.parentTitle || "Series"} · ${formatSeasonLabel(item.seasonNumber)}`}
       useParentArt
       playServers={playServers}
     >
