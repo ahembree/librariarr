@@ -26,9 +26,15 @@ interface MatchMembersResponse {
 /** The ids a stored match recorded for the episodes/tracks it matched through. */
 export function matchMemberIds(item: { memberIds?: unknown }): string[] {
   return Array.isArray(item.memberIds)
-    ? item.memberIds.filter((id): id is string => typeof id === "string")
+    ? [...new Set(item.memberIds.filter((id): id is string => typeof id === "string"))]
     : [];
 }
+
+/**
+ * What rewrites or removes a stored match (and its member list): an open list
+ * re-reads on them, as the page re-reads the matches.
+ */
+const MEMBER_EVENTS = ["lifecycle:detection-completed", "lifecycle:action-executed", "sync:completed"] as const;
 
 export function matchMembersUrl(ruleSetId: string, mediaItemId: string): string {
   return `/api/lifecycle/rules/${encodeURIComponent(ruleSetId)}/members?mediaItemId=${encodeURIComponent(mediaItemId)}`;
@@ -46,6 +52,12 @@ interface MatchMembersListProps {
   count: number;
   type: string;
   defaultExpanded?: boolean;
+  /**
+   * Controlled open state, for a list whose row a virtualizer unmounts and
+   * mounts again as it scrolls (the state would otherwise reset).
+   */
+  expanded?: boolean;
+  onExpandedChange?: (expanded: boolean) => void;
   className?: string;
 }
 
@@ -59,11 +71,19 @@ export function MatchMembersList({
   count,
   type,
   defaultExpanded = false,
+  expanded: controlledExpanded,
+  onExpandedChange,
   className,
 }: MatchMembersListProps) {
-  const [expanded, setExpanded] = useState(defaultExpanded);
+  const [ownExpanded, setOwnExpanded] = useState(defaultExpanded);
+  const expanded = controlledExpanded ?? ownExpanded;
+  const setExpanded = (next: boolean) => {
+    if (controlledExpanded === undefined) setOwnExpanded(next);
+    onExpandedChange?.(next);
+  };
   const { data, loading, error } = useApiResource<MatchMembersResponse>(
     expanded ? matchMembersUrl(ruleSetId, mediaItemId) : null,
+    { realtime: MEMBER_EVENTS },
   );
   const isMusic = type === "MUSIC";
   const noun = isMusic ? (count === 1 ? "track" : "tracks") : (count === 1 ? "episode" : "episodes");
@@ -75,7 +95,7 @@ export function MatchMembersList({
         type="button"
         className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
         aria-expanded={expanded}
-        onClick={() => setExpanded((v) => !v)}
+        onClick={() => setExpanded(!expanded)}
       >
         <Chevron className="h-3 w-3" />
         {count} matched {noun}
@@ -90,7 +110,7 @@ export function MatchMembersList({
           ) : error && !data ? (
             <span className="text-xs text-red">Couldn&apos;t load the matched {noun}: {error}</span>
           ) : data ? (
-            <ul className="space-y-0.5">
+            <ul className="max-h-64 space-y-0.5 overflow-y-auto overscroll-contain pr-1">
               {data.members.map((member) => {
                 const label = memberLabel(member, isMusic);
                 return (

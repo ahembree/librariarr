@@ -264,6 +264,9 @@ function MatchItemsTableView({
   positionMemory,
 }: MatchItemsViewProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  // Which rows' matched episodes are open, kept here: the virtualizer unmounts
+  // a row scrolled out of range.
+  const [openMembers, { toggle: toggleMembers }] = useSetState<string>();
 
   const visibleColumns = useMemo(
     () => ALL_MATCH_COLUMNS.filter((col) => columnVisibility[col.id]),
@@ -386,6 +389,8 @@ function MatchItemsTableView({
                         mediaItemId={item.id}
                         count={matchMemberIds(item).length}
                         type={ruleSet.type}
+                        expanded={openMembers.has(item.id)}
+                        onExpandedChange={() => toggleMembers(item.id)}
                         className="mt-0.5"
                       />
                     )}
