@@ -199,6 +199,28 @@ describe("tracearr import activity", () => {
       expect(getTracearrImportActivity("srv-1")).toMatchObject({ pages: 40, imported: 3900 });
     });
 
+    it("keeps showing the walk while a Refresh overlaps it", () => {
+      const walk = slice("srv-1");
+      recordTracearrImportPage(walk, { pass: "backfill", pages: 40, imported: 3900, oldestReached: null });
+      const refresh = begin("srv-1");
+      expect(getTracearrImportActivity("srv-1")).toMatchObject({ pass: "backfill", pages: 40, imported: 3900 });
+      recordTracearrImportPage(refresh, { pass: "forward", pages: 1, imported: 12, oldestReached: null });
+      expect(getTracearrImportActivity("srv-1")).toMatchObject({ pass: "backfill", pages: 40, imported: 3900 });
+      endTracearrImport(refresh);
+      expect(getTracearrImportActivity("srv-1")).toMatchObject({ pass: "backfill", pages: 40, imported: 3900 });
+      endTracearrImport(walk);
+      expect(getTracearrImportActivity("srv-1")).toBeNull();
+    });
+
+    it("shows a Refresh that overlaps nothing but another forward run as the newest", () => {
+      const walk = slice("srv-1");
+      endTracearrImport(walk, { backfillContinues: true });
+      begin("srv-1");
+      const second = begin("srv-1");
+      recordTracearrImportPage(second, { pass: "forward", pages: 1, imported: 5, oldestReached: null });
+      expect(getTracearrImportActivity("srv-1")).toMatchObject({ pass: "forward", imported: 5 });
+    });
+
     it("keeps servers' walks apart", () => {
       const first = slice("srv-1");
       recordTracearrImportPage(first, { pass: "backfill", pages: 40, imported: 3900, oldestReached: null });

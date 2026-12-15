@@ -164,10 +164,19 @@ export function endTracearrImport(
   return { userId: handle.entry.userId };
 }
 
-/** The newest live run for the server, or null when none is running. */
+/**
+ * The live run to show for the server, or null when none is running: the
+ * backfill walk when one is running, else the newest run.
+ *
+ * A Refresh's forward pass can overlap a backfill slice (it runs in a request,
+ * outside MAIN_QUEUE). Shown instead, its few plays replaced the walk's
+ * running total — the readout fell back to "Preparing…" and a small number —
+ * and the walk's total came back when the Refresh ended.
+ */
 export function getTracearrImportActivity(serverId: string): TracearrImportActivity | null {
   const runs = registry.get(serverId);
-  const entry = runs?.[runs.length - 1];
+  const entry =
+    runs?.findLast((run) => run.continuesBackfill) ?? runs?.[runs.length - 1];
   if (!entry) return null;
   const { pass, startedAt, pages, imported, oldestReached } = entry;
   return { pass, startedAt, pages, imported, oldestReached };

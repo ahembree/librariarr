@@ -32,7 +32,7 @@ const {
 vi.mock("@/lib/sync/sync-server", () => ({ syncMediaServer: m.syncMediaServer }));
 vi.mock("@/lib/sync/sync-watch-history", () => ({ syncWatchHistory: m.syncWatchHistory }));
 vi.mock("@/lib/sync/sync-incremental", () => ({ syncMediaServerItems: m.syncMediaServerItems }));
-vi.mock("@/lib/jobs/client", () => ({ enqueueJob: m.enqueueJob }));
+vi.mock("@/lib/jobs/client", () => ({ enqueueJob: m.enqueueJob, withExclusiveLock: async (_name: string, fn: () => Promise<unknown>) => ({ acquired: true, value: await fn() }) }));
 vi.mock("@/lib/cache/invalidate", () => ({ invalidateMediaCaches: m.invalidateMediaCaches }));
 vi.mock("@/lib/lifecycle/processor", () => ({
   processLifecycleRules: m.processLifecycleRules,

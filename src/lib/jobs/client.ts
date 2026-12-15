@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+import { Client, Pool } from "pg";
 import { makeWorkerUtils, type WorkerUtils, type TaskSpec } from "graphile-worker";
 import { logger } from "@/lib/logger";
 import { TASK_SYNC_WATCH_HISTORY, type SyncWatchHistoryPayload } from "@/lib/jobs/constants";
@@ -209,6 +209,39 @@ export async function isJobRetrying(jobKey: string): Promise<boolean> {
   } catch (error) {
     logger.warn("Jobs", `Could not read the retry state of "${jobKey}"`, { error: String(error) });
     return false;
+  }
+}
+
+/**
+ * Run `fn` only while holding the Postgres advisory lock named `lockName`;
+ * answers `{ acquired: false }` without running it when another holder (any
+ * process, any bundle) has the lock.
+ *
+ * The lock lives on a dedicated connection, not the jobs pool: it is held for
+ * the whole of `fn` (a five-minute backfill slice), and the pool's four
+ * connections are what graphile-worker's LISTEN and its three concurrent jobs
+ * share. Closing the connection releases the lock, so a crash mid-run never
+ * leaves it held.
+ */
+export async function withExclusiveLock<T>(
+  lockName: string,
+  fn: () => Promise<T>,
+): Promise<{ acquired: true; value: T } | { acquired: false }> {
+  const client = new Client({ connectionString: process.env.DATABASE_URL });
+  client.on("error", (error: Error) => {
+    logger.warn("Jobs", `PostgreSQL client error on the "${lockName}" lock connection`, { error: String(error) });
+  });
+  await client.connect();
+  try {
+    const { rows } = await client.query<{ locked: boolean }>(
+      `SELECT pg_try_advisory_lock(hashtext($1)) AS "locked"`,
+      [lockName],
+    );
+    if (rows[0]?.locked !== true) return { acquired: false };
+    return { acquired: true, value: await fn() };
+  } finally {
+    // Ending the session releases every advisory lock it holds.
+    await client.end().catch(() => {});
   }
 }
 
