@@ -5,6 +5,8 @@ import { invalidateMediaCaches } from "@/lib/cache/invalidate";
 import { reconcileWatchStateFromHistory } from "@/lib/sync/watch-reconcile";
 import {
   buildTracearrJoinIndex,
+  canResolveByCanonicalMedia,
+  resolveByCanonicalMedia,
   resolveMediaItemId,
   type TracearrJoinIndex,
   type TracearrJoinSkipReason,
@@ -17,7 +19,10 @@ import {
   MAX_PAGE_SIZE,
   TracearrClient,
   type TracearrHistoryRecord,
+  type TracearrMediaResource,
+  TracearrMediaUnavailableError,
 } from "@/lib/tracearr/tracearr-client";
+import { mapWithConcurrency } from "@/lib/concurrency";
 import { eventBus } from "@/lib/events/event-bus";
 import {
   beginTracearrImport,
@@ -369,6 +374,137 @@ interface ImportCounters {
    * only signal that a delete raced an in-flight import.
    */
   vanished: number;
+  /** Plays matched only through their canonical `media_id` (counted at match, before the write). */
+  viaCanonicalMedia: number;
+  /** Values stored as NULL because an `Int` column cannot hold them (`asInt`). */
+  droppedOutOfRange: number;
+}
+
+/**
+ * How long a canonical-media answer is reused before Tracearr is asked again.
+ * An answer naming a live copy is kept briefly: a removed copy's rating key can
+ * be handed to another item, and a stale "live" key must not outlive that by
+ * long. No media, or only removed copies, cannot point anywhere wrong.
+ */
+const CANONICAL_MEDIA_LIVE_TTL_MS = 30 * 60 * 1000;
+const CANONICAL_MEDIA_TTL_MS = 6 * 60 * 60 * 1000;
+/** Bound on the answers kept, oldest dropped first. */
+const CANONICAL_MEDIA_MAX_ENTRIES = 50_000;
+/** Lookups in flight at once — well inside Tracearr's per-key minute budget. */
+const CANONICAL_MEDIA_CONCURRENCY = 4;
+
+/**
+ * `<instance>:<media_id>` → canonical resource (null for no media), kept across
+ * runs so a backfill's 5-minute slices — and the forward pass after them — do
+ * not ask again about the same removed items, whose plays are most of what
+ * stays unresolved. Pinned to `globalThis`: the worker and the History page's
+ * Refresh route both run imports (CLAUDE.md, "Cross-bundle singletons").
+ */
+const globalForCanonicalMedia = globalThis as unknown as {
+  tracearrCanonicalMediaCache?: Map<string, { at: number; resource: TracearrMediaResource | null }>;
+};
+const canonicalMediaCache = (globalForCanonicalMedia.tracearrCanonicalMediaCache ??= new Map());
+
+function canonicalMediaTtl(resource: TracearrMediaResource | null): number {
+  return resource?.availability.some((copy) => !copy.removed_at)
+    ? CANONICAL_MEDIA_LIVE_TTL_MS
+    : CANONICAL_MEDIA_TTL_MS;
+}
+
+/** Test hook: forget every cached canonical-media answer. */
+export function clearCanonicalMediaCache(): void {
+  canonicalMediaCache.clear();
+}
+
+/**
+ * `media_id` → canonical resource for `resolveByCanonicalMedia`, at most
+ * `CANONICAL_MEDIA_CONCURRENCY` requests at a time, one per distinct id
+ * (cached as above).
+ *
+ * - A 401/403 means the key cannot read media at all: logged once, and every
+ *   id of the run is then answered "no media" (uncached) — those plays stay
+ *   unresolved, as before this fallback existed, and the import goes on.
+ * - Any other failure THROWS: the walk ends the run as `"errored"` before the
+ *   page commits, so the page is walked again instead of passed for good.
+ * - A cancel or the slice deadline stops the lookups: `complete` is false and
+ *   the caller commits nothing. Answers already fetched stay cached, so the
+ *   next slice starts further on.
+ */
+export function createCanonicalMediaLookup(
+  client: TracearrClient,
+  instanceId: string,
+  serverName: string,
+) {
+  let unavailable = false;
+  return {
+    async lookup(
+      ids: string[],
+      options: { signal?: AbortSignal; deadlineMs?: number },
+    ): Promise<{ found: Map<string, TracearrMediaResource | null>; complete: boolean }> {
+      const { signal, deadlineMs } = options;
+      const found = new Map<string, TracearrMediaResource | null>();
+      const now = Date.now();
+      const pending: string[] = [];
+      for (const id of new Set(ids)) {
+        const cached = canonicalMediaCache.get(`${instanceId}:${id}`);
+        if (cached && now - cached.at < canonicalMediaTtl(cached.resource)) found.set(id, cached.resource);
+        else if (unavailable) found.set(id, null);
+        else pending.push(id);
+      }
+      let complete = true;
+      // The deadline only applies once this call has fetched something: a
+      // slice whose budget went on the join index must still move forward,
+      // or it would stop here, re-enqueue and stop here again.
+      let fetched = 0;
+      const stopNow = () =>
+        signal?.aborted === true ||
+        (fetched > 0 && deadlineMs !== undefined && Date.now() >= deadlineMs);
+
+      await mapWithConcurrency(pending, CANONICAL_MEDIA_CONCURRENCY, async (id) => {
+        if (!complete || stopNow()) {
+          complete = false;
+          return;
+        }
+        if (unavailable) {
+          found.set(id, null);
+          return;
+        }
+        let resource: TracearrMediaResource | null;
+        try {
+          resource = await client.getMedia(id, { signal });
+        } catch (error) {
+          if (signal?.aborted) {
+            complete = false;
+            return;
+          }
+          if (error instanceof TracearrMediaUnavailableError) {
+            if (!unavailable) {
+              unavailable = true;
+              logger.warn(
+                "Tracearr",
+                `Media lookups refused for "${serverName}" (HTTP ${error.status}) — plays recorded under ` +
+                  `a replaced rating key stay unresolved; check the API key's access`,
+              );
+            }
+            found.set(id, null);
+            return;
+          }
+          throw error;
+        }
+        fetched++;
+        found.set(id, resource);
+        const key = `${instanceId}:${id}`;
+        canonicalMediaCache.delete(key);
+        canonicalMediaCache.set(key, { at: Date.now(), resource });
+        while (canonicalMediaCache.size > CANONICAL_MEDIA_MAX_ENTRIES) {
+          const oldest = canonicalMediaCache.keys().next().value;
+          if (oldest === undefined) break;
+          canonicalMediaCache.delete(oldest);
+        }
+      });
+      return { found, complete };
+    },
+  };
 }
 
 /**
@@ -768,7 +904,10 @@ async function runTracearrImport(
     invalidTimestamp: 0,
     duplicate: 0,
     vanished: 0,
+    viaCanonicalMedia: 0,
+    droppedOutOfRange: 0,
   };
+  const canonicalMedia = createCanonicalMediaLookup(client, instance.id, server.name);
   /** Items this run wrote a play for — the only ones the reconcile must visit. */
   const writtenItemIds = new Set<string>();
 
@@ -1001,6 +1140,8 @@ async function runTracearrImport(
         // ON CONFLICT DO UPDATE handles it correctly anyway — that is the merge
         // path, not a duplicate.
         const seenEventIds = new Set<string>();
+        /** Unresolved records to retry through their canonical `media_id`. */
+        const deferred: Array<{ record: TracearrHistoryRecord; watchedAt: Date }> = [];
 
         for (const record of page.records) {
           // One Tracearr instance aggregates many media servers; a record for
@@ -1033,11 +1174,16 @@ async function runTracearrImport(
           // Non-null: built above because this page holds a record of this server.
           const resolved = resolveMediaItemId(index!, record);
           if ("skipped" in resolved) {
+            if (resolved.skipped === "unresolved" && canResolveByCanonicalMedia(record)) {
+              deferred.push({ record, watchedAt });
+              continue;
+            }
             counters.skipped[resolved.skipped]++;
             continue;
           }
 
           seenEventIds.add(record.id);
+          counters.droppedOutOfRange += outOfRangeIntCount(record);
           rows.push(
             buildRow(
               record,
@@ -1048,6 +1194,43 @@ async function runTracearrImport(
               accountNames,
             ),
           );
+        }
+
+        // Second chance for plays recorded under a rating key the server has
+        // since replaced: ask Tracearr where the canonical item lives now.
+        if (deferred.length > 0) {
+          const second = await resolveDeferredByCanonicalMedia(
+            deferred,
+            canonicalMedia,
+            index!,
+            { signal, deadlineMs },
+          );
+          // Cancelled, or out of slice time, mid-lookup: commit nothing, so
+          // these plays are walked again (the answers fetched stay cached).
+          if (!second.complete) {
+            logger.info(
+              "WatchHistory",
+              `Tracearr ${pass} pass for "${serverName}" stopped during media lookups after ` +
+                `${pages} page(s) — ${counters.inserted + counters.updated} row(s) kept; ` +
+                `the next run continues from here`,
+            );
+            return "stopped";
+          }
+          for (const outcome of second.outcomes) {
+            const { record, watchedAt } = outcome;
+            if ("skipped" in outcome) {
+              counters.skipped[outcome.skipped]++;
+              continue;
+            }
+            if (seenEventIds.has(record.id)) {
+              counters.duplicate++;
+              continue;
+            }
+            seenEventIds.add(record.id);
+            counters.viaCanonicalMedia++;
+            counters.droppedOutOfRange += outOfRangeIntCount(record);
+            rows.push(buildRow(record, outcome.mediaItemId, serverId, watchedAt, now, accountNames));
+          }
         }
 
         // Committing rows while older pages remain unread is what opens a gap
@@ -1515,7 +1698,8 @@ async function runTracearrImport(
   logger.info(
     "WatchHistory",
     `Tracearr history for "${server.name}": ${counters.inserted} new, ` +
-      `${counters.updated} updated over ${pages} page(s) — skipped ` +
+      `${counters.updated} updated over ${pages} page(s) ` +
+      `(${counters.viaCanonicalMedia} matched through Tracearr's media id) — skipped ` +
       `${counters.skipped.unresolved} unresolved, ${counters.skipped.ambiguous} ambiguous, ` +
       `${counters.skipped["unsupported-type"]} unsupported type, ` +
       `${counters.foreignServer} other-server, ${counters.invalidTimestamp} bad timestamp, ` +
@@ -1525,7 +1709,12 @@ async function runTracearrImport(
       // could. It is logged even at zero so its absence is an observation rather
       // than an omission — a non-zero value here is the only way to tell a
       // delete raced this run.
-      `${counters.vanished} deleted mid-run`,
+      `${counters.vanished} deleted mid-run` +
+      // Upstream data, not ours: say so, or the missing figures look like a
+      // Librariarr bug. Omitted at zero.
+      (counters.droppedOutOfRange > 0
+        ? ` — ${counters.droppedOutOfRange} out-of-range value(s) stored as empty`
+        : ""),
   );
 
   // Derived from the flag, not from this run's outcome: a forward-only run
@@ -2037,9 +2226,24 @@ export async function importTracearrRecords(
    * media server is still mapped to it — see `writeBatch`.
    */
   tracearrServerId: string,
-): Promise<{ inserted: number; updated: number; skipped: number; mediaItemIds: string[] }> {
+  /**
+   * The canonical-media fallback, as the walk uses it: records left
+   * unresolved that carry a `media_id` are resolved through their canonical
+   * item. Throws if the lookups are cancelled, so nothing half-resolved is
+   * written.
+   */
+  canonical?: { lookup: CanonicalMediaLookup; signal?: AbortSignal },
+): Promise<{
+  inserted: number;
+  updated: number;
+  skipped: number;
+  mediaItemIds: string[];
+  viaCanonicalMedia: number;
+}> {
   const now = new Date();
   const rows: PendingRow[] = [];
+  const deferred: DeferredRecord[] = [];
+  let viaCanonicalMedia = 0;
   // Statement scope, exactly as in the walk: one INSERT may not touch the same
   // conflicting row twice ("ON CONFLICT DO UPDATE command cannot affect row a
   // second time" aborts the whole statement).
@@ -2057,7 +2261,11 @@ export async function importTracearrRecords(
 
     const resolved = resolveMediaItemId(joinIndex, record);
     if ("skipped" in resolved) {
-      skipped++;
+      if (canonical && resolved.skipped === "unresolved" && canResolveByCanonicalMedia(record)) {
+        deferred.push({ record, watchedAt });
+      } else {
+        skipped++;
+      }
       continue;
     }
 
@@ -2065,6 +2273,24 @@ export async function importTracearrRecords(
     rows.push(
       buildRow(record, resolved.mediaItemId, serverId, watchedAt, now, accountNames),
     );
+  }
+
+  if (canonical && deferred.length > 0) {
+    const second = await resolveDeferredByCanonicalMedia(deferred, canonical.lookup, joinIndex, {
+      signal: canonical.signal,
+    });
+    if (!second.complete) throw new Error("Tracearr media lookups were cancelled");
+    for (const outcome of second.outcomes) {
+      if ("skipped" in outcome || seenEventIds.has(outcome.record.id)) {
+        skipped++;
+        continue;
+      }
+      seenEventIds.add(outcome.record.id);
+      viaCanonicalMedia++;
+      rows.push(
+        buildRow(outcome.record, outcome.mediaItemId, serverId, outcome.watchedAt, now, accountNames),
+      );
+    }
   }
 
   // Before the first write, never after it: see `holdForwardWatermark`.
@@ -2084,7 +2310,7 @@ export async function importTracearrRecords(
     for (const id of written.mediaItemIds) mediaItemIds.add(id);
   }
 
-  return { inserted, updated, skipped, mediaItemIds: [...mediaItemIds] };
+  return { inserted, updated, skipped, mediaItemIds: [...mediaItemIds], viaCanonicalMedia };
 }
 
 /**
@@ -2363,14 +2589,82 @@ function toNumber(value: number | string | null | undefined): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** The lookup `createCanonicalMediaLookup` makes: shared by the walk and recovery. */
+export type CanonicalMediaLookup = ReturnType<typeof createCanonicalMediaLookup>;
+
+type DeferredRecord = { record: TracearrHistoryRecord; watchedAt: Date };
+type CanonicalOutcome =
+  | (DeferredRecord & { mediaItemId: string })
+  | (DeferredRecord & { skipped: TracearrJoinSkipReason });
+
 /**
- * Guard the `Int` columns. The spec types these as integers, but an upstream
- * change that started sending a fractional value would abort the whole INSERT —
- * and take the rest of the batch with it — so round rather than trust.
+ * The second pass over records `resolveMediaItemId` left unresolved: look up
+ * each one's canonical item (and, for an episode, its show) and resolve it
+ * through `resolveByCanonicalMedia`. `complete` is false when a cancel or the
+ * deadline cut the lookups short — the caller must then write none of them.
  */
-function asInt(value: number | string | null | undefined): number | null {
+async function resolveDeferredByCanonicalMedia(
+  deferred: DeferredRecord[],
+  lookup: CanonicalMediaLookup,
+  index: TracearrJoinIndex,
+  options: { signal?: AbortSignal; deadlineMs?: number },
+): Promise<{ outcomes: CanonicalOutcome[]; complete: boolean }> {
+  const first = await lookup.lookup(
+    deferred.map(({ record }) => record.media_id!.trim()),
+    options,
+  );
+  const resources = first.found;
+  // An episode is corroborated on its show's current key, so its show is
+  // looked up too.
+  const showIds = deferred.flatMap(({ record }) => {
+    if (record.media_type !== "episode") return [];
+    const show = (resources.get(record.media_id!.trim())?.show_media_id ?? record.show_media_id)?.trim();
+    return show ? [show] : [];
+  });
+  const second = first.complete && showIds.length > 0
+    ? await lookup.lookup(showIds, options)
+    : { found: new Map<string, TracearrMediaResource | null>(), complete: first.complete };
+  if (!second.complete) return { outcomes: [], complete: false };
+
+  const outcomes = deferred.map(({ record, watchedAt }): CanonicalOutcome => {
+    const resource = resources.get(record.media_id!.trim());
+    if (!resource) return { record, watchedAt, skipped: "unresolved" };
+    const showId = (resource.show_media_id ?? record.show_media_id)?.trim();
+    const resolved = resolveByCanonicalMedia(index, record, resource, record.server_id, {
+      show: showId ? (second.found.get(showId) ?? null) : null,
+    });
+    return { record, watchedAt, ...resolved };
+  });
+  return { outcomes, complete: true };
+}
+
+/** Postgres `INTEGER` bounds — what every `Int` column of `WatchHistory` holds. */
+const PG_INT_MIN = -2_147_483_648;
+const PG_INT_MAX = 2_147_483_647;
+
+/**
+ * Guard the `Int` columns. The spec types these as integers, but a fractional
+ * or out-of-range value aborts the whole INSERT — and with it the rest of the
+ * page, on every retry, so the walk never gets past it. Round a fraction; drop
+ * a value the column cannot hold (a runtime of weeks is a bad record, not a
+ * play worth losing).
+ */
+export function asInt(value: number | string | null | undefined): number | null {
   const n = toNumber(value);
-  return n === null ? null : Math.round(n);
+  if (n === null) return null;
+  const rounded = Math.round(n);
+  return rounded < PG_INT_MIN || rounded > PG_INT_MAX ? null : rounded;
+}
+
+/** How many of a record's `Int`-column values `asInt` drops as out of range. */
+export function outOfRangeIntCount(record: TracearrHistoryRecord): number {
+  return [
+    record.progress_ms,
+    record.duration_ms,
+    record.total_duration_ms,
+    record.segment_count,
+    record.bitrate,
+  ].filter((value) => toNumber(value) !== null && asInt(value) === null).length;
 }
 
 function asFloat(value: number | string | null | undefined): number | null {

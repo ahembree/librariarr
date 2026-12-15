@@ -4,10 +4,15 @@ import { invalidateMediaCaches } from "@/lib/cache/invalidate";
 import { reconcileWatchStateFromHistory } from "@/lib/sync/watch-reconcile";
 import { buildTracearrJoinIndex, type TracearrJoinIndex } from "@/lib/sync/tracearr-join";
 import {
+  createCanonicalMediaLookup,
   importTracearrRecords,
   resolveInstanceForServer,
 } from "@/lib/sync/sync-tracearr-history";
-import { TracearrClient, type TracearrHistoryRecord } from "@/lib/tracearr/tracearr-client";
+import {
+  TracearrClient,
+  TracearrMediaUnavailableError,
+  type TracearrHistoryRecord,
+} from "@/lib/tracearr/tracearr-client";
 import { IntegrationError } from "@/lib/integration-error";
 import { isHostLevelFailure } from "@/lib/lifecycle/unreachable-instances";
 import { formatMediaItemTitle } from "@/lib/media/display-title";
@@ -149,6 +154,8 @@ interface CandidateItem {
   createdAt: Date;
   tmdbId: string | null;
   imdbId: string | null;
+  /** Read only to name an episode's show to Tracearr (`canonicalRefFor`). */
+  tvdbId: string | null;
   // What names it in a log line: an episode by its show and SxxExx.
   title: string;
   type: string;
@@ -258,12 +265,64 @@ export async function recoverHistoryForNewItems(
   let recoveredByProviderId = 0;
   /** Provider identities already asked about this run — see the fallback below. */
   const queriedProviders = new Set<string>();
+  /**
+   * Canonical refs already asked about this run → whether the answer arrived.
+   * A show's history holds every episode's plays, so one answer covers every
+   * re-added episode of it; the rest of those candidates cost no request.
+   */
+  const queriedRefs = new Map<string, boolean>();
+  /** False once Tracearr refuses media lookups (401/403) for this key. */
+  let mediaLookupsAllowed = true;
+  let recoveredByCanonicalMedia = 0;
+  // The same cached, pooled lookup the archive walk uses, so a play filed
+  // under a rating key the server no longer has resolves to the item's
+  // current key with the walk's corroboration.
+  const canonicalMedia = createCanonicalMediaLookup(client, instance.id, server.name);
 
   for (const candidate of candidates) {
     if (signal?.aborted) break;
     checked++;
 
     try {
+      const addedAt = addedTimeOf(candidate);
+      const ref = mediaLookupsAllowed ? canonicalRefFor(candidate) : null;
+
+      // An episode: ask once per SHOW, by its canonical ref. Tracearr returns
+      // every episode's plays wherever they were filed (an episode's provider
+      // ids are not stored here, and an old play's rating key is gone), and
+      // each record names its own episode for the resolver. Episodes of a show
+      // already answered this run need no request of their own.
+      if (candidate.type === "SERIES" && ref) {
+        const answered = queriedRefs.get(ref);
+        if (answered !== undefined) {
+          checked--;
+          if (answered) answeredItems.set(candidate.id, Date.now());
+          continue;
+        }
+        queriedRefs.set(ref, false);
+        const showRecords = await client.getHistoryForMedia(ref, { signal });
+        const own = showRecords.filter((record) => record.server_id === tracearrServerId);
+        if (own.length > 0) {
+          const written = await importTracearrRecords(
+            serverId,
+            own,
+            joinIndex,
+            accountNames,
+            tracearrServerId,
+            { lookup: canonicalMedia, signal },
+          );
+          imported += written.inserted + written.updated;
+          recoveredByCanonicalMedia += written.viaCanonicalMedia;
+          for (const id of written.mediaItemIds) recoveredItemIds.add(id);
+          skipped += written.skipped;
+        } else {
+          withoutPlays++;
+        }
+        queriedRefs.set(ref, true);
+        answeredItems.set(candidate.id, Date.now());
+        continue;
+      }
+
       let records = await client.getHistoryForItem(
         tracearrServerId,
         { ratingKey: candidate.ratingKey },
@@ -291,7 +350,6 @@ export async function recoverHistoryForNewItems(
       // return plays of whatever else happens to carry that number, and the
       // two catalogues disagree about a film's TVDB id. Deduped per run so two
       // copies of one film cost one request.
-      const addedAt = addedTimeOf(candidate);
       if (!holdsPlayBefore(records, tracearrServerId, addedAt)) {
         const providerKey = providerIdentityKey(candidate);
         if (providerKey && !queriedProviders.has(providerKey)) {
@@ -306,6 +364,14 @@ export async function recoverHistoryForNewItems(
           // and the shared importer de-duplicates a chain within one call.
           records = [...records, ...byProvider];
         }
+      }
+
+      // Still nothing from before the add: the old plays may carry no provider
+      // id at all (older or imported records). Tracearr's history of the
+      // canonical item holds them whatever they were filed under.
+      if (ref && !queriedRefs.has(ref) && !holdsPlayBefore(records, tracearrServerId, addedAt)) {
+        queriedRefs.set(ref, true);
+        records = [...records, ...(await client.getHistoryForMedia(ref, { signal }))];
       }
 
       // One Tracearr instance aggregates many media servers, and a rating key
@@ -330,8 +396,10 @@ export async function recoverHistoryForNewItems(
         joinIndex,
         accountNames,
         tracearrServerId,
+        mediaLookupsAllowed ? { lookup: canonicalMedia, signal } : undefined,
       );
       imported += written.inserted + written.updated;
+      recoveredByCanonicalMedia += written.viaCanonicalMedia;
       for (const id of written.mediaItemIds) recoveredItemIds.add(id);
       skipped += written.skipped;
       answeredItems.set(candidate.id, Date.now());
@@ -344,6 +412,17 @@ export async function recoverHistoryForNewItems(
       // found it derives candidacy from the rows, not from a cursor.
       // Cancelled: not this item's failure, and not the host's either.
       if (signal?.aborted) break;
+      // The key may not read media: say so once, finish the pass the old way
+      // (rating key and provider ids), and leave this item a candidate.
+      if (error instanceof TracearrMediaUnavailableError) {
+        mediaLookupsAllowed = false;
+        logger.warn(
+          "WatchHistory",
+          `Tracearr refused media lookups for "${server.name}" (HTTP ${error.status}) — ` +
+            `re-added items are recovered by rating key and provider id only; check the API key's access`,
+        );
+        continue;
+      }
       // The server was re-pointed or unlinked mid-pass: nothing more of this
       // source may be written, and every remaining item would fail the same way.
       if (error instanceof TracearrMappingChangedError) {
@@ -408,7 +487,8 @@ export async function recoverHistoryForNewItems(
       // Worth its own figure: it is the count of items whose rating key had
       // changed, which is the re-add case this pass exists for. Zero here on a
       // Plex server with re-added media means the fallback is not firing.
-      `${recoveredByProviderId} recovered by provider id`,
+      `${recoveredByProviderId} recovered by provider id, ` +
+      `${recoveredByCanonicalMedia} play(s) matched through Tracearr's media id`,
   );
 
   return { checked, imported };
@@ -451,7 +531,8 @@ async function findCandidates(
     `SELECT mi."id", mi."ratingKey", mi."addedAt", mi."createdAt", mi."title", mi."type"::text AS "type",
             mi."parentTitle", mi."seasonNumber", mi."episodeNumber",
             MAX(CASE WHEN UPPER(e."source") = 'TMDB' THEN e."externalId" END) AS "tmdbId",
-            MAX(CASE WHEN UPPER(e."source") = 'IMDB' THEN e."externalId" END) AS "imdbId"
+            MAX(CASE WHEN UPPER(e."source") = 'IMDB' THEN e."externalId" END) AS "imdbId",
+            MAX(CASE WHEN UPPER(e."source") = 'TVDB' THEN e."externalId" END) AS "tvdbId"
        FROM "MediaItem" mi
        JOIN "Library" l ON mi."libraryId" = l."id"
        LEFT JOIN "MediaItemExternalId" e ON e."mediaItemId" = mi."id"
@@ -528,5 +609,30 @@ function providerIdentityKey(candidate: CandidateItem): string | null {
   if (candidate.type === "SERIES") return null;
   if (candidate.tmdbId) return `tmdb:${candidate.tmdbId}`;
   if (candidate.imdbId) return `imdb:${candidate.imdbId}`;
+  return null;
+}
+
+/**
+ * The Tracearr provider ref naming this candidate's canonical item, or null.
+ * A movie by its TMDB → IMDB id; an episode by its SHOW (`show:tvdb|tmdb|imdb`
+ * — every episode row stores the series-level ids, so its own episode ref
+ * cannot be built); a track never (Tracearr has no music refs).
+ */
+function canonicalRefFor(candidate: CandidateItem): string | null {
+  const clean = (value: string | null) => value?.trim() || null;
+  if (candidate.type === "MOVIE") {
+    const tmdb = clean(candidate.tmdbId);
+    if (tmdb) return `movie:tmdb:${tmdb}`;
+    const imdb = clean(candidate.imdbId);
+    return imdb ? `movie:imdb:${imdb}` : null;
+  }
+  if (candidate.type === "SERIES") {
+    const tvdb = clean(candidate.tvdbId);
+    if (tvdb) return `show:tvdb:${tvdb}`;
+    const tmdb = clean(candidate.tmdbId);
+    if (tmdb) return `show:tmdb:${tmdb}`;
+    const imdb = clean(candidate.imdbId);
+    return imdb ? `show:imdb:${imdb}` : null;
+  }
   return null;
 }

@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Play, Wrench } from "lucide-react";
 import { LoadingButton } from "@/components/loading-button";
 import { Separator } from "@/components/ui/separator";
-import { SYSTEM_FIXES, type SystemFixId } from "@/lib/system-fixes/catalog";
+import { SYSTEM_FIXES, type SystemFixDefinition, type SystemFixId } from "@/lib/system-fixes/catalog";
 import { SettingsSection } from "../components";
 
 /**
@@ -15,7 +15,8 @@ import { SettingsSection } from "../components";
 export function SystemFixesSection() {
   const [running, setRunning] = useState<SystemFixId | null>(null);
 
-  const runFix = async (id: SystemFixId, title: string) => {
+  const runFix = async (fix: SystemFixDefinition & { id: SystemFixId }) => {
+    const { id, title } = fix;
     setRunning(id);
     try {
       const res = await fetch(`/api/system/fixes/${encodeURIComponent(id)}`, { method: "POST" });
@@ -27,7 +28,7 @@ export function SystemFixesSection() {
       toast.success(
         data.changed === 0
           ? `"${title}" found nothing to fix`
-          : `"${title}" fixed ${data.changed.toLocaleString()} item${data.changed === 1 ? "" : "s"}`,
+          : `"${title}" ${fix.changedVerb ?? "fixed"} ${data.changed.toLocaleString()} ${fix.changedNoun ?? "item"}${data.changed === 1 ? "" : "s"}`,
       );
     } catch {
       toast.error(`Couldn't run "${title}"`);
@@ -55,7 +56,7 @@ export function SystemFixesSection() {
                 variant="outline"
                 size="sm"
                 className="shrink-0 self-start sm:self-center"
-                onClick={() => void runFix(fix.id, fix.title)}
+                onClick={() => void runFix(fix)}
                 loading={running === fix.id}
                 disabled={running !== null && running !== fix.id}
                 icon={Play}

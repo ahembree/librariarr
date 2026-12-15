@@ -30,6 +30,7 @@ vi.mock("axios", () => {
 
 import {
   TracearrClient,
+  TracearrMediaUnavailableError,
   MAX_PAGE_SIZE,
   type TracearrHistoryRecord,
   type TracearrUserIdentity,
@@ -1058,6 +1059,184 @@ describe("TracearrClient", () => {
         expect(typeof params.until).toBe("string");
         expect(new Date(params.until as string).toISOString()).toBe(params.until);
       }
+    });
+  });
+
+  describe("getHistoryForMedia", () => {
+    beforeEach(() => {
+      mockAxiosInstance.get.mockReset();
+    });
+
+    it("pages one canonical item's history by its provider ref", async () => {
+      mockAxiosInstance.get
+        .mockResolvedValueOnce(historyBody([{ ...FULL_RECORD, id: "a" }], "c1"))
+        .mockResolvedValueOnce(historyBody([{ ...FULL_RECORD, id: "b" }], null));
+
+      const records = await client.getHistoryForMedia("show:tvdb:81189");
+
+      expect(records.map((r) => r.id)).toEqual(["a", "b"]);
+      expect(mockAxiosInstance.get.mock.calls[0][0]).toBe("/api/v2/public/media/show:tvdb:81189/history");
+      expect(mockAxiosInstance.get.mock.calls[1][1]).toEqual(
+        expect.objectContaining({ params: { pageSize: MAX_PAGE_SIZE, cursor: "c1" } }),
+      );
+    });
+
+    it("keeps a malformed ref one path segment", async () => {
+      mockAxiosInstance.get.mockResolvedValueOnce(historyBody([], null));
+      await client.getHistoryForMedia("movie:imdb:a/b?c");
+      expect(mockAxiosInstance.get.mock.calls[0][0]).toBe("/api/v2/public/media/movie:imdb:a%2Fb%3Fc/history");
+    });
+
+    it("answers no plays for an unknown ref, and unavailable for a refused key", async () => {
+      mockAxiosInstance.get.mockRejectedValueOnce(new IntegrationError("Tracearr", axiosFailure(404)));
+      await expect(client.getHistoryForMedia("movie:tmdb:1")).resolves.toEqual([]);
+
+      mockAxiosInstance.get.mockRejectedValueOnce(new IntegrationError("Tracearr", axiosFailure(403)));
+      await expect(client.getHistoryForMedia("movie:tmdb:1")).rejects.toBeInstanceOf(
+        TracearrMediaUnavailableError,
+      );
+
+      mockAxiosInstance.get.mockRejectedValueOnce(new IntegrationError("Tracearr", axiosFailure(500)));
+      await expect(client.getHistoryForMedia("movie:tmdb:1")).rejects.toBeInstanceOf(IntegrationError);
+    });
+  });
+
+  describe("getMedia", () => {
+    const MEDIA_ID = "33333333-3333-3333-3333-333333333333";
+
+    it("reads the canonical item and its per-server copies", async () => {
+      mockAxiosInstance.get.mockResolvedValueOnce({
+        data: {
+          id: MEDIA_ID,
+          media_type: "movie",
+          title: "Movie 1",
+          year: 2020,
+          imdb_id: "tt0000001",
+          tmdb_id: 101,
+          tvdb_id: null,
+          genres: [],
+          merged_ids: [],
+          availability: [
+            { server_id: "srv-1", rating_key: "200", removed_at: null },
+            { server_id: "srv-1", rating_key: "100", removed_at: "2024-01-01T00:00:00.000Z" },
+          ],
+        },
+      });
+
+      const media = await client.getMedia(MEDIA_ID);
+
+      expect(mockAxiosInstance.get).toHaveBeenCalledWith(
+        `/api/v2/public/media/${MEDIA_ID}`,
+        expect.objectContaining({ params: {} }),
+      );
+      expect(media).toEqual({
+        id: MEDIA_ID,
+        media_type: "movie",
+        show_media_id: null,
+        imdb_id: "tt0000001",
+        tmdb_id: 101,
+        tvdb_id: null,
+        availability: [
+          { server_id: "srv-1", rating_key: "200", removed_at: null },
+          { server_id: "srv-1", rating_key: "100", removed_at: "2024-01-01T00:00:00.000Z" },
+        ],
+      });
+    });
+
+    it("encodes the ref as one path segment", async () => {
+      mockAxiosInstance.get.mockResolvedValueOnce({ data: { id: "x", media_type: "movie" } });
+      await client.getMedia("a/b?c");
+      expect(mockAxiosInstance.get.mock.calls[0][0]).toBe("/api/v2/public/media/a%2Fb%3Fc");
+    });
+
+    it("answers null for an id Tracearr does not know (404)", async () => {
+      mockAxiosInstance.get.mockRejectedValueOnce(
+        new IntegrationError("Tracearr", axiosFailure(404)),
+      );
+      await expect(client.getMedia(MEDIA_ID)).resolves.toBeNull();
+    });
+
+    it("answers null for a body that is not a media resource, with no availability defaulting to empty", async () => {
+      mockAxiosInstance.get.mockResolvedValueOnce({ data: "<html>" });
+      await expect(client.getMedia(MEDIA_ID)).resolves.toBeNull();
+
+      mockAxiosInstance.get.mockResolvedValueOnce({ data: { id: MEDIA_ID } });
+      await expect(client.getMedia(MEDIA_ID)).resolves.toBeNull();
+
+      mockAxiosInstance.get.mockResolvedValueOnce({
+        data: { id: MEDIA_ID, media_type: "episode", show_media_id: "show-1" },
+      });
+      await expect(client.getMedia(MEDIA_ID)).resolves.toEqual({
+        id: MEDIA_ID,
+        media_type: "episode",
+        show_media_id: "show-1",
+        imdb_id: null,
+        tmdb_id: null,
+        tvdb_id: null,
+        availability: [],
+      });
+    });
+
+    it("keeps only well-formed copies, a numeric key as text and an odd removal as removed", async () => {
+      mockAxiosInstance.get.mockResolvedValueOnce({
+        data: {
+          id: MEDIA_ID,
+          media_type: "movie",
+          imdb_id: 7,
+          tmdb_id: "101",
+          availability: [
+            null,
+            "srv-1",
+            { rating_key: "1" },
+            { server_id: "srv-1", rating_key: 42, removed_at: null },
+            { server_id: "srv-1", rating_key: { bad: true }, removed_at: true },
+          ],
+        },
+      });
+      await expect(client.getMedia(MEDIA_ID)).resolves.toEqual({
+        id: MEDIA_ID,
+        media_type: "movie",
+        show_media_id: null,
+        imdb_id: null,
+        tmdb_id: null,
+        tvdb_id: null,
+        availability: [
+          { server_id: "srv-1", rating_key: "42", removed_at: null },
+          { server_id: "srv-1", rating_key: null, removed_at: "removed" },
+        ],
+      });
+    });
+
+
+    it("answers null for any other permanent answer about the id (400, 410, 422)", async () => {
+      for (const status of [400, 410, 422]) {
+        mockAxiosInstance.get.mockRejectedValueOnce(
+          new IntegrationError("Tracearr", axiosFailure(status)),
+        );
+        await expect(client.getMedia(MEDIA_ID)).resolves.toBeNull();
+      }
+    });
+
+    it("reports a key that may not read media (401/403) as unavailable, not as no media", async () => {
+      for (const status of [401, 403]) {
+        mockAxiosInstance.get.mockRejectedValueOnce(
+          new IntegrationError("Tracearr", axiosFailure(status)),
+        );
+        const error = await client.getMedia(MEDIA_ID).catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(TracearrMediaUnavailableError);
+        expect((error as TracearrMediaUnavailableError).status).toBe(status);
+      }
+    });
+
+    it("throws any other failure", async () => {
+      mockAxiosInstance.get.mockRejectedValueOnce(
+        new IntegrationError("Tracearr", axiosFailure(500)),
+      );
+      await expect(client.getMedia(MEDIA_ID)).rejects.toBeInstanceOf(IntegrationError);
+
+      const boom = new Error("boom");
+      mockAxiosInstance.get.mockRejectedValueOnce(boom);
+      await expect(client.getMedia(MEDIA_ID)).rejects.toBe(boom);
     });
   });
 

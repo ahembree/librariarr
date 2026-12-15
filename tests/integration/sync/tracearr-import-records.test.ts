@@ -138,7 +138,7 @@ describe("importTracearrRecords", () => {
     const { server } = await setup();
     const index = await buildTracearrJoinIndex(server.id);
     await expect(importTracearrRecords(server.id, [], index, undefined, T)).resolves.toEqual({
-      inserted: 0, updated: 0, skipped: 0, mediaItemIds: [],
+      inserted: 0, updated: 0, skipped: 0, mediaItemIds: [], viaCanonicalMedia: 0,
     });
     expect(await prisma.watchHistory.count()).toBe(0);
   });
@@ -161,7 +161,7 @@ describe("importTracearrRecords", () => {
       T,
     );
 
-    expect(result).toEqual({ inserted: 2, updated: 0, skipped: 2, mediaItemIds: expect.any(Array) });
+    expect(result).toEqual({ inserted: 2, updated: 0, skipped: 2, mediaItemIds: expect.any(Array), viaCanonicalMedia: 0 });
     // The items a play landed on — what the caller's reconcile is scoped to.
     expect([...result.mediaItemIds].sort()).toEqual([a.id, b.id].sort());
     const rows = await prisma.watchHistory.findMany({ orderBy: { sourceEventId: "asc" } });
@@ -275,7 +275,7 @@ describe("importTracearrRecords", () => {
 
     await expect(
       importTracearrRecords(server.id, [record("c1", "rk-a")], index, undefined, T),
-    ).resolves.toEqual({ inserted: 0, updated: 0, skipped: 0, mediaItemIds: [] });
+    ).resolves.toEqual({ inserted: 0, updated: 0, skipped: 0, mediaItemIds: [], viaCanonicalMedia: 0 });
     expect(await prisma.watchHistory.count()).toBe(0);
   });
 });

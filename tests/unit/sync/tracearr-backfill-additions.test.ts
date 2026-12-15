@@ -26,7 +26,9 @@ const m = vi.hoisted(() => ({
   },
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   getHistoryForItem: vi.fn(),
+  getHistoryForMedia: vi.fn(),
   getServerAccountNames: vi.fn(),
+  canonicalLookup: { lookup: vi.fn() },
   buildTracearrJoinIndex: vi.fn(),
   importTracearrRecords: vi.fn(),
   resolveInstanceForServer: vi.fn(),
@@ -48,12 +50,19 @@ vi.mock("@/lib/sync/tracearr-join", () => ({
 vi.mock("@/lib/sync/sync-tracearr-history", () => ({
   importTracearrRecords: m.importTracearrRecords,
   resolveInstanceForServer: m.resolveInstanceForServer,
+  createCanonicalMediaLookup: () => m.canonicalLookup,
 }));
 vi.mock("@/lib/tracearr/tracearr-client", () => ({
   // Constructor mock — must be a `function`, not an arrow (Vitest 4).
   TracearrClient: function (this: Record<string, unknown>) {
     this.getHistoryForItem = m.getHistoryForItem;
+    this.getHistoryForMedia = m.getHistoryForMedia;
     this.getServerAccountNames = m.getServerAccountNames;
+  },
+  TracearrMediaUnavailableError: class TracearrMediaUnavailableError extends Error {
+    constructor(readonly status: number) {
+      super(`HTTP ${status}`);
+    }
   },
 }));
 
@@ -132,6 +141,7 @@ let candidates: Array<{
   episodeNumber?: number | null;
   tmdbId: string | null;
   imdbId: string | null;
+  tvdbId?: string | null;
 }>;
 
 /** The candidate query's SQL and bind params. */
@@ -163,6 +173,7 @@ describe("recoverHistoryForNewItems", () => {
     });
     m.buildTracearrJoinIndex.mockResolvedValue(JOIN_INDEX);
     m.getHistoryForItem.mockResolvedValue([]);
+    m.getHistoryForMedia.mockResolvedValue([]);
     // A populated map is the only state in which this pass may write: the rows
     // it creates are old plays nothing re-delivers, so a missing/empty map has
     // to abort rather than fall back to Tracearr's identity labels.
@@ -334,6 +345,7 @@ describe("recoverHistoryForNewItems", () => {
         new Map([["srv-user-1", "usernamea"]]),
         // The Tracearr server they came from, which every write re-checks.
         TRACEARR_SERVER_ID,
+        expect.objectContaining({ lookup: m.canonicalLookup }),
       );
       expect(result).toEqual({ checked: 1, imported: 2 });
     });
@@ -372,6 +384,7 @@ describe("recoverHistoryForNewItems", () => {
       expect(m.buildTracearrJoinIndex).not.toHaveBeenCalled();
       expect(m.importTracearrRecords).toHaveBeenCalledWith(
         SERVER_ID, expect.any(Array), given, expect.any(Map), TRACEARR_SERVER_ID,
+        expect.objectContaining({ lookup: m.canonicalLookup }),
       );
     });
 
@@ -386,6 +399,7 @@ describe("recoverHistoryForNewItems", () => {
       expect(m.buildTracearrJoinIndex).toHaveBeenCalledTimes(1);
       expect(m.importTracearrRecords).toHaveBeenCalledWith(
         SERVER_ID, expect.any(Array), JOIN_INDEX, expect.any(Map), TRACEARR_SERVER_ID,
+        expect.objectContaining({ lookup: m.canonicalLookup }),
       );
 
       vi.clearAllMocks();
@@ -688,6 +702,7 @@ describe("recoverHistoryForNewItems", () => {
         JOIN_INDEX,
         expect.any(Map),
         TRACEARR_SERVER_ID,
+        expect.objectContaining({ lookup: m.canonicalLookup }),
       );
     });
 
@@ -781,7 +796,12 @@ describe("recoverHistoryForNewItems", () => {
       expect(m.getHistoryForItem).toHaveBeenCalledTimes(2);
     });
 
-    it("never asks by provider id for an episode, even with only later plays", async () => {
+    it("asks for an episode's old plays by its show's canonical ref, never by provider-id filter", async () => {
+      // An episode row stores the SERIES-level ids while Tracearr files plays
+      // under EPISODE-level ones, so a `/history?tmdb_id=` filter by the show's
+      // id could only return plays of whatever else carries that number. The
+      // show's canonical history is a different question: every play of every
+      // episode of THAT show, each resolved to its own episode by the importer.
       candidates = [
         {
           id: "item-1",
@@ -796,13 +816,22 @@ describe("recoverHistoryForNewItems", () => {
           imdbId: "tt0903747",
         },
       ];
-      m.getHistoryForItem.mockResolvedValue([play("chain-new", TRACEARR_SERVER_ID, LATER)]);
+      m.getHistoryForMedia.mockResolvedValue([play("chain-old", TRACEARR_SERVER_ID, EARLIER)]);
 
       await recoverHistoryForNewItems(SERVER_ID);
 
-      expect(m.getHistoryForItem).toHaveBeenCalledTimes(1);
-      expect(m.getHistoryForItem.mock.calls[0][1]).toEqual({ ratingKey: "9001" });
+      expect(m.getHistoryForItem).not.toHaveBeenCalled();
+      expect(m.getHistoryForMedia).toHaveBeenCalledExactlyOnceWith("show:tmdb:1396", expect.anything());
+      expect(m.importTracearrRecords).toHaveBeenCalledExactlyOnceWith(
+        SERVER_ID,
+        [play("chain-old", TRACEARR_SERVER_ID, EARLIER)],
+        JOIN_INDEX,
+        expect.any(Map),
+        TRACEARR_SERVER_ID,
+        expect.objectContaining({ lookup: m.canonicalLookup }),
+      );
     });
+
 
     it("asks a shared provider identity only once across a run", async () => {
       // Two copies of one film (two libraries) carry the same TMDB id: one
@@ -822,10 +851,31 @@ describe("recoverHistoryForNewItems", () => {
       expect(providerCalls[0][1]).toEqual({ tmdbId: "603", imdbId: null });
     });
 
-    it("never asks by provider id for an episode", async () => {
-      // An episode row stores the SERIES-level ids while Tracearr files plays
-      // under EPISODE-level ones, so a lookup by the show's id can only return
-      // plays of whatever else happens to carry that number.
+    it("asks a show's history once for all of its re-added episodes", async () => {
+      const episode = (n: number) => ({
+        id: `item-${n}`,
+        ratingKey: `${9000 + n}`,
+        title: `Episode ${n}`,
+        type: "SERIES",
+        parentTitle: "Show",
+        seasonNumber: 1,
+        episodeNumber: n,
+        tvdbId: "81189",
+        tmdbId: "1396",
+        imdbId: null,
+      });
+      candidates = [episode(1), episode(2), episode(3)];
+      m.getHistoryForMedia.mockResolvedValue([play("chain-1", TRACEARR_SERVER_ID, EARLIER)]);
+
+      const result = await recoverHistoryForNewItems(SERVER_ID);
+
+      // TVDB first, as the show's identity everywhere else (`computeSeriesKey`).
+      expect(m.getHistoryForMedia).toHaveBeenCalledExactlyOnceWith("show:tvdb:81189", expect.anything());
+      expect(m.getHistoryForItem).not.toHaveBeenCalled();
+      expect(result.checked).toBe(1);
+    });
+
+    it("an episode with no show ids still asks by its rating key, and never by provider id", async () => {
       candidates = [
         {
           id: "item-1",
@@ -835,17 +885,85 @@ describe("recoverHistoryForNewItems", () => {
           parentTitle: "Show",
           seasonNumber: 1,
           episodeNumber: 1,
-          tmdbId: "1396",
-          imdbId: "tt0903747",
+          tmdbId: null,
+          imdbId: null,
         },
       ];
-      m.getHistoryForItem.mockResolvedValue([]);
 
       await recoverHistoryForNewItems(SERVER_ID);
 
-      expect(m.getHistoryForItem).toHaveBeenCalledTimes(1);
-      expect(m.getHistoryForItem.mock.calls[0][1]).toEqual({ ratingKey: "9001" });
+      expect(m.getHistoryForMedia).not.toHaveBeenCalled();
+      expect(m.getHistoryForItem).toHaveBeenCalledExactlyOnceWith(
+        TRACEARR_SERVER_ID,
+        { ratingKey: "9001" },
+        expect.anything(),
+      );
     });
+
+    it("asks a movie's canonical history when neither its key nor its ids found the old plays", async () => {
+      // Older or imported plays often carry no provider id: `/history?tmdb_id=`
+      // cannot see them, Tracearr's history of the canonical item can.
+      candidates = [
+        { id: "item-1", ratingKey: "9999", title: "Re-added Film", type: "MOVIE", tmdbId: "603", imdbId: null },
+      ];
+      m.getHistoryForItem.mockResolvedValue([]);
+      m.getHistoryForMedia.mockResolvedValue([play("chain-old", TRACEARR_SERVER_ID, EARLIER)]);
+
+      await recoverHistoryForNewItems(SERVER_ID);
+
+      expect(m.getHistoryForMedia).toHaveBeenCalledExactlyOnceWith("movie:tmdb:603", expect.anything());
+      expect(m.importTracearrRecords).toHaveBeenCalledExactlyOnceWith(
+        SERVER_ID,
+        [play("chain-old", TRACEARR_SERVER_ID, EARLIER)],
+        JOIN_INDEX,
+        expect.any(Map),
+        TRACEARR_SERVER_ID,
+        expect.objectContaining({ lookup: m.canonicalLookup }),
+      );
+    });
+
+    it("does not ask the canonical history when the provider id already found the old plays", async () => {
+      candidates = [
+        { id: "item-1", ratingKey: "9999", title: "Re-added Film", type: "MOVIE", createdAt: ADDED_AT, tmdbId: "603", imdbId: null },
+      ];
+      m.getHistoryForItem
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([play("chain-old", TRACEARR_SERVER_ID, EARLIER)]);
+
+      await recoverHistoryForNewItems(SERVER_ID);
+
+      expect(m.getHistoryForMedia).not.toHaveBeenCalled();
+    });
+
+    it("falls back to the rating-key and provider-id lookups when media lookups are refused", async () => {
+      const { TracearrMediaUnavailableError } = await import("@/lib/tracearr/tracearr-client");
+      const episode = (n: number) => ({
+        id: `item-${n}`,
+        ratingKey: `${9000 + n}`,
+        title: `Episode ${n}`,
+        type: "SERIES",
+        parentTitle: "Show",
+        seasonNumber: 1,
+        episodeNumber: n,
+        tvdbId: "81189",
+        tmdbId: null,
+        imdbId: null,
+      });
+      candidates = [episode(1), episode(2)];
+      m.getHistoryForMedia.mockRejectedValue(new TracearrMediaUnavailableError(403));
+
+      await recoverHistoryForNewItems(SERVER_ID);
+
+      expect(m.getHistoryForMedia).toHaveBeenCalledTimes(1);
+      // The second episode is asked by its own key; the first stays a candidate.
+      expect(m.getHistoryForItem).toHaveBeenCalledExactlyOnceWith(
+        TRACEARR_SERVER_ID,
+        { ratingKey: "9002" },
+        expect.anything(),
+      );
+      expect(m.logger.warn.mock.calls.filter((c) => String(c[1]).includes("refused media lookups"))).toHaveLength(1);
+    });
+
 
     it("does not attempt a provider lookup for an item carrying no ids", async () => {
       // An unfiltered history request would page the server's ENTIRE history
@@ -916,6 +1034,7 @@ describe("recoverHistoryForNewItems", () => {
         JOIN_INDEX,
         names,
         TRACEARR_SERVER_ID,
+        expect.objectContaining({ lookup: m.canonicalLookup }),
       );
     });
   });

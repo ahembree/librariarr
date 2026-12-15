@@ -315,7 +315,7 @@ describe("tracearr-backfill task", () => {
         backfillOutcome: "errored",
       });
 
-      await expect(runBackfill()).rejects.toThrow(/could not reach Tracearr/);
+      await expect(runBackfill()).rejects.toThrow(/stopped on an error/);
       expect(enqueueJob).not.toHaveBeenCalled();
     });
 

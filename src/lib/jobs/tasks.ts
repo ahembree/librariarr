@@ -349,12 +349,8 @@ const tracearrBackfill: Task = async (payload) => {
   // More history below. Re-enqueue under the SAME jobKey the foreground path
   // uses, so a user pressing Refresh mid-backfill collapses onto this run
   // rather than stacking a second walk over the same pages.
-  logger.info(
-    "Jobs",
-    `Tracearr backfill for server ${serverId} imported ${result.count} row(s) this ` +
-      `slice — queueing the next one`,
-  );
-  // A slice that could not reach Tracearr must NOT re-enqueue immediately.
+  // A slice that stopped on an error (Tracearr unreachable, or a page that
+  // could not be written) must NOT re-enqueue immediately.
   // Nothing about the next run would differ, so the job would spin as fast as
   // the queue can turn it over — hammering an instance that is already down and
   // burning the rate limit that the eventual recovery needs. Let the failure
@@ -363,10 +359,17 @@ const tracearrBackfill: Task = async (payload) => {
   // of time made real progress and should continue straight away.
   if (result.backfillOutcome === "errored") {
     throw new Error(
-      `Tracearr backfill slice for server ${serverId} could not reach Tracearr — ` +
-        `letting the worker retry with backoff rather than re-queueing immediately`,
+      `Tracearr backfill slice for server ${serverId} stopped on an error (the WatchHistory ` +
+        `log line before this one names it) — letting the worker retry with backoff ` +
+        `rather than re-queueing immediately`,
     );
   }
+
+  logger.info(
+    "Jobs",
+    `Tracearr backfill for server ${serverId} imported ${result.count} row(s) this ` +
+      `slice — queueing the next one`,
+  );
 
   await enqueueJob(
     TASK_TRACEARR_BACKFILL,
