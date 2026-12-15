@@ -30,6 +30,7 @@ vi.mock("axios", () => {
 
 import {
   TracearrClient,
+  TracearrMediaUnavailableError,
   MAX_PAGE_SIZE,
   type TracearrHistoryRecord,
   type TracearrUserIdentity,
@@ -1167,6 +1168,26 @@ describe("TracearrClient", () => {
       });
     });
 
+
+    it("answers null for any other permanent answer about the id (400, 410, 422)", async () => {
+      for (const status of [400, 410, 422]) {
+        mockAxiosInstance.get.mockRejectedValueOnce(
+          new IntegrationError("Tracearr", axiosFailure(status)),
+        );
+        await expect(client.getMedia(MEDIA_ID)).resolves.toBeNull();
+      }
+    });
+
+    it("reports a key that may not read media (401/403) as unavailable, not as no media", async () => {
+      for (const status of [401, 403]) {
+        mockAxiosInstance.get.mockRejectedValueOnce(
+          new IntegrationError("Tracearr", axiosFailure(status)),
+        );
+        const error = await client.getMedia(MEDIA_ID).catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(TracearrMediaUnavailableError);
+        expect((error as TracearrMediaUnavailableError).status).toBe(status);
+      }
+    });
 
     it("throws any other failure", async () => {
       mockAxiosInstance.get.mockRejectedValueOnce(

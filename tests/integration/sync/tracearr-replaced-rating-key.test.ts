@@ -36,8 +36,17 @@ const fake = vi.hoisted(() => ({
   mediaFailure: null as Error | null,
 }));
 
+const { MediaUnavailable } = vi.hoisted(() => ({
+  MediaUnavailable: class MediaUnavailable extends Error {
+    constructor(readonly status: number) {
+      super(`HTTP ${status}`);
+    }
+  },
+}));
+
 vi.mock("@/lib/tracearr/tracearr-client", () => ({
   MAX_PAGE_SIZE: 100,
+  TracearrMediaUnavailableError: MediaUnavailable,
   // Constructor mock — must be a `function`, not an arrow (Vitest 4).
   TracearrClient: function (this: Record<string, unknown>) {
     this.getServerAccountNames = async () => new Map([["u1", "usera"]]);
@@ -52,7 +61,7 @@ vi.mock("@/lib/tracearr/tracearr-client", () => ({
   },
 }));
 
-import { syncTracearrHistory } from "@/lib/sync/sync-tracearr-history";
+import { clearCanonicalMediaCache, syncTracearrHistory } from "@/lib/sync/sync-tracearr-history";
 import { logger } from "@/lib/logger";
 
 const prisma = getTestPrisma();
@@ -119,6 +128,7 @@ beforeEach(async () => {
   fake.media = new Map();
   fake.mediaRequests = [];
   fake.mediaFailure = null;
+  clearCanonicalMediaCache();
 });
 afterAll(async () => {
   await prisma.watchHistory.deleteMany();
@@ -215,6 +225,43 @@ describe("plays recorded under a replaced rating key", () => {
       [item.id, "ok"],
       [item.id, "p1"],
     ]);
+  });
+
+  it("go on importing everything else when the key may not read media, past the first wave of asks", async () => {
+    const { server, item } = await setup();
+    const ids = ["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8"];
+    fake.archive = [
+      play("ok", new Date(Date.now() - 1 * DAY), { rating_key: "rk-new" }),
+      ...ids.map((id, i) => play(`p-${id}`, new Date(Date.now() - (i + 2) * DAY), { media_id: id })),
+    ];
+    fake.mediaFailure = new MediaUnavailable(403);
+
+    await syncTracearrHistory(server.id, { passes: "both" });
+
+    // The pool's first wave was already out when the refusal came back; no id
+    // after it was asked about.
+    expect(fake.mediaRequests.length).toBeLessThanOrEqual(4);
+    const rows = await prisma.watchHistory.findMany({ where: { mediaServerId: server.id } });
+    expect(rows.map((r) => [r.mediaItemId, r.sourceEventId])).toEqual([[item.id, "ok"]]);
+    expect(vi.mocked(logger.warn).mock.calls.filter((call) => String(call[1]).includes("Media lookups refused"))).toHaveLength(1);
+  });
+
+
+  it("stop at the slice deadline without committing, and finish from the cache next slice", async () => {
+    const { server } = await setup();
+    const ids = ["m1", "m2", "m3", "m4", "m5", "m6"];
+    fake.archive = ids.map((id, i) => play(`p-${id}`, new Date(Date.now() - (i + 1) * DAY), { media_id: id }));
+    for (const id of ids) fake.media.set(id, resource({ id }));
+
+    await syncTracearrHistory(server.id, { passes: "backfill", deadlineMs: Date.now() - 1 });
+    // The pool's first wave went out; the rest waited for the next slice.
+    expect(fake.mediaRequests).toHaveLength(4);
+    expect(await prisma.watchHistory.count({ where: { mediaServerId: server.id } })).toBe(0);
+
+    await syncTracearrHistory(server.id, { passes: "backfill", deadlineMs: Date.now() - 1 });
+    expect(fake.mediaRequests).toHaveLength(6);
+    expect(new Set(fake.mediaRequests)).toEqual(new Set(ids));
+    expect(await prisma.watchHistory.count({ where: { mediaServerId: server.id } })).toBe(6);
   });
 
   it("place an episode only under a live copy of its show", async () => {

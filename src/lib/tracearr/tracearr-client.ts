@@ -265,6 +265,17 @@ export interface TracearrHistoryRecord {
 }
 
 /**
+ * `GET /media/{ref}` refused for the key itself (401/403), not for one id:
+ * every other id would get the same answer, so the caller stops asking.
+ */
+export class TracearrMediaUnavailableError extends Error {
+  constructor(readonly status: number) {
+    super(`Tracearr refused media lookups (HTTP ${status})`);
+    this.name = "TracearrMediaUnavailableError";
+  }
+}
+
+/**
  * One server's copy of a canonical media item (`MediaAvailability`). A copy the
  * server no longer holds is kept as a tombstone with `removed_at` set.
  */
@@ -586,7 +597,9 @@ export class TracearrClient {
   /**
    * The canonical media item a history record's `media_id` names, with every
    * server's copy of it (tombstones included), or null when Tracearr no longer
-   * knows the id (404).
+   * knows the id or refuses it as malformed (404 and the other permanent 4xx
+   * answers). A 401/403 throws `TracearrMediaUnavailableError`; a transient
+   * failure (network, 5xx, 429 past its retries) throws as it is.
    *
    * This is how a play recorded under a `rating_key` the server has since
    * replaced (the item was deleted and re-added, or re-matched) reaches the
@@ -642,7 +655,10 @@ export class TracearrClient {
           : isAxiosError(error)
             ? (error.response?.status ?? null)
             : null;
-      if (status === 404) return null;
+      // The key may not read media: nothing about the next id would differ.
+      if (status === 401 || status === 403) throw new TracearrMediaUnavailableError(status);
+      // A permanent answer about THIS id (unknown, malformed, gone): no media.
+      if (status !== null && status >= 400 && status < 500 && status !== 429) return null;
       throw error;
     }
   }

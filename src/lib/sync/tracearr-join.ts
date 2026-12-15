@@ -467,7 +467,10 @@ export function resolveByCanonicalMedia(
       const hit = [...hits.values()][0];
       if (record.media_type === "episode") {
         const show = options.show;
-        if (!show || show.media_type !== "show" || !hit.grandparentRatingKey) {
+        // The show is the resource named by the episode's own `show_media_id`,
+        // so its identity does not rest on `media_type` (the spec does not fix
+        // the value Tracearr uses for a show).
+        if (!show || !hit.grandparentRatingKey) {
           return { skipped: "unresolved" };
         }
         if (!liveKeysOn(show, tracearrServerId).has(hit.grandparentRatingKey)) {

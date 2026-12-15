@@ -602,11 +602,12 @@ describe("resolveByCanonicalMedia — a play recorded under a replaced rating ke
     expect(resolveByCanonicalMedia(withShow, staleEpisode, episodeResource, SERVER)).toEqual({
       skipped: "unresolved",
     });
+    // Whatever label Tracearr gives a show, its live keys are what count.
     expect(
       resolveByCanonicalMedia(withShow, staleEpisode, episodeResource, SERVER, {
-        show: resource({ id: "media-show", media_type: "movie", availability: [live("show-new")] }),
+        show: resource({ id: "media-show", media_type: "season", availability: [live("show-new")] }),
       }),
-    ).toEqual({ skipped: "unresolved" });
+    ).toEqual({ mediaItemId: "ep-new" });
     expect(
       resolveByCanonicalMedia(withShow, staleEpisode, episodeResource, SERVER, { show: show(["show-x"]) }),
     ).toEqual({ skipped: "ambiguous" });

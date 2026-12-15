@@ -88,7 +88,12 @@ vi.mock("@/lib/cache/invalidate", () => ({
 }));
 
 import { logger } from "@/lib/logger";
-import { asInt, importTracearrRecords, syncTracearrHistory } from "@/lib/sync/sync-tracearr-history";
+import {
+  asInt,
+  importTracearrRecords,
+  outOfRangeIntCount,
+  syncTracearrHistory,
+} from "@/lib/sync/sync-tracearr-history";
 import type { TracearrJoinIndex } from "@/lib/sync/tracearr-join";
 
 const TRACEARR_SERVER_ID = "11111111-2222-3333-4444-555555555555";
@@ -3624,5 +3629,18 @@ describe("asInt — the WatchHistory Int columns", () => {
     expect(asInt(undefined)).toBeNull();
     expect(asInt("")).toBeNull();
     expect(asInt("abc")).toBeNull();
+  });
+});
+
+describe("outOfRangeIntCount", () => {
+  it("counts only values asInt drops for range, not missing ones", () => {
+    const record = {
+      progress_ms: 1_000,
+      duration_ms: null,
+      total_duration_ms: 2_748_050_000,
+      segment_count: 1,
+      bitrate: "9999999999",
+    } as unknown as TracearrHistoryRecord;
+    expect(outOfRangeIntCount(record)).toBe(2);
   });
 });
