@@ -109,8 +109,7 @@ async function fixResolutionAspectRatio(userId: string): Promise<number> {
 /**
  * Restarts the Tracearr archive walk of every mapped server whose walk has
  * finished, so plays an earlier version's matching dropped (a rating key the
- * server no longer has) are read again — what migration
- * `0039_tracearr_reread_history` does once on upgrade. Stored plays are kept
+ * server no longer has) are read again. Stored plays are kept
  * (the importer's upsert is non-regressive). A server whose walk is still
  * running is left alone: that walk already reads with the current matching,
  * so a second press changes nothing until it has finished.
