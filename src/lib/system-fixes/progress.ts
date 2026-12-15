@@ -11,6 +11,11 @@ export interface TracearrWalkStatus {
   backfillComplete: boolean;
   /** 0..1 time covered, or null when the span is not measured yet. */
   backfillFraction: number | null;
+  /**
+   * False when the walk is unfinished and nothing will move it: a disabled
+   * server, no enabled Tracearr instance, or a parked backfill job.
+   */
+  walkCanProgress: boolean;
 }
 
 export interface FixBackgroundProgress {
@@ -24,17 +29,19 @@ export interface FixBackgroundProgress {
 }
 
 /**
- * The Tracearr walks' combined progress: the mean of each mapped server's
- * time-coverage fraction (a finished walk counts as 1). Not active when every
- * walk has finished or no server is mapped.
+ * The Tracearr walks' combined progress: the mean of each counted server's
+ * time-coverage fraction (a finished walk counts as 1). A walk that cannot
+ * progress is left out entirely — waiting on it would keep the caller busy
+ * for good. Not active when every walk that can move has finished.
  */
 export function tracearrWalkProgress(servers: readonly TracearrWalkStatus[]): FixBackgroundProgress {
-  const running = servers.filter((s) => !s.backfillComplete);
+  const counted = servers.filter((s) => s.backfillComplete || s.walkCanProgress);
+  const running = counted.filter((s) => !s.backfillComplete);
   if (running.length === 0) return { active: false, fraction: null };
   if (running.some((s) => s.backfillFraction === null)) return { active: true, fraction: null };
-  const sum = servers.reduce(
+  const sum = counted.reduce(
     (total, s) => total + (s.backfillComplete ? 1 : Math.min(1, Math.max(0, s.backfillFraction ?? 0))),
     0,
   );
-  return { active: true, fraction: sum / servers.length };
+  return { active: true, fraction: sum / counted.length };
 }

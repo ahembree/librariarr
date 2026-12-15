@@ -28,6 +28,7 @@ import {
   beginTracearrImport,
   endTracearrImport,
   recordTracearrImportPage,
+  restartTracearrImportReadout,
   type TracearrImportHandle,
 } from "@/lib/sync/tracearr-import-activity";
 import { TracearrMappingChangedError } from "@/lib/sync/tracearr-mapping-changed";
@@ -794,6 +795,7 @@ async function runTracearrImport(
       // walk from the newest play covers it.
       tracearrForwardResumeAt: null,
     });
+    restartTracearrImportReadout(serverId);
     cursorAtStart = null;
   }
 

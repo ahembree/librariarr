@@ -27,6 +27,7 @@ const m = vi.hoisted(() => ({
   // Whether the global backfill lock is free; the real lock is covered in client.test.ts.
   lockFree: true,
   lockNames: [] as string[],
+  lockLost: new AbortController(),
   invalidateMediaCaches: vi.fn(),
   processLifecycleRules: vi.fn().mockResolvedValue(undefined),
   executeLifecycleActions: vi.fn().mockResolvedValue(undefined),
@@ -64,9 +65,10 @@ vi.mock("@/lib/sync/sync-watch-history", () => ({ syncWatchHistory: m.syncWatchH
 vi.mock("@/lib/sync/sync-incremental", () => ({ syncMediaServerItems: m.syncMediaServerItems }));
 vi.mock("@/lib/jobs/client", () => ({
   enqueueJob: m.enqueueJob,
-  withExclusiveLock: async (name: string, fn: () => Promise<unknown>) => {
+  withExclusiveLock: async (name: string, fn: (lost: AbortSignal) => Promise<unknown>) => {
     m.lockNames.push(name);
-    return m.lockFree ? { acquired: true, value: await fn() } : { acquired: false };
+    m.lockLost = new AbortController();
+    return m.lockFree ? { acquired: true, value: await fn(m.lockLost.signal) } : { acquired: false };
   },
 }));
 vi.mock("@/lib/cache/invalidate", () => ({ invalidateMediaCaches: m.invalidateMediaCaches }));
@@ -388,6 +390,27 @@ describe("tracearr-backfill task", () => {
       expect(payload).toEqual({ serverId: SERVER_ID });
       expect(spec).toMatchObject({ jobKey: `tracearr-backfill:${SERVER_ID}`, queueName: MAIN_QUEUE });
       expect(spec.runAt.getTime()).toBeGreaterThan(before);
+    });
+
+    it("fails the job for a retry when the lock is busy and the retry cannot be queued", async () => {
+      m.lockFree = false;
+      enqueueJob.mockResolvedValueOnce(false);
+      await expect(runBackfill()).rejects.toThrow(/could not be queued/);
+      expect(syncTracearrHistory).not.toHaveBeenCalled();
+    });
+
+    it("ends the slice at its next page once the lock connection is lost", async () => {
+      let yieldBefore: boolean | undefined;
+      let yieldAfter: boolean | undefined;
+      syncTracearrHistory.mockImplementation(async (_id: string, options: { yieldTo: () => boolean }) => {
+        yieldBefore = options.yieldTo();
+        m.lockLost.abort();
+        yieldAfter = options.yieldTo();
+        return { count: 1, backfillPending: true, backfillOutcome: "stopped" };
+      });
+      await runBackfill();
+      expect(yieldBefore).toBe(false);
+      expect(yieldAfter).toBe(true);
     });
   });
 });

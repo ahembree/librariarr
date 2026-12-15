@@ -39,6 +39,12 @@ vi.mock("@/lib/media-server/factory", () => ({
 
 // Import route handlers AFTER mocks
 import { PUT } from "@/app/api/servers/[id]/route";
+import {
+  beginTracearrImport,
+  endTracearrImport,
+  getTracearrImportActivity,
+  recordTracearrImportPage,
+} from "@/lib/sync/tracearr-import-activity";
 
 const TRACEARR_SERVER_A = "3f6f0d1e-0000-4000-8000-00000000000a";
 const TRACEARR_SERVER_B = "3f6f0d1e-0000-4000-8000-00000000000b";
@@ -81,6 +87,26 @@ describe("PUT /api/servers/[id] — Tracearr mapping", () => {
       { id: serverId },
       { url: `/api/servers/${serverId}`, method: "PUT", body }
     );
+
+  it("drops the live readout's figures from the old mapping's walk", async () => {
+    const user = await createTestUser();
+    const server = await createTestServer(user.id);
+    await prisma.mediaServer.update({ where: { id: server.id }, data: { tracearrServerId: TRACEARR_SERVER_A } });
+    setMockSession({ userId: user.id, isLoggedIn: true });
+
+    const old = beginTracearrImport(server.id, user.id, { continuesBackfill: true });
+    recordTracearrImportPage(old, { pass: "backfill", pages: 40, imported: 3900, oldestReached: null });
+    endTracearrImport(old, { backfillContinues: true });
+
+    await expectJson(await putMapping(server.id, { tracearrServerId: TRACEARR_SERVER_B }), 200);
+
+    const next = beginTracearrImport(server.id, user.id, { continuesBackfill: true });
+    try {
+      expect(getTracearrImportActivity(server.id)).toMatchObject({ pages: 0, imported: 0 });
+    } finally {
+      endTracearrImport(next);
+    }
+  });
 
   it("links a previously-native server and wipes its stored watch history", async () => {
     const user = await createTestUser();

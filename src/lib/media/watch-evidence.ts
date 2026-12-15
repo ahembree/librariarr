@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { restartTracearrImportReadout } from "@/lib/sync/tracearr-import-activity";
 
 /**
  * The client a helper below writes through: the shared one, or a transaction's
@@ -112,6 +113,8 @@ export async function restartTracearrBackfill(
       tracearrForwardResumeAt: null,
     },
   });
+  // The live readout must not count the old walk's slices toward the new one.
+  for (const id of serverIds) restartTracearrImportReadout(id);
   return count;
 }
 

@@ -1,65 +1,27 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Play, Wrench } from "lucide-react";
 import { LoadingButton } from "@/components/loading-button";
 import { Separator } from "@/components/ui/separator";
-import { useRealtime } from "@/hooks/use-realtime";
-import { useFallbackPoll } from "@/hooks/use-fallback-poll";
 import { SYSTEM_FIXES, type SystemFixDefinition, type SystemFixId } from "@/lib/system-fixes/catalog";
-import {
-  tracearrWalkProgress,
-  type FixBackgroundProgress,
-  type TracearrWalkStatus,
-} from "@/lib/system-fixes/progress";
+import { tracearrWalkProgress, type FixBackgroundProgress, type TracearrWalkStatus } from "@/lib/system-fixes/progress";
 import { SettingsSection } from "../components";
-
-/** Fallback poll of the Tracearr walk while one runs and the stream is down. */
-const WALK_POLL_MS = 30_000;
 
 const IDLE: FixBackgroundProgress = { active: false, fraction: null };
 
 /**
- * The Tracearr archive walks' combined progress, refetched on every pushed
- * `tracearr:import-progress` (and by a slow poll while one runs, in case the
- * stream drops).
+ * What a fix's background work is, named for what it is rather than for the
+ * fix: the Tracearr walk also runs for a server's first import and for any
+ * other restart, which nobody ran this fix for.
  */
-function useTracearrWalkProgress(): FixBackgroundProgress & { refresh: () => Promise<void> } {
-  const [progress, setProgress] = useState<FixBackgroundProgress>(IDLE);
+const BACKGROUND_LABELS: Record<NonNullable<SystemFixDefinition["background"]>, string> = {
+  "tracearr-walk": "Tracearr history import in progress",
+};
 
-  const refresh = useCallback(async () => {
-    const next = await readTracearrWalk();
-    if (next) setProgress(next);
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    void readTracearrWalk().then((next) => {
-      if (next && !cancelled) setProgress(next);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  useRealtime("tracearr:import-progress", () => {
-    void refresh();
-  });
-  useFallbackPoll(() => void refresh(), WALK_POLL_MS, progress.active);
-
-  return { ...progress, refresh };
-}
-
-/** The walks' progress, or null when the status could not be read (keep the last reading). */
-async function readTracearrWalk(): Promise<FixBackgroundProgress | null> {
-  try {
-    const res = await fetch("/api/integrations/tracearr/status");
-    if (!res.ok) return null;
-    const data = (await res.json()) as { servers?: TracearrWalkStatus[] };
-    return tracearrWalkProgress(data.servers ?? []);
-  } catch {
-    return null;
-  }
+function backgroundLabelOf(fix: SystemFixDefinition): string {
+  return fix.background ? BACKGROUND_LABELS[fix.background] : "Running…";
 }
 
 /**
@@ -102,10 +64,20 @@ function FixProgressBar({ title, fraction, label }: { title: string; fraction: n
  * While a fix runs its button spins, cannot be pressed, and a bar shows its
  * progress. A fix with background work (`background`) stays running until
  * that work finishes, not only for its request.
+ *
+ * The Tracearr walks' state is the Settings page's own import status — read
+ * once there, refetched on every pushed `tracearr:import-progress` and by its
+ * fallback poll — never a second fetch of the same aggregate from here.
  */
-export function SystemFixesSection() {
+export function SystemFixesSection({
+  tracearrImportStatus,
+  onRefreshTracearrImportStatus,
+}: {
+  tracearrImportStatus: readonly TracearrWalkStatus[];
+  onRefreshTracearrImportStatus: () => Promise<void>;
+}) {
   const [running, setRunning] = useState<SystemFixId | null>(null);
-  const walk = useTracearrWalkProgress();
+  const walk = useMemo(() => tracearrWalkProgress(tracearrImportStatus), [tracearrImportStatus]);
 
   const backgroundOf = (fix: SystemFixDefinition): FixBackgroundProgress =>
     fix.background === "tracearr-walk" ? walk : IDLE;
@@ -127,7 +99,7 @@ export function SystemFixesSection() {
       );
       // Read the walk's state now rather than waiting for its first push, so
       // the button stays busy from the request straight into the walk.
-      if (fix.background === "tracearr-walk") await walk.refresh();
+      if (fix.background === "tracearr-walk") await onRefreshTracearrImportStatus();
     } catch {
       toast.error(`Couldn't run "${title}"`);
     } finally {
@@ -170,7 +142,7 @@ export function SystemFixesSection() {
                 <FixProgressBar
                   title={fix.title}
                   fraction={requesting ? null : background.fraction}
-                  label={requesting ? "Running…" : "Running in the background"}
+                  label={requesting ? "Running…" : backgroundLabelOf(fix)}
                 />
               )}
             </div>

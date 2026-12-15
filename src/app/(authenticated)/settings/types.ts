@@ -147,6 +147,12 @@ export interface TracearrImportStatus {
    */
   backfillFraction: number | null;
   /**
+   * False when the walk is unfinished and nothing will move it: a disabled
+   * server, no enabled Tracearr instance, or a backfill job that failed every
+   * attempt.
+   */
+  walkCanProgress: boolean;
+  /**
    * The import running for this server right now, or null. Live this-run
    * figures the stored rows cannot express — the stored counts above say how
    * much history is here, this says that a job is importing more at this

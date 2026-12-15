@@ -37,6 +37,8 @@ interface Entry extends TracearrImportActivity {
   continuesBackfill: boolean;
   /** Figures carried over from the walk's earlier slices, added to this run's. */
   base: { pages: number; imported: number; oldestReached: string | null };
+  /** The server's walk generation when this run began (see `restartTracearrImportReadout`). */
+  generation: number;
 }
 
 /**
@@ -95,6 +97,41 @@ const carries: Map<string, BackfillCarry> =
   globalForCarry.tracearrBackfillCarries ?? new Map<string, BackfillCarry>();
 globalForCarry.tracearrBackfillCarries = carries;
 
+const globalForGeneration = globalThis as unknown as {
+  tracearrWalkGenerations: Map<string, number> | undefined;
+};
+/**
+ * Per server, how many times its walk has been restarted. A slice that began
+ * under an earlier generation belongs to the walk that was replaced, so its
+ * figures are never carried into the new one.
+ */
+const generations: Map<string, number> =
+  globalForGeneration.tracearrWalkGenerations ?? new Map<string, number>();
+globalForGeneration.tracearrWalkGenerations = generations;
+
+const ZERO_BASE = { pages: 0, imported: 0, oldestReached: null } as const;
+
+/**
+ * The server's archive walk was restarted (purge, disable with delete, the
+ * Data Fix re-read, a restore, a Tracearr mapping change, the importer's
+ * stale-state reset): forget the figures the old walk's slices carried.
+ *
+ * Drops the carry, and takes the carried part off any backfill run of the
+ * server that is live now, whose own pages already count toward the old walk
+ * only. Bumps the generation so such a run, ending later, carries nothing.
+ */
+export function restartTracearrImportReadout(serverId: string): void {
+  carries.delete(serverId);
+  generations.set(serverId, (generations.get(serverId) ?? 0) + 1);
+  for (const entry of registry.get(serverId) ?? []) {
+    if (!entry.continuesBackfill) continue;
+    entry.pages -= entry.base.pages;
+    entry.imported -= entry.base.imported;
+    if (entry.oldestReached === entry.base.oldestReached) entry.oldestReached = null;
+    entry.base = { ...ZERO_BASE };
+  }
+}
+
 export function beginTracearrImport(
   serverId: string,
   userId: string,
@@ -106,11 +143,12 @@ export function beginTracearrImport(
   if (carry) carries.delete(serverId);
   const base = live
     ? { pages: carry.pages, imported: carry.imported, oldestReached: carry.oldestReached }
-    : { pages: 0, imported: 0, oldestReached: null };
+    : { ...ZERO_BASE };
   const entry: Entry = {
     userId,
     continuesBackfill,
     base,
+    generation: generations.get(serverId) ?? 0,
     // A continuing walk is already known to be the backfill pass, so its
     // readout keeps its label and figures instead of going back to "Preparing…".
     pass: live ? "backfill" : null,
@@ -151,7 +189,8 @@ export function endTracearrImport(
   const runs = registry.get(handle.serverId);
   if (!runs?.includes(handle.entry)) return undefined;
   if (handle.entry.continuesBackfill) {
-    if (options.backfillContinues) {
+    const sameWalk = handle.entry.generation === (generations.get(handle.serverId) ?? 0);
+    if (options.backfillContinues && sameWalk) {
       const { startedAt, pages, imported, oldestReached } = handle.entry;
       carries.set(handle.serverId, { startedAt, pages, imported, oldestReached, endedAt: Date.now() });
     } else {
@@ -166,7 +205,8 @@ export function endTracearrImport(
 
 /**
  * The live run to show for the server, or null when none is running: the
- * backfill walk when one is running, else the newest run.
+ * backfill walk when one is running and has figures to show, else the newest
+ * run.
  *
  * A Refresh's forward pass can overlap a backfill slice (it runs in a request,
  * outside MAIN_QUEUE). Shown instead, its few plays replaced the walk's
@@ -175,8 +215,13 @@ export function endTracearrImport(
  */
 export function getTracearrImportActivity(serverId: string): TracearrImportActivity | null {
   const runs = registry.get(serverId);
+  // A backfill-only run with no pass yet has shown nothing: once the walk is
+  // complete the backfill task still runs one (for the re-added-item
+  // recovery), which never walks a page, and it must not hide a Refresh.
   const entry =
-    runs?.findLast((run) => run.continuesBackfill) ?? runs?.[runs.length - 1];
+    runs?.findLast((run) => run.continuesBackfill && run.pass !== null) ??
+    runs?.findLast((run) => !run.continuesBackfill) ??
+    runs?.[runs.length - 1];
   if (!entry) return null;
   const { pass, startedAt, pages, imported, oldestReached } = entry;
   return { pass, startedAt, pages, imported, oldestReached };
