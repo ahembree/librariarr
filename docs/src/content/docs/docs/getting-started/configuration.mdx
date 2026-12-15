@@ -333,6 +333,15 @@ changed.
   4K criterion and 4K lifecycle rules then missed. The fix re-reads the stored
   dimensions of those items and corrects their resolution. A full sync also
   corrects an item once the media server reports it changed.
+- **Re-read Tracearr History**: earlier versions dropped Tracearr plays of media
+  that was deleted and added back (or re-matched) under a new rating key, so those
+  items showed no watch history. The fix restarts the history import of every
+  server mapped to Tracearr whose import has finished, reading the whole archive
+  again with the current matching; plays already stored are kept. Upgrading runs
+  it once on its own. Play-activity lifecycle rules on a server wait until its
+  re-read finishes. A server whose import is still running is left alone, so
+  pressing it again during a re-read changes nothing. See
+  [Tracearr → How plays are matched](/docs/integrations/tracearr/#how-plays-are-matched-to-your-library).
 
 ## Environment Variables
 

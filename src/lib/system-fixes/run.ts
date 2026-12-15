@@ -2,6 +2,10 @@ import { prisma } from "@/lib/db";
 import { invalidateMediaCaches } from "@/lib/cache/invalidate";
 import { eventBus } from "@/lib/events/event-bus";
 import { DIMENSION_TIERS, type DimensionTier } from "@/lib/resolution";
+import { restartTracearrBackfill } from "@/lib/media/watch-evidence";
+import { enqueueJob, isJobRetrying } from "@/lib/jobs/client";
+import { TASK_TRACEARR_BACKFILL, MAIN_QUEUE } from "@/lib/jobs/constants";
+import { logger } from "@/lib/logger";
 import type { SystemFixId } from "./catalog";
 
 export interface SystemFixResult {
@@ -102,18 +106,59 @@ async function fixResolutionAspectRatio(userId: string): Promise<number> {
   );
 }
 
+/**
+ * Restarts the Tracearr archive walk of every mapped server whose walk has
+ * finished, so plays an earlier version's matching dropped (a rating key the
+ * server no longer has) are read again — what migration
+ * `0039_tracearr_reread_history` does once on upgrade. Stored plays are kept
+ * (the importer's upsert is non-regressive). A server whose walk is still
+ * running is left alone: that walk already reads with the current matching,
+ * so a second press changes nothing until it has finished.
+ *
+ * Starts the first slice at once rather than waiting for the next
+ * watch-history sync (which would enqueue it too), and tells Settings the
+ * import state moved.
+ */
+async function rereadTracearrHistory(userId: string): Promise<number> {
+  const servers = await prisma.mediaServer.findMany({
+    where: { userId, tracearrServerId: { not: null }, tracearrBackfillComplete: true },
+    select: { id: true },
+  });
+  const ids = servers.map((s) => s.id);
+  const changed = await restartTracearrBackfill(ids);
+  for (const serverId of ids) {
+    const jobKey = `tracearr-backfill:${serverId}`;
+    if (!(await isJobRetrying(jobKey))) {
+      const queued = await enqueueJob(
+        TASK_TRACEARR_BACKFILL,
+        { serverId },
+        { jobKey, queueName: MAIN_QUEUE, maxAttempts: 3 },
+      );
+      if (!queued) {
+        logger.warn("System", `Tracearr re-read for server ${serverId} will start with its next watch-history sync`);
+      }
+    }
+    eventBus.emit({ type: "tracearr:import-progress", userId, meta: { serverId } });
+  }
+  return changed;
+}
+
 interface SystemFixRunner {
   run: (userId: string) => Promise<number>;
-  /** The library types whose listings the fix can change (the `sync:completed` scope). */
+  /**
+   * The library types whose listings the fix can change (the `sync:completed`
+   * scope). Empty for a fix that changes no listing: no cache drop, no event.
+   */
   libraryTypes: ReadonlyArray<"MOVIE" | "SERIES" | "MUSIC">;
 }
 
 const RUNNERS: Record<SystemFixId, SystemFixRunner> = {
   "resolution-aspect-ratio": { run: fixResolutionAspectRatio, libraryTypes: ["MOVIE", "SERIES"] },
+  "tracearr-reread-history": { run: rereadTracearrHistory, libraryTypes: [] },
 };
 
 /**
- * Runs one fix. When it changed anything, drops the media-derived caches and
+ * Runs one fix. When it changed anything a listing shows, drops the media-derived caches and
  * emits `sync:completed` for the library types it touched, so open pages and
  * every tab's list cache read the corrected rows instead of the ones they hold
  * (as the dedup toggle does).
@@ -121,7 +166,7 @@ const RUNNERS: Record<SystemFixId, SystemFixRunner> = {
 export async function runSystemFix(id: SystemFixId, userId: string): Promise<SystemFixResult> {
   const runner = RUNNERS[id];
   const changed = await runner.run(userId);
-  if (changed > 0) {
+  if (changed > 0 && runner.libraryTypes.length > 0) {
     invalidateMediaCaches();
     eventBus.emit({
       type: "sync:completed",

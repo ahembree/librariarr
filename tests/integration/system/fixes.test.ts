@@ -25,6 +25,12 @@ const { mockInvalidate, mockEmit } = vi.hoisted(() => ({ mockInvalidate: vi.fn()
 vi.mock("@/lib/cache/invalidate", () => ({ invalidateMediaCaches: mockInvalidate }));
 vi.mock("@/lib/events/event-bus", () => ({ eventBus: { emit: mockEmit } }));
 
+const { mockEnqueue, mockIsRetrying } = vi.hoisted(() => ({
+  mockEnqueue: vi.fn(async () => true),
+  mockIsRetrying: vi.fn(async () => false),
+}));
+vi.mock("@/lib/jobs/client", () => ({ enqueueJob: mockEnqueue, isJobRetrying: mockIsRetrying }));
+
 import { POST } from "@/app/api/system/fixes/[id]/route";
 import { resolveMediaResolution } from "@/lib/resolution";
 
@@ -208,5 +214,112 @@ describe("POST /api/system/fixes/[id]", () => {
     );
     expect(body).toEqual({ changed: 0 });
     expect(await resolutionOf(row.id)).toBe("1080");
+  });
+
+  describe("tracearr-reread-history", () => {
+    const REREAD = "tracearr-reread-history";
+
+    async function walkState(id: string) {
+      return getTestPrisma().mediaServer.findUniqueOrThrow({
+        where: { id },
+        select: {
+          tracearrBackfillComplete: true,
+          tracearrBackfillCursorAt: true,
+          tracearrForwardResumeAt: true,
+        },
+      });
+    }
+
+    it("restarts every finished walk once, keeps the plays, and starts the first slice", async () => {
+      const user = await createTestUser();
+      setMockSession({ isLoggedIn: true, userId: user.id });
+      const prisma = getTestPrisma();
+      const finished = await createTestServer(user.id, { name: "Server A" });
+      const walking = await createTestServer(user.id, { name: "Server B" });
+      const native = await createTestServer(user.id, { name: "Server C" });
+      const old = new Date("2024-01-01T00:00:00Z");
+      await prisma.mediaServer.update({
+        where: { id: finished.id },
+        data: {
+          tracearrServerId: "trr-1",
+          tracearrBackfillComplete: true,
+          tracearrBackfillCursorAt: old,
+          tracearrForwardResumeAt: old,
+        },
+      });
+      await prisma.mediaServer.update({
+        where: { id: walking.id },
+        data: { tracearrServerId: "trr-2", tracearrBackfillComplete: false, tracearrBackfillCursorAt: old },
+      });
+      await prisma.mediaServer.update({ where: { id: native.id }, data: { tracearrBackfillComplete: true } });
+      const lib = await createTestLibrary(finished.id);
+      const movie = await createTestMediaItem(lib.id);
+      await prisma.watchHistory.create({
+        data: {
+          mediaItemId: movie.id,
+          mediaServerId: finished.id,
+          serverUsername: "alice",
+          watchedAt: old,
+          source: "TRACEARR",
+          sourceEventId: "chain-1",
+        },
+      });
+
+      const before = Date.now();
+      const first = await expectJson<{ changed: number }>(
+        await callRouteWithParams(POST, { id: REREAD }, { method: "POST" }),
+      );
+      expect(first).toEqual({ changed: 1 });
+
+      const restarted = await walkState(finished.id);
+      expect(restarted.tracearrBackfillComplete).toBe(false);
+      expect(restarted.tracearrBackfillCursorAt!.getTime()).toBeGreaterThanOrEqual(before - 1000);
+      expect(restarted.tracearrForwardResumeAt).toBeNull();
+      // A walk still running reads with the current matching already.
+      expect((await walkState(walking.id)).tracearrBackfillCursorAt).toEqual(old);
+      expect((await walkState(native.id)).tracearrBackfillComplete).toBe(true);
+      expect(await prisma.watchHistory.count({ where: { mediaServerId: finished.id } })).toBe(1);
+
+      expect(mockEnqueue).toHaveBeenCalledOnce();
+      expect(mockEnqueue).toHaveBeenCalledWith(
+        "tracearr-backfill",
+        { serverId: finished.id },
+        expect.objectContaining({ jobKey: `tracearr-backfill:${finished.id}` }),
+      );
+      expect(mockEmit).toHaveBeenCalledWith({
+        type: "tracearr:import-progress",
+        userId: user.id,
+        meta: { serverId: finished.id },
+      });
+      // No listing changed.
+      expect(mockInvalidate).not.toHaveBeenCalled();
+
+      mockEnqueue.mockClear();
+      mockEmit.mockClear();
+      const second = await expectJson<{ changed: number }>(
+        await callRouteWithParams(POST, { id: REREAD }, { method: "POST" }),
+      );
+      expect(second).toEqual({ changed: 0 });
+      expect(mockEnqueue).not.toHaveBeenCalled();
+      expect(mockEmit).not.toHaveBeenCalled();
+    });
+
+    it("does not enqueue over a slice that is backing off", async () => {
+      const user = await createTestUser();
+      setMockSession({ isLoggedIn: true, userId: user.id });
+      const server = await createTestServer(user.id);
+      await getTestPrisma().mediaServer.update({
+        where: { id: server.id },
+        data: { tracearrServerId: "trr-1", tracearrBackfillComplete: true },
+      });
+      mockIsRetrying.mockResolvedValueOnce(true);
+
+      const body = await expectJson<{ changed: number }>(
+        await callRouteWithParams(POST, { id: REREAD }, { method: "POST" }),
+      );
+      expect(body).toEqual({ changed: 1 });
+      expect(mockEnqueue).not.toHaveBeenCalled();
+      expect((await walkState(server.id)).tracearrBackfillComplete).toBe(false);
+    });
   });
 });
