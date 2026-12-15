@@ -67,6 +67,7 @@ import { useSetState } from "@/hooks/use-set-state";
 import { useGroupSearch } from "@/hooks/use-group-search";
 import { ListSearchInput } from "@/components/list-search-input";
 import { searchGroups, type SearchField } from "@/lib/lifecycle/item-search";
+import { MatchMembersList, matchMemberIds } from "@/components/match-members-list";
 
 interface MatchedCriterion {
   ruleId: string;
@@ -83,6 +84,8 @@ interface MatchedMediaItem extends MediaItemWithRelations {
   actualValues?: Record<string, string>;
   arrId?: number | null;
   detectedAt?: string;
+  /** The episodes/tracks a show or artist match was selected through. */
+  memberIds?: string[];
 }
 
 interface RuleSetMatch {
@@ -261,6 +264,9 @@ function MatchItemsTableView({
   positionMemory,
 }: MatchItemsViewProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  // Which rows' matched episodes are open, kept here: the virtualizer unmounts
+  // a row scrolled out of range.
+  const [openMembers, { toggle: toggleMembers }] = useSetState<string>();
 
   const visibleColumns = useMemo(
     () => ALL_MATCH_COLUMNS.filter((col) => columnVisibility[col.id]),
@@ -377,6 +383,17 @@ function MatchItemsTableView({
                         <span>{item.title}</span>
                       )}
                     </span>
+                    {ruleSet.type !== "MOVIE" && matchMemberIds(item).length > 0 && (
+                      <MatchMembersList
+                        ruleSetId={ruleSet.id}
+                        mediaItemId={item.id}
+                        count={matchMemberIds(item).length}
+                        type={ruleSet.type}
+                        expanded={openMembers.has(item.id)}
+                        onExpandedChange={() => toggleMembers(item.id)}
+                        className="mt-0.5"
+                      />
+                    )}
                   </td>
                 )}
                 {columnVisibility.matchDate && (
@@ -694,7 +711,11 @@ export default function RuleMatchesPage() {
   }, [exclude]);
 
   const { open: openPanel } = detailPanel;
+  // The match the panel was opened for, so it can list the episodes/tracks a
+  // show or artist matched through.
+  const [panelMatch, setPanelMatch] = useState<{ ruleSetId: string; type: string; item: MatchedMediaItem } | null>(null);
   const openDetailPanel = useCallback((item: MatchedMediaItem, ruleSet: MatchRuleSet) => {
+    setPanelMatch({ ruleSetId: ruleSet.id, type: ruleSet.type, item });
     // The Logic Preview reads grouped rules; a rule set still stored in the
     // flat legacy shape shows its matched criteria alone.
     const rules = (Array.isArray(ruleSet.rules) ? ruleSet.rules : []) as LifecycleRuleGroup[];
@@ -1001,7 +1022,27 @@ export default function RuleMatchesPage() {
       </div>
 
 
-      {detailPanel.panelProps && <MediaDetailSidePanel {...detailPanel.panelProps} />}
+      {detailPanel.panelProps && (
+        <MediaDetailSidePanel
+          {...detailPanel.panelProps}
+          contextSection={
+            panelMatch &&
+            panelMatch.item.id === detailPanel.selectedId &&
+            panelMatch.type !== "MOVIE" &&
+            matchMemberIds(panelMatch.item).length > 0 && (
+              <MatchMembersList
+                key={`${panelMatch.ruleSetId}:${panelMatch.item.id}`}
+                ruleSetId={panelMatch.ruleSetId}
+                mediaItemId={panelMatch.item.id}
+                count={matchMemberIds(panelMatch.item).length}
+                type={panelMatch.type}
+                defaultExpanded
+                className="mb-4 rounded-lg border p-3"
+              />
+            )
+          }
+        />
+      )}
 
       <ExcludeReasonDialog
         itemLabel={excludePromptItem ? matchTitle(excludePromptItem, "—") : null}
