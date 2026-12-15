@@ -3009,6 +3009,47 @@ describe("syncTracearrHistory", () => {
       expect(getTracearrImportActivity("server-1")).toBeNull();
     });
 
+    it("continues the readout across backfill slices instead of restarting it", async () => {
+      // A large archive is walked in five-minute slices, each its own run.
+      // Counted per run, the readout fell back to "Preparing…" and zero at
+      // every slice boundary.
+      storedRows({
+        min: new Date("2021-01-01T00:00:00.000Z"),
+        max: new Date("2025-07-10T12:00:00.000Z"),
+        backfillComplete: false,
+      });
+      const controller = new AbortController();
+      mockGetHistoryPage
+        .mockResolvedValueOnce({ records: [historyRecord({ id: "chain-1" })], nextCursor: "cursor-2" })
+        .mockImplementationOnce(async () => {
+          controller.abort();
+          return { records: [historyRecord({ id: "chain-2" })], nextCursor: "cursor-3" };
+        });
+
+      await expect(
+        syncTracearrHistory("server-1", { passes: "backfill", signal: controller.signal }),
+      ).resolves.toMatchObject({ backfillPending: true });
+      const afterFirst = { pages: 1, imported: 1 };
+
+      let seenDuring: ReturnType<typeof getTracearrImportActivity> = null;
+      // Page 3 is requested while page 2 is written, by when page 1 has committed.
+      mockGetHistoryPage
+        .mockResolvedValueOnce({ records: [historyRecord({ id: "chain-3" })], nextCursor: "cursor-4" })
+        .mockResolvedValueOnce({ records: [historyRecord({ id: "chain-4" })], nextCursor: "cursor-5" })
+        .mockImplementationOnce(async () => {
+          seenDuring = getTracearrImportActivity("server-1");
+          return { records: [], nextCursor: null };
+        });
+      await syncTracearrHistory("server-1", { passes: "backfill" });
+
+      expect(seenDuring).toMatchObject({
+        pass: "backfill",
+        pages: afterFirst.pages + 1,
+        imported: afterFirst.imported + 1,
+      });
+      expect(getTracearrImportActivity("server-1")).toBeNull();
+    });
+
     it("leaves a concurrent run of the same server registered when it finishes", async () => {
       // A History-page Refresh can overlap a backfill slice. Keyed by server
       // alone, whichever finished first removed the other's live readout.

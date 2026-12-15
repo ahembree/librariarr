@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
+  BACKFILL_CARRY_TTL_MS,
   beginTracearrImport,
   endTracearrImport,
   getTracearrImportActivity,
@@ -108,6 +109,102 @@ describe("tracearr import activity", () => {
       recordTracearrImportPage(refresh, { pass: "forward", pages: 1, imported: 12, oldestReached: null });
       expect(endTracearrImport(backfill)).toEqual({ userId: "user-1" });
       expect(getTracearrImportActivity("srv-1")).toMatchObject({ pass: "forward", pages: 1, imported: 12 });
+    });
+  });
+
+  describe("a backfill walk across slices", () => {
+    const slice = (serverId: string) => {
+      const handle = beginTracearrImport(serverId, "user-1", { continuesBackfill: true });
+      live.push(handle);
+      return handle;
+    };
+
+    afterEach(() => {
+      vi.useRealTimers();
+      // Drop any carry a test left behind.
+      endTracearrImport(slice("srv-1"));
+      endTracearrImport(slice("srv-2"));
+    });
+
+    it("continues the previous slice's figures instead of starting from zero", () => {
+      const first = slice("srv-1");
+      const startedAt = getTracearrImportActivity("srv-1")!.startedAt;
+      recordTracearrImportPage(first, {
+        pass: "backfill",
+        pages: 40,
+        imported: 3900,
+        oldestReached: new Date("2022-01-01T00:00:00.000Z"),
+      });
+      endTracearrImport(first, { backfillContinues: true });
+
+      const second = slice("srv-1");
+      // Before its first page: still the walk's figures, not "Preparing…".
+      expect(getTracearrImportActivity("srv-1")).toEqual({
+        pass: "backfill",
+        startedAt,
+        pages: 40,
+        imported: 3900,
+        oldestReached: "2022-01-01T00:00:00.000Z",
+      });
+
+      recordTracearrImportPage(second, {
+        pass: "backfill",
+        pages: 2,
+        imported: 150,
+        oldestReached: new Date("2021-06-01T00:00:00.000Z"),
+      });
+      expect(getTracearrImportActivity("srv-1")).toMatchObject({
+        pages: 42,
+        imported: 4050,
+        oldestReached: "2021-06-01T00:00:00.000Z",
+      });
+    });
+
+    it("starts from zero once the walk finished", () => {
+      const first = slice("srv-1");
+      recordTracearrImportPage(first, { pass: "backfill", pages: 40, imported: 3900, oldestReached: null });
+      endTracearrImport(first, { backfillContinues: false });
+      slice("srv-1");
+      expect(getTracearrImportActivity("srv-1")).toMatchObject({ pass: null, pages: 0, imported: 0 });
+    });
+
+    it("starts from zero after a slice that ended without saying the walk continues (a throw)", () => {
+      const first = slice("srv-1");
+      recordTracearrImportPage(first, { pass: "backfill", pages: 40, imported: 3900, oldestReached: null });
+      endTracearrImport(first);
+      slice("srv-1");
+      expect(getTracearrImportActivity("srv-1")).toMatchObject({ pages: 0, imported: 0 });
+    });
+
+    it("starts from zero when the next slice comes too late", () => {
+      vi.useFakeTimers();
+      const first = slice("srv-1");
+      recordTracearrImportPage(first, { pass: "backfill", pages: 40, imported: 3900, oldestReached: null });
+      endTracearrImport(first, { backfillContinues: true });
+      vi.advanceTimersByTime(BACKFILL_CARRY_TTL_MS + 1);
+      slice("srv-1");
+      expect(getTracearrImportActivity("srv-1")).toMatchObject({ pass: null, pages: 0, imported: 0 });
+    });
+
+    it("does not hand the walk's figures to a forward run, nor lose them to one", () => {
+      const first = slice("srv-1");
+      recordTracearrImportPage(first, { pass: "backfill", pages: 40, imported: 3900, oldestReached: null });
+      endTracearrImport(first, { backfillContinues: true });
+
+      const forward = begin("srv-1");
+      expect(getTracearrImportActivity("srv-1")).toMatchObject({ pass: null, pages: 0, imported: 0 });
+      endTracearrImport(forward, { backfillContinues: false });
+
+      slice("srv-1");
+      expect(getTracearrImportActivity("srv-1")).toMatchObject({ pages: 40, imported: 3900 });
+    });
+
+    it("keeps servers' walks apart", () => {
+      const first = slice("srv-1");
+      recordTracearrImportPage(first, { pass: "backfill", pages: 40, imported: 3900, oldestReached: null });
+      endTracearrImport(first, { backfillContinues: true });
+      slice("srv-2");
+      expect(getTracearrImportActivity("srv-2")).toMatchObject({ pages: 0, imported: 0 });
     });
   });
 });

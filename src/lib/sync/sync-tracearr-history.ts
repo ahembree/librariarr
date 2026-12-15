@@ -750,7 +750,11 @@ async function runTracearrImport(
   const ownerUserId = server.userId;
   // From here the run is a real import, so Settings shows it as running. Forced
   // so the card appears now, not a page and a throttle window later.
-  const importRun = beginTracearrImport(serverId, ownerUserId);
+  // A backfill-only run is one slice of a walk; it continues the readout of the
+  // slices before it rather than counting from zero.
+  const importRun = beginTracearrImport(serverId, ownerUserId, {
+    continuesBackfill: passes === "backfill",
+  });
   activity.handle = importRun;
   emitImportProgress(ownerUserId, serverId, true);
   // Bound once so the paging closure keeps the narrowed, non-null value.
@@ -1692,7 +1696,7 @@ async function runTracearrImport(
   // whether the backfill just finished. Throttled, the readout could stay one
   // page short of done. The activity entry is cleared first, so the refetch
   // this triggers no longer reports the run as live.
-  endTracearrImport(importRun);
+  endTracearrImport(importRun, { backfillContinues: !backfillComplete });
   emitImportProgress(ownerUserId, serverId, true);
 
   logger.info(
