@@ -430,7 +430,11 @@ export function clearCanonicalMediaCache(): void {
  *   the caller commits nothing. Answers already fetched stay cached, so the
  *   next slice starts further on.
  */
-function createCanonicalMediaLookup(client: TracearrClient, instanceId: string, serverName: string) {
+export function createCanonicalMediaLookup(
+  client: TracearrClient,
+  instanceId: string,
+  serverName: string,
+) {
   let unavailable = false;
   return {
     async lookup(
@@ -1195,23 +1199,12 @@ async function runTracearrImport(
         // Second chance for plays recorded under a rating key the server has
         // since replaced: ask Tracearr where the canonical item lives now.
         if (deferred.length > 0) {
-          const lookupOptions = { signal, deadlineMs };
-          const first = await canonicalMedia.lookup(
-            deferred.map(({ record }) => record.media_id!.trim()),
-            lookupOptions,
+          const second = await resolveDeferredByCanonicalMedia(
+            deferred,
+            canonicalMedia,
+            index!,
+            { signal, deadlineMs },
           );
-          const resources = first.found;
-          // An episode is corroborated on its show's current key, so its show
-          // is looked up too.
-          const showIds = deferred.flatMap(({ record }) => {
-            if (record.media_type !== "episode") return [];
-            const show = (resources.get(record.media_id!.trim())?.show_media_id ?? record.show_media_id)?.trim();
-            return show ? [show] : [];
-          });
-          const second = first.complete && showIds.length > 0
-            ? await canonicalMedia.lookup(showIds, lookupOptions)
-            : { found: new Map<string, TracearrMediaResource | null>(), complete: first.complete };
-          const shows = second.found;
           // Cancelled, or out of slice time, mid-lookup: commit nothing, so
           // these plays are walked again (the answers fetched stay cached).
           if (!second.complete) {
@@ -1223,16 +1216,10 @@ async function runTracearrImport(
             );
             return "stopped";
           }
-          for (const { record, watchedAt } of deferred) {
-            const resource = resources.get(record.media_id!.trim());
-            const showId = (resource?.show_media_id ?? record.show_media_id)?.trim();
-            const resolved = resource
-              ? resolveByCanonicalMedia(index!, record, resource, record.server_id, {
-                  show: showId ? (shows.get(showId) ?? null) : null,
-                })
-              : ({ skipped: "unresolved" } as const);
-            if ("skipped" in resolved) {
-              counters.skipped[resolved.skipped]++;
+          for (const outcome of second.outcomes) {
+            const { record, watchedAt } = outcome;
+            if ("skipped" in outcome) {
+              counters.skipped[outcome.skipped]++;
               continue;
             }
             if (seenEventIds.has(record.id)) {
@@ -1242,7 +1229,7 @@ async function runTracearrImport(
             seenEventIds.add(record.id);
             counters.viaCanonicalMedia++;
             counters.droppedOutOfRange += outOfRangeIntCount(record);
-            rows.push(buildRow(record, resolved.mediaItemId, serverId, watchedAt, now, accountNames));
+            rows.push(buildRow(record, outcome.mediaItemId, serverId, watchedAt, now, accountNames));
           }
         }
 
@@ -2239,9 +2226,24 @@ export async function importTracearrRecords(
    * media server is still mapped to it — see `writeBatch`.
    */
   tracearrServerId: string,
-): Promise<{ inserted: number; updated: number; skipped: number; mediaItemIds: string[] }> {
+  /**
+   * The canonical-media fallback, as the walk uses it: records left
+   * unresolved that carry a `media_id` are resolved through their canonical
+   * item. Throws if the lookups are cancelled, so nothing half-resolved is
+   * written.
+   */
+  canonical?: { lookup: CanonicalMediaLookup; signal?: AbortSignal },
+): Promise<{
+  inserted: number;
+  updated: number;
+  skipped: number;
+  mediaItemIds: string[];
+  viaCanonicalMedia: number;
+}> {
   const now = new Date();
   const rows: PendingRow[] = [];
+  const deferred: DeferredRecord[] = [];
+  let viaCanonicalMedia = 0;
   // Statement scope, exactly as in the walk: one INSERT may not touch the same
   // conflicting row twice ("ON CONFLICT DO UPDATE command cannot affect row a
   // second time" aborts the whole statement).
@@ -2259,7 +2261,11 @@ export async function importTracearrRecords(
 
     const resolved = resolveMediaItemId(joinIndex, record);
     if ("skipped" in resolved) {
-      skipped++;
+      if (canonical && resolved.skipped === "unresolved" && canResolveByCanonicalMedia(record)) {
+        deferred.push({ record, watchedAt });
+      } else {
+        skipped++;
+      }
       continue;
     }
 
@@ -2267,6 +2273,24 @@ export async function importTracearrRecords(
     rows.push(
       buildRow(record, resolved.mediaItemId, serverId, watchedAt, now, accountNames),
     );
+  }
+
+  if (canonical && deferred.length > 0) {
+    const second = await resolveDeferredByCanonicalMedia(deferred, canonical.lookup, joinIndex, {
+      signal: canonical.signal,
+    });
+    if (!second.complete) throw new Error("Tracearr media lookups were cancelled");
+    for (const outcome of second.outcomes) {
+      if ("skipped" in outcome || seenEventIds.has(outcome.record.id)) {
+        skipped++;
+        continue;
+      }
+      seenEventIds.add(outcome.record.id);
+      viaCanonicalMedia++;
+      rows.push(
+        buildRow(outcome.record, outcome.mediaItemId, serverId, outcome.watchedAt, now, accountNames),
+      );
+    }
   }
 
   // Before the first write, never after it: see `holdForwardWatermark`.
@@ -2286,7 +2310,7 @@ export async function importTracearrRecords(
     for (const id of written.mediaItemIds) mediaItemIds.add(id);
   }
 
-  return { inserted, updated, skipped, mediaItemIds: [...mediaItemIds] };
+  return { inserted, updated, skipped, mediaItemIds: [...mediaItemIds], viaCanonicalMedia };
 }
 
 /**
@@ -2563,6 +2587,55 @@ function toNumber(value: number | string | null | undefined): number | null {
   // empty string has to be refused explicitly or it would read as a real zero.
   const n = typeof value === "string" ? (value.trim() === "" ? NaN : Number(value)) : value;
   return Number.isFinite(n) ? n : null;
+}
+
+/** The lookup `createCanonicalMediaLookup` makes: shared by the walk and recovery. */
+export type CanonicalMediaLookup = ReturnType<typeof createCanonicalMediaLookup>;
+
+type DeferredRecord = { record: TracearrHistoryRecord; watchedAt: Date };
+type CanonicalOutcome =
+  | (DeferredRecord & { mediaItemId: string })
+  | (DeferredRecord & { skipped: TracearrJoinSkipReason });
+
+/**
+ * The second pass over records `resolveMediaItemId` left unresolved: look up
+ * each one's canonical item (and, for an episode, its show) and resolve it
+ * through `resolveByCanonicalMedia`. `complete` is false when a cancel or the
+ * deadline cut the lookups short — the caller must then write none of them.
+ */
+async function resolveDeferredByCanonicalMedia(
+  deferred: DeferredRecord[],
+  lookup: CanonicalMediaLookup,
+  index: TracearrJoinIndex,
+  options: { signal?: AbortSignal; deadlineMs?: number },
+): Promise<{ outcomes: CanonicalOutcome[]; complete: boolean }> {
+  const first = await lookup.lookup(
+    deferred.map(({ record }) => record.media_id!.trim()),
+    options,
+  );
+  const resources = first.found;
+  // An episode is corroborated on its show's current key, so its show is
+  // looked up too.
+  const showIds = deferred.flatMap(({ record }) => {
+    if (record.media_type !== "episode") return [];
+    const show = (resources.get(record.media_id!.trim())?.show_media_id ?? record.show_media_id)?.trim();
+    return show ? [show] : [];
+  });
+  const second = first.complete && showIds.length > 0
+    ? await lookup.lookup(showIds, options)
+    : { found: new Map<string, TracearrMediaResource | null>(), complete: first.complete };
+  if (!second.complete) return { outcomes: [], complete: false };
+
+  const outcomes = deferred.map(({ record, watchedAt }): CanonicalOutcome => {
+    const resource = resources.get(record.media_id!.trim());
+    if (!resource) return { record, watchedAt, skipped: "unresolved" };
+    const showId = (resource.show_media_id ?? record.show_media_id)?.trim();
+    const resolved = resolveByCanonicalMedia(index, record, resource, record.server_id, {
+      show: showId ? (second.found.get(showId) ?? null) : null,
+    });
+    return { record, watchedAt, ...resolved };
+  });
+  return { outcomes, complete: true };
 }
 
 /** Postgres `INTEGER` bounds — what every `Int` column of `WatchHistory` holds. */

@@ -48,6 +48,10 @@ vi.mock("@/lib/tracearr/tracearr-client", () => ({
     this.getServerAccountNames = async () => new Map([["u1", "usernamea"]]);
     this.findOldestPlayAt = async () => null;
     this.listServers = async () => [{ id: T }];
+    // No canonical history or media for these cases: the rating-key and
+    // provider-id paths are what is under test here.
+    this.getHistoryForMedia = async () => [];
+    this.getMedia = async () => null;
     this.getHistoryForItem = async (_id: string, filter: { ratingKey?: string }) =>
       filter.ratingKey ? fake.archive.filter((p) => p.rating_key === filter.ratingKey) : [];
     this.getHistoryPage = async (

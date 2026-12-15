@@ -595,6 +595,76 @@ export class TracearrClient {
   }
 
   /**
+   * Every play of one canonical media item, on every server Tracearr monitors,
+   * newest first — `GET /api/v2/public/media/{ref}/history`.
+   *
+   * `ref` is a canonical uuid or a provider ref (`movie:tmdb:603`,
+   * `show:tvdb:81189`). Tracearr follows the item across deletes, re-adds and
+   * merges, so this reaches plays filed under rating keys the server no longer
+   * has — the case a re-added item's recovery exists for. For a show it returns
+   * every episode's plays. Each record still names its own server
+   * (`server_id`); the caller keeps only its server's.
+   *
+   * An unknown ref (404) and other permanent answers about it are "no plays";
+   * a 401/403 throws `TracearrMediaUnavailableError`. Capped at
+   * `ITEM_HISTORY_MAX_PAGES` like `getHistoryForItem`, with the same warning.
+   */
+  async getHistoryForMedia(
+    ref: string,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<TracearrHistoryRecord[]> {
+    const { signal } = options;
+    // A provider ref's colons are legal in a path segment; anything else in it
+    // (a malformed id) is encoded so it stays one segment.
+    const path = `/api/v2/public/media/${encodeURIComponent(ref).replace(/%3A/gi, ":")}/history`;
+    const records: TracearrHistoryRecord[] = [];
+    const seenCursors = new Set<string>();
+    let cursor: string | undefined;
+    let truncated = false;
+
+    try {
+      for (let page = 0; ; page++) {
+        if (signal?.aborted) break;
+        if (page >= ITEM_HISTORY_MAX_PAGES) {
+          truncated = true;
+          break;
+        }
+        const params: Record<string, string | number> = { pageSize: MAX_PAGE_SIZE };
+        if (cursor) params.cursor = cursor;
+        const data = await this.getWithRateLimitRetry<RawHistoryResponse>(path, params, {
+          maxRetries: BULK_RATE_LIMIT_MAX_RETRIES,
+          signal,
+        });
+        assertHistoryResponse(data);
+        records.push(...data.data);
+        const next = data?.meta?.nextCursor ?? null;
+        if (!next || seenCursors.has(next)) break;
+        seenCursors.add(next);
+        cursor = next;
+      }
+    } catch (error: unknown) {
+      const status =
+        error instanceof IntegrationError
+          ? error.status
+          : isAxiosError(error)
+            ? (error.response?.status ?? null)
+            : null;
+      if (status === 401 || status === 403) throw new TracearrMediaUnavailableError(status);
+      if (status !== null && status >= 400 && status < 500 && status !== 429) return [];
+      throw error;
+    }
+
+    if (truncated) {
+      logger.warn(
+        "Tracearr",
+        `History walk for ${ref} hit the ${ITEM_HISTORY_MAX_PAGES}-page cap after ` +
+          `${records.length} plays — older plays were not recovered`,
+      );
+    }
+    return records;
+  }
+
+  /**
    * The canonical media item a history record's `media_id` names, with every
    * server's copy of it (tombstones included), or null when Tracearr no longer
    * knows the id or refuses it as malformed (404 and the other permanent 4xx

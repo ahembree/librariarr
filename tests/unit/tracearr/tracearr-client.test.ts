@@ -1062,6 +1062,45 @@ describe("TracearrClient", () => {
     });
   });
 
+  describe("getHistoryForMedia", () => {
+    beforeEach(() => {
+      mockAxiosInstance.get.mockReset();
+    });
+
+    it("pages one canonical item's history by its provider ref", async () => {
+      mockAxiosInstance.get
+        .mockResolvedValueOnce(historyBody([{ ...FULL_RECORD, id: "a" }], "c1"))
+        .mockResolvedValueOnce(historyBody([{ ...FULL_RECORD, id: "b" }], null));
+
+      const records = await client.getHistoryForMedia("show:tvdb:81189");
+
+      expect(records.map((r) => r.id)).toEqual(["a", "b"]);
+      expect(mockAxiosInstance.get.mock.calls[0][0]).toBe("/api/v2/public/media/show:tvdb:81189/history");
+      expect(mockAxiosInstance.get.mock.calls[1][1]).toEqual(
+        expect.objectContaining({ params: { pageSize: MAX_PAGE_SIZE, cursor: "c1" } }),
+      );
+    });
+
+    it("keeps a malformed ref one path segment", async () => {
+      mockAxiosInstance.get.mockResolvedValueOnce(historyBody([], null));
+      await client.getHistoryForMedia("movie:imdb:a/b?c");
+      expect(mockAxiosInstance.get.mock.calls[0][0]).toBe("/api/v2/public/media/movie:imdb:a%2Fb%3Fc/history");
+    });
+
+    it("answers no plays for an unknown ref, and unavailable for a refused key", async () => {
+      mockAxiosInstance.get.mockRejectedValueOnce(new IntegrationError("Tracearr", axiosFailure(404)));
+      await expect(client.getHistoryForMedia("movie:tmdb:1")).resolves.toEqual([]);
+
+      mockAxiosInstance.get.mockRejectedValueOnce(new IntegrationError("Tracearr", axiosFailure(403)));
+      await expect(client.getHistoryForMedia("movie:tmdb:1")).rejects.toBeInstanceOf(
+        TracearrMediaUnavailableError,
+      );
+
+      mockAxiosInstance.get.mockRejectedValueOnce(new IntegrationError("Tracearr", axiosFailure(500)));
+      await expect(client.getHistoryForMedia("movie:tmdb:1")).rejects.toBeInstanceOf(IntegrationError);
+    });
+  });
+
   describe("getMedia", () => {
     const MEDIA_ID = "33333333-3333-3333-3333-333333333333";
 

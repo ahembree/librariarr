@@ -163,7 +163,7 @@ A Tracearr play is joined to a library item by:
    - A movie or track is refused if its TMDB or IMDB ID disagrees with Tracearr's. An episode is accepted only when it sits under a live copy of the same show on that server.
    - Tracearr is asked only about plays the first two steps could not place, a few at a time, and each answer is reused (for 30 minutes when it names a copy still on the server, six hours otherwise). If Tracearr can't answer, or a sync runs out of time mid-way, that stretch of history is read again on the next sync rather than skipped.
    - If your Tracearr API key isn't allowed to look up media, a warning is logged and those plays stay unmatched; everything else imports as usual.
-   - This applies while Librariarr reads through Tracearr's history (the first import and the catch-up after each sync). The re-added-media recovery described [below](#what-happens-when-media-is-deleted-or-re-added) still looks plays up by the new rating key and provider IDs only.
+   - The same matching is used when Librariarr reads through Tracearr's history (the first import and the catch-up after each sync) and when it recovers [re-added media](#what-happens-when-media-is-deleted-or-re-added).
 
 **A play that cannot be matched unambiguously is skipped, not guessed.** Lifecycle rules read this data and delete files with it, so a play attributed to the wrong item is worse than a play that's missing. Skipped plays are counted in the sync's log entry.
 
@@ -219,7 +219,11 @@ So Librariarr goes looking for it. Once a server's backfill has finished, the ba
 
 - That includes an item someone has already watched again since it came back: a play from after the re-add does not count as having its history, so the earlier plays, and the people who watched them, are still looked up.
 - The re-add is when your media server added the item, so a play from before Librariarr's next sync picked it up counts as new too.
-- A movie or track that came back under a new rating key is looked up by its TMDB or IMDB ID as well, since its old plays are filed under the old key. An episode is only ever looked up by its rating key.
+- Its old plays are filed under the rating key it had before, so they are found through the item Tracearr tracks across deletes and re-adds, however long ago the item was deleted:
+  - **A movie** is looked up by its new rating key, then its TMDB or IMDB ID, then Tracearr's history of the film itself, which also holds old plays recorded without any ID.
+  - **An episode** is looked up through its show: one request returns every play of every episode of that show, so a re-added season or series costs one request, not one per episode. Each play is matched to its own episode, and only if that episode sits under the same show on your server.
+  - **A track** is looked up by its new rating key, then its TMDB or IMDB ID (Tracearr has no lookup by artist or album).
+- Plays come back only as far as Tracearr has history for the item: what it recorded itself, plus anything imported into it.
 
 Two limits, stated honestly:
 

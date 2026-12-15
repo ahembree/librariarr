@@ -45,6 +45,10 @@ vi.mock("@/lib/tracearr/tracearr-client", () => ({
   TracearrClient: function (this: Record<string, unknown>) {
     this.getServerAccountNames = async () => new Map([["u1", "usernamea"], ["u2", "alice"]]);
     this.listServers = async () => [{ id: T }];
+    // No canonical history or media for these cases: the rating-key and
+    // provider-id paths are what is under test here.
+    this.getHistoryForMedia = async () => [];
+    this.getMedia = async () => null;
     this.getHistoryForItem = async (
       _id: string,
       filter: { ratingKey?: string; tmdbId?: string | number | null; imdbId?: string | null },
