@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
-import { cleanDatabase, disconnectTestDb } from "../../setup/test-db";
+import { cleanDatabase, disconnectTestDb, getTestPrisma } from "../../setup/test-db";
 import { setMockSession, clearMockSession } from "../../setup/mock-session";
 import {
   callRoute,
@@ -43,6 +43,8 @@ vi.mock("@/lib/cache/memory-cache", () => {
 
 // Import route handler AFTER mocks
 import { GET } from "@/app/api/media/distinct-values/route";
+
+const prisma = getTestPrisma();
 import { CONDITION_FIELDS } from "@/lib/conditions";
 
 /**
@@ -292,6 +294,31 @@ describe("GET /api/media/distinct-values", () => {
     expect(body.sqColorPrimaries).toEqual(["bt2020"]);
     expect(body.sqColorRange).toEqual(["tv"]);
     expect(body.sqChromaSubsampling).toEqual(["4:2:0"]);
+  });
+
+  it("reads only an item's own streams, not its other versions' or parts'", async () => {
+    const user = await createTestUser();
+    setMockSession({ userId: user.id, isLoggedIn: true });
+    const server = await createTestServer(user.id);
+    const lib = await createTestLibrary(server.id);
+    const item = await createTestMediaItem(lib.id, { title: "Movie 1", type: "MOVIE" });
+    await createTestMediaStream(item.id, { streamType: 2, language: "English" });
+    // A second version's streams belong to its part alone (no mediaItemId).
+    const version = await prisma.mediaVersion.create({ data: { mediaItemId: item.id, position: 1 } });
+    const part = await prisma.mediaPart.create({ data: { versionId: version.id, position: 0 } });
+    await prisma.mediaStream.createMany({
+      data: [
+        { mediaPartId: part.id, streamType: 2, language: "French" },
+        { mediaPartId: part.id, streamType: 2, language: "German" },
+        { mediaPartId: part.id, streamType: 2, language: "Italian" },
+      ],
+    });
+
+    const response = await callRoute(GET, { url: "/api/media/distinct-values" });
+    const body = await expectJson<{ audioLanguage: string[]; audioStreamCountMax: number | null }>(response, 200);
+
+    expect(body.audioLanguage).toEqual(["English"]);
+    expect(body.audioStreamCountMax).toBe(1);
   });
 
   it("returns distinct genres from JSONB arrays deduplicated", async () => {

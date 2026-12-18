@@ -204,7 +204,8 @@ async function computeDistinctValues(userId: string, kind: DistinctValuesKind): 
     // thousand combinations at most, and each `array_agg(DISTINCT …)` sorts its
     // input (each aggregate a separate sort), so aggregating the combinations
     // is far cheaper than aggregating the raw rows — the same arrays, in the
-    // same order.
+    // same order. Only an item's own streams (`mediaItemId` set): the streams
+    // of its other versions and parts are no filter's or rule's values.
     prisma.$queryRawUnsafe<StreamDistinctRow[]>(`
       SELECT
         array_agg(DISTINCT language) FILTER (WHERE language IS NOT NULL AND "streamType" = 2) AS "audioLanguages",
@@ -220,7 +221,7 @@ async function computeDistinctValues(userId: string, kind: DistinctValuesKind): 
         array_agg(DISTINCT "colorPrimaries") FILTER (WHERE "colorPrimaries" IS NOT NULL) AS "colorPrimaries",
         array_agg(DISTINCT "colorRange") FILTER (WHERE "colorRange" IS NOT NULL) AS "colorRanges",
         array_agg(DISTINCT "chromaSubsampling") FILTER (WHERE "chromaSubsampling" IS NOT NULL) AS "chromaSubsamplings"
-      FROM (SELECT ${STREAM_COLUMNS} FROM "MediaStream" GROUP BY ${STREAM_COLUMNS}) combos
+      FROM (SELECT ${STREAM_COLUMNS} FROM "MediaStream" WHERE "mediaItemId" IS NOT NULL GROUP BY ${STREAM_COLUMNS}) combos
     `),
     // Stream count ranges per item (audio, subtitle) — the library filter
     // bar's track-count sliders only.
@@ -236,6 +237,7 @@ async function computeDistinctValues(userId: string, kind: DistinctValuesKind): 
               COUNT(*) FILTER (WHERE "streamType" = 2) AS audio_count,
               COUNT(*) FILTER (WHERE "streamType" = 3) AS sub_count
             FROM "MediaStream"
+            WHERE "mediaItemId" IS NOT NULL
             GROUP BY "mediaItemId"
           ) counts
         `

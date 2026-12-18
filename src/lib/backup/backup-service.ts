@@ -11,6 +11,7 @@ import {
 } from "@/lib/media/watch-evidence";
 import { runBackfillIfNeeded } from "@/lib/dedup/recompute-canonical";
 import { requeueProviderRatings, rowsPredateProviderRatings } from "@/lib/sync/provider-ratings";
+import { backupPredatesMediaVersions, requeueMediaVersions } from "@/lib/sync/media-versions";
 import { compareSemver } from "@/lib/version/semver";
 import { archiveLogsBeforeRestore, discardPreRestoreArchive } from "@/lib/logs/archive";
 import { RESTORE_ADVISORY_LOCK_KEY, RESTORE_IN_PROGRESS_MESSAGE } from "@/lib/backup/restore-lock";
@@ -673,6 +674,9 @@ async function runRestoreTransaction(
     // would stay empty for good. Queue them as the upgrade's migration did.
     // In this transaction, like the walk restart above.
     const ratingsRequeued = mediaRowsPredateRatings ? await requeueProviderRatings(tx) : 0;
+    // Likewise media rows from before versions were stored (no `mediaVersion`
+    // table in the file): queued so the next full sync stores their versions.
+    if (backupPredatesMediaVersions(backup.data)) await requeueMediaVersions(tx);
 
     return { tracearrRestarted, ratingsRequeued };
   }, { timeout: 300000 }); // 5 min timeout for large restores

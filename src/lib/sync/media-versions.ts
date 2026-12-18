@@ -43,9 +43,15 @@ export function toBool(value: unknown): boolean | null {
   return null;
 }
 
+/** NUL, which a Postgres text value cannot hold. */
+const NUL = /\u0000/g;
+
 export function toText(value: unknown): string | null {
   if (value == null) return null;
-  if (typeof value === "string") return value === "" ? null : value;
+  if (typeof value === "string") {
+    const text = value.replace(NUL, "");
+    return text === "" ? null : text;
+  }
   if (typeof value === "number" || typeof value === "boolean") return String(value);
   return null;
 }
@@ -380,6 +386,14 @@ export async function writeMediaVersions(
   // its new ones.
   await prisma.$transaction(
     async (tx) => {
+      // Two writers of one item (an incremental sync and the post-delete
+      // re-check) would each delete the other's uncommitted rows unseen and
+      // then collide on (mediaItemId, position): they take the items' rows in
+      // id order, so the second waits for the first and replaces its rows.
+      await tx.$executeRawUnsafe(
+        `SELECT 1 FROM "MediaItem" WHERE "id" = ANY($1::text[]) ORDER BY "id" FOR UPDATE`,
+        rewritten,
+      );
       // Streams stored before parts were (no `mediaPartId`) go by the item;
       // the rest go with their version (cascade through the part).
       await tx.$executeRawUnsafe(`DELETE FROM "MediaStream" WHERE "mediaItemId" = ANY($1::text[])`, rewritten);
@@ -391,4 +405,22 @@ export async function writeMediaVersions(
     { timeout: VERSION_WRITE_TIMEOUT_MS, maxWait: VERSION_WRITE_TIMEOUT_MS },
   );
   return rewritten;
+}
+
+/**
+ * Whether a backup's media rows were taken before versions were stored: it
+ * holds items but no `mediaVersion` table. Restored, those items would keep
+ * their old `serverUpdatedAt` and a full sync would never read them again.
+ */
+export function backupPredatesMediaVersions(data: Record<string, unknown[] | undefined>): boolean {
+  return (data.mediaItem?.length ?? 0) > 0 && data.mediaVersion === undefined;
+}
+
+/**
+ * Clears every item's `serverUpdatedAt` so the next full sync reads each one
+ * in full and stores its versions and metadata — what migration
+ * `0039_media_versions` did on upgrade. Returns the rows queued.
+ */
+export function requeueMediaVersions(client: RawClient): Promise<number> {
+  return client.$executeRawUnsafe(`UPDATE "MediaItem" SET "serverUpdatedAt" = NULL WHERE "serverUpdatedAt" IS NOT NULL`);
 }

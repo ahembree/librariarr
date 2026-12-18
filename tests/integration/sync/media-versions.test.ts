@@ -18,6 +18,7 @@ vi.mock("@/lib/image-cache/image-cache", () => ({
 }));
 
 import { processBatch } from "@/lib/sync/sync-server";
+import { writeMediaVersions } from "@/lib/sync/media-versions";
 import { resolveMediaResolution } from "@/lib/resolution";
 
 const prisma = getTestPrisma();
@@ -90,12 +91,14 @@ const TWO_VERSIONS: MediaInfo[] = [
     Part: [
       {
         id: 21,
+        key: "/library/parts/21/file.mp4",
         file: "/media/movie-1/movie-1-1080p-cd1.mp4",
         size: 4_000_000_000,
         Stream: [video({ id: 201, width: 1920, height: 1080, videoRangeType: "SDR", DOVIPresent: undefined, DOVIProfile: undefined }), audio({ id: 202, codec: "aac", channels: 2, audioSpatialFormat: undefined })],
       },
       {
         id: 22,
+        key: "/library/parts/22/file.mp4",
         file: "/media/movie-1/movie-1-1080p-cd2.mp4",
         size: 3_000_000_000,
         Stream: [video({ id: 211, width: 1920, height: 1080, videoRangeType: "SDR", DOVIPresent: undefined, DOVIProfile: undefined })],
@@ -197,6 +200,30 @@ describe("processBatch — every version, part and stream", () => {
     const item = await sync(library.id, [movie(listingOnly, { detailIncomplete: true })]);
     expect(item.versions).toHaveLength(2);
     expect(item.streams).toHaveLength(3);
+  });
+
+  it("lets concurrent writers of one item all finish, leaving one set of versions", async () => {
+    const { library } = await setup();
+    const { id } = await sync(library.id, [movie(TWO_VERSIONS)]);
+    const entries = (media: MediaInfo[]) => [{ mediaItemId: id, item: movie(media) }];
+    // Eight at once, so some overlap whatever the timing.
+    await Promise.all(
+      Array.from({ length: 8 }, (_, i) =>
+        writeMediaVersions(entries(i % 2 === 0 ? TWO_VERSIONS : [TWO_VERSIONS[1]]), () => null, new Date()),
+      ),
+    );
+    const counts = await prisma.mediaVersion.groupBy({ by: ["position"], _count: true, where: { mediaItemId: id } });
+    expect(counts.every((c) => c._count === 1)).toBe(true);
+    expect(await prisma.mediaStream.count({ where: { mediaItemId: id, streamType: 1 } })).toBe(1);
+  });
+
+  it("removes NUL from server text rather than failing the batch", async () => {
+    const { library } = await setup();
+    const withNul: MediaInfo[] = [{ id: 1, Part: [{ id: 11, key: "/k", Stream: [video({ title: "Main\u0000" })] }] }];
+    const item = await sync(library.id, [movie(withNul, { Image: [{ type: "coverPoster", url: "/u", alt: "A\u0000B" }] })]);
+    expect(item.streams[0].title).toBe("Main");
+    const stored = await prisma.mediaItem.findUniqueOrThrow({ where: { id: item.id } });
+    expect(stored.images).toEqual([{ type: "coverPoster", url: "/u", alt: "AB" }]);
   });
 
   it("removes versions, parts and streams with their item", async () => {

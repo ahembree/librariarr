@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 
 import {
+  backupPredatesMediaVersions,
   buildVersionRows,
   hasStreamDetail,
   PART_COLUMNS,
@@ -33,9 +34,9 @@ const ITEM: MediaMetadataItem = {
     {
       id: 7,
       videoResolution: "4k",
-      Part: [{ id: 70, file: "/a.mkv", size: 10, Stream: [{ id: 1, streamType: 1, videoRangeType: "HDR10" }, { id: 2, streamType: 4 }] }],
+      Part: [{ id: 70, key: "/library/parts/70/a.mkv", file: "/a.mkv", size: 10, Stream: [{ id: 1, streamType: 1, videoRangeType: "HDR10" }, { id: 2, streamType: 4 }] }],
     },
-    { id: 8, sourceId: "abc", title: "Director's Cut", Part: [{ id: 0, Stream: [{ id: 3, streamType: 2 }] }] },
+    { id: 8, sourceId: "abc", title: "Director's Cut", Part: [{ id: 0, key: "", Stream: [{ id: 3, streamType: 2 }] }] },
   ],
 };
 
@@ -52,6 +53,8 @@ describe("coercions", () => {
     expect(toText(true)).toBe("true");
     expect(toText("")).toBeNull();
     expect(toText({})).toBeNull();
+    expect(toText("a\u0000b")).toBe("ab");
+    expect(toText("\u0000")).toBeNull();
   });
 });
 
@@ -91,6 +94,15 @@ describe("buildVersionRows", () => {
     buildVersionRows(ITEM, "item-1", dynamicRangeOf, NOW);
     expect(dynamicRangeOf).toHaveBeenNthCalledWith(1, expect.objectContaining({ id: 1 }), "/a.mkv");
     expect(dynamicRangeOf).toHaveBeenNthCalledWith(2, undefined, null);
+  });
+});
+
+describe("backupPredatesMediaVersions", () => {
+  it("is true only for a backup with items and no mediaVersion table", () => {
+    expect(backupPredatesMediaVersions({ mediaItem: [{}] })).toBe(true);
+    expect(backupPredatesMediaVersions({ mediaItem: [{}], mediaVersion: [] })).toBe(false);
+    expect(backupPredatesMediaVersions({ mediaItem: [] })).toBe(false);
+    expect(backupPredatesMediaVersions({})).toBe(false);
   });
 });
 

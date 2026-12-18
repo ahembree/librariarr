@@ -327,7 +327,7 @@ const COLUMN_CASTS: Record<string, string> = {
 
 // JSON columns use COALESCE on update to preserve existing values when the
 // incoming data has no value (matches Prisma's undefined-means-skip behavior).
-const COALESCE_ON_UPDATE = new Set<string>(["genres", "directors", "writers", "roles", "countries", ...ITEM_EXTRA_JSON_COLUMNS]);
+const COALESCE_ON_UPDATE = new Set(["genres", "directors", "writers", "roles", "countries"]);
 
 const SKIP_ON_UPDATE = new Set(["id", "libraryId", "ratingKey", "type", "createdAt"]);
 

@@ -55,7 +55,8 @@ function tagDetail(tag: MediaTag): Record<string, unknown> {
 function jsonOrNull(value: unknown[] | Record<string, unknown> | undefined): string | null {
   if (!value) return null;
   if (Array.isArray(value) ? value.length === 0 : Object.keys(value).length === 0) return null;
-  return JSON.stringify(value);
+  // jsonb refuses the `\u0000` escape a NUL in a server's text becomes.
+  return JSON.stringify(value, (_key, v: unknown) => (typeof v === "string" ? v.replace(/\u0000/g, "") : v));
 }
 
 export function buildItemExtras(item: MediaMetadataItem): ItemExtras {
