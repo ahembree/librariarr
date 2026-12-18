@@ -7,7 +7,7 @@ import { gzipSync, gunzipSync } from "zlib";
 const { mockPrismaModels, TABLE_NAMES, mockFs } = vi.hoisted(() => {
   const TABLE_NAMES = [
     "systemConfig", "user", "appSettings", "mediaServer", "library",
-    "mediaItem", "mediaItemExternalId", "mediaStream", "person", "personSource", "mediaItemCredit",
+    "mediaItem", "mediaItemExternalId", "mediaVersion", "mediaPart", "mediaStream", "person", "personSource", "mediaItemCredit",
     "seriesCast", "seriesCredit", "originalAddedAt", "syncJob",
     "sonarrInstance", "radarrInstance", "lidarrInstance", "seerrInstance",
     "tracearrInstance", "trashManagedResource", "collection",
@@ -137,6 +137,8 @@ describe("createBackup", () => {
 
     // Media-dependent tables should NOT be queried
     expect(mockPrismaModels.mediaItem.findMany).not.toHaveBeenCalled();
+    expect(mockPrismaModels.mediaVersion.findMany).not.toHaveBeenCalled();
+    expect(mockPrismaModels.mediaPart.findMany).not.toHaveBeenCalled();
     expect(mockPrismaModels.mediaStream.findMany).not.toHaveBeenCalled();
     expect(mockPrismaModels.originalAddedAt.findMany).not.toHaveBeenCalled();
     expect(mockPrismaModels.syncJob.findMany).not.toHaveBeenCalled();
@@ -164,6 +166,8 @@ describe("createBackup", () => {
     await createBackup(undefined, false);
 
     expect(mockPrismaModels.mediaItem.findMany).toHaveBeenCalledExactlyOnceWith();
+    expect(mockPrismaModels.mediaVersion.findMany).toHaveBeenCalledExactlyOnceWith();
+    expect(mockPrismaModels.mediaPart.findMany).toHaveBeenCalledExactlyOnceWith();
     expect(mockPrismaModels.mediaStream.findMany).toHaveBeenCalledExactlyOnceWith();
     expect(mockPrismaModels.originalAddedAt.findMany).toHaveBeenCalledExactlyOnceWith();
     expect(mockPrismaModels.syncJob.findMany).toHaveBeenCalledExactlyOnceWith();

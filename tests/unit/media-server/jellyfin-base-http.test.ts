@@ -705,6 +705,8 @@ describe("item normalisation (getItemMetadata)", () => {
       ],
       MediaSources: [
         {
+          Id: "source-1",
+          Name: "Director's Cut",
           Path: "/m/film.mkv",
           Size: 58_412_633_211,
           Container: "mkv",
@@ -771,6 +773,8 @@ describe("item normalisation (getItemMetadata)", () => {
 
     const media = m.Media![0];
     expect(media).toMatchObject({
+      sourceId: "source-1",
+      title: "Director's Cut",
       bitrate: 20_000,
       width: 3840,
       height: 2160,

@@ -41,6 +41,8 @@ import { loadLibraryWatchCountsFromHistory, reconcileWatchStateFromHistory } fro
 import { mbidFromGuids, withArtistMbid } from "@/lib/media/musicbrainz";
 import { writeArtistMbids } from "@/lib/sync/artist-mbid";
 import { extractExternalRatings } from "@/lib/media/external-ratings";
+import { writeMediaVersions } from "@/lib/sync/media-versions";
+import { buildItemExtras, ITEM_EXTRA_COLUMNS, ITEM_EXTRA_JSON_COLUMNS } from "@/lib/sync/item-extras";
 import { mapWithConcurrency, settleWithConcurrency } from "@/lib/concurrency";
 import { syncCompletedMeta, type SyncLibraryType } from "@/lib/sync/sync-completed-meta";
 import {
@@ -302,6 +304,7 @@ const MEDIA_ITEM_COLUMNS = [
   "titleSort", "ratingCount", "ratingImage", "audienceRatingImage",
   "absoluteIndex", "chapterSource", "labels", "videoRangeType",
   "imdbRating", "tmdbRating", "rtCriticRating", "rtAudienceRating",
+  ...ITEM_EXTRA_COLUMNS,
   "createdAt", "updatedAt",
 ] as const;
 
@@ -319,11 +322,12 @@ const COLUMN_CASTS: Record<string, string> = {
   countries: "::jsonb",
   fileSize: "::bigint",
   labels: "::jsonb",
+  ...Object.fromEntries(ITEM_EXTRA_JSON_COLUMNS.map((c) => [c, "::jsonb"])),
 };
 
 // JSON columns use COALESCE on update to preserve existing values when the
 // incoming data has no value (matches Prisma's undefined-means-skip behavior).
-const COALESCE_ON_UPDATE = new Set(["genres", "directors", "writers", "roles", "countries"]);
+const COALESCE_ON_UPDATE = new Set<string>(["genres", "directors", "writers", "roles", "countries", ...ITEM_EXTRA_JSON_COLUMNS]);
 
 const SKIP_ON_UPDATE = new Set(["id", "libraryId", "ratingKey", "type", "createdAt"]);
 
@@ -401,6 +405,7 @@ function buildRowParams(
   showSummaryMap?: Map<string, string>,
 ): unknown[] {
   const d = buildItemData(item, libraryType, watchCounts, showGenreMap, showSummaryMap);
+  const extras = buildItemExtras(item);
 
   // Parse external IDs from Guid for dedupKey computation.
   // For series episodes, prefer show-level Guids (series-level TVDB/TMDB)
@@ -547,6 +552,7 @@ function buildRowParams(
     d.tmdbRating,
     d.rtCriticRating,
     d.rtAudienceRating,
+    ...ITEM_EXTRA_COLUMNS.map((column) => extras[column]),
     now,
     now,
   ];
@@ -648,15 +654,13 @@ export async function processBatch(
     await invalidateCachedUrls(libraryId, changedUrls);
   }
 
-  // Collect external IDs and streams from the batch
+  // Collect external IDs from the batch
   const externalIdRows: unknown[][] = [];
-  const streamRows: unknown[][] = [];
   const mediaItemIdsWithExternalIds = new Set<string>();
   // Series episodes for which we deliberately persist NO external IDs (see
   // below) — their stale rows must still be cleared so a previously-stored
   // wrong (episode-level) id doesn't linger.
   const mediaItemIdsToClearExternalIds = new Set<string>();
-  const mediaItemIdsWithStreams = new Set<string>();
 
   for (const item of items) {
     const mediaItemId = ratingKeyToId.get(item.ratingKey);
@@ -695,45 +699,6 @@ export async function processBatch(
       // Episode with no resolvable series-level id — clear any stale id.
       mediaItemIdsToClearExternalIds.add(mediaItemId);
     }
-
-    const media = item.Media?.[0];
-    const part = media?.Part?.[0];
-    const allStreams = (part?.Stream || []).filter(
-      (s) => s.streamType === 1 || s.streamType === 2 || s.streamType === 3
-    );
-    if (allStreams.length > 0) {
-      mediaItemIdsWithStreams.add(mediaItemId);
-      for (const s of allStreams) {
-        streamRows.push([
-          randomUUID(),
-          mediaItemId,
-          s.streamType,
-          s.index ?? null,
-          s.codec ?? null,
-          s.profile ?? null,
-          s.bitrate ?? null,
-          s.default ?? false,
-          s.displayTitle ?? null,
-          s.extendedDisplayTitle ?? null,
-          s.language ?? null,
-          s.languageCode ?? null,
-          s.width ?? null,
-          s.height ?? null,
-          s.frameRate ?? null,
-          s.scanType ?? null,
-          s.colorPrimaries ?? null,
-          s.colorRange ?? null,
-          s.chromaSubsampling ?? null,
-          s.bitDepth ?? null,
-          s.videoRangeType ?? null,
-          s.channels ?? null,
-          s.samplingRate ?? null,
-          s.audioChannelLayout ?? null,
-          s.forced ?? null,
-          now,
-        ]);
-      }
-    }
   }
 
   // Raw SQL for external IDs — delete old + bulk insert to avoid Prisma state.
@@ -760,31 +725,13 @@ export async function processBatch(
     );
   }
 
-  // Raw SQL for streams — delete old + bulk insert to avoid Prisma state
-  if (streamRows.length > 0) {
-    const deleteIds = [...mediaItemIdsWithStreams];
-    await prisma.$queryRawUnsafe(
-      `DELETE FROM "MediaStream" WHERE "mediaItemId" IN (${deleteIds.map((_, i) => `$${i + 1}`).join(",")})`,
-      ...deleteIds,
-    );
-
-    const streamParams: unknown[] = [];
-    const streamValueSets: string[] = [];
-    const STREAM_COLS = 26;
-    for (let r = 0; r < streamRows.length; r++) {
-      const base = r * STREAM_COLS;
-      const placeholders: string[] = [];
-      for (let c = 0; c < STREAM_COLS; c++) {
-        placeholders.push(`$${base + c + 1}`);
-      }
-      streamValueSets.push(`(${placeholders.join(",")})`);
-      streamParams.push(...streamRows[r]);
-    }
-    await prisma.$queryRawUnsafe(
-      `INSERT INTO "MediaStream" ("id","mediaItemId","streamType","index","codec","profile","bitrate","isDefault","displayTitle","extendedDisplayTitle","language","languageCode","width","height","frameRate","scanType","colorPrimaries","colorRange","chromaSubsampling","bitDepth","videoRangeType","channels","samplingRate","audioChannelLayout","forced","createdAt") VALUES ${streamValueSets.join(",")}`,
-      ...streamParams,
-    );
+  // Every version, part and stream of each item read in full.
+  const versionEntries: Array<{ mediaItemId: string; item: MediaMetadataItem }> = [];
+  for (const item of items) {
+    const mediaItemId = ratingKeyToId.get(item.ratingKey);
+    if (mediaItemId) versionEntries.push({ mediaItemId, item });
   }
+  await withDeadlockRetry("processBatch versions", () => writeMediaVersions(versionEntries, detectDynamicRange, now));
 
   // Cast and crew, for movies and episodes. After the rows above, so a credit
   // never names an item that is not stored.

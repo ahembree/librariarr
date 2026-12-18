@@ -79,10 +79,12 @@ Librariarr fetches comprehensive metadata for each media item:
 - **Core metadata**: title, year, rating, studio, genres, content rating, duration
 - **Play data**: play count, last played date, date added — reconciled from every user's plays in the server's watch history, not only your own account's
 - **Watchlist**: whether an item is on your plex.tv watchlist (read during full syncs; if plex.tv can't be reached, the stored flags are kept)
-- **Video details**: resolution, format, frame rate, HDR type, and more
-- **Audio details**: format, channels, quality, and language
+- **Video details**: resolution, format, frame rate, HDR type, and more, including the Dolby Vision profile, level and compatibility id, colour space and transfer, codec level and reference frames
+- **Audio details**: format, channels, quality, language, and spatial format (Atmos, DTS:X)
 - **Subtitles**: language and settings
 - **File info**: size, format, and location
+- **Every version and file**: an item with several versions (a 4K and a 1080p copy) or split across several files keeps each version, each file and each file's streams. The item's own columns, and every filter and rule, describe its first version's first file
+- **Artwork and extras**: banner, hero, theme music, composite and every image Plex lists, the item's trailer key, its full ratings list, and each genre, country, label, director and writer tag with its Plex id
 - **External IDs**: TMDB, TVDB, and IMDB (used to match with Sonarr/Radarr)
 
 ### Watch History

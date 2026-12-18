@@ -100,6 +100,8 @@ export const AUDIT_POLICIES: Record<Prisma.ModelName, AuditPolicy> = {
   OriginalAddedAt: { mode: "never", reason: "Derived from media rows by the sync." },
   MediaItemExternalId: { mode: "never", reason: "Synced from the media servers with their items." },
   MediaStream: { mode: "never", reason: "Synced from the media servers with their items." },
+  MediaVersion: { mode: "never", reason: "Synced from the media servers with their items." },
+  MediaPart: { mode: "never", reason: "Synced from the media servers with their items." },
   Person: { mode: "never", reason: "Derived by the sync from the people the media servers credit." },
   PersonSource: { mode: "never", reason: "Synced from the media servers with their items." },
   MediaItemCredit: { mode: "never", reason: "Synced from the media servers with their items." },

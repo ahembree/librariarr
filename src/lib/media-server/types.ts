@@ -93,6 +93,10 @@ export interface MediaPart {
 
 export interface MediaInfo {
   id: number;
+  /** The version's id when the server's is not a number (a Jellyfin/Emby media source id). */
+  sourceId?: string;
+  /** The version's name, where the server gives one (a Jellyfin/Emby media source's `Name`). */
+  title?: string;
   duration?: number;
   bitrate?: number;
   width?: number;

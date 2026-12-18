@@ -490,6 +490,32 @@ model MediaItem {
   chapterSource          String?
   labels                 Json?
   videoRangeType         String?
+  // The rest of the item's server metadata (src/lib/sync/item-extras.ts).
+  // Artwork: the item's own, its season's (`seasonHero…`) and its show's or
+  // artist's (`parent…`), named like thumbUrl/seasonThumbUrl/parentThumbUrl.
+  guid                   String?
+  subtype                String?
+  bannerUrl              String?
+  heroUrl                String?
+  themeUrl               String?
+  compositeUrl           String?
+  seasonHeroUrl          String?
+  parentArtUrl           String?
+  parentHeroUrl          String?
+  parentThemeUrl         String?
+  primaryExtraKey        String?
+  skipChildren           Boolean?
+  skipParent             Boolean?
+  leafCount              Int?
+  viewedLeafCount        Int?
+  childCount             Int?
+  // Plex's `Image` array ({ type, url, alt }), its whole `Rating` array
+  // ({ image, value, type }), and every genre/country/label/director/writer
+  // tag as the server sent it ({ id, tag, tagKey, filter, thumb, personId }),
+  // keyed by tag kind.
+  images                 Json?
+  ratings                Json?
+  tagDetails             Json?
   // Playback
   playCount              Int                   @default(0)
   lastPlayedAt           DateTime?
@@ -511,6 +537,7 @@ model MediaItem {
   // re-reads the item whatever its `serverUpdatedAt`.
   creditsSyncedAt        DateTime?
   streams                MediaStream[]
+  versions               MediaVersion[]
   externalIds            MediaItemExternalId[]
   credits                MediaItemCredit[]
   lifecycleActions       LifecycleAction[]
@@ -660,16 +687,90 @@ model SeriesCredit {
   @@index([personSourceId])
 }
 
+// Every version of an item (a Plex item's `Media` entries, a Jellyfin/Emby
+// item's media sources), in the server's order. Position 0 is the version the
+// item's own columns (resolution, codecs, file size…) describe. Rewritten by
+// the sync with the item (src/lib/sync/media-versions.ts).
+model MediaVersion {
+  id                    String      @id @default(cuid())
+  mediaItemId           String
+  mediaItem             MediaItem   @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+  position              Int
+  serverMediaId         String?
+  name                  String?
+  duration              Int?
+  bitrate               Int?
+  width                 Int?
+  height                Int?
+  aspectRatio           Float?
+  resolution            String?
+  videoCodec            String?
+  videoResolution       String?
+  videoProfile          String?
+  videoFrameRate        String?
+  audioCodec            String?
+  audioChannels         Int?
+  audioProfile          String?
+  container             String?
+  has64bitOffsets       Boolean?
+  hasVoiceActivity      Boolean?
+  optimizedForStreaming Boolean?
+  dynamicRange          String?
+  parts                 MediaPart[]
+  createdAt             DateTime    @default(now())
+
+  @@unique([mediaItemId, position])
+}
+
+// One file of a version (a movie split across files has several), in the
+// server's order.
+model MediaPart {
+  id                    String        @id @default(cuid())
+  versionId             String
+  version               MediaVersion  @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  position              Int
+  serverPartId          String?
+  key                   String?
+  file                  String?
+  size                  BigInt?
+  duration              Int?
+  container             String?
+  has64bitOffsets       Boolean?
+  optimizedForStreaming Boolean?
+  audioProfile          String?
+  videoProfile          String?
+  hasThumbnail          String?
+  indexes               String?
+  streams               MediaStream[]
+  createdAt             DateTime      @default(now())
+
+  @@unique([versionId, position])
+}
+
+// A stream of one part. `mediaItemId` is set only on the video, audio and
+// subtitle streams of the item's first version's first part: the item's own
+// streams, which every stream criterion, filter and breakdown reads through
+// `MediaItem.streams`. Every other stream (other versions and parts, lyrics)
+// belongs to its part alone. Rows written before parts were stored have no
+// `mediaPartId` until the item is synced again.
 model MediaStream {
-  id                   String    @id @default(cuid())
-  mediaItemId          String
-  mediaItem            MediaItem @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
-  streamType           Int // 1=video, 2=audio, 3=subtitle
+  id                   String     @id @default(cuid())
+  mediaItemId          String?
+  mediaItem            MediaItem? @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+  mediaPartId          String?
+  mediaPart            MediaPart? @relation(fields: [mediaPartId], references: [id], onDelete: Cascade)
+  streamType           Int // 1=video, 2=audio, 3=subtitle, 4=lyrics
   index                Int?
+  serverStreamId       String?
+  streamIdentifier     Int?
+  key                  String?
   codec                String?
   profile              String?
+  level                Float?
   bitrate              Int?
-  isDefault            Boolean   @default(false)
+  isDefault            Boolean    @default(false)
+  selected             Boolean?
+  title                String?
   displayTitle         String?
   extendedDisplayTitle String?
   language             String?
@@ -677,23 +778,48 @@ model MediaStream {
   // Video
   width                Int?
   height               Int?
+  codedWidth           Int?
+  codedHeight          Int?
   frameRate            Float?
+  videoResolution      String?
   scanType             String?
+  anamorphic           String?
+  refFrames            Int?
+  hasScalingMatrix     Boolean?
+  colorSpace           String?
+  colorTrc             String?
   colorPrimaries       String?
   colorRange           String?
   chromaSubsampling    String?
+  chromaLocation       String?
   bitDepth             Int?
+  pixelFormat          String?
+  videoRange           String?
   videoRangeType       String?
+  // Dolby Vision and HDR10+
+  doviPresent          Boolean?
+  doviBlPresent        Boolean?
+  doviElPresent        Boolean?
+  doviRpuPresent       Boolean?
+  doviBlCompatId       Int?
+  doviLevel            Int?
+  doviProfile          Int?
+  doviVersion          String?
+  hdr10PlusPresent     Boolean?
   // Audio
   channels             Int?
   samplingRate         Int?
   audioChannelLayout   String?
+  audioSpatialFormat   String?
   // Subtitle
   forced               Boolean?
-  createdAt            DateTime  @default(now())
+  canAutoSync          Boolean?
+  headerCompression    String?
+  createdAt            DateTime   @default(now())
 
   @@index([mediaItemId])
   @@index([mediaItemId, streamType])
+  @@index([mediaPartId])
 }
 
 enum SyncJobStatus {

@@ -871,6 +871,8 @@ export abstract class JellyfinCompatClient implements MediaServerClient {
 
     return {
       id: 0,
+      sourceId: src.Id,
+      title: src.Name,
       duration: ticksToMs(src.RunTimeTicks),
       bitrate: src.Bitrate ? Math.round(src.Bitrate / 1000) : undefined,
       width: videoStream?.Width,
