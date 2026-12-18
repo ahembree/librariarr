@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { findInChunks, inChunks } from "@/lib/conditions/in-chunks";
 import type { LibraryType, Prisma } from "@/generated/prisma/client";
 import { hasArrRules, hasSeerrRules, hasAnyActiveRules } from "@/lib/rules/lifecycle-engine";
+import { versionMatchingNeeded } from "@/lib/lifecycle/version-match";
 import type { ArrDataMap, SeerrDataMap } from "@/lib/rules/lifecycle-engine";
 import { logger } from "@/lib/logger";
 import { ArrExecutionContext, executeAction, extractActionError, describeActionError } from "@/lib/lifecycle/actions";
@@ -403,7 +404,9 @@ export async function processLifecycleRules(userId?: string) {
       }
 
       let arrData: ArrDataMap | undefined;
-      if (hasArrRules(rules)) {
+      // Also when its movies are judged on the instance's version: the movie
+      // files are in the instance's records (version-match.ts).
+      if (hasArrRules(rules) || (await versionMatchingNeeded(ruleSet.type, rules, ruleSet.arrInstanceId, serverIds))) {
         // Keyed by the rule set's instance too: its Arr criteria are read from
         // that instance alone (see `resolveArrInstanceScope`).
         arrData = await metadata.arr(ruleSet.userId, ruleSet.type, ruleSet.arrInstanceId);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { judgesMoviesPerVersion } from "@/lib/conditions/version-fields";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getServerTypeLabel } from "@/lib/server-styles";
 import { ServerTypeChip } from "@/components/server-type-chip";
@@ -405,6 +406,12 @@ export function LifecycleRulePage({
     [integrationsHealth, relevantArrTypes, arrInstanceIds],
   );
   const ruleUsesArr = useMemo(() => hasArrRules(groups), [groups]);
+  // The instance also decides the matches when movies are judged on its
+  // version of each (src/lib/lifecycle/version-match.ts).
+  const matchesReadInstance = useMemo(
+    () => ruleUsesArr || judgesMoviesPerVersion(mediaType, groups),
+    [ruleUsesArr, mediaType, groups],
+  );
   const ruleUsesSeerr = useMemo(() => hasSeerrRules(groups), [groups]);
   // The third external dependency the evaluability guard checks, and the only
   // one with no UI of its own until now: play activity. `hasPlayActivityRules`
@@ -586,10 +593,10 @@ export function LifecycleRulePage({
       snapshot.groups !== JSON.stringify(groups) ||
       snapshot.seriesScope !== seriesScope ||
       snapshot.serverIds !== JSON.stringify([...serverIds].sort()) ||
-      (ruleUsesArr && snapshot.arrInstanceId !== arrInstanceId) ||
+      (matchesReadInstance && snapshot.arrInstanceId !== arrInstanceId) ||
       releasesStoredMatches(snapshot, { stickyMatches, enabled })
     );
-  }, [snapshot, groups, seriesScope, serverIds, ruleUsesArr, arrInstanceId, stickyMatches, enabled]);
+  }, [snapshot, groups, seriesScope, serverIds, matchesReadInstance, arrInstanceId, stickyMatches, enabled]);
 
   // The saved targetQualityProfileId no longer exists on the selected Arr
   // instance (e.g. the user deleted the profile from Sonarr/Radarr/Lidarr,

@@ -329,6 +329,7 @@ When a rule set's action is linked to an *arr instance, its *arr criteria are re
 - The editor requires an instance for a rule set that uses *arr fields: an **"… instance required"** warning disables Preview, Test Media and Save until you pick one.
 - A rule set saved without one, such as an older one, reads every enabled instance. A title on more than one of them takes the record from the instance that was added first.
 - Changing the *arr instance of a rule set that uses *arr criteria clears its matches and cancels its pending actions, since they were judged on the old instance. The editor asks how to handle matches as it does for a rule change.
+- A movie with several versions is judged on the version whose file the linked Radarr instance holds. See [Movies with several versions](#movies-with-several-versions).
 :::
 
 ### Seerr Fields
@@ -855,6 +856,22 @@ Rules are evaluated in two steps:
 <Aside>
   Rules using external data (Step 2) are slower because they query your integrations. Use local-data rules to narrow your matches first for best performance.
 </Aside>
+
+### Movies with several versions
+
+A movie can hold several versions on your media server, such as a 4K and a 1080p copy, and each copy can be managed by a different Radarr instance. A movie's video, audio, file and stream fields (resolution, codecs, dynamic range, file size, container, duration, audio and subtitle languages, stream counts and stream queries) normally describe its first version only.
+
+When a movie rule set is linked to a Radarr instance and reads any of those fields, each movie with several versions is judged on **the version whose file that instance holds**:
+
+- The version is found by comparing Radarr's path for the movie file with each version's file paths. Paths are compared from the end (file name, then folder, and so on), so a different mount point in Radarr and on the media server does not matter. At least the file name and its folder must agree.
+- That version's resolution, codecs, size, streams and other file values are what the rules read, and what the match lists as its values and size.
+- A movie with one version, or one the instance has no file for, is judged on its own values as before.
+- A movie whose versions' files all differ from the instance's file, or where two versions match it equally, **is not matched**. It isn't clear which copy the action would act on, so the rule set leaves it alone, and a warning in System Logs says how many movies were skipped.
+- Detection reads the instance's movie files even when no criterion uses *arr fields. If the instance is disabled while a movie with several versions is on the rule set's servers, the rule set is skipped, as it is for *arr criteria.
+- Changing the rule set's instance clears its matches, as it does for a rule set with *arr criteria.
+- **Test Media** judges the tested movie the same way.
+
+The versions are read during sync, so they are available after the first full sync on this version of Librariarr.
 
 ### Series scope and aggregate fields
 

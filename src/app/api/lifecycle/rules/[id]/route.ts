@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { judgesMoviesPerVersion } from "@/lib/conditions/version-fields";
 import { withSession } from "@/lib/auth/with-session";
 import { prisma } from "@/lib/db";
 import { syncCollectionById } from "@/lib/lifecycle/collections";
@@ -192,10 +193,13 @@ export const PUT = withSession(async (
       // rule change, not configuration: the matches were judged on the old
       // instance's tags, monitoring and quality, and kept they would arm the
       // re-pointed actions against copies nothing ever checked.
+      // So with movies judged on the instance's version (version-match.ts):
+      // another instance holds other files.
       arrScopeChanged =
         arrInstanceId !== undefined &&
         arrInstanceId !== current.arrInstanceId &&
-        hasArrRules((rules ?? current.rules) as unknown as LifecycleRule[] | LifecycleRuleGroup[]);
+        (hasArrRules((rules ?? current.rules) as unknown as LifecycleRule[] | LifecycleRuleGroup[]) ||
+          judgesMoviesPerVersion(current.type, rules ?? current.rules));
     }
   }
 

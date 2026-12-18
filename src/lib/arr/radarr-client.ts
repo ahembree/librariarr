@@ -28,7 +28,7 @@ export interface RadarrMovie {
   // `qualityCutoffNotMet` lives on the embedded movieFile (MovieFileResource),
   // not on the movie itself — reading it off the top-level movie always yields
   // undefined, and the "Quality Cutoff Met" rule then never matches.
-  movieFile?: { quality?: { quality?: { name?: string } }; dateAdded?: string; customFormatScore?: number; qualityCutoffNotMet?: boolean };
+  movieFile?: { quality?: { quality?: { name?: string } }; dateAdded?: string; customFormatScore?: number; qualityCutoffNotMet?: boolean; path?: string; relativePath?: string };
   // Radarr movie lifecycle status: tba | announced | inCinemas | released | deleted
   status?: string;
 }

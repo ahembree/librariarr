@@ -14,6 +14,18 @@ import type { ArrMetadata } from "@/lib/rules/lifecycle-engine";
  * `profileMap` maps quality-profile id → name; `tagMap` maps tag id → label.
  */
 
+/**
+ * The movie file's full path in Radarr: its own `path`, else the movie folder
+ * joined to the file's `relativePath`. Null when the movie has no file.
+ */
+export function radarrMovieFilePath(movie: Pick<RadarrMovie, "path" | "movieFile">): string | null {
+  const file = movie.movieFile;
+  if (!file) return null;
+  if (file.path) return file.path;
+  if (movie.path && file.relativePath) return `${movie.path.replace(/[\\/]+$/, "")}/${file.relativePath}`;
+  return null;
+}
+
 export function mapRadarrMovie(
   movie: RadarrMovie,
   profileMap: Map<number, string>,
@@ -35,6 +47,7 @@ export function mapRadarrMovie(
       : null,
     dateAdded: movie.added ?? null,
     path: movie.path ?? null,
+    filePath: radarrMovieFilePath(movie),
     sizeOnDisk: movie.sizeOnDisk ?? null,
     originalLanguage: movie.originalLanguage?.name ?? null,
     releaseDate: movie.digitalRelease ?? movie.physicalRelease ?? null,

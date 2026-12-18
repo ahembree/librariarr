@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { judgesMoviesPerVersion } from "@/lib/conditions/version-fields";
+import { versionMatchingNeeded } from "@/lib/lifecycle/version-match";
 import { withSession } from "@/lib/auth/with-session";
 import { prisma } from "@/lib/db";
 import { hasAnyActiveRules, hasArrRules } from "@/lib/rules/lifecycle-engine";
@@ -84,7 +86,9 @@ export const POST = withSession(async (session, request: NextRequest) => {
     return NextResponse.json({ error: evaluability.reason }, { status: 400 });
   }
 
-  const metadataPhase = previewMetadataPhase(typedRules, type);
+  // Movies with several versions are judged on the instance's (version-match.ts).
+  const versionMatching = await versionMatchingNeeded(type, typedRules, arrInstanceId, serverIds);
+  const metadataPhase = previewMetadataPhase(typedRules, type, { versionMatching });
   const phases: ProgressPhase[] = [
     ...(metadataPhase ? [metadataPhase] : []),
     { key: "evaluate", label: "Evaluating rules" },
@@ -107,11 +111,13 @@ export const POST = withSession(async (session, request: NextRequest) => {
           typedRules,
           arrInstanceId,
           (f) => emit({ type: "phase", key: metadataPhase.key, fraction: f }),
+          { versionMatching },
         ));
       }
       emit({ type: "phase", key: "evaluate" });
       const items = (await evaluateEditorRuleSet({
         rules: typedRules, type, seriesScope, serverIds, arrData, seerrData, excludeRuleSetId: ruleSetId,
+        matchVersionsByFile: versionMatching,
       })) as unknown as Array<Record<string, unknown>>;
       // An exception keeps an item (and every copy of it) out, as detection does.
       const excluded = await findExceptedItemIds(session.userId, items.map((i) => i.id as string));
@@ -141,7 +147,8 @@ export const POST = withSession(async (session, request: NextRequest) => {
       !rulesChanged(storedRuleSet.rules, rules) &&
       !serverIdsChanged(storedRuleSet.serverIds, serverIds) &&
       (type === "MOVIE" || storedRuleSet.seriesScope === editorScope) &&
-      !(hasArrRules(typedRules) && (arrInstanceId ?? null) !== (storedRuleSet.arrInstanceId ?? null));
+      !((hasArrRules(typedRules) || judgesMoviesPerVersion(type, typedRules)) &&
+        (arrInstanceId ?? null) !== (storedRuleSet.arrInstanceId ?? null));
     const keptItems = keepsStored && ruleSetId ? ((await loadMatchedItems([ruleSetId])).get(ruleSetId) ?? []) : [];
     const contributions = enabled
       ? [...others, await buildEditorContribution(ruleSetId, editorScope, candidates, keptItems)]

@@ -30,6 +30,12 @@ export interface EditorEvaluationInput {
   seerrData?: SeerrDataMap;
   /** The rule set being edited: "Has Pending Action" leaves out its own actions, as detection does. */
   excludeRuleSetId?: string;
+  /**
+   * `versionMatchingNeeded` for the editor's rule set: movies with several
+   * versions are judged on the version whose file `arrData` holds, as
+   * detection judges them (`version-match.ts`).
+   */
+  matchVersionsByFile?: boolean;
 }
 
 export async function evaluateEditorRuleSet(input: EditorEvaluationInput) {
@@ -42,7 +48,9 @@ export async function evaluateEditorRuleSet(input: EditorEvaluationInput) {
   if (type === "MUSIC" && seriesScope !== false) {
     return evaluateMusicScope(rules, serverIds, arrData, crossSystemOptions);
   }
-  const rawItems = await evaluateLifecycleRules(rules, type, serverIds, arrData, seerrData, crossSystemOptions);
+  const rawItems = await evaluateLifecycleRules(rules, type, serverIds, arrData, seerrData, crossSystemOptions, {
+    matchVersionsByFile: input.matchVersionsByFile,
+  });
   return type === "SERIES"
     ? groupSeriesResults(rawItems, { summarizeEpisodeFields: hasEpisodeLevelRules(rules) })
     : rawItems;

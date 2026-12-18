@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { chooseVersion, loadMatchableVersions, projectOntoVersion, versionMatchingApplies } from "@/lib/lifecycle/version-match";
 import { withSession } from "@/lib/auth/with-session";
 import { prisma } from "@/lib/db";
 import {
@@ -116,8 +117,14 @@ export const POST = withSession(async (session, request: NextRequest) => {
   // read whole, through the editor's short-lived cache. Both at once.
   const arrIdSource = type === "MOVIE" ? "TMDB" : type === "MUSIC" ? "MUSICBRAINZ" : "TVDB";
   const arrLookupId = item.externalIds.find((e) => e.source === arrIdSource)?.externalId;
+  // A movie with several versions is judged on the version whose file the
+  // rule set's instance holds, as detection judges it (version-match.ts): its
+  // record is read for the file even when no criterion reads Arr.
+  const itemVersions = versionMatchingApplies(type, typedRules, arrInstanceId)
+    ? (await loadMatchableVersions([item.id])).get(item.id)
+    : undefined;
   const [arrData, seerrData]: [ArrDataMap | undefined, SeerrDataMap | undefined] = await Promise.all([
-    hasArrRules(typedRules)
+    hasArrRules(typedRules) || itemVersions
       ? arrLookupId
         ? fetchArrRecordForPreview(session.userId, type, arrLookupId, arrInstanceId, {
             customFormatScores: hasCustomFormatScoreRules(typedRules),
@@ -345,7 +352,22 @@ export const POST = withSession(async (session, request: NextRequest) => {
   // selected on.
   let serialized = evaluated;
   let matches: boolean;
-  if (group && !aggregateForced) {
+  // Which version a movie with several was judged on (version-match.ts).
+  let versionMatch: { position: number } | { unresolved: true } | undefined;
+  if (!group && itemVersions) {
+    const choice = chooseVersion(itemVersions, arrMeta);
+    if (choice.kind === "unresolved") {
+      versionMatch = { unresolved: true };
+    } else {
+      versionMatch = { position: choice.kind === "version" ? choice.version.position : 0 };
+      if (choice.kind === "version") serialized = projectOntoVersion(evaluated, choice.version);
+    }
+  }
+  if (versionMatch && "unresolved" in versionMatch) {
+    // None of the movie's versions is the instance's file: detection leaves
+    // it unmatched, so it does not match here either.
+    matches = false;
+  } else if (group && !aggregateForced) {
     // Group scope: the show or artist matches when one member, seen as the
     // group carrying its own per-member values, satisfies the rules — the
     // first such member (lowest id) reported, as detection stores it — and,
@@ -363,7 +385,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
     // A single item, or — forced aggregate — this episode on its own with the
     // series aggregates injected: the check detection makes per episode
     // (episodesMatchingIndividually). The show's own record is no gate.
-    matches = evaluateAllRulesInMemory(typedRules, evaluated, arrMeta, seerrMeta);
+    matches = evaluateAllRulesInMemory(typedRules, serialized, arrMeta, seerrMeta);
   }
 
   const criteriaMap = getMatchedCriteriaForItems(
@@ -392,6 +414,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
     matches,
     matchedCriteria,
     actualValues,
+    ...(versionMatch ? { versionMatch } : {}),
     item: {
       id: item.id,
       title:

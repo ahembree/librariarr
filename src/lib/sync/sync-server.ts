@@ -5,7 +5,7 @@ import { createMediaServerClient } from "@/lib/media-server/factory";
 import { isMediaItemNotFound, type MediaServerClient } from "@/lib/media-server/client";
 import { PlexClient } from "@/lib/plex/client";
 import { logger, dbLogger } from "@/lib/logger";
-import type { MediaMetadataItem, MediaStream, MediaPart } from "@/lib/media-server/types";
+import type { MediaInfo, MediaMetadataItem, MediaStream, MediaPart } from "@/lib/media-server/types";
 import { isItemForLibraryType, isMediaItem, partitionMediaItems } from "@/lib/media-server/item-types";
 import axios from "axios";
 import v8 from "v8";
@@ -731,7 +731,7 @@ export async function processBatch(
     const mediaItemId = ratingKeyToId.get(item.ratingKey);
     if (mediaItemId) versionEntries.push({ mediaItemId, item });
   }
-  await withDeadlockRetry("processBatch versions", () => writeMediaVersions(versionEntries, detectDynamicRange, now));
+  await withDeadlockRetry("processBatch versions", () => writeMediaVersions(versionEntries, versionItemColumns, now));
 
   // Cast and crew, for movies and episodes. After the rows above, so a credit
   // never names an item that is not stored.
@@ -2041,6 +2041,57 @@ export async function syncSeriesCast(
 }
 
 /**
+ * The item columns one version (`Media` entry) describes, from its first
+ * file: what the item's own row holds for its first version, and what
+ * `MediaVersion.itemColumns` holds for every version, so a rule judging
+ * another version reads the same derivations (`src/lib/lifecycle/version-match.ts`).
+ * `fileSize` is a bigint here; `versionItemColumns` stores it as a string.
+ */
+export function mediaColumnsOf(media: MediaInfo | undefined, itemDuration?: number) {
+  const part = media?.Part?.[0];
+  const streams = part?.Stream || [];
+  const videoStream = streams.find((s) => s.streamType === 1);
+  const audioStream = streams.find((s) => s.streamType === 2);
+  return {
+    resolution: resolveMediaResolution(
+      media?.videoResolution,
+      videoStream?.width ?? media?.width,
+      videoStream?.height ?? media?.height,
+    ) ?? null,
+    videoWidth: videoStream?.width ?? media?.width ?? null,
+    videoHeight: videoStream?.height ?? media?.height ?? null,
+    videoCodec: videoStream?.codec ?? media?.videoCodec ?? null,
+    videoProfile: videoStream?.profile ?? media?.videoProfile ?? null,
+    videoFrameRate: media?.videoFrameRate ?? null,
+    videoBitDepth: videoStream?.bitDepth ?? null,
+    videoBitrate: media?.bitrate ?? null,
+    videoColorPrimaries: videoStream?.colorPrimaries ?? null,
+    videoColorRange: videoStream?.colorRange ?? null,
+    videoChromaSubsampling: videoStream?.chromaSubsampling ?? null,
+    aspectRatio: media?.aspectRatio != null ? String(media.aspectRatio) : null,
+    scanType: videoStream?.scanType ?? null,
+    audioCodec: audioStream?.codec ?? media?.audioCodec ?? null,
+    audioChannels: audioStream?.channels ?? media?.audioChannels ?? null,
+    audioProfile: detectAudioProfile(audioStream, part, part?.file ?? null),
+    audioBitrate: audioStream?.bitrate ?? null,
+    audioSamplingRate: audioStream?.samplingRate ?? null,
+    container: media?.container ?? part?.container ?? null,
+    dynamicRange: detectDynamicRange(videoStream, part?.file ?? null),
+    optimizedForStreaming: part?.optimizedForStreaming ?? media?.optimizedForStreaming ?? null,
+    fileSize: part?.size != null ? BigInt(Math.round(Number(part.size))) : null,
+    filePath: part?.file ?? null,
+    duration: media?.duration ?? itemDuration ?? null,
+    videoRangeType: videoStream?.videoRangeType ?? null,
+  };
+}
+
+/** `mediaColumnsOf` as `MediaVersion.itemColumns` stores it: JSON, `fileSize` a string. */
+export function versionItemColumns(media: MediaInfo, itemDuration?: number): Record<string, unknown> {
+  const columns = mediaColumnsOf(media, itemDuration);
+  return { ...columns, fileSize: columns.fileSize?.toString() ?? null };
+}
+
+/**
  * Build the data object for a media item upsert (shared between create and update).
  */
 function buildItemData(
@@ -2050,12 +2101,6 @@ function buildItemData(
   showGenreMap?: Map<string, string[]>,
   showSummaryMap?: Map<string, string>
 ) {
-  const media = item.Media?.[0];
-  const part = media?.Part?.[0];
-  const streams = part?.Stream || [];
-  const videoStream = streams.find((s) => s.streamType === 1);
-  const audioStream = streams.find((s) => s.streamType === 2);
-
   const parentTitle = item.grandparentTitle ?? null;
   // Series-level show maps are keyed by the series' ratingKey (not title) so
   // shows that share a title don't collide. Match via grandparentRatingKey.
@@ -2110,34 +2155,7 @@ function buildItemData(
     writers: writers && writers.length > 0 ? writers : undefined,
     roles: roles && roles.length > 0 ? roles : undefined,
     countries: countries && countries.length > 0 ? countries : undefined,
-    resolution: resolveMediaResolution(
-      media?.videoResolution,
-      videoStream?.width ?? media?.width,
-      videoStream?.height ?? media?.height,
-    ) ?? null,
-    videoWidth: videoStream?.width ?? media?.width ?? null,
-    videoHeight: videoStream?.height ?? media?.height ?? null,
-    videoCodec: videoStream?.codec ?? media?.videoCodec ?? null,
-    videoProfile: videoStream?.profile ?? media?.videoProfile ?? null,
-    videoFrameRate: media?.videoFrameRate ?? null,
-    videoBitDepth: videoStream?.bitDepth ?? null,
-    videoBitrate: media?.bitrate ?? null,
-    videoColorPrimaries: videoStream?.colorPrimaries ?? null,
-    videoColorRange: videoStream?.colorRange ?? null,
-    videoChromaSubsampling: videoStream?.chromaSubsampling ?? null,
-    aspectRatio: media?.aspectRatio != null ? String(media.aspectRatio) : null,
-    scanType: videoStream?.scanType ?? null,
-    audioCodec: audioStream?.codec ?? media?.audioCodec ?? null,
-    audioChannels: audioStream?.channels ?? media?.audioChannels ?? null,
-    audioProfile: detectAudioProfile(audioStream, part, part?.file ?? null),
-    audioBitrate: audioStream?.bitrate ?? null,
-    audioSamplingRate: audioStream?.samplingRate ?? null,
-    container: media?.container ?? part?.container ?? null,
-    dynamicRange: detectDynamicRange(videoStream, part?.file ?? null),
-    optimizedForStreaming: part?.optimizedForStreaming ?? media?.optimizedForStreaming ?? null,
-    fileSize: part?.size != null ? BigInt(Math.round(Number(part.size))) : null,
-    filePath: part?.file ?? null,
-    duration: media?.duration ?? item.duration ?? null,
+    ...mediaColumnsOf(item.Media?.[0], item.duration),
     // Enriched metadata fields
     titleSort: item.titleSort ?? item.title,
     ratingCount: item.ratingCount ?? null,
@@ -2147,7 +2165,6 @@ function buildItemData(
     absoluteIndex: item.absoluteIndex ?? null,
     chapterSource: item.chapterSource ?? null,
     labels: item.Label && item.Label.length > 0 ? item.Label.map((l) => l.tag) : undefined,
-    videoRangeType: videoStream?.videoRangeType ?? null,
     isWatchlisted: item.isWatchlisted ?? false,
     playCount,
     lastPlayedAt: playCount > 0 && latestDate > 0 ? new Date(latestDate) : null,

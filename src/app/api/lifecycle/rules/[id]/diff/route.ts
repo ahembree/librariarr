@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { versionMatchingNeeded } from "@/lib/lifecycle/version-match";
 import { withSession } from "@/lib/auth/with-session";
 import { jsonResponse } from "@/lib/api/json-response";
 import { prisma } from "@/lib/db";
@@ -158,11 +159,16 @@ export const POST = withSession(async (
   }
 
   // Evaluate the new rules to get candidate matches
-  const { arrData, seerrData } = await loadPreviewMetadata(session.userId, type, typedRules, arrInstanceId);
+  // Movies with several versions are judged on the instance's (version-match.ts).
+  const versionMatching = await versionMatchingNeeded(type, typedRules, arrInstanceId, serverIds);
+  const { arrData, seerrData } = await loadPreviewMetadata(session.userId, type, typedRules, arrInstanceId, undefined, {
+    versionMatching,
+  });
 
   // "Has Pending Action" reads other rule sets' actions, as detection reads it.
   const items = await evaluateEditorRuleSet({
     rules: typedRules, type, seriesScope, serverIds, arrData, seerrData, excludeRuleSetId: id,
+    matchVersionsByFile: versionMatching,
   });
 
   // Filter out excluded items — an exception on another server's copy of an

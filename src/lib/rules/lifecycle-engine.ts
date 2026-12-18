@@ -96,6 +96,7 @@ import { formatDateOnly } from "@/lib/format";
 import { artistMbidOf, splitArtistGroupByMbid } from "@/lib/media/artist-key";
 import { groupScopeHoldReason, groupScopeViolation, type GroupScopeType } from "@/lib/conditions/group-scope";
 import { logger } from "@/lib/logger";
+import { chooseVersion, loadMatchableVersions, projectOntoVersion, type MatchableVersion } from "@/lib/lifecycle/version-match";
 
 const STREAM_LANG_CODEC_FIELDS = new Set(["audioLanguage", "subtitleLanguage", "streamAudioCodec"]);
 const STREAM_LANGUAGE_FIELDS = new Set(["audioLanguage", "subtitleLanguage"]);
@@ -111,6 +112,12 @@ export interface ArrMetadata {
   // Shared
   dateAdded: string | null;
   path: string | null;
+  /**
+   * Radarr: the movie file's full path as Radarr sees it. A movie with several
+   * versions on the media server is judged on the version whose file this is
+   * (`src/lib/lifecycle/version-match.ts`). Absent for Sonarr and Lidarr.
+   */
+  filePath?: string | null;
   sizeOnDisk: number | null;
   originalLanguage: string | null;
   // Radarr-specific
@@ -2450,15 +2457,27 @@ export async function evaluateLifecycleRules(
   seerrData?: SeerrDataMap,
   /** Passed to `fetchCrossSystemData`: the rule set being evaluated. */
   crossSystemOptions: CrossSystemDataOptions = {},
+  options: {
+    /**
+     * Judge each movie with several versions on the version whose file is
+     * `arrData`'s movie file (`src/lib/lifecycle/version-match.ts`): the
+     * caller passes `versionMatchingApplies` for the rule set. Only for
+     * MOVIE, and only with `arrData`.
+     */
+    matchVersionsByFile?: boolean;
+  } = {},
 ) {
   // Defense-in-depth: refuse to evaluate if no active rules exist
   if (!hasAnyActiveRules(rules)) return [];
+
+  const matchVersions = !!options.matchVersionsByFile && type === "MOVIE" && !!arrData;
 
   // Determine whether in-memory re-evaluation is needed BEFORE building WHERE,
   // because external fields dropped from OR branches can make the WHERE clause
   // incorrectly restrictive (see below).
   const hasExternal = (arrData && hasArrRules(rules)) || (seerrData && hasSeerrRules(rules));
-  const needsExternalIds = !!hasExternal || hasExternalIdFieldRules(rules);
+  // Version matching finds each movie's Radarr record by its TMDB id.
+  const needsExternalIds = !!hasExternal || hasExternalIdFieldRules(rules) || matchVersions;
   const needsStreams = hasStreamRules(rules);
   const needsWatchHistory = hasWatchedByUserRules(rules);
   const hasCrossSystem = hasCrossSystemFieldRules(rules);
@@ -2472,7 +2491,9 @@ export async function evaluateLifecycleRules(
   const needsSeasonsBehindLatest = hasSeasonsBehindLatestRules(rules);
   const needsCredits = hasCreditRules(rules);
   const needsInMemoryEval = hasWildcardRules(rules) || hasStreamCountRules(rules) || hasStreamQueryInMemoryRules(rules) || hasCrossSystem || hasResolutionRules(rules) || hasArrayFieldRules(rules) || hasUserLastPlayedRules(rules) || hasSeriesAggregateRules(rules) || needsSeasonsBehindLatest || needsCredits;
-  const needsFullReeval = needsInMemoryEval || !!hasExternal;
+  // A movie judged on another version than its first is decided in memory,
+  // on that version's values: Phase 1 read its first version's columns.
+  const needsFullReeval = needsInMemoryEval || !!hasExternal || matchVersions;
 
   let andConditions: Prisma.MediaItemWhereInput[];
 
@@ -2502,7 +2523,13 @@ export async function evaluateLifecycleRules(
   const where: Prisma.MediaItemWhereInput = {
     type,
     library: { mediaServerId: { in: serverIds } },
-    ...(andConditions.length > 0 ? { AND: andConditions } : {}),
+    ...(andConditions.length > 0
+      ? matchVersions
+        // Every movie with a second version is a candidate whatever its first
+        // version's columns say: Phase 2 judges it on the instance's version.
+        ? { OR: [{ AND: andConditions }, { versions: { some: { position: { gt: 0 } } } }] }
+        : { AND: andConditions }
+      : {}),
   };
 
   // Safety net: if all rules produced empty WHERE clauses (e.g. invalid operators)
@@ -2552,13 +2579,30 @@ export async function evaluateLifecycleRules(
       crossSystemData = await fetchCrossSystemData(filteredItems.map((i) => i.id), crossSystemOptions);
     }
 
-    filteredItems = filteredItems.filter((item) => {
-      const externalIds = "externalIds" in item
-        ? (item.externalIds as Array<{ source: string; externalId: string }>)
+    const versionsByItem: Map<string, MatchableVersion[]> = matchVersions
+      ? await loadMatchableVersions(filteredItems.map((i) => i.id))
+      : new Map();
+    let unresolvedVersions = 0;
+
+    filteredItems = filteredItems.flatMap((original) => {
+      const externalIds = "externalIds" in original
+        ? (original.externalIds as Array<{ source: string; externalId: string }>)
         : [];
       const arrExtId = externalIds.find((e) => e.source === arrIdSource);
       const itemArrMeta = arrData && arrExtId ? arrData[arrExtId.externalId] : undefined;
       const itemSeerrMeta = lookupSeerrMeta(externalIds, seerrData, type);
+
+      // The version this movie is judged on (version-match.ts); a match is
+      // returned with that version's values, so its criteria and size name it.
+      let item = original;
+      if (matchVersions) {
+        const choice = chooseVersion(versionsByItem.get(original.id), itemArrMeta);
+        if (choice.kind === "unresolved") {
+          unresolvedVersions++;
+          return [];
+        }
+        if (choice.kind === "version") item = projectOntoVersion(original, choice.version);
+      }
 
       const crossData = crossSystemData?.get(item.id);
       const serialized: Record<string, unknown> = {
@@ -2572,8 +2616,14 @@ export async function evaluateLifecycleRules(
         externalIds,
         ...(crossData ?? {}),
       };
-      return evaluateAllRulesInMemory(rules, serialized, itemArrMeta, itemSeerrMeta);
+      return evaluateAllRulesInMemory(rules, serialized, itemArrMeta, itemSeerrMeta) ? [item] : [];
     });
+    if (unresolvedVersions > 0) {
+      logger.warn(
+        "Lifecycle",
+        `${unresolvedVersions} movie(s) with several versions not evaluated: none of their versions' files is the one the rule set's Radarr instance holds, so which version the rule set acts on cannot be told`,
+      );
+    }
   }
 
   // The cross-system values ride on the returned rows, as the series- and

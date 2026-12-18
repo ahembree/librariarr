@@ -263,6 +263,8 @@ describe("detectAndSaveMatches", () => {
     // "Has Pending Action" reads other rule sets' actions, never this one's own.
     expect(mockEvaluateRules).toHaveBeenCalledWith(
       makeRuleSetConfig().rules, "MOVIE", ["s1"], undefined, undefined, { excludeRuleSetId: "rs1" },
+      // The rules read no version's values: movies are judged on their own.
+      { matchVersionsByFile: false },
     );
     expect(result.items).toHaveLength(1);
     expect(result.items[0]).toEqual(
@@ -1365,7 +1367,7 @@ describe("runDetection", () => {
     // Every in-scope server's history is established, so the rule set runs.
     expect(results.map((r) => r.ruleSet.id)).toEqual(["rs1"]);
     expect(mockEvaluateRules).toHaveBeenCalledWith(
-      expect.anything(), "MOVIE", ["s1"], undefined, undefined, { excludeRuleSetId: "rs1" },
+      expect.anything(), "MOVIE", ["s1"], undefined, undefined, { excludeRuleSetId: "rs1" }, { matchVersionsByFile: false },
     );
   });
 });

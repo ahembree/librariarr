@@ -13,9 +13,18 @@ import type { ProgressPhase } from "@/lib/progress/types";
 
 type LibraryType = "MOVIE" | "SERIES" | "MUSIC";
 
-/** Which external reads a rule set needs (Seerr is never read for music). */
-function needs(rules: LifecycleRule[] | LifecycleRuleGroup[], type: LibraryType) {
-  return { arr: hasArrRules(rules), seerr: hasSeerrRules(rules) && type !== "MUSIC" };
+/**
+ * Which external reads a rule set needs (Seerr is never read for music). The
+ * Arr library is read for its criteria, and for its movie files when movies
+ * are judged per version (`versionMatching`: `versionMatchingNeeded`).
+ */
+function needs(rules: LifecycleRule[] | LifecycleRuleGroup[], type: LibraryType, versionMatching = false) {
+  return { arr: hasArrRules(rules) || versionMatching, seerr: hasSeerrRules(rules) && type !== "MUSIC" };
+}
+
+export interface PreviewMetadataOptions {
+  /** `versionMatchingNeeded` for the rule set: its movies are judged on the instance's version. */
+  versionMatching?: boolean;
 }
 
 /**
@@ -26,8 +35,9 @@ function needs(rules: LifecycleRule[] | LifecycleRuleGroup[], type: LibraryType)
 export function previewMetadataPhase(
   rules: LifecycleRule[] | LifecycleRuleGroup[],
   type: LibraryType,
+  options: PreviewMetadataOptions = {},
 ): ProgressPhase | null {
-  const { arr, seerr } = needs(rules, type);
+  const { arr, seerr } = needs(rules, type, options.versionMatching);
   if (arr && seerr) return { key: "metadata", label: "Fetching Arr and Seerr metadata" };
   if (arr) return { key: "arr", label: "Fetching Arr metadata" };
   if (seerr) return { key: "seerr", label: "Fetching Seerr metadata" };
@@ -48,8 +58,9 @@ export async function loadPreviewMetadata(
   rules: LifecycleRule[] | LifecycleRuleGroup[],
   arrInstanceId: string | null | undefined,
   onProgress?: FractionReporter,
+  options: PreviewMetadataOptions = {},
 ): Promise<{ arrData?: ArrDataMap; seerrData?: SeerrDataMap }> {
-  const need = needs(rules, type);
+  const need = needs(rules, type, options.versionMatching);
   const reporters = onProgress ? splitProgress(onProgress, Number(need.arr) + Number(need.seerr)) : [];
   const arrReport = reporters[0];
   const seerrReport = reporters[need.arr ? 1 : 0];

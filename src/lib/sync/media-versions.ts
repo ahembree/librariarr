@@ -1,6 +1,5 @@
 import { randomUUID } from "crypto";
 import { prisma } from "@/lib/db";
-import { resolveMediaResolution } from "@/lib/resolution";
 import type { MediaInfo, MediaMetadataItem, MediaPart, MediaStream } from "@/lib/media-server/types";
 
 /**
@@ -56,6 +55,11 @@ export function toText(value: unknown): string | null {
   return null;
 }
 
+/** JSON text for a jsonb column, NUL removed from every string (jsonb refuses it). */
+export function jsonText(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) => (typeof v === "string" ? v.replace(NUL, "") : v));
+}
+
 function toBigIntValue(value: unknown): bigint | null {
   const n = toFloat(value);
   return n == null || n < 0 ? null : BigInt(Math.round(n));
@@ -90,6 +94,7 @@ export const VERSION_COLUMNS: Column[] = [
   { name: "hasVoiceActivity", cast: "::boolean" },
   { name: "optimizedForStreaming", cast: "::boolean" },
   { name: "dynamicRange" },
+  { name: "itemColumns", cast: "::jsonb" },
   { name: "createdAt", cast: "::timestamp(3)" },
 ];
 
@@ -177,8 +182,12 @@ export interface VersionRows {
   streams: unknown[][];
 }
 
-/** Works out a version's dynamic range from its first video stream and file (`detectDynamicRange`). */
-export type DynamicRangeOf = (videoStream: MediaStream | undefined, filePath: string | null) => string | null;
+/**
+ * The item columns a version describes (`versionItemColumns` in
+ * sync-server.ts): stored whole as `itemColumns`, and its resolution and
+ * dynamic range as the version's own columns.
+ */
+export type VersionColumnsOf = (media: MediaInfo, itemDuration?: number) => Record<string, unknown>;
 
 /** True when any part of any version lists a stream: the item was read in full. */
 export function hasStreamDetail(item: MediaMetadataItem): boolean {
@@ -190,14 +199,11 @@ function versionRow(
   position: number,
   versionId: string,
   mediaItemId: string,
-  dynamicRangeOf: DynamicRangeOf,
+  columnsOf: VersionColumnsOf,
+  itemDuration: number | undefined,
   now: Date,
 ): unknown[] {
-  const firstPart = media.Part?.[0];
-  const streams = firstPart?.Stream ?? [];
-  const videoStream = streams.find((s) => s.streamType === 1);
-  const width = videoStream?.width ?? media.width;
-  const height = videoStream?.height ?? media.height;
+  const columns = columnsOf(media, itemDuration);
   return [
     versionId,
     mediaItemId,
@@ -209,7 +215,7 @@ function versionRow(
     toInt(media.width),
     toInt(media.height),
     toFloat(media.aspectRatio),
-    resolveMediaResolution(media.videoResolution, width, height) ?? null,
+    toText(columns.resolution),
     toText(media.videoCodec),
     toText(media.videoResolution),
     toText(media.videoProfile),
@@ -221,7 +227,8 @@ function versionRow(
     toBool(media.has64bitOffsets),
     toBool(media.hasVoiceActivity),
     toBool(media.optimizedForStreaming),
-    dynamicRangeOf(videoStream, firstPart?.file ?? null),
+    toText(columns.dynamicRange),
+    jsonText(columns),
     now,
   ];
 }
@@ -315,13 +322,13 @@ function streamRow(s: MediaStream, mediaItemId: string | null, partId: string, n
 export function buildVersionRows(
   item: MediaMetadataItem,
   mediaItemId: string,
-  dynamicRangeOf: DynamicRangeOf,
+  columnsOf: VersionColumnsOf,
   now: Date,
 ): VersionRows {
   const rows: VersionRows = { versions: [], parts: [], streams: [] };
   (item.Media ?? []).forEach((media, versionPosition) => {
     const versionId = randomUUID();
-    rows.versions.push(versionRow(media, versionPosition, versionId, mediaItemId, dynamicRangeOf, now));
+    rows.versions.push(versionRow(media, versionPosition, versionId, mediaItemId, columnsOf, item.duration, now));
     (media.Part ?? []).forEach((part, partPosition) => {
       const partId = randomUUID();
       rows.parts.push(partRow(part, partPosition, partId, versionId, now));
@@ -367,7 +374,7 @@ async function insertRows(client: RawClient, table: string, columns: Column[], r
  */
 export async function writeMediaVersions(
   entries: Array<{ mediaItemId: string; item: MediaMetadataItem }>,
-  dynamicRangeOf: DynamicRangeOf,
+  columnsOf: VersionColumnsOf,
   now: Date,
 ): Promise<string[]> {
   const rewritten: string[] = [];
@@ -375,7 +382,7 @@ export async function writeMediaVersions(
   for (const { mediaItemId, item } of entries) {
     if (!hasStreamDetail(item)) continue;
     rewritten.push(mediaItemId);
-    const rows = buildVersionRows(item, mediaItemId, dynamicRangeOf, now);
+    const rows = buildVersionRows(item, mediaItemId, columnsOf, now);
     all.versions.push(...rows.versions);
     all.parts.push(...rows.parts);
     all.streams.push(...rows.streams);

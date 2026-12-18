@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { mapRadarrMovie, mapSonarrSeries, mapLidarrArtist } from "@/lib/arr/metadata";
+import { mapRadarrMovie, mapSonarrSeries, mapLidarrArtist, radarrMovieFilePath } from "@/lib/arr/metadata";
 import type { RadarrMovie } from "@/lib/arr/radarr-client";
 import type { SonarrSeries } from "@/lib/arr/sonarr-client";
 import type { LidarrArtist } from "@/lib/arr/lidarr-client";
@@ -40,6 +40,7 @@ describe("mapRadarrMovie", () => {
       rtCriticRating: 9, // 90% on Rotten Tomatoes, on the rules' 0-10 scale
       dateAdded: "2024-01-01T09:15:00Z",
       path: "/movies/Dune (2021)",
+      filePath: null,
       sizeOnDisk: 15_032_385_536,
       originalLanguage: "English",
       // The digital release is preferred over the physical one.
@@ -249,5 +250,22 @@ describe("mapLidarrArtist", () => {
       monitoredSeasonCount: null,
       monitoredEpisodeCount: null,
     });
+  });
+});
+
+describe("radarrMovieFilePath", () => {
+  it("reads the file's own path, else joins the movie folder and the file's relative path", () => {
+    expect(radarrMovieFilePath({ path: "/movies/Movie 1", movieFile: { path: "/movies/Movie 1/Movie 1.mkv" } })).toBe("/movies/Movie 1/Movie 1.mkv");
+    expect(radarrMovieFilePath({ path: "/movies/Movie 1/", movieFile: { relativePath: "Movie 1.mkv" } })).toBe("/movies/Movie 1/Movie 1.mkv");
+  });
+
+  it("is null for a movie with no file", () => {
+    expect(radarrMovieFilePath({ path: "/movies/Movie 1" })).toBeNull();
+    expect(radarrMovieFilePath({ path: "/movies/Movie 1", movieFile: {} })).toBeNull();
+  });
+
+  it("is what mapRadarrMovie records as filePath", () => {
+    const movie = { id: 1, tags: [], qualityProfileId: 1, monitored: true, path: "/movies/Movie 1", movieFile: { relativePath: "Movie 1.mkv" } } as unknown as RadarrMovie;
+    expect(mapRadarrMovie(movie, profileMap, tagMap).filePath).toBe("/movies/Movie 1/Movie 1.mkv");
   });
 });

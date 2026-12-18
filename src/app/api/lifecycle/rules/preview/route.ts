@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { versionMatchingNeeded } from "@/lib/lifecycle/version-match";
 import { withSession } from "@/lib/auth/with-session";
 import { hasAnyActiveRules, getMatchedCriteriaForItems, getActualValuesForAllRules } from "@/lib/rules/lifecycle-engine";
 import { evaluateEditorRuleSet } from "@/lib/lifecycle/editor-evaluation";
@@ -45,7 +46,9 @@ export const POST = withSession(async (session, request: NextRequest) => {
     return NextResponse.json({ error: evaluability.reason }, { status: 400 });
   }
 
-  const metadataPhase = previewMetadataPhase(typedRules, type);
+  // Movies with several versions are judged on the instance's (version-match.ts).
+  const versionMatching = await versionMatchingNeeded(type, typedRules, arrInstanceId, serverIds);
+  const metadataPhase = previewMetadataPhase(typedRules, type, { versionMatching });
   const phases: ProgressPhase[] = [
     ...(metadataPhase ? [metadataPhase] : []),
     { key: "evaluate", label: "Evaluating rules" },
@@ -66,6 +69,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
         typedRules,
         arrInstanceId,
         (f) => emit({ type: "phase", key: metadataPhase.key, fraction: f }),
+        { versionMatching },
       ));
     }
 
@@ -78,6 +82,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
       arrData,
       seerrData,
       excludeRuleSetId: ruleSetId,
+      matchVersionsByFile: versionMatching,
     });
 
     emit({ type: "phase", key: "finalize" });

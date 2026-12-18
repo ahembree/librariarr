@@ -82,6 +82,7 @@ CREATE TABLE "MediaVersion" (
     "hasVoiceActivity" BOOLEAN,
     "optimizedForStreaming" BOOLEAN,
     "dynamicRange" TEXT,
+    "itemColumns" JSONB,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "MediaVersion_pkey" PRIMARY KEY ("id")

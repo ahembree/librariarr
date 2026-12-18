@@ -57,6 +57,7 @@ curl -s $U | jq '[.paths | to_entries[] | select(.value | .. | .tags? // [] | in
 ## Arr clients
 
 - `src/lib/arr/` — Sonarr/Radarr/Lidarr clients (15 s timeout; the record a lookup returns is title-checked by `validateArrItem`/`normalizeTitle()` in `lifecycle/actions.ts`) extending `ArrClientBase` (`arr-client-base.ts`: connection test, tags, quality profiles, languages, media management, bulk tag removal; Lidarr uses `/api/v1`). `instances.ts` (`ARR_FAMILY_FOR_TYPE`, `findArrInstance(s)`, `familyOfArrInstance`) is the one instance lookup by family; `family-data.ts` (`loadArrFamilyData`) reads a family's library into an `ArrDataMap`, instances in parallel.
+  - `ArrMetadata.filePath` (Radarr only, `radarrMovieFilePath`: `movieFile.path`, else the movie folder + `movieFile.relativePath`) is the movie file as Radarr sees it; version matching reads it (lifecycle skill).
   - Array query params the Arr apps bind as `int[]` use `paramsSerializer: { indexes: null }`.
   - By-external-id lookups (`getMovieByTmdbId`, `getSeriesByTvdbId`, `getArtistByMusicBrainzId`) return only a record carrying the requested id, never `data[0]` (Lidarr's single answer under a merged id is accepted).
   - An import-list exclusion is added only by the whole-record deletes (`addImportExclusion`/`addImportListExclusion`); the rule editor and Query action bar offer it for those alone (`deletesArrRecord`).

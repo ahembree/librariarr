@@ -17,7 +17,8 @@ vi.mock("@/lib/image-cache/image-cache", () => ({
   normalizeCacheUrl: (u: string | null) => u ?? "",
 }));
 
-import { processBatch } from "@/lib/sync/sync-server";
+import { mediaColumnsOf, processBatch, versionItemColumns } from "@/lib/sync/sync-server";
+import { VERSION_ITEM_COLUMNS } from "@/lib/lifecycle/version-match";
 import { writeMediaVersions } from "@/lib/sync/media-versions";
 import { resolveMediaResolution } from "@/lib/resolution";
 
@@ -157,6 +158,35 @@ describe("processBatch — every version, part and stream", () => {
     expect(await prisma.mediaStream.count()).toBe(4 + 2 + 1);
   });
 
+  it("stores every column version matching may replace, and only those", () => {
+    expect(Object.keys(mediaColumnsOf(undefined)).sort()).toEqual([...VERSION_ITEM_COLUMNS].sort());
+  });
+
+  it("stores what each version's item columns would be, the first version's being the item's own", async () => {
+    const { library } = await setup();
+    const item = await sync(library.id, [movie(TWO_VERSIONS)]);
+    const row = await prisma.mediaItem.findUniqueOrThrow({ where: { id: item.id } });
+    const first = item.versions[0].itemColumns as Record<string, unknown>;
+    expect(first).toMatchObject({
+      resolution: row.resolution,
+      videoCodec: row.videoCodec,
+      dynamicRange: row.dynamicRange,
+      audioProfile: row.audioProfile,
+      container: row.container,
+      fileSize: row.fileSize?.toString(),
+      filePath: row.filePath,
+    });
+    expect(item.versions[1].itemColumns).toMatchObject({
+      resolution: resolveMediaResolution("1080", 1920, 1080),
+      audioCodec: "aac",
+      audioChannels: 2,
+      dynamicRange: "SDR",
+      container: "mp4",
+      fileSize: "4000000000",
+      filePath: "/media/movie-1/movie-1-1080p-cd1.mp4",
+    });
+  });
+
   it("stores the Dolby Vision profile and the rest of the stream detail", async () => {
     const { library } = await setup();
     const item = await sync(library.id, [movie(TWO_VERSIONS)]);
@@ -209,7 +239,7 @@ describe("processBatch — every version, part and stream", () => {
     // Eight at once, so some overlap whatever the timing.
     await Promise.all(
       Array.from({ length: 8 }, (_, i) =>
-        writeMediaVersions(entries(i % 2 === 0 ? TWO_VERSIONS : [TWO_VERSIONS[1]]), () => null, new Date()),
+        writeMediaVersions(entries(i % 2 === 0 ? TWO_VERSIONS : [TWO_VERSIONS[1]]), versionItemColumns, new Date()),
       ),
     );
     const counts = await prisma.mediaVersion.groupBy({ by: ["position"], _count: true, where: { mediaItemId: id } });

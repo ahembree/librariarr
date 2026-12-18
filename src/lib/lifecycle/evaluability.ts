@@ -9,6 +9,7 @@ import { countPendingCredits, countShowsWithoutCast } from "@/lib/people/credit-
 import { prisma } from "@/lib/db";
 import { hasEnabledArrInstances, arrFamilyLabel, resolveArrInstanceScope } from "@/lib/lifecycle/fetch-arr-metadata";
 import { hasEnabledSeerrInstances } from "@/lib/lifecycle/fetch-seerr-metadata";
+import { hasMultiVersionItems, versionMatchingApplies } from "@/lib/lifecycle/version-match";
 import { groupScopeHoldReason, groupScopeViolation, type GroupScopeAction } from "@/lib/conditions/group-scope";
 
 /**
@@ -317,6 +318,23 @@ export async function checkLifecycleRuleEvaluability(
         : `Rules use Arr criteria but no enabled ${arrFamilyLabel(type)} instance exists — evaluating them without one would match the entire library`,
     };
   }
+  // Movies told apart by the instance's files (version-match.ts): without the
+  // instance, every movie with several versions would be judged on its first.
+  // Only where such a movie exists among the rule set's servers, so a library
+  // of single versions evaluates as it always has.
+  if (
+    !hasArrRules(rules) &&
+    versionMatchingApplies(type, rules, arrInstanceId) &&
+    !(await hasEnabledArrInstances(userId, type, arrInstanceId)) &&
+    (await hasMultiVersionItems(serverIds && serverIds.length > 0 ? serverIds : await allServerIdsOf(userId)))
+  ) {
+    const scoped = arrInstanceId ? await resolveArrInstanceScope(userId, type, arrInstanceId) : null;
+    return {
+      evaluable: false,
+      permanent: false,
+      reason: `Rules read media details and the library holds movies with several versions, but the rule set's ${arrFamilyLabel(type)} instance${scoped ? ` "${scoped.name}"` : ""} is disabled — without its movie files, which version each movie is judged on cannot be told`,
+    };
+  }
   if (hasSeerrRules(rules)) {
     if (type === "MUSIC") {
       return {
@@ -387,4 +405,10 @@ export async function checkLifecycleRuleEvaluability(
   }
 
   return { evaluable: true };
+}
+
+/** Every server of the owner: what an empty `serverIds` (the default) stands for. */
+async function allServerIdsOf(userId: string): Promise<string[]> {
+  const servers = await prisma.mediaServer.findMany({ where: { userId }, select: { id: true } });
+  return servers.map((server) => server.id);
 }

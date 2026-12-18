@@ -716,6 +716,10 @@ model MediaVersion {
   hasVoiceActivity      Boolean?
   optimizedForStreaming Boolean?
   dynamicRange          String?
+  // The item columns this version describes (resolution, codecs, file size…,
+  // as `mediaColumnsOf` derives them): what a rule reads when it judges this
+  // version instead of the first (src/lib/lifecycle/version-match.ts).
+  itemColumns           Json?
   parts                 MediaPart[]
   createdAt             DateTime    @default(now())
 

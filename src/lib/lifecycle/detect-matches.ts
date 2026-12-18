@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { compareIds } from "@/lib/conditions/compare-ids";
 import { findInChunks, inChunks } from "@/lib/conditions/in-chunks";
+import { versionMatchingApplies, versionMatchingNeeded } from "@/lib/lifecycle/version-match";
 import { evaluateLifecycleRules, evaluateSeriesScope, evaluateMusicScope, hasArrRules, hasSeerrRules, hasAnyActiveRules, hasWatchedByUserRules, hasSeriesAggregateRules, hasEpisodeLevelRules, groupSeriesResults, getMatchedCriteriaForItems, getActualValuesForAllRules } from "@/lib/rules/lifecycle-engine";
 import type { ArrDataMap, SeerrDataMap } from "@/lib/rules/lifecycle-engine";
 import type { LifecycleRule, LifecycleRuleGroup } from "@/lib/rules/types";
@@ -436,12 +437,20 @@ export async function detectAndSaveMatches(
     ruleSet.seriesScope,
     ruleSet,
   );
-  if (!evaluability.evaluable) {
+  // The same choke point for version matching: movies whose versions must be
+  // told apart by the instance's files are never judged on their first
+  // version for want of the files (version-match.ts). The callers fetch them.
+  const refusal = !evaluability.evaluable
+    ? evaluability.reason
+    : !arrData && (await versionMatchingNeeded(ruleSet.type, rules, ruleSet.arrInstanceId, serverIds))
+      ? "the library holds movies with several versions and the rule set's Radarr movie files were not read, so which version each one is judged on cannot be told"
+      : null;
+  if (refusal) {
     const existingMatches = await prisma.ruleMatch.findMany({
       where: { ruleSetId: ruleSet.id },
       select: { itemData: true },
     });
-    logger.warn("Lifecycle", `Refusing to evaluate rule set ${ruleSetRef(ruleSet)} — ${evaluability.reason} (preserving ${existingMatches.length} existing matches)`);
+    logger.warn("Lifecycle", `Refusing to evaluate rule set ${ruleSetRef(ruleSet)} — ${refusal} (preserving ${existingMatches.length} existing matches)`);
     return {
       items: existingMatches.map((m) => m.itemData as Record<string, unknown>),
       count: existingMatches.length,
@@ -484,7 +493,9 @@ export async function detectAndSaveMatches(
       }
     }
   } else {
-    const rawItems = await evaluateLifecycleRules(rules, ruleSet.type, serverIds, arrData, seerrData, crossSystemOptions);
+    const rawItems = await evaluateLifecycleRules(rules, ruleSet.type, serverIds, arrData, seerrData, crossSystemOptions, {
+      matchVersionsByFile: versionMatchingApplies(ruleSet.type, rules, ruleSet.arrInstanceId),
+    });
     if (ruleSet.type === "SERIES") {
       const grouped = groupSeriesResults(rawItems, { summarizeEpisodeFields: hasEpisodeLevelRules(rules) });
       // Build episode ID map: grouped item id → individual episode ids
@@ -1148,7 +1159,7 @@ export async function runDetection(
 
       // Resolve Arr metadata
       let arrData: ArrDataMap | undefined;
-      if (hasArrRules(rules)) {
+      if (hasArrRules(rules) || (await versionMatchingNeeded(rs.type, rules, rs.arrInstanceId, serverIds))) {
         arrData = await metadata.arr(userId, rs.type, rs.arrInstanceId);
       }
 
