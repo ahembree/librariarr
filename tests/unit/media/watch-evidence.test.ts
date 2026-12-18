@@ -25,6 +25,12 @@ import {
   restartTracearrBackfill,
   restartTracearrBackfillWithoutPlays,
 } from "@/lib/media/watch-evidence";
+import {
+  beginTracearrImport,
+  endTracearrImport,
+  getTracearrImportActivity,
+  recordTracearrImportPage,
+} from "@/lib/sync/tracearr-import-activity";
 
 const NOW = new Date("2026-03-01T12:00:00.000Z");
 
@@ -123,6 +129,18 @@ describe("restartTracearrBackfill", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     m.updateMany.mockResolvedValue({ count: 0 });
+  });
+
+  it("drops the live readout's figures from the restarted walk's earlier slices", async () => {
+    const old = beginTracearrImport("s1", "u1", { continuesBackfill: true });
+    recordTracearrImportPage(old, { pass: "backfill", pages: 40, imported: 3900, oldestReached: null });
+    endTracearrImport(old, { backfillContinues: true });
+
+    await restartTracearrBackfill(["s1"]);
+
+    const next = beginTracearrImport("s1", "u1", { continuesBackfill: true });
+    expect(getTracearrImportActivity("s1")).toMatchObject({ pages: 0, imported: 0 });
+    endTracearrImport(next);
   });
 
   it("reopens the archive walk from now, for Tracearr-mapped servers only", async () => {

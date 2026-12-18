@@ -25,7 +25,7 @@ import {
   Newspaper,
   Trash2,
 } from "lucide-react";
-import type { SystemInfo, ImageCacheStats, ReleaseNote, UpdateCheck } from "../types";
+import type { SystemInfo, ImageCacheStats, ReleaseNote, TracearrImportStatus, UpdateCheck } from "../types";
 
 interface SystemTabProps {
   systemInfo: SystemInfo | null;
@@ -36,6 +36,9 @@ interface SystemTabProps {
   onClearImageCache: () => void;
   releaseNotes: ReleaseNote[];
   loadingChangelog: boolean;
+  /** The page's Tracearr import status (empty without a Tracearr instance), kept current by the page. */
+  tracearrImportStatus: TracearrImportStatus[];
+  onRefreshTracearrImportStatus: () => Promise<void>;
 }
 
 const SECRET_ENCRYPTION_LABELS: Record<NonNullable<SystemInfo["secretEncryption"]>["mode"], string> = {
@@ -100,6 +103,8 @@ export function SystemTab({
   onClearImageCache,
   releaseNotes,
   loadingChangelog,
+  tracearrImportStatus,
+  onRefreshTracearrImportStatus,
 }: SystemTabProps) {
   const [confirmClearCache, setConfirmClearCache] = useState(false);
 
@@ -209,7 +214,10 @@ export function SystemTab({
           />
       </SettingsSection>
 
-      <SystemFixesSection />
+      <SystemFixesSection
+        tracearrImportStatus={tracearrImportStatus}
+        onRefreshTracearrImportStatus={onRefreshTracearrImportStatus}
+      />
 
       {/* Release Notes */}
       <SettingsSection icon={Newspaper} title="Release Notes" description="Recent changes to Librariarr — click any version to expand.">

@@ -12,7 +12,7 @@ import { createBackup, getBackupPassphrase, pruneBackups } from "@/lib/backup/ba
 import { archiveLogs } from "@/lib/logs/archive";
 import { pruneImageCache } from "@/lib/image-cache/image-cache";
 import { dispatchScheduledJobs } from "@/lib/jobs/dispatch";
-import { enqueueJob } from "@/lib/jobs/client";
+import { enqueueJob, withExclusiveLock } from "@/lib/jobs/client";
 import {
   TASK_DISPATCH,
   TASK_SYNC_SERVER,
@@ -269,6 +269,47 @@ async function requestedSyncWaiting(): Promise<boolean> {
 const tracearrBackfill: Task = async (payload) => {
   const { serverId } = payload as SyncWatchHistoryPayload;
 
+  // One backfill slice at a time, across every server and process. MAIN_QUEUE
+  // already serialises the worker's jobs, but a second worker (another replica,
+  // or a restart that recovered a stale lock) would walk alongside it, and two
+  // walks share one Tracearr rate-limit budget and one live readout. A slice
+  // that finds the lock held steps aside and tries again shortly.
+  const locked = await withExclusiveLock(TRACEARR_BACKFILL_LOCK, (lockLost) =>
+    runTracearrBackfillSlice(serverId, lockLost),
+  );
+  if (!locked.acquired) {
+    logger.info(
+      "Jobs",
+      `Tracearr backfill for server ${serverId} waits: another backfill slice is running`,
+    );
+    const queued = await enqueueJob(
+      TASK_TRACEARR_BACKFILL,
+      { serverId },
+      {
+        jobKey: `tracearr-backfill:${serverId}`,
+        queueName: MAIN_QUEUE,
+        maxAttempts: 3,
+        runAt: new Date(Date.now() + TRACEARR_BACKFILL_LOCK_RETRY_MS),
+      },
+    );
+    // Returning normally would complete this job with nothing queued behind
+    // it, and the walk would sit idle until a sync queued it again. Throw, so
+    // graphile-worker retries this one with its backoff.
+    if (!queued) {
+      throw new Error(
+        `Tracearr backfill for server ${serverId} could not be queued to retry after the ` +
+          `backfill lock was busy — letting the worker retry it`,
+      );
+    }
+  }
+};
+
+/** The advisory lock every backfill slice holds while it runs. */
+const TRACEARR_BACKFILL_LOCK = "librariarr:tracearr-backfill";
+/** How long a slice that found the lock held waits before trying again. */
+const TRACEARR_BACKFILL_LOCK_RETRY_MS = 60_000;
+
+async function runTracearrBackfillSlice(serverId: string, lockLost: AbortSignal): Promise<void> {
   // A slice holds the serial MAIN_QUEUE for up to five minutes, and a running
   // job cannot be pre-empted. So the slice watches for a requested sync and
   // ends itself at its next page boundary instead — the same resumable stop as
@@ -280,7 +321,9 @@ const tracearrBackfill: Task = async (payload) => {
     result = await syncTracearrHistory(serverId, {
       passes: "backfill",
       deadlineMs: Date.now() + TRACEARR_BACKFILL_SLICE_MS,
-      yieldTo: () => waitingSync.signal.aborted,
+      // A lost backfill lock ends the slice at its next page boundary too: past
+      // it, another slice may be walking.
+      yieldTo: () => waitingSync.signal.aborted || lockLost.aborted,
     });
   } finally {
     waitingSync.stop();
@@ -380,7 +423,7 @@ const tracearrBackfill: Task = async (payload) => {
       maxAttempts: 3,
     },
   );
-};
+}
 
 const syncIncremental: Task = async (payload) => {
   const { serverId, changedIds, removedIds } = payload as SyncIncrementalPayload;

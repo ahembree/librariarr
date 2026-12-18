@@ -24,6 +24,10 @@ const m = vi.hoisted(() => ({
   syncWatchHistory: vi.fn().mockResolvedValue({ count: 0 }),
   syncMediaServerItems: vi.fn().mockResolvedValue({ status: "done", upserted: 0, deleted: 0 }),
   enqueueJob: vi.fn().mockResolvedValue(true),
+  // Whether the global backfill lock is free; the real lock is covered in client.test.ts.
+  lockFree: true,
+  lockNames: [] as string[],
+  lockLost: new AbortController(),
   invalidateMediaCaches: vi.fn(),
   processLifecycleRules: vi.fn().mockResolvedValue(undefined),
   executeLifecycleActions: vi.fn().mockResolvedValue(undefined),
@@ -59,7 +63,14 @@ vi.mock("@/lib/sync/watch-history-events", () => ({
 vi.mock("@/lib/sync/sync-server", () => ({ syncMediaServer: m.syncMediaServer }));
 vi.mock("@/lib/sync/sync-watch-history", () => ({ syncWatchHistory: m.syncWatchHistory }));
 vi.mock("@/lib/sync/sync-incremental", () => ({ syncMediaServerItems: m.syncMediaServerItems }));
-vi.mock("@/lib/jobs/client", () => ({ enqueueJob: m.enqueueJob }));
+vi.mock("@/lib/jobs/client", () => ({
+  enqueueJob: m.enqueueJob,
+  withExclusiveLock: async (name: string, fn: (lost: AbortSignal) => Promise<unknown>) => {
+    m.lockNames.push(name);
+    m.lockLost = new AbortController();
+    return m.lockFree ? { acquired: true, value: await fn(m.lockLost.signal) } : { acquired: false };
+  },
+}));
 vi.mock("@/lib/cache/invalidate", () => ({ invalidateMediaCaches: m.invalidateMediaCaches }));
 vi.mock("@/lib/lifecycle/processor", () => ({
   processLifecycleRules: m.processLifecycleRules,
@@ -113,6 +124,8 @@ function runBackfill(payload: unknown = { serverId: SERVER_ID }): Promise<void> 
 describe("tracearr-backfill task", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    m.lockFree = true;
+    m.lockNames = [];
     enqueueJob.mockResolvedValue(true);
     syncTracearrHistory.mockResolvedValue({ count: 0, backfillPending: false });
     m.recoverHistoryForNewItems.mockResolvedValue({ checked: 0, imported: 0 });
@@ -353,4 +366,51 @@ describe("tracearr-backfill task", () => {
     });
   });
 
+
+  describe("one backfill slice at a time", () => {
+    it("runs every slice under the same global lock, whatever the server", async () => {
+      syncTracearrHistory.mockResolvedValue({ count: 1, backfillPending: true, backfillOutcome: "stopped" });
+      await runBackfill({ serverId: "server-1" });
+      await runBackfill({ serverId: "server-2" });
+      expect(m.lockNames).toHaveLength(2);
+      expect(m.lockNames[0]).toBe(m.lockNames[1]);
+      expect(syncTracearrHistory).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not walk while another slice holds the lock, and tries again shortly", async () => {
+      m.lockFree = false;
+      const before = Date.now();
+      await runBackfill();
+
+      expect(syncTracearrHistory).not.toHaveBeenCalled();
+      expect(m.recoverHistoryForNewItems).not.toHaveBeenCalled();
+      expect(enqueueJob).toHaveBeenCalledTimes(1);
+      const [identifier, payload, spec] = enqueueJob.mock.calls[0] as [string, unknown, { runAt: Date; jobKey: string; queueName: string }];
+      expect(identifier).toBe(TASK_TRACEARR_BACKFILL);
+      expect(payload).toEqual({ serverId: SERVER_ID });
+      expect(spec).toMatchObject({ jobKey: `tracearr-backfill:${SERVER_ID}`, queueName: MAIN_QUEUE });
+      expect(spec.runAt.getTime()).toBeGreaterThan(before);
+    });
+
+    it("fails the job for a retry when the lock is busy and the retry cannot be queued", async () => {
+      m.lockFree = false;
+      enqueueJob.mockResolvedValueOnce(false);
+      await expect(runBackfill()).rejects.toThrow(/could not be queued/);
+      expect(syncTracearrHistory).not.toHaveBeenCalled();
+    });
+
+    it("ends the slice at its next page once the lock connection is lost", async () => {
+      let yieldBefore: boolean | undefined;
+      let yieldAfter: boolean | undefined;
+      syncTracearrHistory.mockImplementation(async (_id: string, options: { yieldTo: () => boolean }) => {
+        yieldBefore = options.yieldTo();
+        m.lockLost.abort();
+        yieldAfter = options.yieldTo();
+        return { count: 1, backfillPending: true, backfillOutcome: "stopped" };
+      });
+      await runBackfill();
+      expect(yieldBefore).toBe(false);
+      expect(yieldAfter).toBe(true);
+    });
+  });
 });

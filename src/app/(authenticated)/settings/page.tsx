@@ -2592,6 +2592,8 @@ export default function SettingsPage() {
               onClearImageCache={handleClearImageCache}
               releaseNotes={releaseNotes}
               loadingChangelog={loadingChangelog}
+              tracearrImportStatus={visibleTracearrImportStatus}
+              onRefreshTracearrImportStatus={fetchTracearrImportStatus}
             />
           ) : (
             <SettingsPanelSkeleton />

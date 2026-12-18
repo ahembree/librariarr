@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+import { Client, Pool } from "pg";
 import { makeWorkerUtils, type WorkerUtils, type TaskSpec } from "graphile-worker";
 import { logger } from "@/lib/logger";
 import { TASK_SYNC_WATCH_HISTORY, type SyncWatchHistoryPayload } from "@/lib/jobs/constants";
@@ -209,6 +209,75 @@ export async function isJobRetrying(jobKey: string): Promise<boolean> {
   } catch (error) {
     logger.warn("Jobs", `Could not read the retry state of "${jobKey}"`, { error: String(error) });
     return false;
+  }
+}
+
+/**
+ * Of `jobKeys`, those whose job has failed every attempt and is parked: still
+ * in the queue but never run again until something enqueues it afresh.
+ *
+ * Best-effort: a failed lookup answers an empty set (nothing known parked).
+ */
+export async function parkedJobKeys(jobKeys: readonly string[]): Promise<Set<string>> {
+  if (jobKeys.length === 0) return new Set();
+  try {
+    const { rows } = await getJobsPool().query<{ key: string }>(
+      `SELECT "key" FROM graphile_worker.jobs
+        WHERE "key" = ANY($1::text[]) AND "locked_at" IS NULL
+          AND "attempts" >= "max_attempts"`,
+      [[...jobKeys]],
+    );
+    return new Set(rows.map((row) => row.key));
+  } catch (error) {
+    logger.warn("Jobs", "Could not read which jobs are parked", { error: String(error) });
+    return new Set();
+  }
+}
+
+/**
+ * Run `fn` only while holding the Postgres advisory lock named `lockName`;
+ * answers `{ acquired: false }` without running it when another holder (any
+ * process, any bundle) has the lock.
+ *
+ * The lock lives on a dedicated connection, not the jobs pool: it is held for
+ * the whole of `fn` (a five-minute backfill slice), and the pool's four
+ * connections are what graphile-worker's LISTEN and its three concurrent jobs
+ * share. Closing the connection releases the lock, so a crash mid-run never
+ * leaves it held.
+ *
+ * The lock lasts only as long as that connection. `lost` aborts when the
+ * connection errors or closes while `fn` runs — the lock is gone then — and
+ * `fn` must stop at its next safe point rather than carry on unguarded.
+ */
+export async function withExclusiveLock<T>(
+  lockName: string,
+  fn: (lost: AbortSignal) => Promise<T>,
+): Promise<{ acquired: true; value: T } | { acquired: false }> {
+  const lost = new AbortController();
+  let closing = false;
+  const client = new Client({ connectionString: process.env.DATABASE_URL });
+  client.on("error", (error: Error) => {
+    logger.warn("Jobs", `PostgreSQL client error on the "${lockName}" lock connection`, { error: String(error) });
+    lost.abort();
+  });
+  client.on("end", () => {
+    if (closing) return;
+    logger.warn("Jobs", `The "${lockName}" lock connection closed; the lock is released`);
+    lost.abort();
+  });
+  try {
+    await client.connect();
+    const { rows } = await client.query<{ locked: boolean }>(
+      `SELECT pg_try_advisory_lock(hashtext($1)) AS "locked"`,
+      [lockName],
+    );
+    if (rows[0]?.locked !== true) return { acquired: false };
+    return { acquired: true, value: await fn(lost.signal) };
+  } finally {
+    // Ending the session releases every advisory lock it holds. Also run after
+    // a failed connect, so a half-open client never lingers.
+    closing = true;
+    await client.end().catch(() => {});
   }
 }
 

@@ -10,6 +10,10 @@ const m = vi.hoisted(() => {
     poolEnd: vi.fn().mockResolvedValue(undefined),
     poolOn: vi.fn(),
     poolQuery: vi.fn().mockResolvedValue({ rows: [] }),
+    clientConnect: vi.fn().mockResolvedValue(undefined),
+    clientQuery: vi.fn(),
+    clientEnd: vi.fn().mockResolvedValue(undefined),
+    clientHandlers: {} as Record<string, (...args: unknown[]) => void>,
     error: vi.fn(),
     warn: vi.fn(),
   };
@@ -23,13 +27,21 @@ vi.mock("pg", () => ({
     this.end = m.poolEnd;
     this.query = m.poolQuery;
   }),
+  Client: vi.fn().mockImplementation(function (this: Record<string, unknown>) {
+    this.on = (event: string, handler: (...args: unknown[]) => void) => {
+      m.clientHandlers[event] = handler;
+    };
+    this.connect = m.clientConnect;
+    this.query = m.clientQuery;
+    this.end = m.clientEnd;
+  }),
 }));
 vi.mock("@/lib/logger", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: m.warn, error: m.error },
 }));
 
 import { Pool } from "pg";
-import { enqueueJob, getJobsPool, isJobRetrying, queuedSyncJobIds, releaseJobsClient } from "@/lib/jobs/client";
+import { enqueueJob, getJobsPool, isJobRetrying, queuedSyncJobIds, releaseJobsClient, withExclusiveLock, parkedJobKeys } from "@/lib/jobs/client";
 
 describe("jobs client", () => {
   beforeEach(async () => {
@@ -205,6 +217,105 @@ describe("jobs client", () => {
       expect(warn).toHaveBeenCalledWith("Jobs", 'Could not read the queued watch-history refresh for "watch-history:s1"', {
         error: "Error: no such relation",
       });
+    });
+  });
+
+  describe("withExclusiveLock", () => {
+    it("runs the work while holding the named advisory lock, then closes its connection", async () => {
+      m.clientQuery.mockResolvedValueOnce({ rows: [{ locked: true }] });
+      const work = vi.fn(async () => {
+        // Still holding: the connection is closed only after the work.
+        expect(m.clientEnd).not.toHaveBeenCalled();
+        return 7;
+      });
+      await expect(withExclusiveLock("lock-a", work)).resolves.toEqual({ acquired: true, value: 7 });
+      const [sql, params] = m.clientQuery.mock.calls[0];
+      expect(sql).toContain("pg_try_advisory_lock");
+      expect(params).toEqual(["lock-a"]);
+      expect(m.clientEnd).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not run the work when the lock is held elsewhere", async () => {
+      m.clientQuery.mockResolvedValueOnce({ rows: [{ locked: false }] });
+      const work = vi.fn();
+      await expect(withExclusiveLock("lock-a", work)).resolves.toEqual({ acquired: false });
+      expect(work).not.toHaveBeenCalled();
+      expect(m.clientEnd).toHaveBeenCalledTimes(1);
+    });
+
+    it("releases the lock when the work throws", async () => {
+      m.clientQuery.mockResolvedValueOnce({ rows: [{ locked: true }] });
+      await expect(
+        withExclusiveLock("lock-a", async () => {
+          throw new Error("boom");
+        }),
+      ).rejects.toThrow("boom");
+      expect(m.clientEnd).toHaveBeenCalledTimes(1);
+    });
+
+    it("tells the work the lock is lost when its connection errors or closes", async () => {
+      for (const event of ["error", "end"]) {
+        m.clientQuery.mockResolvedValueOnce({ rows: [{ locked: true }] });
+        let before: boolean | undefined;
+        let after: boolean | undefined;
+        await withExclusiveLock("lock-a", async (lost) => {
+          before = lost.aborted;
+          m.clientHandlers[event](new Error("connection reset"));
+          after = lost.aborted;
+        });
+        expect(before).toBe(false);
+        expect(after).toBe(true);
+      }
+    });
+
+    it("does not count its own closing as a lost lock", async () => {
+      m.clientQuery.mockResolvedValueOnce({ rows: [{ locked: true }] });
+      let signal: AbortSignal | undefined;
+      m.clientEnd.mockImplementationOnce(async () => {
+        m.clientHandlers.end();
+      });
+      await withExclusiveLock("lock-a", async (lost) => {
+        signal = lost;
+      });
+      expect(signal!.aborted).toBe(false);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it("closes the client when the connection cannot be opened", async () => {
+      m.clientConnect.mockRejectedValueOnce(new Error("ECONNREFUSED"));
+      const work = vi.fn();
+      await expect(withExclusiveLock("lock-a", work)).rejects.toThrow("ECONNREFUSED");
+      expect(work).not.toHaveBeenCalled();
+      expect(m.clientEnd).toHaveBeenCalledTimes(1);
+    });
+
+    it("uses its own connection, not the shared jobs pool", async () => {
+      m.clientQuery.mockResolvedValueOnce({ rows: [{ locked: true }] });
+      await withExclusiveLock("lock-a", async () => undefined);
+      expect(poolQuery).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("parkedJobKeys", () => {
+    it("asks only about the given keys, for jobs out of attempts", async () => {
+      poolQuery.mockResolvedValueOnce({ rows: [{ key: "tracearr-backfill:s2" }] });
+      await expect(parkedJobKeys(["tracearr-backfill:s1", "tracearr-backfill:s2"])).resolves.toEqual(
+        new Set(["tracearr-backfill:s2"]),
+      );
+      const [sql, params] = poolQuery.mock.calls[0];
+      expect(sql).toContain('"attempts" >= "max_attempts"');
+      expect(sql).toContain('"locked_at" IS NULL');
+      expect(params).toEqual([["tracearr-backfill:s1", "tracearr-backfill:s2"]]);
+    });
+
+    it("asks nothing for no keys", async () => {
+      await expect(parkedJobKeys([])).resolves.toEqual(new Set());
+      expect(poolQuery).not.toHaveBeenCalled();
+    });
+
+    it("answers none parked when the lookup fails", async () => {
+      poolQuery.mockRejectedValueOnce(new Error("no such relation"));
+      await expect(parkedJobKeys(["k"])).resolves.toEqual(new Set());
     });
   });
 

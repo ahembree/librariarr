@@ -17,6 +17,7 @@ import { reauthRequired } from "@/lib/auth/reauth";
 import { stripTrailingSlashes } from "@/lib/url-normalize";
 import { logSecurityChange } from "@/lib/auth/audit";
 import { logAuditChange } from "@/lib/audit/prisma-audit";
+import { restartTracearrImportReadout } from "@/lib/sync/tracearr-import-activity";
 
 export const PUT = withSession(async (
   session,
@@ -158,6 +159,9 @@ export const PUT = withSession(async (
   // rows from its previous source. The next sync repopulates from the new one.
   // Placed after the update so a failed write can't destroy history.
   if (tracearrMappingChanged) {
+    // The walk starts over against the new source: the live readout must not
+    // count the old walk's slices toward it.
+    restartTracearrImportReadout(server.id);
     const wiped = await prisma.watchHistory.deleteMany({
       where: { mediaServerId: server.id },
     });
