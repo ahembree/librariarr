@@ -16,6 +16,12 @@ export interface SystemFixDefinition {
   /** How the result toast words a run that changed something: "<verb> <n> <noun>s". Default "fixed" / "item". */
   changedVerb?: string;
   changedNoun?: string;
+  /**
+   * Background work the fix starts and outlives the request: the button stays
+   * busy, with its progress, until it finishes. `"tracearr-walk"` is the
+   * Tracearr archive walk (`tracearrWalkProgress`).
+   */
+  background?: "tracearr-walk";
 }
 
 export const SYSTEM_FIXES = [
@@ -38,6 +44,7 @@ export const SYSTEM_FIXES = [
       "wait until its re-read finishes.",
     changedVerb: "started for",
     changedNoun: "server",
+    background: "tracearr-walk",
   },
 ] as const satisfies readonly SystemFixDefinition[];
 

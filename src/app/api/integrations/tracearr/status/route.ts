@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { sanitize } from "@/lib/api/sanitize";
 import { computeBackfillFraction } from "./backfill-fraction";
 import { getTracearrImportActivity } from "@/lib/sync/tracearr-import-activity";
+import { parkedJobKeys } from "@/lib/jobs/client";
 
 /**
  * GET /api/integrations/tracearr/status
@@ -32,6 +33,7 @@ export const GET = withSession(async (session) => {
     select: {
       id: true,
       name: true,
+      enabled: true,
       tracearrServerId: true,
       tracearrBackfillComplete: true,
       // The far edge of Tracearr's archive, measured once per server by
@@ -64,6 +66,16 @@ export const GET = withSession(async (session) => {
     _max: { watchedAt: true },
   });
 
+  // Whether each unfinished walk can still move. The importer skips a disabled
+  // server and a server with no enabled Tracearr instance outright, and a
+  // backfill job that failed every attempt is parked until something queues it
+  // again — none of those walks finishes on its own, and a caller waiting for
+  // the walk (the Data Fixes button) must not wait on it.
+  const [enabledInstances, parked] = await Promise.all([
+    prisma.tracearrInstance.count({ where: { userId: session.userId, enabled: true } }),
+    parkedJobKeys(servers.filter((s) => !s.tracearrBackfillComplete).map((s) => backfillJobKey(s.id))),
+  ]);
+
   const byServerId = new Map(
     aggregates.map((aggregate) => [aggregate.mediaServerId, aggregate])
   );
@@ -84,6 +96,10 @@ export const GET = withSession(async (session) => {
       serverName: server.name,
       tracearrServerId: server.tracearrServerId,
       backfillComplete: server.tracearrBackfillComplete,
+      // False when the walk is unfinished and nothing will move it (see above).
+      walkCanProgress:
+        server.tracearrBackfillComplete ||
+        (server.enabled && enabledInstances > 0 && !parked.has(backfillJobKey(server.id))),
       importedCount: aggregate?._count._all ?? 0,
       oldestImported: oldestImported?.toISOString() ?? null,
       newestImported: newestImported?.toISOString() ?? null,
@@ -113,3 +129,8 @@ export const GET = withSession(async (session) => {
   // become the one uncovered leak on the surface.
   return NextResponse.json({ servers: sanitize(payload) });
 });
+
+/** The backfill task's jobKey for a server (`TASK_TRACEARR_BACKFILL`). */
+function backfillJobKey(serverId: string): string {
+  return `tracearr-backfill:${serverId}`;
+}

@@ -325,7 +325,13 @@ rather than opening without that version's notes.
 One-click repairs for data stored by earlier versions. Each fix changes only
 what still needs it, so running one again is harmless (it reports that it found
 nothing to fix). The result appears as a notification with the number of items
-changed.
+changed. While a fix runs, its button shows a spinner, cannot be pressed again,
+and a progress bar appears beneath it. **Re-read Tracearr History** keeps its
+button busy while any Tracearr history import is running in the background (the
+re-read, or a server's first import), and its bar shows how much of the mapped
+servers' history has been read, on average. An import that cannot move on its
+own — the server is disabled, no Tracearr instance is enabled, or its import job
+has failed every retry — does not keep the button busy.
 
 - **Reclassify Resolution by Aspect Ratio**: earlier versions classified
   resolution by width alone, so tall or narrow files (e.g. 2880x2160) were

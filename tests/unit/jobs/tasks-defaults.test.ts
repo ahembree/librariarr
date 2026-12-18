@@ -19,7 +19,7 @@ const m = vi.hoisted(() => ({
 vi.mock("@/lib/sync/sync-server", () => ({ syncMediaServer: vi.fn() }));
 vi.mock("@/lib/sync/sync-watch-history", () => ({ syncWatchHistory: vi.fn() }));
 vi.mock("@/lib/sync/sync-incremental", () => ({ syncMediaServerItems: m.syncMediaServerItems }));
-vi.mock("@/lib/jobs/client", () => ({ enqueueJob: m.enqueueJob, isJobRetrying: vi.fn() }));
+vi.mock("@/lib/jobs/client", () => ({ enqueueJob: m.enqueueJob, isJobRetrying: vi.fn(), withExclusiveLock: async (_name: string, fn: () => Promise<unknown>) => ({ acquired: true, value: await fn() }) }));
 vi.mock("@/lib/cache/invalidate", () => ({ invalidateMediaCaches: vi.fn() }));
 vi.mock("@/lib/lifecycle/processor", () => ({
   processLifecycleRules: vi.fn(),

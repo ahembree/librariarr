@@ -17,6 +17,9 @@ vi.mock("@/lib/db", async () => {
   return { prisma: getTestPrisma() };
 });
 
+const jobs = vi.hoisted(() => ({ parkedJobKeys: vi.fn(async (): Promise<Set<string>> => new Set()) }));
+vi.mock("@/lib/jobs/client", () => ({ parkedJobKeys: jobs.parkedJobKeys }));
+
 vi.mock("@/lib/logger", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   apiLogger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -39,6 +42,7 @@ interface StatusRow {
   serverName: string;
   tracearrServerId: string | null;
   backfillComplete: boolean;
+  walkCanProgress: boolean;
   importedCount: number;
   oldestImported: string | null;
   newestImported: string | null;
@@ -113,6 +117,7 @@ describe("GET /api/integrations/tracearr/status", () => {
     await cleanDatabase();
     clearMockSession();
     vi.clearAllMocks();
+    jobs.parkedJobKeys.mockResolvedValue(new Set());
   });
 
   afterAll(async () => {
@@ -163,6 +168,8 @@ describe("GET /api/integrations/tracearr/status", () => {
       serverName: "Test Plex",
       tracearrServerId: "11111111-1111-1111-1111-111111111111",
       backfillComplete: false,
+      // No Tracearr instance is configured here, so nothing can move the walk.
+      walkCanProgress: false,
       importedCount: 3,
       oldestImported: oldest.toISOString(),
       newestImported: newest.toISOString(),
@@ -216,6 +223,68 @@ describe("GET /api/integrations/tracearr/status", () => {
     }
   });
 
+  describe("walkCanProgress", () => {
+    // The Data Fixes button waits for unfinished walks; one nothing will move
+    // must not keep it busy for good.
+    async function setup(opts: { serverEnabled?: boolean; instanceEnabled?: boolean | null; complete?: boolean }) {
+      const prisma = getTestPrisma();
+      const user = await createTestUser();
+      const server = await createTestServer(user.id, { name: "Walker" });
+      await mapToTracearr(server.id, "88888888-8888-8888-8888-888888888888", {
+        backfillComplete: opts.complete ?? false,
+      });
+      if (opts.serverEnabled === false) {
+        await prisma.mediaServer.update({ where: { id: server.id }, data: { enabled: false } });
+      }
+      if (opts.instanceEnabled !== null) {
+        await prisma.tracearrInstance.create({
+          data: {
+            userId: user.id,
+            name: "Tracearr",
+            url: "http://tracearr.example.com",
+            apiKey: "trr_pub_test",
+            enabled: opts.instanceEnabled ?? true,
+          },
+        });
+      }
+      setMockSession({ userId: user.id, isLoggedIn: true });
+      return server;
+    }
+
+    async function read() {
+      const body = await expectJson<{ servers: StatusRow[] }>(await callRoute(GET, { url: STATUS_URL }));
+      return body.servers[0];
+    }
+
+    it("is true for an enabled server with an enabled instance and a live job", async () => {
+      const server = await setup({});
+      expect((await read()).walkCanProgress).toBe(true);
+      expect(jobs.parkedJobKeys).toHaveBeenCalledWith([`tracearr-backfill:${server.id}`]);
+    });
+
+    it("is false for a disabled server", async () => {
+      await setup({ serverEnabled: false });
+      expect((await read()).walkCanProgress).toBe(false);
+    });
+
+    it("is false with no enabled Tracearr instance", async () => {
+      await setup({ instanceEnabled: false });
+      expect((await read()).walkCanProgress).toBe(false);
+    });
+
+    it("is false when the backfill job is parked after failing every attempt", async () => {
+      const server = await setup({});
+      jobs.parkedJobKeys.mockResolvedValue(new Set([`tracearr-backfill:${server.id}`]));
+      expect((await read()).walkCanProgress).toBe(false);
+    });
+
+    it("is true for a finished walk whatever else holds", async () => {
+      await setup({ complete: true, serverEnabled: false, instanceEnabled: null });
+      expect((await read()).walkCanProgress).toBe(true);
+      expect(jobs.parkedJobKeys).toHaveBeenCalledWith([]);
+    });
+  });
+
   it("excludes a server that is not mapped to Tracearr", async () => {
     const user = await createTestUser();
     const mapped = await createTestServer(user.id, { name: "Mapped" });
@@ -266,6 +335,7 @@ describe("GET /api/integrations/tracearr/status", () => {
         serverName: "Fresh",
         tracearrServerId: "33333333-3333-3333-3333-333333333333",
         backfillComplete: false,
+        walkCanProgress: false,
         importedCount: 0,
         oldestImported: null,
         newestImported: null,

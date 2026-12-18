@@ -17,6 +17,9 @@ const GLOBAL_KEYS = [
   "liveSyncRuns",
   "__librariarrEncryptionKey",
   "__librariarrSecretStatus",
+  "tracearrImportRuns",
+  "tracearrBackfillCarries",
+  "tracearrWalkGenerations",
 ] as const;
 
 afterEach(() => {
@@ -64,6 +67,21 @@ describe("singletons shared between instrumentation and routes", () => {
     expect(route.isSyncRunLive("job-1")).toBe(true);
     worker.endSyncRun("job-1");
     expect(route.isSyncRunLive("job-1")).toBe(false);
+  });
+
+  it("tracearr import readout: a run and a walk's carried figures the worker recorded are read by the status route", async () => {
+    const [worker, route] = await loadTwice(() => import("@/lib/sync/tracearr-import-activity"));
+    const slice = worker.beginTracearrImport("server-1", "u1", { continuesBackfill: true });
+    worker.recordTracearrImportPage(slice, { pass: "backfill", pages: 4, imported: 40, oldestReached: null });
+    expect(route.getTracearrImportActivity("server-1")).toMatchObject({ pages: 4, imported: 40 });
+    worker.endTracearrImport(slice, { backfillContinues: true });
+
+    // A restart the route records reaches the walk's carry the worker kept.
+    route.restartTracearrImportReadout("server-1");
+    const next = worker.beginTracearrImport("server-1", "u1", { continuesBackfill: true });
+    worker.recordTracearrImportPage(next, { pass: "backfill", pages: 1, imported: 1, oldestReached: null });
+    expect(route.getTracearrImportActivity("server-1")).toMatchObject({ pages: 1, imported: 1 });
+    worker.endTracearrImport(next);
   });
 
   it("encryption key: resolved once, so the worker and the routes encrypt with the same one", async () => {
