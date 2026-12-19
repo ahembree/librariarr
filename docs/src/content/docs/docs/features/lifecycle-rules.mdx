@@ -861,18 +861,24 @@ Rules are evaluated in two steps:
 
 A movie can hold several versions on your media server, such as a 4K and a 1080p copy, and each copy can be managed by a different Radarr instance. A movie's video, audio, file and stream fields (resolution, codecs, dynamic range, file size, container, duration, audio and subtitle languages, stream counts and stream queries) normally describe its first version only.
 
-When a movie rule set is linked to a Radarr instance and reads any of those fields, each movie with several versions is judged on **the version whose file that instance holds**:
+When a movie rule set is linked to a Radarr instance and reads any of those fields, each movie with several versions is judged on **the version in that instance's movie folder**:
 
-- The version is found by comparing Radarr's path for the movie file with each version's file paths. Only the end of the path is compared, the file name and the movie's folder, so different mount points in Radarr and on the media server do not matter.
-- Radarr's file size settles the rest: when two versions have the same folder and file name under different library folders, the one whose file has Radarr's size is the instance's, and a version whose file has another size is never taken for it.
+- Radarr keeps every movie in a folder directly under one of its root folders. Librariarr knows where each root folder is on each media server (its **path mappings**), translates the instance's movie folder into the media server's path, and takes the version whose file lies in that folder.
+- The folder decides, not the file, so a file that Tdarr, FileFlows or a similar tool has rewritten since Radarr last looked (another size, name or extension) is still found. When two versions lie in that one folder, the file name decides between them.
 - That version's resolution, codecs, size, streams and other file values are what the rules read, and what the match lists as its values and size.
 - A movie with one version is judged on its own values as before.
-- A movie with several versions **is not matched** when the instance has no record of it or no file for it, when none of its versions is the instance's file, or when more than one could be. It isn't clear which copy the action would act on, and its first version may be another instance's file, so the rule set leaves it alone. A warning in System Logs says how many movies were skipped.
-- Detection reads the instance's movie files even when no criterion uses *arr fields. If the instance is disabled while a movie with several versions is on the rule set's servers, the rule set is skipped, as it is for *arr criteria.
+- A movie with several versions **is not matched** when the instance has no record of it or no file for it, when its root folder has no path mapping on that server, when no version lies in the translated folder, or when several do and the file name doesn't settle it. It isn't clear which copy the action would act on, and its first version may be another instance's file, so the rule set leaves it alone. A warning in System Logs counts the movies skipped and says why, naming any root folder without a mapping.
+- Detection reads the instance's movies even when no criterion uses *arr fields. If the instance is disabled while a movie with several versions is on the rule set's servers, the rule set is skipped, as it is for *arr criteria.
 - Changing the rule set's instance clears its matches, as it does for a rule set with *arr criteria.
-- **Test Media** judges the tested movie the same way.
+- **Test Media** judges the tested movie the same way, and says which version it judged or why it couldn't.
 
 The versions are read during sync, so they are available after the first full sync on this version of Librariarr.
+
+#### Path mappings
+
+Path mappings are learned from your library: every movie the instance holds votes for the media-server folder that holds its movie folder, on each server. Where two versions sit in folders with the same name, Radarr's file name, then its file size, picks the one that votes; a movie that still can't be settled doesn't vote. A mapping is used once at least 90% of a root folder's votes agree.
+
+To see them, or set one by hand, edit the Radarr instance under **Settings → Integrations**: **Path Mappings** lists each root folder's learned mapping per server, with how many movies agreed. A mapping set there (Radarr root folder → folder on the media server) applies on every server and takes precedence over the learned one. Saving a change holds the pending actions of the rule sets linked to that instance whose movies are judged per version, until the next detection run re-checks their matches.
 
 ### Series scope and aggregate fields
 

@@ -117,6 +117,18 @@ export const arrInstanceUpdateSchema = arrInstanceCreateSchema.partial().extend(
   enabled: z.boolean().optional(),
 });
 
+/**
+ * `PUT /api/integrations/radarr/[id]/path-mappings`: where each of the
+ * instance's root folders is on the media servers, set by hand
+ * (src/lib/lifecycle/path-mapping.ts). An empty list clears them.
+ */
+const pathMappingPathSchema = z.string().trim().min(1, "A path is required").max(1024);
+export const radarrPathMappingsSchema = z.object({
+  mappings: z
+    .array(z.object({ radarrRoot: pathMappingPathSchema, serverRoot: pathMappingPathSchema }))
+    .max(100),
+});
+
 // A new login password: at least 8 characters, at most the 72 bytes bcrypt
 // actually reads, and not one a guessing run tries first (see
 // `src/lib/auth/password-rules.ts`).

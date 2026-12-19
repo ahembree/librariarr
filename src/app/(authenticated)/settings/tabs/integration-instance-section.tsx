@@ -49,6 +49,8 @@ export interface IntegrationSectionConfig extends IntegrationBehavior {
   intro?: ReactNode;
   /** The removal dialog's consequence, replacing the lifecycle-matching default. */
   removeConsequence?: ReactNode;
+  /** Shown under an instance's edit form (Radarr's path mappings). */
+  editExtras?: (instance: IntegrationInstance) => ReactNode;
 }
 
 function InstancesSectionHeader({
@@ -368,6 +370,7 @@ export function IntegrationInstanceSection<I extends IntegrationInstance>({
                       </Button>
                       {edit.testResult && <ConnectionTestResult variant="badge" result={edit.testResult} />}
                     </div>
+                    {config.editExtras?.(instance)}
                   </div>
                 ) : (
                   <InstanceRow

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { chooseVersion, loadMatchableVersions, projectOntoVersion, versionMatchingApplies } from "@/lib/lifecycle/version-match";
+import { chooseVersion, describeUnresolved, loadMatchableVersions, projectOntoVersion, versionMatchingApplies } from "@/lib/lifecycle/version-match";
 import { withSession } from "@/lib/auth/with-session";
 import { prisma } from "@/lib/db";
 import {
@@ -24,7 +24,8 @@ import { attachSeasonsBehindLatest } from "@/lib/conditions/episode-fields";
 import { fetchCrossSystemData, crossSystemValuesOf } from "@/lib/conditions/cross-system-data";
 import type { ArrDataMap, SeerrDataMap } from "@/lib/rules/lifecycle-engine";
 import type { LifecycleRuleGroup, LifecycleRule } from "@/lib/rules/types";
-import { fetchArrRecordForPreview } from "@/lib/lifecycle/fetch-arr-metadata";
+import { fetchArrMetadataForPreview, fetchArrRecordForPreview } from "@/lib/lifecycle/fetch-arr-metadata";
+import { loadRootResolver } from "@/lib/lifecycle/path-mapping";
 import { fetchSeerrMetadataForPreview } from "@/lib/lifecycle/fetch-seerr-metadata";
 import { checkLifecycleRuleEvaluability } from "@/lib/lifecycle/evaluability";
 import { loadEditorScopeAction } from "@/lib/lifecycle/editor-action";
@@ -124,13 +125,20 @@ export const POST = withSession(async (session, request: NextRequest) => {
     ? (await loadMatchableVersions([item.id])).get(item.id)
     : undefined;
   const [arrData, seerrData]: [ArrDataMap | undefined, SeerrDataMap | undefined] = await Promise.all([
-    hasArrRules(typedRules) || itemVersions
-      ? arrLookupId
-        ? fetchArrRecordForPreview(session.userId, type, arrLookupId, arrInstanceId, {
-            customFormatScores: hasCustomFormatScoreRules(typedRules),
-          })
-        : Promise.resolve({})
-      : Promise.resolve(undefined),
+    // A movie with several versions is placed through the instance's root
+    // folder mappings, learned from its whole library: that is read (through
+    // the editor's cache) rather than the one record.
+    itemVersions
+      ? fetchArrMetadataForPreview(session.userId, type, undefined, arrInstanceId, {
+          customFormatScores: hasCustomFormatScoreRules(typedRules),
+        })
+      : hasArrRules(typedRules)
+        ? arrLookupId
+          ? fetchArrRecordForPreview(session.userId, type, arrLookupId, arrInstanceId, {
+              customFormatScores: hasCustomFormatScoreRules(typedRules),
+            })
+          : Promise.resolve({})
+        : Promise.resolve(undefined),
     hasSeerrRules(typedRules) && type !== "MUSIC"
       ? fetchSeerrMetadataForPreview(session.userId, type)
       : Promise.resolve(undefined),
@@ -353,11 +361,13 @@ export const POST = withSession(async (session, request: NextRequest) => {
   let serialized = evaluated;
   let matches: boolean;
   // Which version a movie with several was judged on (version-match.ts).
-  let versionMatch: { position: number } | { unresolved: true } | undefined;
-  if (!group && itemVersions) {
-    const choice = chooseVersion(itemVersions, arrMeta);
+  let versionMatch: { position: number } | { unresolved: true; reason: string } | undefined;
+  if (!group && itemVersions && arrInstanceId) {
+    const serverId = item.library.mediaServer?.id ?? null;
+    const { resolve } = await loadRootResolver(arrInstanceId, serverId ? [serverId] : [], arrData ?? {});
+    const choice = chooseVersion(itemVersions, arrMeta, serverId, resolve);
     if (choice.kind === "unresolved") {
-      versionMatch = { unresolved: true };
+      versionMatch = { unresolved: true, reason: describeUnresolved([choice]).replace(/^1: /, "") };
     } else {
       versionMatch = { position: choice.kind === "version" ? choice.version.position : 0 };
       if (choice.kind === "version") serialized = projectOntoVersion(evaluated, choice.version);

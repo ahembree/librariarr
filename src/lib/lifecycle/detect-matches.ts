@@ -494,7 +494,9 @@ export async function detectAndSaveMatches(
     }
   } else {
     const rawItems = await evaluateLifecycleRules(rules, ruleSet.type, serverIds, arrData, seerrData, crossSystemOptions, {
-      matchVersionsByFile: versionMatchingApplies(ruleSet.type, rules, ruleSet.arrInstanceId),
+      matchVersions: versionMatchingApplies(ruleSet.type, rules, ruleSet.arrInstanceId) && ruleSet.arrInstanceId
+        ? { arrInstanceId: ruleSet.arrInstanceId }
+        : null,
     });
     if (ruleSet.type === "SERIES") {
       const grouped = groupSeriesResults(rawItems, { summarizeEpisodeFields: hasEpisodeLevelRules(rules) });

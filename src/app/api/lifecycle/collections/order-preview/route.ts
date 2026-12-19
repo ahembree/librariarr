@@ -117,7 +117,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
       emit({ type: "phase", key: "evaluate" });
       const items = (await evaluateEditorRuleSet({
         rules: typedRules, type, seriesScope, serverIds, arrData, seerrData, excludeRuleSetId: ruleSetId,
-        matchVersionsByFile: versionMatching,
+        matchVersions: versionMatching && arrInstanceId ? { arrInstanceId } : null,
       })) as unknown as Array<Record<string, unknown>>;
       // An exception keeps an item (and every copy of it) out, as detection does.
       const excluded = await findExceptedItemIds(session.userId, items.map((i) => i.id as string));

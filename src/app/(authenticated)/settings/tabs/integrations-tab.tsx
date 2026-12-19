@@ -1,6 +1,7 @@
 "use client";
 
 import { memo } from "react";
+import { RadarrPathMappings } from "@/components/radarr-path-mappings";
 import { Boxes, Inbox, History } from "lucide-react";
 import type { IntegrationInstance, IntegrationType } from "../integration-instances";
 import { useIntegrationInstances } from "../use-integration-instances";
@@ -35,6 +36,7 @@ const RADARR: IntegrationSectionConfig = {
   // deepcode ignore HardcodedNonCryptoSecret: Placeholder string
   placeholder: { name: "My Radarr", url: "http://localhost:7878", apiKey: "API key from Radarr settings" },
   emptyDescription: "Connect your Radarr server to enable lifecycle matching and tag sync.",
+  editExtras: (instance) => <RadarrPathMappings instanceId={instance.id} />,
 };
 
 const LIDARR: IntegrationSectionConfig = {

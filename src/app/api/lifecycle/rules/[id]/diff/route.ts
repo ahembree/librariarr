@@ -168,7 +168,7 @@ export const POST = withSession(async (
   // "Has Pending Action" reads other rule sets' actions, as detection reads it.
   const items = await evaluateEditorRuleSet({
     rules: typedRules, type, seriesScope, serverIds, arrData, seerrData, excludeRuleSetId: id,
-    matchVersionsByFile: versionMatching,
+    matchVersions: versionMatching && arrInstanceId ? { arrInstanceId } : null,
   });
 
   // Filter out excluded items — an exception on another server's copy of an

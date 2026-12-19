@@ -57,6 +57,9 @@ ADD COLUMN     "videoRange" TEXT,
 ADD COLUMN     "videoResolution" TEXT,
 ALTER COLUMN "mediaItemId" DROP NOT NULL;
 
+-- AlterTable
+ALTER TABLE "RadarrInstance" ADD COLUMN "pathMappings" JSONB;
+
 -- CreateTable
 CREATE TABLE "MediaVersion" (
     "id" TEXT NOT NULL,

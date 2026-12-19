@@ -18,12 +18,12 @@ const base = { rules, serverIds: ["s1"], excludeRuleSetId: "rs1" };
 describe("evaluateEditorRuleSet", () => {
   it("evaluates movies one by one", async () => {
     expect(await evaluateEditorRuleSet({ ...base, type: "MOVIE" })).toEqual([{ id: "raw" }]);
-    expect(engine.evaluateLifecycleRules).toHaveBeenCalledWith(rules, "MOVIE", ["s1"], undefined, undefined, { excludeRuleSetId: "rs1" }, { matchVersionsByFile: undefined });
+    expect(engine.evaluateLifecycleRules).toHaveBeenCalledWith(rules, "MOVIE", ["s1"], undefined, undefined, { excludeRuleSetId: "rs1" }, { matchVersions: undefined });
   });
 
   it("passes version matching on to the movie engine", async () => {
-    await evaluateEditorRuleSet({ ...base, type: "MOVIE", matchVersionsByFile: true });
-    expect(engine.evaluateLifecycleRules).toHaveBeenLastCalledWith(rules, "MOVIE", ["s1"], undefined, undefined, { excludeRuleSetId: "rs1" }, { matchVersionsByFile: true });
+    await evaluateEditorRuleSet({ ...base, type: "MOVIE", matchVersions: { arrInstanceId: "radarr-1" } });
+    expect(engine.evaluateLifecycleRules).toHaveBeenLastCalledWith(rules, "MOVIE", ["s1"], undefined, undefined, { excludeRuleSetId: "rs1" }, { matchVersions: { arrInstanceId: "radarr-1" } });
   });
 
   it("evaluates whole shows with series scope on or left out", async () => {

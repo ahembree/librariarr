@@ -278,7 +278,7 @@ An episode row's `title` is the episode's name; the show is `parentTitle`. Name 
   - A save that changes what it matches, turns sticky matches off or enables it again holds the actions (`actionsHeldSince`, `releasesStoredMatches`).
   - Every step already under way re-checks the rule set's version (`ruleSetVersion`, `src/lib/lifecycle/rule-set-matching.ts`) before it writes or acts: detection's match write, hold release and scheduling under a row lock (`lockRuleSetAtVersion`), the executor's pass 2 and the Execute route per item.
 - An exception protects every copy of an item (same `dedupKey`), and a whole-record delete is cancelled when any item of its group is excepted.
-- **A movie with several versions is judged on the version whose file the rule set's Radarr instance holds** when its criteria read a version's values (`src/lib/lifecycle/version-match.ts`); a movie none of whose versions is that file is not matched, never judged on its first version.
+- **A movie with several versions is judged on the version in the rule set's Radarr instance's movie folder** (translated through the instance's root folder mappings, `src/lib/lifecycle/path-mapping.ts`) when its criteria read a version's values (`src/lib/lifecycle/version-match.ts`); a movie that cannot be placed is not matched, never judged on its first version.
 - The lifecycle and query engines share one implementation of both evaluation phases — fix operator/NULL semantics once, in the shared functions. A shared evaluator returning `null` (unknown operator) must match nothing without applying `negate`.
 - Never sync a Plex collection per rule set — membership is the union of every contributing rule set.
 

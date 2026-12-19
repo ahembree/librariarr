@@ -4,105 +4,87 @@ vi.mock("@/lib/db", () => ({ prisma: {} }));
 
 import {
   chooseVersion,
-  pickVersionForFile,
+  describeUnresolved,
+  pickVersionInFolder,
   projectOntoVersion,
   versionMatchingApplies,
   type MatchableVersion,
 } from "@/lib/lifecycle/version-match";
+import { createRootResolver } from "@/lib/lifecycle/path-mapping";
 import type { ArrMetadata } from "@/lib/rules/lifecycle-engine";
 
-/** A file given as a path, or as [path, size]. */
-type File = string | [string, number];
-const version = (position: number, files: File[], itemColumns: Record<string, unknown> | null = null): MatchableVersion => ({
+const version = (position: number, files: string[], itemColumns: Record<string, unknown> | null = null): MatchableVersion => ({
   position,
-  files: files.map((f) => (typeof f === "string" ? { path: f, size: null } : { path: f[0], size: f[1] })),
+  files,
   itemColumns,
   streams: [{ id: `s${position}`, streamType: 2, language: position === 0 ? "English" : "French" }],
 });
 
-const UHD = version(0, ["/data/media/movies/Movie 1 (2020)/Movie 1 (2020) [2160p].mkv"], { resolution: "4K", fileSize: "60000000000" });
-const HD = version(1, ["/data/media/movies-hd/Movie 1 (2020)/Movie 1 (2020) [1080p].mkv"], { resolution: "1080", fileSize: "8000000000" });
+const HD = version(0, ["/media/movies/Movie 1 (2020)/Movie 1 (2020).mkv"], { resolution: "1080", fileSize: "8000000000" });
+const UHD = version(1, ["/media/movies-4k/Movie 1 (2020)/Movie 1 (2020).mkv"], { resolution: "4K", fileSize: "60000000000" });
 
-const arr = (filePath: string | null, fileSize: number | null = null) => ({ filePath, fileSize } as unknown as ArrMetadata);
+const arr = (path: string | null, file: string | null) =>
+  ({ path, filePath: path && file ? `${path}/${file}` : null } as unknown as ArrMetadata);
 
-describe("pickVersionForFile", () => {
-  it("matches Radarr's path to a version's file under another mount point", () => {
-    expect(pickVersionForFile([UHD, HD], "/movies/Movie 1 (2020)/Movie 1 (2020) [1080p].mkv")).toBe(HD);
-    expect(pickVersionForFile([UHD, HD], "/movies4k/Movie 1 (2020)/Movie 1 (2020) [2160p].mkv")).toBe(UHD);
+// The 4K instance's root /movies is /media/movies-4k on server s1.
+const resolve = createRootResolver([], [{ radarrRoot: "/movies", serverRoot: "/media/movies-4k" }]);
+
+describe("pickVersionInFolder", () => {
+  it("takes the version lying in the folder, whatever its file is called now", () => {
+    expect(pickVersionInFolder([HD, UHD], "/media/movies-4k/Movie 1 (2020)", "Movie 1 (2020).mkv")).toBe(UHD);
+    // Rewritten by a tool since Radarr last looked: another name and extension.
+    expect(pickVersionInFolder([HD, UHD], "/media/movies-4k/Movie 1 (2020)", "Movie 1 (2020).avi")).toBe(UHD);
   });
 
   it("ignores separators and case", () => {
-    expect(pickVersionForFile([UHD, HD], "D:\\MOVIES\\movie 1 (2020)\\movie 1 (2020) [1080P].MKV")).toBe(HD);
+    expect(pickVersionInFolder([HD, UHD], "\\MEDIA\\movies-4k\\movie 1 (2020)\\", null)).toBe(UHD);
   });
 
-  it("needs the folder as well as the file name", () => {
-    expect(pickVersionForFile([UHD, HD], "/movies/Another Folder/Movie 1 (2020) [1080p].mkv")).toBeNull();
+  it("tells two versions in one folder apart by the file name only", () => {
+    const a = version(0, ["/m/Movie 1/Movie 1 [1080p].mkv"]);
+    const b = version(1, ["/m/Movie 1/Movie 1 [2160p].mkv"]);
+    expect(pickVersionInFolder([a, b], "/m/Movie 1", "Movie 1 [2160p].mkv")).toBe(b);
+    expect(pickVersionInFolder([a, b], "/m/Movie 1", "Movie 1.mkv")).toBeNull();
+    expect(pickVersionInFolder([a, b], "/m/Movie 1", null)).toBeNull();
   });
 
-  it("never lets the root folders decide between versions with the same folder and file name", () => {
-    // Plex keeps the 1080p copy under movies/ and the 4K one under movies-4k/;
-    // the 4K Radarr mounts its root as /movies. The longer tail is the 1080p
-    // copy's, and it is not the instance's file.
-    const hd = version(0, ["/media/movies/Movie 1 (2020)/Movie 1 (2020).mkv"]);
-    const uhd = version(1, ["/media/movies-4k/Movie 1 (2020)/Movie 1 (2020).mkv"]);
-    expect(pickVersionForFile([hd, uhd], "/movies/Movie 1 (2020)/Movie 1 (2020).mkv")).toBeNull();
-  });
-
-  it("tells such versions apart by Radarr's file size", () => {
-    const hd = version(0, [["/media/movies/Movie 1 (2020)/Movie 1 (2020).mkv", 8_000]]);
-    const uhd = version(1, [["/media/movies-4k/Movie 1 (2020)/Movie 1 (2020).mkv", 60_000]]);
-    expect(pickVersionForFile([hd, uhd], "/movies/Movie 1 (2020)/Movie 1 (2020).mkv", 60_000)).toBe(uhd);
-    expect(pickVersionForFile([hd, uhd], "/movies/Movie 1 (2020)/Movie 1 (2020).mkv", 8_000)).toBe(hd);
-    // Neither size: not told apart.
-    expect(pickVersionForFile([hd, uhd], "/movies/Movie 1 (2020)/Movie 1 (2020).mkv", 1_000)).toBeNull();
-  });
-
-  it("refuses a lone candidate whose size is not the instance's file's", () => {
-    const hd = version(0, [["/media/movies/Movie 1 (2020)/Movie 1 (2020).mkv", 8_000]]);
-    const other = version(1, [["/media/other/Movie 1 (2020) Extended/Movie 1.mkv", 9_000]]);
-    expect(pickVersionForFile([hd, other], "/movies/Movie 1 (2020)/Movie 1 (2020).mkv", 60_000)).toBeNull();
-    expect(pickVersionForFile([hd, other], "/movies/Movie 1 (2020)/Movie 1 (2020).mkv", 8_000)).toBe(hd);
-    // A size unknown on either side does not refuse it.
-    expect(pickVersionForFile([hd, other], "/movies/Movie 1 (2020)/Movie 1 (2020).mkv", null)).toBe(hd);
-    expect(pickVersionForFile([version(0, ["/media/movies/Movie 1 (2020)/Movie 1 (2020).mkv"]), other], "/movies/Movie 1 (2020)/Movie 1 (2020).mkv", 60_000)).not.toBeNull();
-  });
-
-  it("matches any file of a version split across several", () => {
+  it("matches any file of a version split across several, and nothing outside the folder", () => {
     const split = version(1, ["/m/Movie 1/Movie 1 cd1.avi", "/m/Movie 1/Movie 1 cd2.avi"]);
-    expect(pickVersionForFile([UHD, split], "/movies/Movie 1/Movie 1 cd2.avi")).toBe(split);
-  });
-
-  it("matches nothing for an empty path", () => {
-    expect(pickVersionForFile([UHD, HD], "/")).toBeNull();
+    expect(pickVersionInFolder([HD, split], "/m/Movie 1", null)).toBe(split);
+    expect(pickVersionInFolder([HD, split], "/m/Other", null)).toBeNull();
   });
 });
 
 describe("chooseVersion", () => {
   it("keeps the item's own values with one version", () => {
-    expect(chooseVersion(undefined, arr("/movies/x.mkv"))).toEqual({ kind: "own" });
-    expect(chooseVersion([UHD], arr("/movies/x.mkv"))).toEqual({ kind: "own" });
-    expect(chooseVersion([UHD], undefined)).toEqual({ kind: "own" });
+    expect(chooseVersion(undefined, arr("/movies/x", "x.mkv"), "s1", resolve)).toEqual({ kind: "own" });
+    expect(chooseVersion([HD], undefined, "s1", resolve)).toEqual({ kind: "own" });
   });
 
-  it("never judges a movie with several versions on its first when the instance has no record or no file", () => {
-    expect(chooseVersion([UHD, HD], undefined)).toEqual({ kind: "unresolved" });
-    expect(chooseVersion([UHD, HD], arr(null))).toEqual({ kind: "unresolved" });
+  it("judges the version in the instance's translated movie folder, the first one as the item itself", () => {
+    expect(chooseVersion([HD, UHD], arr("/movies/Movie 1 (2020)", "Movie 1 (2020).mkv"), "s1", resolve)).toEqual({ kind: "version", version: UHD });
+    const hdResolve = createRootResolver([], [{ radarrRoot: "/films", serverRoot: "/media/movies" }]);
+    expect(chooseVersion([HD, UHD], arr("/films/Movie 1 (2020)", "Movie 1 (2020).mkv"), "s1", hdResolve)).toEqual({ kind: "own" });
   });
 
-  it("passes Radarr's file size on to the matching", () => {
-    const hd = version(0, [["/media/movies/Movie 1/Movie 1.mkv", 8_000]]);
-    const uhd = version(1, [["/media/movies-4k/Movie 1/Movie 1.mkv", 60_000]]);
-    expect(chooseVersion([hd, uhd], arr("/movies/Movie 1/Movie 1.mkv", 60_000))).toEqual({ kind: "version", version: uhd });
-    expect(chooseVersion([hd, uhd], arr("/movies/Movie 1/Movie 1.mkv"))).toEqual({ kind: "unresolved" });
+  it("never falls back to the first version", () => {
+    expect(chooseVersion([HD, UHD], undefined, "s1", resolve)).toMatchObject({ kind: "unresolved", reason: "no-file" });
+    expect(chooseVersion([HD, UHD], arr("/movies/Movie 1 (2020)", null), "s1", resolve)).toMatchObject({ kind: "unresolved", reason: "no-file" });
+    expect(chooseVersion([HD, UHD], arr("/other/Movie 1 (2020)", "a.mkv"), "s1", resolve)).toEqual({ kind: "unresolved", reason: "no-mapping", radarrRoot: "/other" });
+    expect(chooseVersion([HD, UHD], arr("/movies/Movie 1 (2020)", "a.mkv"), null, resolve)).toMatchObject({ kind: "unresolved", reason: "no-mapping" });
+    expect(chooseVersion([HD, UHD], arr("/movies/Movie 9", "a.mkv"), "s1", resolve)).toMatchObject({ kind: "unresolved", reason: "no-version" });
+    const twins = [version(0, ["/media/movies-4k/Movie 1 (2020)/a.mkv"]), version(1, ["/media/movies-4k/Movie 1 (2020)/b.mkv"])];
+    expect(chooseVersion(twins, arr("/movies/Movie 1 (2020)", "c.mkv"), "s1", resolve)).toMatchObject({ kind: "unresolved", reason: "ambiguous" });
   });
 
-  it("judges the matched version, the first one as the item itself", () => {
-    expect(chooseVersion([UHD, HD], arr("/movies/Movie 1 (2020)/Movie 1 (2020) [1080p].mkv"))).toEqual({ kind: "version", version: HD });
-    expect(chooseVersion([UHD, HD], arr("/m/Movie 1 (2020)/Movie 1 (2020) [2160p].mkv"))).toEqual({ kind: "own" });
-  });
-
-  it("is unresolved when the instance's file is none of the versions'", () => {
-    expect(chooseVersion([UHD, HD], arr("/movies/Movie 1 (2020)/Movie 1 (2020) [720p].mkv"))).toEqual({ kind: "unresolved" });
+  it("names why movies were left unmatched", () => {
+    expect(
+      describeUnresolved([
+        { kind: "unresolved", reason: "no-mapping", radarrRoot: "/movies" },
+        { kind: "unresolved", reason: "no-mapping", radarrRoot: "/movies" },
+        { kind: "unresolved", reason: "no-file" },
+      ]),
+    ).toBe("2: no path mapping for Radarr root folder /movies on their server; 1: the instance has no file for them");
   });
 });
 

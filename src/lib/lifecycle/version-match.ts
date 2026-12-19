@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { inChunks } from "@/lib/conditions/in-chunks";
 import { judgesMoviesPerVersion } from "@/lib/conditions/version-fields";
 import type { ArrMetadata } from "@/lib/rules/lifecycle-engine";
+import { baseOf, joinPath, parentOf, pathKey, type RootResolver } from "@/lib/lifecycle/path-mapping";
 
 /**
  * Judging a movie with several versions on the version its rule set's Radarr
@@ -13,16 +14,20 @@ import type { ArrMetadata } from "@/lib/rules/lifecycle-engine";
  * instance reading "Resolution is 4K" would match on the 4K copy's values and
  * then act on the 1080p file. Instead, when the rule set's criteria read a
  * version's values (`readsVersionValues`), each such movie is judged on the
- * version whose file is the instance's movie file, matched by path and size
- * (`pickVersionForFile`): the version's stored `itemColumns` and its first
- * file's streams stand in for the item's.
+ * version that lies in the instance's movie folder, translated into the
+ * media server's path through the instance's root folder mapping
+ * (`path-mapping.ts`, `pickVersionInFolder`): the version's stored
+ * `itemColumns` and its first file's streams stand in for the item's. The
+ * folder, not the file, decides, so a file a tool has rewritten (another
+ * size, name or extension) is still found.
  *
  * - One version: the item's own values, as before.
  * - Several, and the instance has no record or no file for the movie, its
- *   file is none of the versions', or more than one could be it: the movie is
- *   not matched. Which version the rule set acts on cannot be told, and its
- *   first version may be another instance's file, so it is never judged on
- *   that one instead.
+ *   root folder has no mapping on the item's server, no version lies in the
+ *   translated folder, or more than one does and the file name does not
+ *   settle it: the movie is not matched. Which version the rule set acts on
+ *   cannot be told, and its first version may be another instance's file, so
+ *   it is never judged on that one instead.
  */
 
 /** A version as the matching reads it. */
@@ -30,16 +35,19 @@ export interface MatchableVersion {
   position: number;
   /** `MediaVersion.itemColumns`: the item columns this version describes. */
   itemColumns: Record<string, unknown> | null;
-  /** Every file of the version (its parts'), in order, with its size in bytes when known. */
-  files: Array<{ path: string; size: number | null }>;
+  /** Every file of the version (its parts'), in order. */
+  files: string[];
   /** The video, audio and subtitle streams of its first file. */
   streams: Array<Record<string, unknown>>;
 }
 
+/** Why a movie with several versions could not be placed. */
+export type UnresolvedReason = "no-file" | "no-mapping" | "no-version" | "ambiguous";
+
 export type VersionChoice =
   | { kind: "own" }
   | { kind: "version"; version: MatchableVersion }
-  | { kind: "unresolved" };
+  | { kind: "unresolved"; reason: UnresolvedReason; radarrRoot?: string };
 
 /**
  * The item columns a version may replace: what `mediaColumnsOf` (sync-server)
@@ -123,7 +131,6 @@ export async function loadMatchableVersions(itemIds: readonly string[]): Promise
           select: {
             position: true,
             file: true,
-            size: true,
             streams: { where: { streamType: { in: ITEM_STREAM_TYPES } } },
           },
         },
@@ -137,7 +144,7 @@ export async function loadMatchableVersions(itemIds: readonly string[]): Promise
         itemColumns: v.itemColumns && typeof v.itemColumns === "object" && !Array.isArray(v.itemColumns)
           ? (v.itemColumns as Record<string, unknown>)
           : null,
-        files: v.parts.flatMap((p) => (p.file ? [{ path: p.file, size: p.size != null ? Number(p.size) : null }] : [])),
+        files: v.parts.flatMap((p) => (p.file ? [p.file] : [])),
         streams: (firstPart?.streams ?? []) as unknown as Array<Record<string, unknown>>,
       });
       result.set(v.mediaItemId, list);
@@ -146,76 +153,70 @@ export async function loadMatchableVersions(itemIds: readonly string[]): Promise
   return result;
 }
 
-/** A path's segments, separators and case aside. */
-function segmentsOf(path: string): string[] {
-  return path.replace(/\\/g, "/").split("/").filter(Boolean).map((s) => s.toLowerCase());
-}
-
-/** How many trailing segments two paths share. */
-function sharedTail(a: string[], b: string[]): number {
-  let n = 0;
-  while (n < a.length && n < b.length && a[a.length - 1 - n] === b[b.length - 1 - n]) n++;
-  return n;
-}
-
 /**
- * The version whose file is the instance's movie file, or null when none is
- * or it cannot be told which.
- *
- * The media server and Radarr usually see the library under different mount
- * points (`/data/movies/…` and `/movies/…`), and the folders above the movie's
- * own differ between them, so only the end of a path is compared: a version
- * is a candidate when one of its files has Radarr's file name and folder (the
- * file name alone when Radarr's path has no folder), separators and case
- * aside. How far the shared tail reaches beyond that decides nothing, since
- * those segments are the mount points.
- *
- * Radarr's file size (`arrFileSize`) then decides, where both sides know it:
- * a candidate's matching file must have that size, so two versions with the
- * same folder and file name under different roots are told apart, and a
- * candidate that only looks like the instance's file is refused. Without a
- * size, a single candidate is the version, and several are none.
+ * The version lying in `serverFolder` (the instance's movie folder in the
+ * media server's path), or null when none does or it cannot be told which.
+ * Paths compare with separators and case aside. Two versions in that one
+ * folder are told apart by the instance's file name alone.
  */
-export function pickVersionForFile(
+export function pickVersionInFolder(
   versions: readonly MatchableVersion[],
-  arrFilePath: string,
-  arrFileSize?: number | null,
+  serverFolder: string,
+  arrFileName: string | null,
 ): MatchableVersion | null {
-  const target = segmentsOf(arrFilePath);
-  if (target.length === 0) return null;
-  const required = Math.min(2, target.length);
-  const knownSize = arrFileSize != null && arrFileSize > 0 ? arrFileSize : null;
-  const candidates: MatchableVersion[] = [];
-  for (const version of versions) {
-    const matching = version.files.filter((file) => sharedTail(segmentsOf(file.path), target) >= required);
-    if (matching.length === 0) continue;
-    // A known size on both sides that differs: not the instance's file.
-    if (knownSize != null && matching.every((file) => file.size != null && file.size !== knownSize)) continue;
-    candidates.push(version);
-  }
-  if (candidates.length === 1) return candidates[0];
-  if (candidates.length > 1 && knownSize != null) {
-    const sized = candidates.filter((version) =>
-      version.files.some((file) => file.size === knownSize && sharedTail(segmentsOf(file.path), target) >= required),
-    );
-    if (sized.length === 1) return sized[0];
+  const folder = pathKey(serverFolder);
+  const inFolder = versions.filter((version) => version.files.some((file) => pathKey(parentOf(file)) === folder));
+  if (inFolder.length === 1) return inFolder[0];
+  if (inFolder.length > 1 && arrFileName) {
+    const name = arrFileName.toLowerCase();
+    const named = inFolder.filter((version) => version.files.some((file) => baseOf(file).toLowerCase() === name));
+    if (named.length === 1) return named[0];
   }
   return null;
 }
 
 /**
- * Which version a movie is judged on for the instance whose record is
- * `arrMeta` (see the file comment).
+ * Which version a movie on server `serverId` is judged on for the instance
+ * whose record is `arrMeta`, its root folders placed by `resolveRoot` (see the
+ * file comment).
  */
-export function chooseVersion(versions: readonly MatchableVersion[] | undefined, arrMeta: ArrMetadata | undefined): VersionChoice {
+export function chooseVersion(
+  versions: readonly MatchableVersion[] | undefined,
+  arrMeta: ArrMetadata | undefined,
+  serverId: string | null | undefined,
+  resolveRoot: RootResolver,
+): VersionChoice {
   if (!versions || versions.length < 2) return { kind: "own" };
   // No record or no file on the instance: none of the versions is known to be
   // its own, and the first may be another instance's.
-  const filePath = arrMeta?.filePath;
-  if (!filePath) return { kind: "unresolved" };
-  const version = pickVersionForFile(versions, filePath, arrMeta?.fileSize);
-  if (!version) return { kind: "unresolved" };
+  if (!arrMeta?.filePath || !arrMeta.path) return { kind: "unresolved", reason: "no-file" };
+  const radarrRoot = parentOf(arrMeta.path);
+  const serverRoot = serverId ? resolveRoot(serverId, radarrRoot) : null;
+  if (!serverRoot) return { kind: "unresolved", reason: "no-mapping", radarrRoot };
+  const serverFolder = joinPath(serverRoot, baseOf(arrMeta.path));
+  const version = pickVersionInFolder(versions, serverFolder, baseOf(arrMeta.filePath));
+  if (!version) {
+    const anyInFolder = versions.some((v) => v.files.some((file) => pathKey(parentOf(file)) === pathKey(serverFolder)));
+    return { kind: "unresolved", reason: anyInFolder ? "ambiguous" : "no-version", radarrRoot };
+  }
   return version.position === 0 ? { kind: "own" } : { kind: "version", version };
+}
+
+/** One line naming why movies were left unmatched, for the engine's warning. */
+export function describeUnresolved(choices: ReadonlyArray<Extract<VersionChoice, { kind: "unresolved" }>>): string {
+  const counts = new Map<string, number>();
+  for (const choice of choices) {
+    const label =
+      choice.reason === "no-file"
+        ? "the instance has no file for them"
+        : choice.reason === "no-mapping"
+          ? `no path mapping for Radarr root folder ${choice.radarrRoot} on their server`
+          : choice.reason === "no-version"
+            ? `no version lies in the instance's movie folder (root folder ${choice.radarrRoot})`
+            : `several versions lie in the instance's movie folder and the file name does not tell which (root folder ${choice.radarrRoot})`;
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  return [...counts].map(([label, n]) => `${n}: ${label}`).join("; ");
 }
 
 /**

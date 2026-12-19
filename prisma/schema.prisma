@@ -312,6 +312,11 @@ model RadarrInstance {
   apiKey                String
   externalUrl           String?
   enabled               Boolean                @default(true)
+  // Where its root folders are on the media servers, set by hand:
+  // [{ radarrRoot, serverRoot }], each applying on every server. A root
+  // folder without one uses the mapping learned from the library
+  // (src/lib/lifecycle/path-mapping.ts).
+  pathMappings          Json?
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
   trashManagedResources TrashManagedResource[]

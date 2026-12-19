@@ -40,6 +40,10 @@ Librariarr matches movies to Radarr using **TMDB IDs**:
   Ensure your media server's metadata agent populates TMDB IDs for movies. This is the default behavior for most agents.
 </Aside>
 
+### Several versions and path mappings
+
+A movie can hold several versions on your media server, each managed by a different Radarr instance (a 4K and a 1080p one, say). A rule set linked to one instance judges such a movie on the version in that instance's movie folder, translated into the media server's path through the instance's **path mappings**: where each of its root folders is on each media server. They are learned from your library, and you can see them or set one by hand when you edit the instance under **Settings → Integrations**. See [Movies with several versions](/docs/features/lifecycle-rules/#movies-with-several-versions).
+
 ## Available Operations
 
 Once connected, these operations are available via [lifecycle rules](/docs/features/lifecycle-rules/):

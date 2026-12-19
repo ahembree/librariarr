@@ -96,7 +96,15 @@ import { formatDateOnly } from "@/lib/format";
 import { artistMbidOf, splitArtistGroupByMbid } from "@/lib/media/artist-key";
 import { groupScopeHoldReason, groupScopeViolation, type GroupScopeType } from "@/lib/conditions/group-scope";
 import { logger } from "@/lib/logger";
-import { chooseVersion, loadMatchableVersions, projectOntoVersion, type MatchableVersion } from "@/lib/lifecycle/version-match";
+import {
+  chooseVersion,
+  describeUnresolved,
+  loadMatchableVersions,
+  projectOntoVersion,
+  type MatchableVersion,
+  type VersionChoice,
+} from "@/lib/lifecycle/version-match";
+import { loadRootResolver, type RootResolver } from "@/lib/lifecycle/path-mapping";
 
 const STREAM_LANG_CODEC_FIELDS = new Set(["audioLanguage", "subtitleLanguage", "streamAudioCodec"]);
 const STREAM_LANGUAGE_FIELDS = new Set(["audioLanguage", "subtitleLanguage"]);
@@ -118,7 +126,7 @@ export interface ArrMetadata {
    * (`src/lib/lifecycle/version-match.ts`). Absent for Sonarr and Lidarr.
    */
   filePath?: string | null;
-  /** Radarr: that file's size in bytes, which tells apart versions whose paths end alike. */
+  /** Radarr: that file's size in bytes, one of the signals path mappings are learned from (`path-mapping.ts`). */
   fileSize?: number | null;
   sizeOnDisk: number | null;
   originalLanguage: string | null;
@@ -2483,18 +2491,19 @@ export async function evaluateLifecycleRules(
   crossSystemOptions: CrossSystemDataOptions = {},
   options: {
     /**
-     * Judge each movie with several versions on the version whose file is
-     * `arrData`'s movie file (`src/lib/lifecycle/version-match.ts`): the
-     * caller passes `versionMatchingApplies` for the rule set. Only for
-     * MOVIE, and only with `arrData`.
+     * Judge each movie with several versions on the version lying in the
+     * movie folder of `arrData`'s instance (`src/lib/lifecycle/version-match.ts`),
+     * its root folders placed through that instance's path mappings: the
+     * caller passes the rule set's instance when `versionMatchingApplies`.
+     * Only for MOVIE, and only with `arrData`.
      */
-    matchVersionsByFile?: boolean;
+    matchVersions?: { arrInstanceId: string } | null;
   } = {},
 ) {
   // Defense-in-depth: refuse to evaluate if no active rules exist
   if (!hasAnyActiveRules(rules)) return [];
 
-  const matchVersions = !!options.matchVersionsByFile && type === "MOVIE" && !!arrData;
+  const matchVersions = !!options.matchVersions && type === "MOVIE" && !!arrData;
 
   // Determine whether in-memory re-evaluation is needed BEFORE building WHERE,
   // because external fields dropped from OR branches can make the WHERE clause
@@ -2606,7 +2615,13 @@ export async function evaluateLifecycleRules(
     const versionsByItem: Map<string, MatchableVersion[]> = matchVersions
       ? await loadMatchableVersions(filteredItems.map((i) => i.id))
       : new Map();
-    let unresolvedVersions = 0;
+    // Where the instance's root folders are on each server: read only when a
+    // movie with several versions is among the candidates.
+    const resolveRoot: RootResolver =
+      matchVersions && versionsByItem.size > 0
+        ? (await loadRootResolver(options.matchVersions!.arrInstanceId, serverIds, arrData!)).resolve
+        : () => null;
+    const unresolved: Array<Extract<VersionChoice, { kind: "unresolved" }>> = [];
 
     filteredItems = filteredItems.flatMap((original) => {
       const externalIds = "externalIds" in original
@@ -2620,9 +2635,9 @@ export async function evaluateLifecycleRules(
       // returned with that version's values, so its criteria and size name it.
       let item = original;
       if (matchVersions) {
-        const choice = chooseVersion(versionsByItem.get(original.id), itemArrMeta);
+        const choice = chooseVersion(versionsByItem.get(original.id), itemArrMeta, original.library.mediaServer?.id, resolveRoot);
         if (choice.kind === "unresolved") {
-          unresolvedVersions++;
+          unresolved.push(choice);
           return [];
         }
         if (choice.kind === "version") item = projectOntoVersion(original, choice.version);
@@ -2642,10 +2657,10 @@ export async function evaluateLifecycleRules(
       };
       return evaluateAllRulesInMemory(rules, serialized, itemArrMeta, itemSeerrMeta) ? [item] : [];
     });
-    if (unresolvedVersions > 0) {
+    if (unresolved.length > 0) {
       logger.warn(
         "Lifecycle",
-        `${unresolvedVersions} movie(s) with several versions not evaluated: none of their versions' files is the one the rule set's Radarr instance holds, so which version the rule set acts on cannot be told`,
+        `${unresolved.length} movie(s) with several versions not evaluated, since which version the rule set's Radarr instance holds cannot be told — ${describeUnresolved(unresolved)}`,
       );
     }
   }

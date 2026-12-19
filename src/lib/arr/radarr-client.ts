@@ -61,6 +61,12 @@ export class RadarrClient extends ArrClientBase {
     return data;
   }
 
+  /** Radarr's root folders (`/api/v3/rootfolder`): the folders its movie folders sit in. */
+  async getRootFolders(): Promise<Array<{ id: number; path: string }>> {
+    const { data } = await this.client.get<Array<{ id: number; path: string }>>("/api/v3/rootfolder");
+    return data.filter((folder) => typeof folder?.path === "string");
+  }
+
   async getMovieById(id: number): Promise<RadarrMovie> {
     const { data } = await this.client.get<RadarrMovie>(
       `/api/v3/movie/${id}`

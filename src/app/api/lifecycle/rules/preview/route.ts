@@ -82,7 +82,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
       arrData,
       seerrData,
       excludeRuleSetId: ruleSetId,
-      matchVersionsByFile: versionMatching,
+      matchVersions: versionMatching && arrInstanceId ? { arrInstanceId } : null,
     });
 
     emit({ type: "phase", key: "finalize" });
