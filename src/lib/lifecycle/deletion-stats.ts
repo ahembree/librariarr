@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { loadMatchedVersionColumns, matchedVersionColumnsFor, versionFileSize } from "@/lib/lifecycle/version-match";
 
 /** One row of the per-rule-set deletion breakdown. */
 interface RuleSetDeletionStats {
@@ -103,15 +104,22 @@ export async function computeDeletionStats(userId: string): Promise<DeletionStat
       ruleSetId: a.ruleSetId,
       ruleSetName: a.ruleSetName,
       ruleSetType: a.ruleSetType,
+      mediaItemId: a.mediaItemId,
+      members: a.matchedMediaItemIds.length > 0,
       itemIds: a.matchedMediaItemIds.length > 0 ? a.matchedMediaItemIds : a.mediaItemId ? [a.mediaItemId] : [],
     })),
     ...upcomingMatches.map((m) => ({
       ruleSetId: m.ruleSetId,
       ruleSetName: m.ruleSetName,
       ruleSetType: m.ruleSetType,
+      mediaItemId: m.mediaItemId,
+      members: !!m.memberIds && m.memberIds.length > 0,
       itemIds: m.memberIds && m.memberIds.length > 0 ? m.memberIds : [m.mediaItemId],
     })),
   ];
+  // A movie judged on another version than its first frees that version's
+  // file, not the item's own (version-match.ts).
+  const versionColumns = await loadMatchedVersionColumns(pending.filter((p) => !p.members));
   const sizeIds = [...new Set(pending.flatMap((p) => p.itemIds))];
   const sizes = new Map<string, bigint>();
   if (sizeIds.length > 0) {
@@ -171,7 +179,10 @@ export async function computeDeletionStats(userId: string): Promise<DeletionStat
 
   let pendingBytes = BigInt(0);
   for (const row of pending) {
-    const bytes = bytesOf(row.itemIds);
+    const versionBytes = row.members
+      ? null
+      : versionFileSize(matchedVersionColumnsFor(versionColumns, row.ruleSetId, row.mediaItemId));
+    const bytes = versionBytes ?? bytesOf(row.itemIds);
     const entry = entryFor(row.ruleSetId, row.ruleSetName, row.ruleSetType);
     entry.pendingBytes += bytes;
     entry.pendingCount++;

@@ -86,4 +86,13 @@ describe("computeDeletedBytes", () => {
     });
     expect(await computeDeletedBytes("DELETE_RADARR", { ...item, parentTitle: null }, [], {})).toBe(BigInt(7));
   });
+
+  it("counts the version a movie was judged on, when it was not the item's first", async () => {
+    const movie = { ...item, parentTitle: null };
+    expect(await computeDeletedBytes("DELETE_RADARR", movie, [], {}, BigInt(3))).toBe(BigInt(3));
+    expect(await computeDeletedBytes("DELETE_RADARR", movie, [], {}, null)).toBe(BigInt(7));
+    // Members still count as members.
+    mockPrisma.mediaItem.findMany.mockResolvedValue([{ fileSize: BigInt(2) }]);
+    expect(await computeDeletedBytes("DELETE_FILES_SONARR", item, ["a"], undefined, BigInt(3))).toBe(BigInt(2));
+  });
 });

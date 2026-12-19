@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { matchedVersionFileSize } from "@/lib/lifecycle/version-match";
 import { logger } from "@/lib/logger";
 import { ArrExecutionContext, executeAction, extractActionError, describeActionError } from "@/lib/lifecycle/actions";
 import { captureDeletedAddedAt, forgetDeletedAddedAt } from "@/lib/lifecycle/deleted-added-at";
@@ -250,7 +251,10 @@ export async function executeActionsForItems(
       await forgetDeletedAddedAt(addedAtTargets, outcome);
 
       // Compute deleted bytes for stats tracking (only for delete actions)
-      const deletedBytes = await computeDeletedBytes(actionType, item, matchedMediaItemIds, outcome);
+      const deletedBytes = await computeDeletedBytes(
+        actionType, item, matchedMediaItemIds, outcome,
+        actionType.includes("DELETE") ? await matchedVersionFileSize(history.ruleSetId, item.id) : null,
+      );
 
       // Atomically swap the PENDING/match records for the COMPLETED record so an
       // interrupted process can't lose the audit trail. Match/pending cleanup

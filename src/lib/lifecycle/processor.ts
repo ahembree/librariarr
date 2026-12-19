@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { matchedVersionFileSize } from "@/lib/lifecycle/version-match";
 import { findInChunks, inChunks } from "@/lib/conditions/in-chunks";
 import type { LibraryType, Prisma } from "@/generated/prisma/client";
 import { hasArrRules, hasSeerrRules, hasAnyActiveRules } from "@/lib/rules/lifecycle-engine";
@@ -1176,7 +1177,10 @@ export async function executeLifecycleActions(userId?: string, options: ExecuteL
       await forgetDeletedAddedAt(addedAtTargets, outcome);
 
       // Compute deleted bytes for stats tracking (only for delete actions)
-      const deletedBytes = await computeDeletedBytes(action.actionType, mediaItem, filteredMatchedIds, outcome);
+      const deletedBytes = await computeDeletedBytes(
+        action.actionType, mediaItem, filteredMatchedIds, outcome,
+        action.actionType.includes("DELETE") ? await matchedVersionFileSize(action.ruleSetId, mediaItem.id) : null,
+      );
 
       // Mark the action complete and remove the match atomically so we never
       // leave a "completed but still matched" ghost on the Matches page if

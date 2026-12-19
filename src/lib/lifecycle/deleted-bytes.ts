@@ -74,13 +74,17 @@ export function wholeRecordDeleteWhere(actionType: string, item: DeletedItem): P
  * - A member-scoped file delete counts the members the executor reports as
  *   actually deleted (`outcome.deletedMemberIds`): one whose file it skipped,
  *   or could not find in the Arr app, freed nothing.
- * - Otherwise the matched members, or the item itself.
+ * - Otherwise the matched members, or the item itself — for a movie judged on
+ *   another version than its first, that version's file (`versionFileSize`,
+ *   `matchedVersionFileSize` in version-match.ts): the file the instance
+ *   deleted, not the item's first version's.
  */
 export async function computeDeletedBytes(
   actionType: string,
   item: DeletedItem,
   memberIds: string[],
   outcome?: ActionOutcome | void,
+  matchedVersionFileSize?: bigint | null,
 ): Promise<bigint | null> {
   if (!actionType.includes("DELETE")) return null;
   const group = wholeRecordDeleteWhere(actionType, item);
@@ -90,5 +94,5 @@ export async function computeDeletedBytes(
   }
   if (outcome?.deletedMemberIds) return sumFileSizes(outcome.deletedMemberIds);
   if (memberIds.length > 0) return sumFileSizes(memberIds);
-  return item.fileSize ?? null;
+  return matchedVersionFileSize ?? item.fileSize ?? null;
 }

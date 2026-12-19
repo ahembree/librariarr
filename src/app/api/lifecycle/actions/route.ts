@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { loadMatchedVersionColumns, matchedVersionColumnsFor, versionFileSize } from "@/lib/lifecycle/version-match";
 import { withSession } from "@/lib/auth/with-session";
 import { jsonResponse } from "@/lib/api/json-response";
 import { prisma } from "@/lib/db";
@@ -199,6 +200,26 @@ function serializeMediaItem(mi: SelectedMediaItem, servers: LibraryServers): Act
     addedAt: mi.addedAt?.toISOString() ?? null,
     matchedEpisodes: null,
     servers: ms ? [{ serverId: ms.id, serverName: ms.name, serverType: ms.type }] : undefined,
+  };
+}
+
+/**
+ * A movie row with the values of the version its match was judged on
+ * (version-match.ts), when that is not the item's first: the row then shows
+ * the file the action acts on, not the item's first version's.
+ */
+function withMatchedVersion(mi: ActionItemMediaItem, columns: Record<string, unknown> | undefined): ActionItemMediaItem {
+  if (!columns) return mi;
+  const pick = <K extends "resolution" | "dynamicRange" | "audioProfile" | "audioCodec">(key: K) =>
+    key in columns ? (typeof columns[key] === "string" ? (columns[key] as string) : null) : mi[key];
+  return {
+    ...mi,
+    resolution: pick("resolution"),
+    dynamicRange: pick("dynamicRange"),
+    audioProfile: pick("audioProfile"),
+    audioCodec: pick("audioCodec"),
+    duration: "duration" in columns ? (typeof columns.duration === "number" ? columns.duration : null) : mi.duration,
+    fileSize: versionFileSize(columns)?.toString() ?? mi.fileSize,
   };
 }
 
@@ -455,6 +476,12 @@ async function handlePendingGrouped(request: NextRequest, userId: string) {
   // 3. Group by rule set
   const groupMap = new Map<string, RuleSetGroup>();
 
+  // The version each movie match was judged on, when not the item's first.
+  const versionColumns = await loadMatchedVersionColumns([
+    ...pendingActions.map((a) => ({ ruleSetId: a.ruleSetId, mediaItemId: a.mediaItemId })),
+    ...filteredUpcoming.map((m) => ({ ruleSetId: m.ruleSetId, mediaItemId: m.mediaItemId })),
+  ]);
+
   // Add pending LifecycleAction items
   for (const a of pendingActions) {
     const ruleSet = ruleSetById.get(a.ruleSetId!);
@@ -464,12 +491,15 @@ async function handlePendingGrouped(request: NextRequest, userId: string) {
       groupMap.set(a.ruleSetId!, { ruleSet, items: [], count: 0 });
     }
     const group = groupMap.get(a.ruleSetId!)!;
-    const mi = buildActionMediaItem(
+    const built = buildActionMediaItem(
       { ...a, episodeScope: actsOnEpisodes(ruleSet, a.actionType) },
       ruleSet.type,
       memberDataMap,
       servers,
     );
+    const mi = ruleSet.type === "MOVIE"
+      ? withMatchedVersion(built, matchedVersionColumnsFor(versionColumns, a.ruleSetId, a.mediaItemId))
+      : built;
     group.items.push({
       id: a.id,
       actionType: a.actionType,
@@ -512,7 +542,7 @@ async function handlePendingGrouped(request: NextRequest, userId: string) {
       m.ruleSet.actionType && actsOnEpisodes(m.ruleSet, m.ruleSet.actionType)
         ? (uncoveredFor(m.ruleSetId, m.mediaItemId) ?? allMembers)
         : allMembers;
-    const mi = buildActionMediaItem({
+    const built = buildActionMediaItem({
       actionType: m.ruleSet.actionType!,
       status: "PENDING",
       matchedMediaItemIds: memberIds,
@@ -522,6 +552,9 @@ async function handlePendingGrouped(request: NextRequest, userId: string) {
       ruleSetType: m.ruleSet.type,
       mediaItem: m.mediaItem,
     }, m.ruleSet.type, memberDataMap, servers);
+    const mi = m.ruleSet.type === "MOVIE"
+      ? withMatchedVersion(built, matchedVersionColumnsFor(versionColumns, m.ruleSetId, m.mediaItemId))
+      : built;
 
     group.items.push({
       id: `rm_${m.id}`,

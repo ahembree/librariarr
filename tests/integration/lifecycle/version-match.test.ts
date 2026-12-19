@@ -51,6 +51,9 @@ import { detectAndSaveMatches } from "@/lib/lifecycle/detect-matches";
 import { checkLifecycleRuleEvaluability } from "@/lib/lifecycle/evaluability";
 import { POST as preview } from "@/app/api/lifecycle/rules/preview/route";
 import { POST as testItem } from "@/app/api/lifecycle/rules/test-item/route";
+import { GET as listActions } from "@/app/api/lifecycle/actions/route";
+import { matchedVersionFileSize } from "@/lib/lifecycle/version-match";
+import { computeDeletionStats } from "@/lib/lifecycle/deletion-stats";
 
 const prisma = getTestPrisma();
 
@@ -229,6 +232,37 @@ describe("detection and the evaluability guard", () => {
     const match = await prisma.ruleMatch.findFirstOrThrow({ where: { ruleSetId: ruleSet.id } });
     expect(match.mediaItemId).toBe(item.id);
     expect(match.itemData).toMatchObject({ fileSize: "8000000000" });
+  });
+
+  it("records the version on the match, and counts that version's size wherever the match's file size is read", async () => {
+    const { user, server, radarr, item } = await seed();
+    const r = rules("container", "equals", "mp4");
+    const ruleSet = await createTestRuleSet(user.id, {
+      type: "MOVIE", rules: r, arrInstanceId: radarr.id, serverIds: [server.id], actionEnabled: true, actionType: "DELETE_RADARR",
+    });
+    await detectAndSaveMatches({ ...ruleSet, rules: r, serverIds: [server.id] } as never, [server.id], HD_ARR);
+    const match = await prisma.ruleMatch.findFirstOrThrow({ where: { ruleSetId: ruleSet.id } });
+    expect(match.itemData).toMatchObject({ matchedVersion: 1 });
+
+    // The freed bytes and the pending estimate: the 1080p file, not the 4K one.
+    expect(await matchedVersionFileSize(ruleSet.id, item.id)).toBe(BigInt(8_000_000_000));
+    const stats = await computeDeletionStats(user.id);
+    expect(stats.pendingBytes).toBe("8000000000");
+
+    // The Pending page lists the 1080p file's values for the estimated row.
+    setMockSession({ isLoggedIn: true, userId: user.id });
+    const listing = await expectJson<{ groups: Array<{ items: Array<{ mediaItem: { fileSize: string | null } }> }> }>(
+      await callRoute(listActions, { url: "/api/lifecycle/actions" }),
+      200,
+    );
+    expect(listing.groups.flatMap((g) => g.items).map((i) => i.mediaItem.fileSize)).toEqual(["8000000000"]);
+
+    // Judged on the item's first version: no version recorded, the item's own size.
+    const own = await createTestRuleSet(user.id, { type: "MOVIE", rules: rules("container", "equals", "mkv"), arrInstanceId: radarr.id, serverIds: [server.id] });
+    await detectAndSaveMatches({ ...own, rules: rules("container", "equals", "mkv"), serverIds: [server.id] } as never, [server.id], UHD_ARR);
+    const ownMatch = await prisma.ruleMatch.findFirstOrThrow({ where: { ruleSetId: own.id, mediaItemId: item.id } });
+    expect(ownMatch.itemData).not.toHaveProperty("matchedVersion");
+    expect(await matchedVersionFileSize(own.id, item.id)).toBeNull();
   });
 
   it("refuses while the rule set's instance is disabled, only where a movie has several versions", async () => {

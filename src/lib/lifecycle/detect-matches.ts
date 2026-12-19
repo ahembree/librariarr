@@ -367,7 +367,10 @@ function collapseFingerprint(item: Record<string, unknown> | undefined): string 
   const copies = ((item?.copies as Array<Record<string, unknown>> | undefined) ?? [])
     .map((c) => `${c.id}|${c.libraryId}|${c.ratingKey}`)
     .sort();
-  return JSON.stringify([members, servers, copies]);
+  // The version a movie was judged on (version-match.ts): a match moving to
+  // another version rewrites its snapshot, so its values and size follow.
+  const version = typeof item?.matchedVersion === "number" ? item.matchedVersion : 0;
+  return JSON.stringify([members, servers, copies, version]);
 }
 
 /** What `detectAndSaveMatches` evaluated and wrote. */

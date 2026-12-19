@@ -65,12 +65,16 @@ export function RadarrPathMappings({ instanceId }: { instanceId: string }) {
   }, [instanceId]);
 
   const save = async () => {
+    const trimmed = rows.map((row) => ({ radarrRoot: row.radarrRoot.trim(), serverRoot: row.serverRoot.trim() }));
+    // A row with one path and not the other would be dropped unsaved.
+    if (trimmed.some((row) => !row.radarrRoot !== !row.serverRoot)) {
+      setMessage({ ok: false, text: "Fill in both folders of every mapping, or remove the row." });
+      return;
+    }
     setSaving(true);
     setMessage(null);
     try {
-      const mappings = rows
-        .map((row) => ({ radarrRoot: row.radarrRoot.trim(), serverRoot: row.serverRoot.trim() }))
-        .filter((row) => row.radarrRoot && row.serverRoot);
+      const mappings = trimmed.filter((row) => row.radarrRoot && row.serverRoot);
       const res = await fetch(`/api/integrations/radarr/${instanceId}/path-mappings`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },

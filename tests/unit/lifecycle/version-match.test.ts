@@ -3,6 +3,8 @@ import { describe, it, expect, vi } from "vitest";
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 
 import {
+  matchedVersionOf,
+  versionFileSize,
   chooseVersion,
   describeUnresolved,
   pickVersionInFolder,
@@ -110,5 +112,26 @@ describe("versionMatchingApplies", () => {
     expect(versionMatchingApplies("MOVIE", rules, "radarr-1")).toBe(true);
     expect(versionMatchingApplies("MOVIE", rules, null)).toBe(false);
     expect(versionMatchingApplies("SERIES", rules, "sonarr-1")).toBe(false);
+  });
+});
+
+describe("the matched version", () => {
+  it("is recorded on a record judged on another version than the first", () => {
+    expect(projectOntoVersion({ id: "m1" }, UHD)).toMatchObject({ matchedVersion: 1 });
+  });
+
+  it("is read back from a stored match, and only when not the first", () => {
+    expect(matchedVersionOf({ matchedVersion: 2 })).toBe(2);
+    expect(matchedVersionOf({ matchedVersion: 0 })).toBeNull();
+    expect(matchedVersionOf({ matchedVersion: "2" })).toBeNull();
+    expect(matchedVersionOf({})).toBeNull();
+    expect(matchedVersionOf(null)).toBeNull();
+  });
+
+  it("reads a version's stored size", () => {
+    expect(versionFileSize({ fileSize: "8000000000" })).toBe(BigInt(8_000_000_000));
+    expect(versionFileSize({ fileSize: null })).toBeNull();
+    expect(versionFileSize({ fileSize: "-1" })).toBeNull();
+    expect(versionFileSize(undefined)).toBeNull();
   });
 });

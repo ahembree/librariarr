@@ -234,5 +234,82 @@ export function projectOntoVersion<T extends object>(record: T, version: Matchab
     }
   }
   if ("streams" in projected) projected.streams = version.streams;
+  // Which version it was judged on: kept in the stored match (`itemData`), so
+  // whatever reads the match later — the freed bytes, the pending estimate,
+  // the Pending page — reads that version's values, not the item's first's.
+  projected[MATCHED_VERSION_KEY] = version.position;
   return projected as T;
+}
+
+/** The key a judged record and its stored match carry the version under. */
+export const MATCHED_VERSION_KEY = "matchedVersion";
+
+/** The version a stored match (`RuleMatch.itemData`) was judged on, when not the item's first. */
+export function matchedVersionOf(itemData: unknown): number | null {
+  if (!itemData || typeof itemData !== "object") return null;
+  const value = (itemData as Record<string, unknown>)[MATCHED_VERSION_KEY];
+  return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : null;
+}
+
+const pairKey = (ruleSetId: string, mediaItemId: string) => `${ruleSetId}\u0000${mediaItemId}`;
+
+/**
+ * The item columns (`MediaVersion.itemColumns`, as they are now) of the
+ * version each stored match was judged on, for the matches of these
+ * (rule set, item) pairs judged on another version than the item's first.
+ * Look one up with `matchedVersionColumnsFor`.
+ */
+export async function loadMatchedVersionColumns(
+  pairs: ReadonlyArray<{ ruleSetId: string | null; mediaItemId: string | null }>,
+): Promise<Map<string, Record<string, unknown>>> {
+  const wanted = pairs.filter((p): p is { ruleSetId: string; mediaItemId: string } => !!p.ruleSetId && !!p.mediaItemId);
+  const result = new Map<string, Record<string, unknown>>();
+  if (wanted.length === 0) return result;
+  const keys = new Set(wanted.map((p) => pairKey(p.ruleSetId, p.mediaItemId)));
+  const rows = await prisma.$queryRawUnsafe<Array<{ ruleSetId: string; mediaItemId: string; itemColumns: unknown }>>(
+    `SELECT rm."ruleSetId", rm."mediaItemId", v."itemColumns"
+       FROM "RuleMatch" rm
+       JOIN "MediaVersion" v
+         ON v."mediaItemId" = rm."mediaItemId"
+        AND jsonb_typeof(rm."itemData"->'${MATCHED_VERSION_KEY}') = 'number'
+        AND v."position" = (rm."itemData"->>'${MATCHED_VERSION_KEY}')::numeric
+      WHERE rm."ruleSetId" = ANY($1::text[])
+        AND rm."mediaItemId" = ANY($2::text[])
+        AND v."itemColumns" IS NOT NULL`,
+    [...new Set(wanted.map((p) => p.ruleSetId))],
+    [...new Set(wanted.map((p) => p.mediaItemId))],
+  );
+  for (const row of rows) {
+    const key = pairKey(row.ruleSetId, row.mediaItemId);
+    if (keys.has(key) && row.itemColumns && typeof row.itemColumns === "object") {
+      result.set(key, row.itemColumns as Record<string, unknown>);
+    }
+  }
+  return result;
+}
+
+/** One pair's columns from `loadMatchedVersionColumns`. */
+export function matchedVersionColumnsFor(
+  columns: ReadonlyMap<string, Record<string, unknown>>,
+  ruleSetId: string | null,
+  mediaItemId: string | null,
+): Record<string, unknown> | undefined {
+  return ruleSetId && mediaItemId ? columns.get(pairKey(ruleSetId, mediaItemId)) : undefined;
+}
+
+/** A version's stored file size (`itemColumns.fileSize`, bytes as a string), or null. */
+export function versionFileSize(columns: Record<string, unknown> | undefined): bigint | null {
+  const value = columns?.fileSize;
+  if (typeof value !== "string" || !/^\d+$/.test(value)) return null;
+  return BigInt(value);
+}
+
+/**
+ * The file size the action of one stored match frees when it is a movie's
+ * own file: the version it was judged on, null when it was judged on the
+ * item's first (the caller then counts the item's own size).
+ */
+export async function matchedVersionFileSize(ruleSetId: string | null, mediaItemId: string | null): Promise<bigint | null> {
+  const columns = await loadMatchedVersionColumns([{ ruleSetId, mediaItemId }]);
+  return versionFileSize(matchedVersionColumnsFor(columns, ruleSetId, mediaItemId));
 }
