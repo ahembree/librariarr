@@ -1,4 +1,4 @@
-FROM node:24-alpine AS base
+FROM node:26-alpine AS base
 # pnpm 12 ships as a native binary that corepack cannot launch, so install it
 # directly. Keep in step with "packageManager" in package.json.
 RUN npm install -g pnpm@12.8.1
@@ -64,7 +64,7 @@ RUN cd node_modules && \
 
 # The runtime starts from the plain Node image, not `base`: nothing here installs
 # anything, so pnpm stays in the build stages. Keep the tag in step with `base`.
-FROM node:24-alpine AS runner
+FROM node:26-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \

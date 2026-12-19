@@ -393,7 +393,7 @@ In a production build the job worker and the realtime manager (started from `ins
 - Security headers live in `next.config.ts` `headers()`; the page CSP (with a per-request nonce) is sent by `src/proxy.ts`, and so is `Strict-Transport-Security` when the operator sets `HSTS_MAX_AGE` — opt-in, https requests only (see the `auth-security` skill).
 - **Dependency floors**: `pnpm-workspace.yaml` `overrides` force `sharp` ≥ 0.35.4 and `js-yaml` ≥ 4.3.2. After changing overrides, delete `node_modules/.pnpm-workspace-state-v1.json` (pnpm caches workspace settings).
 - **Runtime image** (`Dockerfile`): the entrypoint and the app only run `node`, so nothing that needs a package manager belongs at runtime.
-  - The `runner` stage starts from the plain Node image (Node 24, the same tag as `base`) with npm, corepack and yarn removed.
+  - The `runner` stage starts from the plain Node image (Node 26, the same tag as `base`) with npm, corepack and yarn removed.
   - The Prisma CLI is installed at the exact version the lockfile resolved (`/prisma-version` from the `deps` stage), without the parts the entrypoint's `migrate deploy` / `db push` never load (Studio's UI, pglite); the build runs the CLI afterwards.
 
 ### Documentation Maintenance

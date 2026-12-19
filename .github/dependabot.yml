@@ -18,9 +18,9 @@ updates:
           - "react"
           - "react-dom"
     ignore:
-      # The app runs on Node 24 (Dockerfile node:24-alpine, CI node-version 24,
-      # engines >=24). @types/node must stay on the runtime's major: a newer
-      # major types APIs Node 24 does not have, so code using them type-checks
+      # The app runs on Node 26 (Dockerfile node:26-alpine, CI node-version 26,
+      # engines >=26). @types/node must stay on the runtime's major: a newer
+      # major types APIs Node 26 does not have, so code using them type-checks
       # and then fails at runtime. Move this with the runtime's Node major.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]

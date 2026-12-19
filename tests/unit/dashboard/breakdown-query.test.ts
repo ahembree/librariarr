@@ -320,10 +320,21 @@ describe("query handoff", () => {
   });
 
   it("falls back when the browser's storage cannot be read at all", () => {
-    // No storage passed and none in this environment: reading the default throws, inside the try.
-    expect(typeof globalThis.sessionStorage).toBe("undefined");
-    expect(writeQueryHandoff(buildBreakdownQuery({ field: "x", value: "y" }, []))).toBe(false);
-    expect(takeQueryHandoff()).toBeNull();
+    // No storage passed, and reading the default throws, as a browser that denies
+    // storage does. Node 25+ has a global sessionStorage of its own, so the test
+    // puts a throwing one in its place rather than relying on there being none.
+    const original = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+    Object.defineProperty(globalThis, "sessionStorage", {
+      configurable: true,
+      get() { throw new Error("SecurityError: storage denied"); },
+    });
+    try {
+      expect(writeQueryHandoff(buildBreakdownQuery({ field: "x", value: "y" }, []))).toBe(false);
+      expect(takeQueryHandoff()).toBeNull();
+    } finally {
+      if (original) Object.defineProperty(globalThis, "sessionStorage", original);
+      else delete (globalThis as { sessionStorage?: Storage }).sessionStorage;
+    }
   });
 
   it("reports unavailable storage", () => {
