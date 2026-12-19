@@ -927,7 +927,10 @@ export default function SettingsPage() {
       notifications: [TAB_CODE.notifications.load, fetchDiscordSettings],
       authentication: [TAB_CODE.authentication.load, fetchAuthInfo, preloadAuthSections],
       ai: [TAB_CODE.ai.load, fetchAiSettings],
-      system: [TAB_CODE.system.load, fetchSystemInfo, fetchImageCacheStats],
+      // The Tracearr instances too: without them the page reads as having no
+      // Tracearr, so Data Fixes never sees the import status and the Re-read
+      // fix's progress bar drops away as soon as its request returns.
+      system: [TAB_CODE.system.load, fetchSystemInfo, fetchImageCacheStats, integrationFetchers.tracearr],
     }),
     [fetchServers, fetchSettings, integrationFetchers, fetchSystemInfo, fetchAccentColor, fetchChipColors, fetchLogRetention, fetchActionRetention, fetchDeleteCeiling, fetchBackupSettings, fetchLifecycleSchedule, fetchScheduleInfo, fetchDiscordSettings, fetchAiSettings, fetchDedupSetting, fetchRealtimeSetting, fetchRealtimeStatus, fetchAddedAtSetting, fetchImageCacheStats, fetchAuthInfo, fetchTitlePreference, preloadAuthSections],
   );
