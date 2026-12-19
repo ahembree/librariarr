@@ -41,6 +41,7 @@ describe("mapRadarrMovie", () => {
       dateAdded: "2024-01-01T09:15:00Z",
       path: "/movies/Dune (2021)",
       filePath: null,
+      fileSize: null,
       sizeOnDisk: 15_032_385_536,
       originalLanguage: "English",
       // The digital release is preferred over the physical one.
@@ -267,5 +268,7 @@ describe("radarrMovieFilePath", () => {
   it("is what mapRadarrMovie records as filePath", () => {
     const movie = { id: 1, tags: [], qualityProfileId: 1, monitored: true, path: "/movies/Movie 1", movieFile: { relativePath: "Movie 1.mkv" } } as unknown as RadarrMovie;
     expect(mapRadarrMovie(movie, profileMap, tagMap).filePath).toBe("/movies/Movie 1/Movie 1.mkv");
+    const sized = { ...movie, movieFile: { relativePath: "Movie 1.mkv", size: 8_000 } } as unknown as RadarrMovie;
+    expect(mapRadarrMovie(sized, profileMap, tagMap).fileSize).toBe(8_000);
   });
 });

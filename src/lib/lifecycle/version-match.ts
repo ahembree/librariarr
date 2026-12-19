@@ -13,15 +13,16 @@ import type { ArrMetadata } from "@/lib/rules/lifecycle-engine";
  * instance reading "Resolution is 4K" would match on the 4K copy's values and
  * then act on the 1080p file. Instead, when the rule set's criteria read a
  * version's values (`readsVersionValues`), each such movie is judged on the
- * version whose file is the instance's movie file, matched by path
+ * version whose file is the instance's movie file, matched by path and size
  * (`pickVersionForFile`): the version's stored `itemColumns` and its first
  * file's streams stand in for the item's.
  *
- * - One version, or the instance holds no file for the movie (or no record):
- *   the item's own values, as before.
- * - The instance's file is none of the versions', or two match it equally:
- *   the movie is not matched — which version the rule set acts on cannot be
- *   told, and a lifecycle action must not guess.
+ * - One version: the item's own values, as before.
+ * - Several, and the instance has no record or no file for the movie, its
+ *   file is none of the versions', or more than one could be it: the movie is
+ *   not matched. Which version the rule set acts on cannot be told, and its
+ *   first version may be another instance's file, so it is never judged on
+ *   that one instead.
  */
 
 /** A version as the matching reads it. */
@@ -29,8 +30,8 @@ export interface MatchableVersion {
   position: number;
   /** `MediaVersion.itemColumns`: the item columns this version describes. */
   itemColumns: Record<string, unknown> | null;
-  /** Every file of the version (its parts'), in order. */
-  files: string[];
+  /** Every file of the version (its parts'), in order, with its size in bytes when known. */
+  files: Array<{ path: string; size: number | null }>;
   /** The video, audio and subtitle streams of its first file. */
   streams: Array<Record<string, unknown>>;
 }
@@ -42,7 +43,8 @@ export type VersionChoice =
 
 /**
  * The item columns a version may replace: what `mediaColumnsOf` (sync-server)
- * derives from one version. Nothing else of the item is ever replaced.
+ * derives from one version. Nothing else of the item is ever replaced, and
+ * nothing the record was read without is added.
  */
 export const VERSION_ITEM_COLUMNS = [
   "resolution", "videoWidth", "videoHeight", "videoCodec", "videoProfile", "videoFrameRate",
@@ -121,6 +123,7 @@ export async function loadMatchableVersions(itemIds: readonly string[]): Promise
           select: {
             position: true,
             file: true,
+            size: true,
             streams: { where: { streamType: { in: ITEM_STREAM_TYPES } } },
           },
         },
@@ -134,7 +137,7 @@ export async function loadMatchableVersions(itemIds: readonly string[]): Promise
         itemColumns: v.itemColumns && typeof v.itemColumns === "object" && !Array.isArray(v.itemColumns)
           ? (v.itemColumns as Record<string, unknown>)
           : null,
-        files: v.parts.map((p) => p.file).filter((f): f is string => !!f),
+        files: v.parts.flatMap((p) => (p.file ? [{ path: p.file, size: p.size != null ? Number(p.size) : null }] : [])),
         streams: (firstPart?.streams ?? []) as unknown as Array<Record<string, unknown>>,
       });
       result.set(v.mediaItemId, list);
@@ -156,34 +159,48 @@ function sharedTail(a: string[], b: string[]): number {
 }
 
 /**
- * The version whose file is `arrFilePath`, or null when none is or two are
- * equally.
+ * The version whose file is the instance's movie file, or null when none is
+ * or it cannot be told which.
  *
  * The media server and Radarr usually see the library under different mount
- * points (`/data/movies/…` and `/movies/…`), so paths are compared from the
- * end: the version sharing the longest tail with Radarr's path wins, and the
- * tail must cover at least the file name and its folder (the file name alone
- * when Radarr's path has no folder). Separators and case are ignored.
+ * points (`/data/movies/…` and `/movies/…`), and the folders above the movie's
+ * own differ between them, so only the end of a path is compared: a version
+ * is a candidate when one of its files has Radarr's file name and folder (the
+ * file name alone when Radarr's path has no folder), separators and case
+ * aside. How far the shared tail reaches beyond that decides nothing, since
+ * those segments are the mount points.
+ *
+ * Radarr's file size (`arrFileSize`) then decides, where both sides know it:
+ * a candidate's matching file must have that size, so two versions with the
+ * same folder and file name under different roots are told apart, and a
+ * candidate that only looks like the instance's file is refused. Without a
+ * size, a single candidate is the version, and several are none.
  */
-export function pickVersionForFile(versions: readonly MatchableVersion[], arrFilePath: string): MatchableVersion | null {
+export function pickVersionForFile(
+  versions: readonly MatchableVersion[],
+  arrFilePath: string,
+  arrFileSize?: number | null,
+): MatchableVersion | null {
   const target = segmentsOf(arrFilePath);
   if (target.length === 0) return null;
   const required = Math.min(2, target.length);
-  let best: MatchableVersion | null = null;
-  let bestTail = 0;
-  let tied = false;
+  const knownSize = arrFileSize != null && arrFileSize > 0 ? arrFileSize : null;
+  const candidates: MatchableVersion[] = [];
   for (const version of versions) {
-    const tail = Math.max(0, ...version.files.map((file) => sharedTail(segmentsOf(file), target)));
-    if (tail < required) continue;
-    if (tail > bestTail) {
-      best = version;
-      bestTail = tail;
-      tied = false;
-    } else if (tail === bestTail) {
-      tied = true;
-    }
+    const matching = version.files.filter((file) => sharedTail(segmentsOf(file.path), target) >= required);
+    if (matching.length === 0) continue;
+    // A known size on both sides that differs: not the instance's file.
+    if (knownSize != null && matching.every((file) => file.size != null && file.size !== knownSize)) continue;
+    candidates.push(version);
   }
-  return tied ? null : best;
+  if (candidates.length === 1) return candidates[0];
+  if (candidates.length > 1 && knownSize != null) {
+    const sized = candidates.filter((version) =>
+      version.files.some((file) => file.size === knownSize && sharedTail(segmentsOf(file.path), target) >= required),
+    );
+    if (sized.length === 1) return sized[0];
+  }
+  return null;
 }
 
 /**
@@ -192,9 +209,11 @@ export function pickVersionForFile(versions: readonly MatchableVersion[], arrFil
  */
 export function chooseVersion(versions: readonly MatchableVersion[] | undefined, arrMeta: ArrMetadata | undefined): VersionChoice {
   if (!versions || versions.length < 2) return { kind: "own" };
+  // No record or no file on the instance: none of the versions is known to be
+  // its own, and the first may be another instance's.
   const filePath = arrMeta?.filePath;
-  if (!filePath) return { kind: "own" };
-  const version = pickVersionForFile(versions, filePath);
+  if (!filePath) return { kind: "unresolved" };
+  const version = pickVersionForFile(versions, filePath, arrMeta?.fileSize);
   if (!version) return { kind: "unresolved" };
   return version.position === 0 ? { kind: "own" } : { kind: "version", version };
 }
@@ -208,7 +227,9 @@ export function projectOntoVersion<T extends object>(record: T, version: Matchab
   const projected: Record<string, unknown> = { ...(record as Record<string, unknown>) };
   if (version.itemColumns) {
     for (const column of VERSION_ITEM_COLUMNS) {
-      if (column in version.itemColumns) projected[column] = version.itemColumns[column] ?? null;
+      // Only a column the record was read with: one the caller left out
+      // (`UNREAD_ITEM_COLUMNS`) stays out.
+      if (column in projected && column in version.itemColumns) projected[column] = version.itemColumns[column] ?? null;
     }
   }
   if ("streams" in projected) projected.streams = version.streams;

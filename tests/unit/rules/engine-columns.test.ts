@@ -14,6 +14,7 @@ import {
   evaluateSeriesScope,
 } from "@/lib/rules/lifecycle-engine";
 import { CONDITION_FIELDS } from "@/lib/conditions";
+import { ITEM_EXTRA_COLUMNS } from "@/lib/sync/item-extras";
 import type { LifecycleRuleGroup } from "@/lib/rules/types";
 
 const rules: LifecycleRuleGroup[] = [
@@ -38,6 +39,10 @@ describe("engine column loads", () => {
     for (const [args] of mockFindMany.mock.calls) {
       expect(args.omit).toEqual(UNREAD_ITEM_COLUMNS);
     }
+  });
+
+  it("omits every column of the server's extra metadata, which no criterion reads", () => {
+    for (const column of ITEM_EXTRA_COLUMNS) expect(UNREAD_ITEM_COLUMNS).toHaveProperty(column, true);
   });
 
   it("never omits a column a rule can read", () => {

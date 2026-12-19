@@ -863,10 +863,11 @@ A movie can hold several versions on your media server, such as a 4K and a 1080p
 
 When a movie rule set is linked to a Radarr instance and reads any of those fields, each movie with several versions is judged on **the version whose file that instance holds**:
 
-- The version is found by comparing Radarr's path for the movie file with each version's file paths. Paths are compared from the end (file name, then folder, and so on), so a different mount point in Radarr and on the media server does not matter. At least the file name and its folder must agree.
+- The version is found by comparing Radarr's path for the movie file with each version's file paths. Only the end of the path is compared, the file name and the movie's folder, so different mount points in Radarr and on the media server do not matter.
+- Radarr's file size settles the rest: when two versions have the same folder and file name under different library folders, the one whose file has Radarr's size is the instance's, and a version whose file has another size is never taken for it.
 - That version's resolution, codecs, size, streams and other file values are what the rules read, and what the match lists as its values and size.
-- A movie with one version, or one the instance has no file for, is judged on its own values as before.
-- A movie whose versions' files all differ from the instance's file, or where two versions match it equally, **is not matched**. It isn't clear which copy the action would act on, so the rule set leaves it alone, and a warning in System Logs says how many movies were skipped.
+- A movie with one version is judged on its own values as before.
+- A movie with several versions **is not matched** when the instance has no record of it or no file for it, when none of its versions is the instance's file, or when more than one could be. It isn't clear which copy the action would act on, and its first version may be another instance's file, so the rule set leaves it alone. A warning in System Logs says how many movies were skipped.
 - Detection reads the instance's movie files even when no criterion uses *arr fields. If the instance is disabled while a movie with several versions is on the rule set's servers, the rule set is skipped, as it is for *arr criteria.
 - Changing the rule set's instance clears its matches, as it does for a rule set with *arr criteria.
 - **Test Media** judges the tested movie the same way.

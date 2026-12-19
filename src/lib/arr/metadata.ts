@@ -48,6 +48,7 @@ export function mapRadarrMovie(
     dateAdded: movie.added ?? null,
     path: movie.path ?? null,
     filePath: radarrMovieFilePath(movie),
+    fileSize: movie.movieFile?.size ?? null,
     sizeOnDisk: movie.sizeOnDisk ?? null,
     originalLanguage: movie.originalLanguage?.name ?? null,
     releaseDate: movie.digitalRelease ?? movie.physicalRelease ?? null,

@@ -139,7 +139,9 @@ describe("evaluateLifecycleRules with version matching", () => {
     const hd = { [TMDB]: arrRecord(RADARR_HD) };
     const matched = await evaluate(rules("container", "equals", "mp4"), server.id, hd);
     expect(matched.map((m) => m.id)).toEqual([item.id]);
-    expect(matched[0]).toMatchObject({ container: "mp4", fileSize: "8000000000", filePath: HD_FILE });
+    expect(matched[0]).toMatchObject({ container: "mp4", fileSize: "8000000000" });
+    // Read without the file path (UNREAD_ITEM_COLUMNS), and the version adds none.
+    expect("filePath" in matched[0]).toBe(false);
     expect(await evaluate(rules("container", "equals", "mkv"), server.id, hd)).toEqual([]);
 
     const uhd = { [TMDB]: arrRecord(RADARR_UHD) };
@@ -161,19 +163,36 @@ describe("evaluateLifecycleRules with version matching", () => {
     expect(await evaluate(rules("container", "notEquals", "avi"), server.id, elsewhere)).toEqual([]);
   });
 
-  it("keeps the item's own values without an instance file, or without matching", async () => {
+  it("never judges the movie on its first version when the instance has no record or no file for it", async () => {
     const { server, item } = await seed();
     const mkv = rules("container", "equals", "mkv");
-    expect((await evaluate(mkv, server.id, {})).map((m) => m.id)).toEqual([item.id]);
-    expect((await evaluate(mkv, server.id, { [TMDB]: arrRecord(null) })).map((m) => m.id)).toEqual([item.id]);
+    expect(await evaluate(mkv, server.id, {})).toEqual([]);
+    expect(await evaluate(mkv, server.id, { [TMDB]: arrRecord(null) })).toEqual([]);
+    // Without version matching, the item's own (first version's) values, as before.
     expect((await evaluate(mkv, server.id, { [TMDB]: arrRecord(RADARR_HD) }, false)).map((m) => m.id)).toEqual([item.id]);
+  });
+
+  it("tells apart versions whose folder and file name agree by Radarr's file size", async () => {
+    const { server, library } = await seed();
+    const same = (root: string, size: number, container: string): MediaInfo => ({
+      id: size, container, Part: [{ id: size, key: `/p/${size}`, file: `${root}/Movie 3 (2020)/Movie 3 (2020).mkv`, size, Stream: [stream({ id: size, streamType: 1 })] }],
+    });
+    await processBatch([movie("3", [same("/media/movies", 8_000, "mkv"), same("/media/movies-4k", 60_000, "m2ts")], "300")], library.id, "MOVIE", new Map(), new Map());
+    const item = await prisma.mediaItem.findFirstOrThrow({ where: { libraryId: library.id, ratingKey: "3" } });
+    // The 4K instance mounts its root as /movies, like the 1080p copy's folder.
+    const radarrPath = "/movies/Movie 3 (2020)/Movie 3 (2020).mkv";
+    const r = rules("container", "equals", "m2ts");
+    const sized = { [TMDB]: arrRecord(RADARR_UHD), "300": { ...arrRecord(radarrPath), fileSize: 60_000 } };
+    expect((await evaluate(r, server.id, sized)).map((m) => m.id)).toContain(item.id);
+    const unsized = { [TMDB]: arrRecord(RADARR_UHD), "300": arrRecord(radarrPath) };
+    expect((await evaluate(rules("container", "equals", "mkv"), server.id, unsized)).map((m) => m.id)).not.toContain(item.id);
   });
 
   it("leaves a movie with one version as it was", async () => {
     const { server, library } = await seed();
     await processBatch([movie("2", [VERSIONS[1]], "200")], library.id, "MOVIE", new Map(), new Map());
     const single = await prisma.mediaItem.findFirstOrThrow({ where: { libraryId: library.id, ratingKey: "2" } });
-    const arrData = { [TMDB]: arrRecord(RADARR_HD), "200": arrRecord("/movies/Unrelated/Unrelated.mkv") };
+    const arrData = { [TMDB]: arrRecord(RADARR_HD) };
     const matched = await evaluate(rules("container", "equals", "mp4"), server.id, arrData);
     expect(matched.map((m) => m.id).sort()).toEqual([single.id, (await prisma.mediaItem.findFirstOrThrow({ where: { ratingKey: "1" } })).id].sort());
   });

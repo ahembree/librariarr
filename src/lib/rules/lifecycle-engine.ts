@@ -118,6 +118,8 @@ export interface ArrMetadata {
    * (`src/lib/lifecycle/version-match.ts`). Absent for Sonarr and Lidarr.
    */
   filePath?: string | null;
+  /** Radarr: that file's size in bytes, which tells apart versions whose paths end alike. */
+  fileSize?: number | null;
   sizeOnDisk: number | null;
   originalLanguage: string | null;
   // Radarr-specific
@@ -301,6 +303,28 @@ export const UNREAD_ITEM_COLUMNS = {
   absoluteIndex: true,
   optimizedForStreaming: true,
   serverUpdatedAt: true,
+  // The rest of the server's metadata (src/lib/sync/item-extras.ts): artwork,
+  // flags, child counts, and the image, rating and tag arrays. No criterion
+  // reads them, and the tag arrays are among the largest parts of a row.
+  guid: true,
+  subtype: true,
+  bannerUrl: true,
+  heroUrl: true,
+  themeUrl: true,
+  compositeUrl: true,
+  seasonHeroUrl: true,
+  parentArtUrl: true,
+  parentHeroUrl: true,
+  parentThemeUrl: true,
+  primaryExtraKey: true,
+  skipChildren: true,
+  skipParent: true,
+  leafCount: true,
+  viewedLeafCount: true,
+  childCount: true,
+  images: true,
+  ratings: true,
+  tagDetails: true,
 } as const;
 
 /** Check if any rule uses stream fields or stream query groups */
