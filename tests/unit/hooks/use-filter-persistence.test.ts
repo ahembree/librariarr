@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook } from "@testing-library/react";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
 import { useFilterPersistence } from "@/hooks/use-filter-persistence";
 
 const KEY = "filters-/library/movies";
@@ -60,6 +62,20 @@ describe("useFilterPersistence", () => {
     expect(JSON.parse(sessionStorage.getItem(KEY)!)).toEqual({ genre: "Drama", yearConditions: "gte:2020", yearLogic: "and" });
     result.current.persistFilters({});
     expect(sessionStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("restores nothing on the server, whatever the runtime's sessionStorage holds", () => {
+    // Node 25+ gives the server a sessionStorage shared by every request.
+    sessionStorage.setItem(KEY, JSON.stringify({ resolution: "4K" }));
+    function Probe() {
+      const { savedFilters } = useFilterPersistence(KEY);
+      return createElement("span", null, JSON.stringify(savedFilters));
+    }
+    vi.stubGlobal("window", undefined);
+    const html = renderToString(createElement(Probe));
+    vi.unstubAllGlobals();
+    expect(html).toContain("{}");
+    expect(html).not.toContain("4K");
   });
 
   it("survives sessionStorage throwing on read and write", () => {

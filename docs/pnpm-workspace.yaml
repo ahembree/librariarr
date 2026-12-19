@@ -21,7 +21,7 @@ allowBuilds:
 # GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff): no svgo or css-select release
 # accepts css-what 8, the first patched major. 8.x keeps the same exports
 # (parse, stringify, isTraversal, the types) and only drops its CommonJS build,
-# which Node 24's require(esm) loads; the docs build proves svgo still runs.
+# which Node's require(esm) (24 and later) loads; the docs build proves svgo still runs.
 overrides:
   fflate: ^0.7.5
   http-cache-semantics: ^4.3.0

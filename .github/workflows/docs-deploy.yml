@@ -56,6 +56,8 @@ jobs:
         uses: withastro/action@a8b97df764791eb61fbf3338ef713b0e61ae05c5 # v6.1.4
         with:
           path: ./docs
+          # The action's default is 24; build on the app's runtime major.
+          node-version: 26
 
   deploy:
     needs: build

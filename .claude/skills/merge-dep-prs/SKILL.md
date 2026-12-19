@@ -145,8 +145,8 @@ built by `migrate deploy` has migration rows. It passes in CI; any other failure
 
 Checks worked out in earlier runs; repeat them when the changelog touches the same area.
 
-- **`@types/node`** stays on the runtime's Node major (24: Dockerfile `node:24-alpine`, CI
-  `node-version: 24`, `engines`): a newer major types APIs the runtime lacks, so code using
+- **`@types/node`** stays on the runtime's Node major (26: Dockerfile `node:26-alpine`, CI
+  `node-version: 26`, `engines`): a newer major types APIs the runtime lacks, so code using
   them type-checks and fails in the container. `.github/dependabot.yml` ignores its
   semver-major updates; move the rule with the runtime.
 - **Starlight / Astro styling changes** (`scopedStyleStrategy`, selector specificity):

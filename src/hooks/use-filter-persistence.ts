@@ -12,6 +12,10 @@ import { useState, useCallback } from "react";
 export function useFilterPersistence(key: string) {
   // Read once on mount — stable reference for externalFilters
   const [savedFilters] = useState<Record<string, string>>(() => {
+    // On the server there is nothing to restore. Node 25+ has a sessionStorage
+    // global of its own, one store for every request in the process, so the
+    // read below would no longer throw there: never consult it.
+    if (typeof window === "undefined") return {};
     try {
       const stored = sessionStorage.getItem(key);
       return stored ? JSON.parse(stored) : {};
