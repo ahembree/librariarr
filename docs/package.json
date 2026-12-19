@@ -11,7 +11,7 @@
     "validate:rulesets": "tsx ../scripts/validate-rule-set-library.ts"
   },
   "dependencies": {
-    "@astrojs/sitemap": "^3.7.7",
+    "@astrojs/sitemap": "^3.7.8",
     "@astrojs/starlight": "^0.43.2",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
