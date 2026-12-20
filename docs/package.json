@@ -23,6 +23,6 @@
   },
   "devDependencies": {
     "swagger-ui-dist": "^5.36.0",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   }
 }
