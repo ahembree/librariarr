@@ -14,6 +14,7 @@
  * The final test is the sweep that found it: no operator may agree with its own
  * complement on a populated item.
  */
+import { setTitlePlays, showPlaysOf } from "@/lib/conditions/requester-watch";
 import { describe, it, expect } from "vitest";
 import { CONDITION_FIELDS, getConditionField } from "@/lib/conditions/fields";
 import { isOperatorApplicable, isOperatorVisible } from "@/lib/conditions/helpers";
@@ -36,9 +37,16 @@ const ARR = {
 
 const SEERR = {
   requested: true, requestCount: 2, requestDate: "2024-02-01T00:00:00.000Z",
-  requestedBy: ["Alice", "service-account"], approvalDate: "2024-02-02T00:00:00.000Z",
+  requestedBy: ["Alice", "service-account"], requesters: [{ name: "Alice", accounts: [{ kind: "plex", name: "Alice" }] }], approvalDate: "2024-02-02T00:00:00.000Z",
   declineDate: "2024-03-01T00:00:00.000Z",
 } as never;
+
+function titleWatchedByAlice() {
+  const server = { id: "s1", type: "PLEX", established: true, users: new Set(["alice"]) };
+  const title = {};
+  setTitlePlays(title, { servers: [server], plays: [{ user: "alice", at: "2025-01-01T00:00:00.000Z", undated: false, server }] });
+  return title;
+}
 
 const ITEM: Record<string, unknown> = {
   id: "i1", title: "Alpha", parentTitle: "Alpha Show", albumTitle: "Alpha Album",
@@ -65,6 +73,8 @@ const ITEM: Record<string, unknown> = {
     { streamType: 3, language: "English", codec: "srt" },
   ],
   availableEpisodeCount: 10, watchedEpisodeCount: 5, watchedEpisodePercentage: 50,
+  // The requester criteria read the plays attached before Phase 2 (`attachTitlePlays`).
+  ...showPlaysOf([titleWatchedByAlice()]),
   latestEpisodeViewDate: "2025-01-01T00:00:00.000Z",
   seriesLastPlayedAt: "2025-01-01T00:00:00.000Z",
   lastEpisodeAddedAt: "2024-01-01T00:00:00.000Z",

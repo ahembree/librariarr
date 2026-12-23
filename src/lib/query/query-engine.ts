@@ -20,9 +20,11 @@ import {
   hasWildcardRules, hasCustomFormatScoreRules, hasStreamRules,
   hasSeasonsBehindLatestRules,
   hasCreditRules,
+  hasRequesterWatchRules,
 } from "@/lib/conditions/helpers";
 import { attachSeasonsBehindLatest } from "@/lib/conditions/episode-fields";
 import { attachCreditKeys } from "@/lib/people/credit-values";
+import { attachTitlePlays } from "@/lib/conditions/title-plays";
 import { ruleToWhere } from "@/lib/conditions/where-builder";
 import { fetchCrossSystemData } from "@/lib/conditions/cross-system-data";
 import { hasStreamQueryInMemoryRules } from "@/lib/conditions/stream-query-where";
@@ -617,6 +619,7 @@ async function runQueryDefinition(
     // The people criteria: the movies' own credits (the shows' episodes get
     // theirs on the grouped paths).
     if (hasCreditRules(groups)) await attachCreditKeys(serializedFlat, groups);
+    if (hasRequesterWatchRules(groups)) await attachTitlePlays(serializedFlat);
     const flatTotal = serializedFlat.length;
     let evaluated = 0;
     serializedFlat = serializedFlat.filter((item) => {
@@ -695,6 +698,9 @@ async function computeAggregateSurvivingEpisodeIds(
   });
 
   if (episodes.length === 0) return [];
+  // The requester criteria: before the shows are built, whose records take
+  // their episodes' plays.
+  if (hasRequesterWatchRules(groups)) await attachTitlePlays(episodes);
 
   const aggregates = aggregateEpisodesIntoSeries(
     episodes as unknown as AggregableEpisode[],
@@ -820,6 +826,7 @@ async function executeEpisodesWithSeriesAggregate(
       crossSystemData = await fetchCrossSystemData(serializedFlat.map((i) => i.id as string));
     }
     if (hasCreditRules(groups)) await attachCreditKeys(serializedFlat, groups);
+    if (hasRequesterWatchRules(groups)) await attachTitlePlays(serializedFlat);
     serializedFlat = serializedFlat.filter((item) => {
       if (crossSystemData) {
         const crossData = crossSystemData.get(item.id as string);
@@ -874,6 +881,7 @@ async function filterAndGroupSeriesEpisodes(
   if (episodes.length === 0) return [];
   if (hasSeasonsBehindLatestRules(groups)) await attachSeasonsBehindLatest(episodes);
   if (hasCreditRules(groups)) await attachCreditKeys(episodes, groups);
+  if (hasRequesterWatchRules(groups)) await attachTitlePlays(episodes);
 
   // Each episode carries its own cross-system values, as on the ungrouped path
   // — without them, every episode would read "matched by no rule set".
@@ -944,6 +952,7 @@ async function executeUngrouped(
   if (hasSeasonsBehindLatestRules(groups)) await attachSeasonsBehindLatest(items as Array<Record<string, unknown>>);
   // The people criteria read credits, which are no column either.
   if (hasCreditRules(groups)) await attachCreditKeys(items as Array<Record<string, unknown>>, groups);
+  if (hasRequesterWatchRules(groups)) await attachTitlePlays(items as Array<Record<string, unknown>>);
 
   let filteredItems = items;
 

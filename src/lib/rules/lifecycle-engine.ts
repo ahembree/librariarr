@@ -39,6 +39,7 @@ import {
   type EpisodeFieldValues,
 } from "@/lib/conditions/episode-fields";
 import { attachCreditKeys } from "@/lib/people/credit-values";
+import { attachTitlePlays } from "@/lib/conditions/title-plays";
 import { legacyRulesToGroups } from "./legacy";
 import { normalizeResolutionLabel } from "@/lib/resolution";
 import {
@@ -70,6 +71,11 @@ import {
   ruleUserOf,
   userLastPlayedOf,
   latestPlayByUser,
+  showPlaysOf,
+  hasRequesterWatchRules,
+  isRequesterWatchField,
+  requesterWatchValueOf,
+  type SeerrRequester,
   isCreditField,
   matchCreditField,
   creditActualValue,
@@ -141,6 +147,13 @@ export interface SeerrMetadata {
   requestCount: number;
   requestDate: string | null;
   requestedBy: string[];
+  /**
+   * The people whose request was not declined, with the media-server accounts
+   * their plays are under, for the requester criteria (requester-watch.ts).
+   * Always set on a record the request walk built; without it, or with nobody
+   * in it, those criteria match nothing.
+   */
+  requesters?: SeerrRequester[];
   approvalDate: string | null;
   declineDate: string | null;
 }
@@ -270,6 +283,14 @@ export async function attachCreditKeysForRules<T extends object>(
   rules: LifecycleRule[] | LifecycleRuleGroup[],
 ): Promise<T[]> {
   return hasCreditRules(rules) ? attachCreditKeys(rows, asGroups(rules)) : rows;
+}
+
+/** `attachTitlePlays` for either rule shape, only where a rule is a requester criterion. */
+export async function attachTitlePlaysForRules<T extends object>(
+  rows: T[],
+  rules: LifecycleRule[] | LifecycleRuleGroup[],
+): Promise<T[]> {
+  return hasRequesterWatchRules(asGroups(rules)) ? attachTitlePlays(rows) : rows;
 }
 
 /**
@@ -657,6 +678,35 @@ export function evaluateArrRule(rule: Condition, meta: ArrMetadata | undefined):
   return negate ? !result : result;
 }
 
+/**
+ * Evaluate a requester criterion — Watched by Requester, Last Played by Others,
+ * Requester Watched Episode % — against the item's plays and its Seerr requesters (Phase 2; Seerr criteria
+ * always force it). An answer that is not known matches nothing, bypassing
+ * negate: see requester-watch.ts. The caller has already refused an unknown
+ * operator or a malformed value.
+ */
+function evaluateRequesterWatchRule(rule: Condition, item: Record<string, unknown>, meta: SeerrMetadata | undefined): boolean {
+  const { field, operator, value, negate } = rule;
+  const actual = requesterWatchValueOf(field, item, meta?.requesters);
+  if (!actual.known) return false;
+  let result: boolean | null;
+  if (Array.isArray(actual.value) && operator !== "isNull" && operator !== "isNotNull") {
+    // One percentage per requester: the comparison has an answer only when it
+    // is the same for every one of them, as Watched by Requester does.
+    const answers = new Set(actual.value.map((percentage) => compareNumber(percentage, operator, value)));
+    result = answers.size === 1 ? [...answers][0] : null;
+  } else if (operator === "isNull") result = actual.value === null;
+  else if (operator === "isNotNull") result = actual.value !== null;
+  else if (typeof actual.value === "boolean") {
+    const same = actual.value === (String(value).toLowerCase() === "true");
+    result = operator === "equals" ? same : operator === "notEquals" ? !same : null;
+  } else if (actual.value === null) result = nullValueResult(operator);
+  else if (typeof actual.value === "string") result = compareDate(new Date(actual.value), operator, value);
+  else result = null;
+  if (result === null) return false; // no one answer, or an unknown operator: bypass negate
+  return negate ? !result : result;
+}
+
 /** Comparison operators a Seerr date field supports (isNull/isNotNull aside). */
 const SEERR_DATE_OPERATORS = new Set([
   "before",
@@ -849,6 +899,11 @@ function evaluateRuleAgainstItem(
 
   if (isArrField(field)) {
     return evaluateArrRule(rule, arrMeta);
+  }
+
+  // Seerr's requesters against the item's own plays: needs both.
+  if (isRequesterWatchField(field)) {
+    return evaluateRequesterWatchRule(rule, item, seerrMeta);
   }
 
   if (isSeerrField(field)) {
@@ -1384,6 +1439,17 @@ function getActualValueForField(
     }
   }
 
+  // The requester criteria
+  if (isRequesterWatchField(field)) {
+    const actual = requesterWatchValueOf(field, item, seerrMeta?.requesters);
+    if (!actual.known) return "N/A";
+    if (Array.isArray(actual.value)) {
+      const each = actual.value.map((percentage) => `${percentage.toFixed(1)}%`);
+      return each.length === 1 ? each[0] : each.map((text, i) => `${seerrMeta!.requesters![i].name}: ${text}`).join(", ");
+    }
+    return typeof actual.value === "boolean" ? String(actual.value) : fmtDate(actual.value) ?? "never";
+  }
+
   // Seerr fields
   if (isSeerrField(field)) {
     const defaultMeta: SeerrMetadata = {
@@ -1899,6 +1965,8 @@ export async function evaluateSeriesScope(
   // show's aggregate takes them from its representative (the cast is one value
   // per show; an episode's own are blocked at series scope).
   if (hasCreditRules(rules)) await attachCreditKeys(allEpisodes, asGroups(rules));
+  // The requester criteria: the plays of every copy of each episode.
+  await attachTitlePlaysForRules(allEpisodes, rules);
 
   // Group episodes by series identity within a library (libraryId + seriesKey).
   // Keying on seriesKey (not the ambiguous parentTitle) splits two same-titled
@@ -2030,6 +2098,7 @@ export async function evaluateSeriesScope(
       lastEpisodeAiredAt: latestEpisodeAired,
       watchedByUsers,
       [USER_LAST_PLAYED_MAP]: userLastPlayed,
+      ...showPlaysOf(episodes),
       allStreams,
       memberIds: episodes.map((ep) => ep.id),
     });
@@ -2537,6 +2606,7 @@ export async function evaluateLifecycleRules(
 
   if (needsSeasonsBehindLatest) await attachSeasonsBehindLatest(items);
   if (needsCredits) await attachCreditKeys(items, asGroups(rules));
+  await attachTitlePlaysForRules(items, rules);
 
   let filteredItems = items;
 

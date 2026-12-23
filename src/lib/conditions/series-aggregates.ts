@@ -12,6 +12,7 @@ import {
 import { isStreamQueryField, isStreamQueryGroup } from "@/lib/conditions/stream-query";
 import type { ConditionGroup } from "@/lib/conditions/types";
 import { CREDIT_FIELD_COLUMNS, SERIES_CAST_FIELD } from "@/lib/conditions/credit-fields";
+import { episodePlaysOfShow, isRequesterWatchField, showPlaysOf } from "@/lib/conditions/requester-watch";
 import { USER_LAST_PLAYED_FIELD, USER_LAST_PLAYED_MAP, latestPlayByUser } from "@/lib/conditions/user-last-played";
 
 /**
@@ -186,6 +187,7 @@ export function aggregateEpisodesIntoSeries<E extends AggregableEpisode>(
       lastEpisodeAiredAt: latestEpisodeAired,
       watchedByUsers,
       [USER_LAST_PLAYED_MAP]: userLastPlayed,
+      ...showPlaysOf(eps),
       allStreams,
       memberIds: eps.map((ep) => ep.id),
     } as SeriesAggregate<E>);
@@ -225,6 +227,20 @@ export function isGroupRecord(record: Record<string, unknown>): boolean {
 
 /** The series-aggregate fields (`isSeriesAggregate` in the registry). */
 const SERIES_AGGREGATE_FIELDS = CONDITION_FIELDS.filter((f) => f.isSeriesAggregate).map((f) => f.value);
+
+/**
+ * What an episode carries of its show's aggregate when it is judged on its own:
+ * every series-aggregate field's value, and the plays Requester Watched Episode
+ * % is worked out from (whose count is the show's Seerr record's to say).
+ */
+export function seriesAggregateValuesOf(aggregate: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...Object.fromEntries(
+      SERIES_AGGREGATE_FIELDS.filter((key) => aggregate[key] !== undefined).map((key) => [key, aggregate[key]]),
+    ),
+    ...episodePlaysOfShow(aggregate),
+  };
+}
 
 // ─── A group judged through its members ───────────────────────────────────
 //
@@ -446,13 +462,14 @@ function matchGroupThroughEveryMember<M extends { id: string }>(
  * Fields every episode of a show answers alike when a per-episode rule set
  * (series scope off) is forced through the series path by a series-aggregate
  * field: the aggregates, injected as constants, and the Arr and Seerr fields,
- * read from the show's one record. Everything else is the episode's own —
+ * read from the show's one record (Watched by Requester and Last Played by
+ * Others aside: they read who played the episode). Everything else is the episode's own —
  * including the fields a whole show answers as a group (`isGroupValueField`:
  * title, play count, size, streams, watchers, cross-system values, external
  * ids), because series scope off asks about episodes.
  */
 function isSeriesConstantField(field: string): boolean {
-  return isSeriesAggregateField(field) || isArrField(field) || isSeerrField(field);
+  return isSeriesAggregateField(field) || isArrField(field) || (isSeerrField(field) && !isRequesterWatchField(field));
 }
 
 /**
@@ -495,7 +512,7 @@ export function episodesMatchingIndividually<E extends { id: string }>(
   matches: (episode: E, seriesFields: Record<string, unknown>) => boolean,
   perEpisode: boolean = true,
 ): string[] {
-  const seriesFields = Object.fromEntries(SERIES_AGGREGATE_FIELDS.map((field) => [field, aggregate[field]]));
+  const seriesFields = seriesAggregateValuesOf(aggregate);
   if (!perEpisode) {
     if (episodes.length === 0 || !matches(episodes[0], seriesFields)) return [];
     return episodes.map((episode) => episode.id);

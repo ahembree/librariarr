@@ -17,6 +17,7 @@ import {
   hasCustomFormatScoreRules,
   hasSeasonsBehindLatestRules,
   attachCreditKeysForRules,
+  attachTitlePlaysForRules,
   lookupSeerrMeta,
 } from "@/lib/rules/lifecycle-engine";
 import { attachSeasonsBehindLatest } from "@/lib/conditions/episode-fields";
@@ -31,7 +32,8 @@ import { validateRequest, ruleTestItemSchema } from "@/lib/validation";
 import { COMPLETED_PLAY_FILTER } from "@/lib/media/watch-completion";
 import { resolveSeriesKey } from "@/lib/media/series-key";
 import { artistMbidOf, splitArtistGroupByMbid } from "@/lib/media/artist-key";
-import { withEveryMemberValues, withGroupParentTitle } from "@/lib/conditions/series-aggregates";
+import { seriesAggregateValuesOf, withEveryMemberValues, withGroupParentTitle } from "@/lib/conditions/series-aggregates";
+import { showPlaysOf } from "@/lib/conditions/requester-watch";
 import { USER_LAST_PLAYED_MAP, latestPlayByUser } from "@/lib/conditions/user-last-played";
 
 export const POST = withSession(async (session, request: NextRequest) => {
@@ -152,6 +154,8 @@ export const POST = withSession(async (session, request: NextRequest) => {
   if (hasSeasonsBehindLatestRules(typedRules)) await attachSeasonsBehindLatest([single]);
   // The people criteria: the item's own credits and its show's cast.
   await attachCreditKeysForRules([single], typedRules);
+  // The requester criteria: the plays of every copy of the item.
+  await attachTitlePlaysForRules([single], typedRules);
 
   // A SERIES rule reading a series-aggregate field is evaluated at the series
   // level even with seriesScope off, exactly as detection routes it
@@ -211,6 +215,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
             g.some((t) => t.id === item.id),
           ) ?? candidates);
     groupMembers = allItems;
+    await attachTitlePlaysForRules(allItems, typedRules);
 
     const totalPlays = allItems.reduce((sum, ep) => sum + ep.playCount, 0);
     const totalSize = allItems.reduce(
@@ -298,6 +303,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
       lastEpisodeAiredAt: latestEpisodeAired?.toISOString() ?? null,
       streams: allStreams,
       watchedByUsers,
+      ...showPlaysOf(allItems),
       // Each user's latest counted play of any member (User Last Played).
       [USER_LAST_PLAYED_MAP]: latestPlayByUser(
         allItems.flatMap((ep) =>
@@ -318,13 +324,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
     group && aggregateForced
       ? {
           ...single,
-          availableEpisodeCount: group.availableEpisodeCount,
-          watchedEpisodeCount: group.watchedEpisodeCount,
-          watchedEpisodePercentage: group.watchedEpisodePercentage,
-          latestEpisodeViewDate: group.latestEpisodeViewDate,
-          seriesLastPlayedAt: group.seriesLastPlayedAt,
-          lastEpisodeAddedAt: group.lastEpisodeAddedAt,
-          lastEpisodeAiredAt: group.lastEpisodeAiredAt,
+          ...seriesAggregateValuesOf(group),
         }
       : (group ?? single);
 

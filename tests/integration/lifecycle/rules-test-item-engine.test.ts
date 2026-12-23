@@ -11,6 +11,8 @@ import {
   createTestPersonSource,
   createTestCredit,
   createTestSeriesCredit,
+  createTestSeerrInstance,
+  createTestExternalId,
 } from "../../setup/test-helpers";
 
 /**
@@ -30,6 +32,13 @@ vi.mock("@/lib/logger", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   apiLogger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   dbLogger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+}));
+
+// Only the walk of Seerr itself is replaced; the instance check stays real.
+const seerrData = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
+vi.mock("@/lib/lifecycle/fetch-seerr-metadata", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/lifecycle/fetch-seerr-metadata")>()),
+  fetchSeerrMetadataForPreview: vi.fn(async () => seerrData.current),
 }));
 
 import { POST } from "@/app/api/lifecycle/rules/test-item/route";
@@ -229,6 +238,49 @@ describe("POST /api/lifecycle/rules/test-item — real engine", () => {
     const artist = { type: "MUSIC", seriesScope: true, mediaItemId: track.id, serverIds: [server.id] };
     expect(await testItem({ ...artist, rules: group("parentTitle", "equals", "Alpha Band") })).toBe(true);
     expect(await testItem({ ...artist, rules: group("parentTitle", "notEquals", "Alpha Band") })).toBe(false);
+  });
+});
+
+describe("POST /api/lifecycle/rules/test-item — the requester's share of a show", () => {
+  beforeEach(async () => {
+    await cleanDatabase();
+    clearMockSession();
+  });
+
+  it("measures the whole show against its own requester, series scope on or off", async () => {
+    const user = await createTestUser();
+    setMockSession({ isLoggedIn: true, userId: user.id });
+    await createTestSeerrInstance(user.id);
+    const server = await createTestServer(user.id);
+    await getTestPrisma().mediaServer.update({ where: { id: server.id }, data: { watchHistorySyncedAt: new Date() } });
+    const library = await createTestLibrary(server.id, { type: "SERIES" });
+    const ids: string[] = [];
+    for (let e = 1; e <= 4; e++) {
+      const ep = await createTestMediaItem(library.id, {
+        title: `E${e}`, parentTitle: "Show", seriesKey: "tvdb:1", type: "SERIES", seasonNumber: 1, episodeNumber: e,
+      });
+      await createTestExternalId(ep.id, "TVDB", "1");
+      // alice, the requester, watched three; bob all four.
+      await getTestPrisma().watchHistory.createMany({
+        data: (e <= 3 ? ["Alice", "bob"] : ["bob"]).map((serverUsername) => ({
+          mediaItemId: ep.id, mediaServerId: server.id, serverUsername, watchedAt: new Date(),
+        })),
+      });
+      ids.push(ep.id);
+    }
+    seerrData.current = {
+      "TVDB:1": {
+        requested: true, requestCount: 1, requestDate: null, requestedBy: ["alice"],
+        requesters: [{ name: "alice", accounts: [{ kind: "plex", name: "alice" }] }], approvalDate: null, declineDate: null,
+      },
+    };
+
+    for (const seriesScope of [true, false]) {
+      // The fourth episode, which alice has not watched: the value is the show's.
+      const base = { type: "SERIES", seriesScope, serverIds: [server.id], mediaItemId: ids[3] };
+      expect(await testItem({ ...base, rules: group("seerrRequesterEpisodePercentage", "equals", 75) })).toBe(true);
+      expect(await testItem({ ...base, rules: group("seerrRequesterEpisodePercentage", "equals", 100) })).toBe(false);
+    }
   });
 });
 

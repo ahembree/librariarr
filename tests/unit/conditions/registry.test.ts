@@ -42,10 +42,10 @@ describe("CONDITION_FIELDS registry", () => {
     }
   });
 
-  it("isSeriesAggregate is set on all and only series-section fields", () => {
+  it("isSeriesAggregate is set on the series-section fields, and the requester's share of a show", () => {
     for (const f of CONDITION_FIELDS) {
-      const isSeriesSection = f.section === "series";
-      expect(!!f.isSeriesAggregate).toBe(isSeriesSection);
+      const isAggregate = f.section === "series" || f.value === "seerrRequesterEpisodePercentage";
+      expect(!!f.isSeriesAggregate, f.value).toBe(isAggregate);
     }
   });
 
@@ -291,6 +291,8 @@ describe("isOperatorVisible (UI operator filter)", () => {
       "arrMonitored",
       "seerrRequested",
       "seerrRequestCount",
+      "seerrRequesterWatched",
+      "seerrRequesterEpisodePercentage",
       "serverCount",
       "hasPendingAction",
     ]) {

@@ -4,6 +4,7 @@ import { CONDITION_OPERATORS } from "./operators";
 import { STREAM_QUERY_FIELDS, isStreamQueryGroup } from "./stream-query";
 import type { Condition, ConditionGroup, ConditionFieldType } from "./types";
 import { USER_LAST_PLAYED_FIELD } from "./user-last-played";
+import { REQUESTER_EPISODE_PERCENT_FIELD, REQUESTER_WATCHED_FIELD, isRequesterWatchField } from "./requester-watch";
 import { CREDIT_FIELD_OPERATORS, SERIES_CAST_FIELD, isCreditField } from "./credit-fields";
 
 // ─── Field-set predicates ────────────────────────────────────────────────
@@ -135,7 +136,8 @@ export function isOperatorApplicable(operator: string, field: string): boolean {
  * reading: `foundInArr` is a presence check; `arrMonitored` /
  * `seerrRequested` / `seerrRequestCount` are non-nullable in `ArrMetadata` /
  * `SeerrMetadata`; `serverCount` / `hasPendingAction` are always populated by
- * the cross-system enrichment. The engine evaluates isNull / isNotNull on
+ * the cross-system enrichment; Watched by Requester matches nothing where it
+ * has no answer. The engine evaluates isNull / isNotNull on
  * them to the trivial UNSATISFIABLE / MATCH_ALL result (so saved rules stay
  * well-defined), but offering the operators in the builder would only produce
  * a useless — and, on a destructive rule set, dangerous — "matches
@@ -154,6 +156,8 @@ const ALWAYS_PRESENT_PHASE2_FIELDS = new Set([
   "arrMonitored",
   "seerrRequested",
   "seerrRequestCount",
+  REQUESTER_WATCHED_FIELD,
+  REQUESTER_EPISODE_PERCENT_FIELD,
   "serverCount",
   "hasPendingAction",
 ]);
@@ -408,6 +412,15 @@ export function hasSeasonsBehindLatestRules(groups: ConditionGroup[]): boolean {
  */
 export function hasWatchedByUserRules(groups: ConditionGroup[]): boolean {
   return anyRuleMatches(groups, (f) => f === "watchedByUser" || f === USER_LAST_PLAYED_FIELD);
+}
+
+/**
+ * Whether any enabled rule is a requester criterion (requester-watch.ts): it
+ * reads the plays of every copy of a title, which `attachTitlePlays` puts on
+ * the records before Phase 2 (Seerr criteria always force it).
+ */
+export function hasRequesterWatchRules(groups: ConditionGroup[]): boolean {
+  return anyRuleMatches(groups, isRequesterWatchField);
 }
 
 /** User Last Played has no Phase-1 clause: it forces Phase 2 in both engines. */

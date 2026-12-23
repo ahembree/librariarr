@@ -58,7 +58,7 @@ export function loadEnabledSeerrInstances(userId: string) {
 
 /** `fetchSeerrMetadataByType` over instances the caller already loaded. */
 export async function walkSeerrInstances(
-  instances: Array<{ name: string; url: string; apiKey: string }>,
+  instances: Array<{ id: string; name: string; url: string; apiKey: string }>,
   types: SeerrMediaType[],
   options: SeerrWalkOptions = {},
 ): Promise<Partial<Record<SeerrMediaType, SeerrDataMap>>> {
@@ -68,7 +68,7 @@ export async function walkSeerrInstances(
   const reporters = splitProgress(options.onProgress, instances.length);
   const perInstance = await Promise.all(
     instances.map(async (inst, idx) => {
-      const builders = new Map(wanted.map((t) => [t, new SeerrDataMapBuilder(t)] as const));
+      const builders = new Map(wanted.map((t) => [t, new SeerrDataMapBuilder(t, inst.id)] as const));
       await walkSeerrRequests(
         new SeerrClient(inst.url, inst.apiKey),
         {

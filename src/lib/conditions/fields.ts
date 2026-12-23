@@ -136,6 +136,13 @@ export const CONDITION_FIELDS: ConditionField[] = [
   { value: "seerrRequestDate", label: "Request Date", type: "date", section: "seerr", requiresSeerr: true, invalidForLibraryType: ["MUSIC"] },
   { value: "seerrRequestCount", label: "Request Count", type: "number", section: "seerr", requiresSeerr: true, invalidForLibraryType: ["MUSIC"] },
   { value: "seerrRequestedBy", label: "Requested By", type: "text", section: "seerr", enumerable: true, requiresSeerr: true, invalidForLibraryType: ["MUSIC"] },
+  // A title's plays read against its own requesters (requester-watch.ts): what
+  // they are is Seerr's to say, who watched it the play history's, so a rule
+  // set reading one waits for both sources.
+  { value: "seerrRequesterWatched", label: "Watched by Requester", type: "boolean", section: "seerr", knownValues: ["true", "false"], requiresSeerr: true, readsPlayActivity: true, invalidForLibraryType: ["MUSIC"] },
+  { value: "seerrOthersLastPlayedAt", label: "Last Played by Others", type: "date", section: "seerr", requiresSeerr: true, readsPlayActivity: true, invalidForLibraryType: ["MUSIC"] },
+  // Aggregated over a show's episodes, so it routes as the Series fields do.
+  { value: "seerrRequesterEpisodePercentage", label: "Requester Watched Episode %", type: "number", section: "seerr", requiresSeerr: true, readsPlayActivity: true, isSeriesAggregate: true, invalidForLibraryType: ["MOVIE", "MUSIC"] },
   { value: "seerrApprovalDate", label: "Approval Date", type: "date", section: "seerr", requiresSeerr: true, invalidForLibraryType: ["MUSIC"] },
   { value: "seerrDeclineDate", label: "Decline Date", type: "date", section: "seerr", requiresSeerr: true, invalidForLibraryType: ["MUSIC"] },
 

@@ -18,7 +18,7 @@
  * show or artist or on the matched members only.
  */
 import { describe, it, expect } from "vitest";
-import { CONDITION_FIELDS, STREAM_QUERY_FIELDS, isEveryMemberField, isGroupValueField } from "@/lib/conditions";
+import { CONDITION_FIELDS, STREAM_QUERY_FIELDS, isEveryMemberField, isGroupValueField, isRequesterWatchField } from "@/lib/conditions";
 import {
   GROUP_SCOPE_BLOCKED_FIELDS,
   WHOLE_RECORD_ACTION_TYPES,
@@ -153,6 +153,9 @@ const AT_GROUP_SCOPE: Record<string, Row> = {
   seerrRequestDate: both("allowed", SEERR),
   seerrRequestCount: both("allowed", SEERR),
   seerrRequestedBy: both("allowed", SEERR),
+  seerrRequesterWatched: both("allowed", "whether the show's requesters played any episode, as Watched By User"),
+  seerrOthersLastPlayedAt: both("allowed", "the latest play of any episode by anyone else, as User Last Played"),
+  seerrRequesterEpisodePercentage: both("allowed", AGGREGATE),
   seerrApprovalDate: both("allowed", SEERR),
   seerrDeclineDate: both("allowed", SEERR),
   // Episode: where one episode sits in its show, which a whole show has none
@@ -186,6 +189,7 @@ const UNDER_WHOLE_RECORD_ACTION: Record<string, Row> = Object.fromEntries(
       return [f.value, { SERIES: "allowed", MUSIC: "blocked", why: "one stored cast per show, the same on every episode of it; an artist has none" }];
     }
     if (f.requiresArr) return [f.value, both("allowed", ARR)];
+    if (isRequesterWatchField(f.value) && !f.isSeriesAggregate) return [f.value, both("blocked", "reads who played that one episode")];
     if (f.requiresSeerr) return [f.value, both("allowed", SEERR)];
     if (f.isSeriesAggregate) return [f.value, both("allowed", "injected as the show's constants into each episode")];
     return [f.value, both("blocked", MEMBERS_OWN)];
