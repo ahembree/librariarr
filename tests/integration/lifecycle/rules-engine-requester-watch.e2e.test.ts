@@ -29,7 +29,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const daysAgo = (n: number) => new Date(Date.now() - n * DAY);
 const requestedBy = (...names: string[]): SeerrMetadata => ({
   requested: true, requestCount: names.length, requestDate: null, requestedBy: names,
-  requesters: names.map((name) => ({ name, account: name })), approvalDate: null, declineDate: null,
+  requesters: names.map((name) => ({ name, accounts: [{ kind: "plex" as const, name }] })), approvalDate: null, declineDate: null,
 });
 
 let userId: string;
@@ -43,7 +43,7 @@ beforeAll(async () => {
   const user = await prisma.user.create({ data: { username: "test-requester-watch", passwordHash: "x" } });
   userId = user.id;
   const server = await prisma.mediaServer.create({
-    data: { userId, name: "Test", type: "PLEX", url: "http://test:32400", accessToken: "x", machineId: "rw-test" },
+    data: { userId, name: "Test", type: "PLEX", url: "http://test:32400", accessToken: "x", machineId: "rw-test", watchHistorySyncedAt: new Date() },
   });
   serverId = server.id;
   const movieLib = await prisma.library.create({ data: { mediaServerId: serverId, key: "1", title: "Movies", type: "MOVIE" } });
@@ -173,6 +173,111 @@ describe("the requester criteria", () => {
       const fields = ["seerrRequesterEpisodePercentage"];
       const columns = await computeQueryColumnValues(userId, { items: [{ id, grouped: true }], fields, serverIds: [] });
       expect(columns.values[id]).toEqual({ seerrRequesterEpisodePercentage: 50 });
+    });
+  });
+
+  describe("a title on several servers", () => {
+    // Fake servers: a second Plex server and a Jellyfin one, each with a copy.
+    let plex2: string;
+    let jellyfin: string;
+    const copies: SeerrDataMap = {};
+    const linked: SeerrMetadata = {
+      ...requestedBy("alice"),
+      requesters: [{ name: "alice", accounts: [{ kind: "plex", name: "alice" }, { kind: "jellyfin", name: "alice-jf" }] }],
+    };
+
+    beforeAll(async () => {
+      const prisma = getTestPrisma();
+      const libs: Record<string, string> = {};
+      const mkServer = async (type: "PLEX" | "JELLYFIN", machineId: string) => {
+        const s = await prisma.mediaServer.create({ data: { userId, name: machineId, type, url: `http://${machineId}:1`, accessToken: "x", machineId, watchHistorySyncedAt: new Date() } });
+        libs[s.id] = (await prisma.library.create({ data: { mediaServerId: s.id, key: "1", title: "Movies", type: "MOVIE" } })).id;
+        return s.id;
+      };
+      plex2 = await mkServer("PLEX", "rw-plex-2");
+      jellyfin = await mkServer("JELLYFIN", "rw-jellyfin");
+      let n = 0;
+      const copy = async (title: string, on: string, plays: Array<[string, Date | null]>) => {
+        n++;
+        await prisma.mediaItem.create({
+          data: {
+            libraryId: libs[on], ratingKey: `c${n}`, type: "MOVIE", title, dedupKey: `movie:${title}`,
+            externalIds: { create: { source: "TMDB", externalId: title } },
+            watchHistory: { create: plays.map(([serverUsername, watchedAt]) => ({ mediaServerId: on, serverUsername, watchedAt })) },
+          },
+        });
+      };
+      const meta = (title: string, m: SeerrMetadata) => { copies[`TMDB:${title}`] = m; };
+      meta("Watched on Jellyfin", linked);
+      await copy("Watched on Jellyfin", plex2, []);
+      await copy("Watched on Jellyfin", jellyfin, [["alice-jf", daysAgo(20)]]);
+      meta("Unknown on Jellyfin", requestedBy("alice"));
+      await copy("Unknown on Jellyfin", plex2, []);
+      await copy("Unknown on Jellyfin", jellyfin, [["someone", daysAgo(500)]]);
+      meta("Never watched", linked);
+      await copy("Never watched", plex2, []);
+      await copy("Never watched", jellyfin, [["someone", daysAgo(5)]]);
+    });
+
+    const on = async (servers: string[], rules: LifecycleRuleGroup[]) =>
+      (await evaluateLifecycleRules(rules, "MOVIE", servers, undefined, copies)).map((i) => i.title).sort();
+
+    it("does not call a movie unwatched that its requester watched on another server", async () => {
+      expect(await on([plex2], NEVER_WATCHED_BY_REQUESTER)).toEqual(["Never watched"]);
+      expect(await on([plex2, jellyfin], NEVER_WATCHED_BY_REQUESTER)).toEqual(["Never watched", "Never watched"]);
+      expect(await on([plex2], groupOf([watched("true")]))).toEqual(["Watched on Jellyfin"]);
+    });
+
+    it("sees anybody else's play on another server", async () => {
+      const others = (negate: boolean) => groupOf([{ ...noOthersInAYear, negate }]);
+      expect(await on([plex2], others(false))).toEqual(["Never watched"]);
+      expect(await on([plex2], others(true))).toEqual(["Watched on Jellyfin"]);
+    });
+
+    it("does not call it unwatched while another server's history is not established", async () => {
+      const prisma = getTestPrisma();
+      const withServer = async (data: object) => {
+        await prisma.mediaServer.update({ where: { id: jellyfin }, data });
+        return on([plex2], NEVER_WATCHED_BY_REQUESTER);
+      };
+      expect(await withServer({ watchHistorySyncedAt: null })).toEqual([]);
+      expect(await withServer({ watchHistorySyncedAt: new Date(), tracearrServerId: "t1", tracearrBackfillComplete: false })).toEqual([]);
+      expect(await withServer({ tracearrServerId: null })).toEqual(["Never watched"]);
+    });
+
+    it("counts, for a whole show, an episode only another server holds", async () => {
+      const prisma = getTestPrisma();
+      const show: SeerrDataMap = { "TVDB:900": linked };
+      const episode = async (on: string, episodeNumber: number, users: string[]) => {
+        const lib = await prisma.library.upsert({
+          where: { mediaServerId_key: { mediaServerId: on, key: "2" } }, update: {},
+          create: { mediaServerId: on, key: "2", title: "Shows", type: "SERIES" },
+        });
+        await prisma.mediaItem.create({
+          data: {
+            libraryId: lib.id, ratingKey: `s${episodeNumber}`, type: "SERIES", title: `E${episodeNumber}`, parentTitle: "Show D",
+            seriesKey: "tvdb:900", seasonNumber: 1, episodeNumber, dedupKey: `series:tvdb:900:s1e${episodeNumber}`,
+            externalIds: { create: { source: "TVDB", externalId: "900" } },
+            watchHistory: { create: users.map((serverUsername) => ({ mediaServerId: on, serverUsername, watchedAt: daysAgo(5) })) },
+          },
+        });
+      };
+      await episode(plex2, 1, []);
+      await episode(jellyfin, 2, ["alice-jf"]);
+      const shows = async (value: "true" | "false") =>
+        (await evaluateSeriesScope(groupOf([watched(value)]), [plex2], undefined, show)).map((s) => s.title);
+      expect(await shows("false")).toEqual([]);
+      expect(await shows("true")).toEqual(["Show D"]);
+    });
+
+    it("leaves a disabled server's copy out of who is known where, keeping its plays", async () => {
+      const prisma = getTestPrisma();
+      await prisma.mediaServer.update({ where: { id: jellyfin }, data: { enabled: false } });
+      try {
+        expect(await on([plex2], NEVER_WATCHED_BY_REQUESTER)).toEqual(["Never watched", "Unknown on Jellyfin"]);
+      } finally {
+        await prisma.mediaServer.update({ where: { id: jellyfin }, data: { enabled: true } });
+      }
     });
   });
 });

@@ -368,8 +368,14 @@ Use **Is Empty** / **Is Not Empty** to target them directly.
 - **Requester Watched Episode %** counts the episodes in your library the requester has watched, out of all of the show's episodes there. New episodes lower it. It is the show's own value with **Match against entire series** on or off, so it can be used under an action on the whole show.
 - **Last Played by Others** is empty when nobody else has played the title. The **NOT** form above includes those titles; **More Than X Days Ago** `365` leaves them out.
 - **Several requesters**: `true` means every one of them has watched it, `false` that none of them has. A title only some of them watched matches neither. **Requester Watched Episode %** compares each requester's own percentage, and matches only when the comparison holds for every one of them (with **NOT**, for none of them).
-- **What counts as watched** is any counted play, the same as **Watched By User**. With **Match against entire series** on, a play of any episode counts for the show. With it off, each episode is checked on its own, so **Watched by Requester** and **Last Played by Others** can't be used under an action on the whole show.
-- **Titles that match nothing**, with or without **NOT**: one nobody requested, one with a requester Seerr has no Plex, Jellyfin or Emby account for (a local Seerr user), and, for **Last Played by Others**, one somebody else played on an unknown date. With a requester whose account is unknown, **Last Played by Others** still reads as empty when only the known requesters have played the title.
+- **What counts as watched** is any counted play, as for **Watched By User**, but of any copy of the title on any of your servers, whichever servers the rule set covers. A play under any account Seerr links to the requester (Plex, Jellyfin or Emby) counts. With **Match against entire series** on, a play of any episode counts for the show. With it off, each episode is checked on its own, so **Watched by Requester** and **Last Played by Others** can't be used under an action on the whole show.
+- **Declined requests** don't make anyone a requester here.
+- **Titles that match nothing**, with or without **NOT**, are those where the answer isn't known:
+  - nobody requested the title, or every request for it was declined;
+  - a requester has no play of it, and a server holding a copy doesn't know them: Seerr links them to no account of that kind (a local Seerr user has none at all), and nobody with their name has played anything there;
+  - a requester has no play of it, and it has a play whose user couldn't be identified (listed as **Unknown**);
+  - a server holding a copy has no established play history yet (a play already recorded for the requester still counts as watched);
+  - for **Last Played by Others**: somebody else played it on an unknown date, or its latest play may be a requester's own.
 
 They need both an enabled Seerr instance and established play history: a rule set using one is skipped until it has both.
 

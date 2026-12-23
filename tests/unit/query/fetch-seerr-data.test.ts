@@ -70,7 +70,7 @@ describe("fetchSeerrDataForQuery", () => {
         requestCount: 1,
         requestDate: "2024-01-15T09:30:00.000Z",
         requestedBy: ["john"],
-        requesters: [{ name: "john", account: "john" }],
+        requesters: [{ name: "john", accounts: [{ kind: "plex", name: "john" }] }],
         // APPROVED: updatedAt is the approval timestamp.
         approvalDate: "2024-01-16T18:05:00.000Z",
         declineDate: null,

@@ -14,6 +14,7 @@ import { SERIES_CAST_FIELD, isCreditField } from "@/lib/conditions/credit-fields
 import { loadCreditNames } from "@/lib/people/credit-values";
 import { USER_LAST_PLAYED_FIELD, USER_LAST_PLAYED_MAP, latestPlayByUser, type UserPlayRow } from "@/lib/conditions/user-last-played";
 import { isRequesterWatchField, requesterWatchValueOf } from "@/lib/conditions/requester-watch";
+import { attachTitlePlays } from "@/lib/conditions/title-plays";
 import { lookupSeerrMeta } from "@/lib/rules/lifecycle-engine";
 import type { ArrDataMap, ArrMetadata, SeerrDataMap, SeerrMetadata } from "@/lib/rules/lifecycle-engine";
 import { sanitizeErrorDetail } from "@/lib/api/sanitize";
@@ -280,8 +281,8 @@ export async function computeQueryColumnValues(
   if (serverIds.length === 0) return { values, warnings };
   const scope = { library: { mediaServerId: { in: serverIds } } };
 
-  const withHistory = fields.includes("watchedByUser") || fields.includes(USER_LAST_PLAYED_FIELD) ||
-    fields.some(isRequesterWatchField);
+  const withHistory = fields.includes("watchedByUser") || fields.includes(USER_LAST_PLAYED_FIELD);
+  const withTitlePlays = fields.some(isRequesterWatchField);
   const ids = [...new Set(opts.items.map((i) => i.id))];
   const groupedIds = new Set(opts.items.filter((i) => i.grouped).map((i) => i.id));
   const rows = await findInChunks(ids, scope, withHistory);
@@ -291,6 +292,7 @@ export async function computeQueryColumnValues(
   const byId = new Map(rows.map((r) => [r.id as string, r]));
   // Seasons Behind Latest has no column: measured as the engines measure it.
   if (fields.includes("seasonsBehindLatest")) await attachSeasonsBehindLatest(rows);
+  if (withTitlePlays) await attachTitlePlays(rows);
 
   // Grouped series rows: answer from the show's aggregate over every one of
   // its episodes in the representative's library — the same per-library
@@ -310,6 +312,7 @@ export async function computeQueryColumnValues(
       });
       episodes.push(...(chunk as unknown as Array<Record<string, unknown>>));
     }
+    if (withTitlePlays) await attachTitlePlays(episodes);
     const aggregates = aggregateEpisodesIntoSeries(episodes as unknown as AggregableEpisode[], { includeStreams: true });
     const byMember = new Map<string, { serialized: Record<string, unknown>; memberIds: string[] }>();
     for (const agg of aggregates) {

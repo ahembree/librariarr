@@ -407,12 +407,20 @@ export function hasSeasonsBehindLatestRules(groups: ConditionGroup[]): boolean {
 
 /**
  * Whether any rule reads the `watchHistory` rows themselves — Watched By User
- * (who), User Last Played (who and when) and the requester criteria (the same,
- * against the title's requesters). The engines load the relation,
+ * (who) and User Last Played (who and when). The engines load the relation,
  * with `serverUsername` and `watchedAt`, only then.
  */
 export function hasWatchedByUserRules(groups: ConditionGroup[]): boolean {
-  return anyRuleMatches(groups, (f) => f === "watchedByUser" || f === USER_LAST_PLAYED_FIELD || isRequesterWatchField(f));
+  return anyRuleMatches(groups, (f) => f === "watchedByUser" || f === USER_LAST_PLAYED_FIELD);
+}
+
+/**
+ * Whether any enabled rule is a requester criterion (requester-watch.ts): it
+ * reads the plays of every copy of a title, which `attachTitlePlays` puts on
+ * the records before Phase 2 (Seerr criteria always force it).
+ */
+export function hasRequesterWatchRules(groups: ConditionGroup[]): boolean {
+  return anyRuleMatches(groups, isRequesterWatchField);
 }
 
 /** User Last Played has no Phase-1 clause: it forces Phase 2 in both engines. */

@@ -271,7 +271,7 @@ describe("POST /api/lifecycle/rules/test-item — the requester's share of a sho
     seerrData.current = {
       "TVDB:1": {
         requested: true, requestCount: 1, requestDate: null, requestedBy: ["alice"],
-        requesters: [{ name: "alice", account: "alice" }], approvalDate: null, declineDate: null,
+        requesters: [{ name: "alice", accounts: [{ kind: "plex", name: "alice" }] }], approvalDate: null, declineDate: null,
       },
     };
 

@@ -1,11 +1,10 @@
 import {
   isApprovedSeerrRequest,
-  seerrMediaUsername,
   seerrRequesterKey,
   SeerrRequestStatus,
   type SeerrRequest,
 } from "@/lib/seerr/seerr-client";
-import type { SeerrRequester } from "@/lib/conditions/requester-watch";
+import type { SeerrAccount, SeerrRequester } from "@/lib/conditions/requester-watch";
 import type { SeerrDataMap, SeerrMetadata } from "@/lib/rules/lifecycle-engine";
 
 /** The requester name a request contributes to `SeerrMetadata.requestedBy`. */
@@ -24,37 +23,78 @@ function later(a: string | null, b: string | null): string | null {
   return tb > ta ? b : a;
 }
 
-/**
- * Each distinct (requester, account) pair of two lists. An account known for a
- * requester on one request answers for their others: one instance may know a
- * person as a media-server user and another only as a local one.
- */
-function mergeRequesters(a: readonly SeerrRequester[], b: readonly SeerrRequester[]): SeerrRequester[] {
-  const merged: SeerrRequester[] = [];
-  for (const r of [...a, ...b]) {
-    if (!merged.some((m) => m.name === r.name && m.account === r.account)) merged.push(r);
-  }
-  return merged.filter((r) => r.account || !merged.some((m) => m.name === r.name && m.account));
+/** A requester while requests are folded: with the Seerr users they are, as `<instance>:<user id>` (none when Seerr names none). */
+interface FoldedRequester extends SeerrRequester {
+  users: string[];
 }
 
-function mergeInto(target: SeerrMetadata, source: SeerrMetadata): void {
+const instanceOf = (user: string) => user.slice(0, user.lastIndexOf(":"));
+
+/**
+ * Whether two requesters are one person: the same Seerr user, or the same name
+ * on two instances (one may know a person by another account, or only as a
+ * local user). Two users of ONE instance sharing a name are two people.
+ */
+function isSameRequester(a: FoldedRequester, b: FoldedRequester): boolean {
+  if (a.users.some((user) => b.users.includes(user))) return true;
+  if (a.name !== b.name) return false;
+  const instances = new Set(a.users.map(instanceOf));
+  return !b.users.some((user) => instances.has(instanceOf(user)));
+}
+
+/** Two lists of requesters as one: each person once, with every account known for them. */
+function mergeRequesters(a: readonly FoldedRequester[], b: readonly FoldedRequester[]): FoldedRequester[] {
+  const merged = a.map((r) => ({ ...r }));
+  for (const r of b) {
+    const same = merged.find((m) => isSameRequester(m, r));
+    if (!same) {
+      merged.push({ ...r });
+      continue;
+    }
+    same.users = [...new Set([...same.users, ...r.users])];
+    same.accounts = [
+      ...same.accounts,
+      ...r.accounts.filter((x) => !same.accounts.some((y) => y.kind === x.kind && y.name.toLowerCase() === x.name.toLowerCase())),
+    ];
+  }
+  return merged;
+}
+
+/**
+ * Whom a request makes a requester: nobody when it was declined. A title in the
+ * library despite a declined request is there on somebody else's account, so
+ * whether that person watched it says nothing about it.
+ */
+function requestersOf(req: SeerrRequest, instance: string): FoldedRequester[] {
+  if (req.status === SeerrRequestStatus.DECLINED) return [];
+  const user = req.requestedBy;
+  const accounts: SeerrAccount[] = [];
+  if (user?.plexUsername) accounts.push({ kind: "plex", name: user.plexUsername });
+  if (user?.jellyfinUsername) accounts.push({ kind: "jellyfin", name: user.jellyfinUsername });
+  return [{ name: seerrRequesterName(req), accounts, users: user?.id != null ? [`${instance}:${user.id}`] : [] }];
+}
+
+/** A record while requests are folded. */
+type FoldedMetadata = SeerrMetadata & { requesters: FoldedRequester[] };
+
+function mergeInto(target: FoldedMetadata, source: FoldedMetadata): void {
   target.requestCount += source.requestCount;
   for (const name of source.requestedBy) {
     if (!target.requestedBy.includes(name)) target.requestedBy.push(name);
   }
-  target.requesters = mergeRequesters(target.requesters ?? [], source.requesters ?? []);
+  target.requesters = mergeRequesters(target.requesters, source.requesters);
   target.requestDate = later(target.requestDate, source.requestDate);
   target.approvalDate = later(target.approvalDate, source.approvalDate);
   target.declineDate = later(target.declineDate, source.declineDate);
 }
 
-function recordFor(req: SeerrRequest): SeerrMetadata {
+function recordFor(req: SeerrRequest, instance: string): FoldedMetadata {
   return {
     requested: true,
     requestCount: 1,
     requestDate: req.createdAt || null,
     requestedBy: [seerrRequesterName(req)],
-    requesters: [{ name: seerrRequesterName(req), account: seerrMediaUsername(req.requestedBy) }],
+    requesters: requestersOf(req, instance),
     // updatedAt is the only approval timestamp the API exposes. Status 4/5
     // (FAILED/COMPLETED) are post-approval states — Seerr moves every approved
     // request to COMPLETED once its media arrives — so gating on APPROVED alone
@@ -81,10 +121,14 @@ function recordFor(req: SeerrRequest): SeerrMetadata {
  *   first) holding only the subset of requests from instances that knew it.
  */
 export class SeerrDataMapBuilder {
-  private readonly records = new Map<string, SeerrMetadata>();
+  private readonly records = new Map<string, FoldedMetadata>();
   private readonly tvdbAliases = new Map<string, Set<string>>();
 
-  constructor(private readonly type: "MOVIE" | "SERIES") {}
+  constructor(
+    private readonly type: "MOVIE" | "SERIES",
+    /** The Seerr instance whose requests are added: user ids are its own. */
+    private readonly instance: string = "",
+  ) {}
 
   add(req: SeerrRequest): void {
     const tmdbId = req.media?.tmdbId;
@@ -106,7 +150,7 @@ export class SeerrDataMapBuilder {
     }
     if (!key) return;
 
-    const record = recordFor(req);
+    const record = recordFor(req, this.instance);
     const existing = this.records.get(key);
     if (existing) mergeInto(existing, record);
     else this.records.set(key, record);
@@ -136,9 +180,19 @@ export class SeerrDataMapBuilder {
   }
 
   build(): SeerrDataMap {
-    const out: SeerrDataMap = Object.fromEntries(this.records);
+    // One finished record per folded one, so a show's TVDB alias stays the same record.
+    const finished = new Map<FoldedMetadata, SeerrMetadata>();
+    const finish = (record: FoldedMetadata): SeerrMetadata => {
+      let done = finished.get(record);
+      if (!done) {
+        done = { ...record, requesters: record.requesters.map(({ name, accounts }) => ({ name, accounts })) };
+        finished.set(record, done);
+      }
+      return done;
+    };
+    const out: SeerrDataMap = Object.fromEntries([...this.records].map(([key, record]) => [key, finish(record)]));
     for (const [tvdbKey, keys] of this.tvdbAliases) {
-      const parts: SeerrMetadata[] = [];
+      const parts: FoldedMetadata[] = [];
       // A TV request with no tmdbId was stored under its TVDB key directly.
       const direct = this.records.get(tvdbKey);
       if (direct) parts.push(direct);
@@ -147,9 +201,9 @@ export class SeerrDataMapBuilder {
         if (rec) parts.push(rec);
       }
       if (parts.length === 1) {
-        out[tvdbKey] = parts[0];
+        out[tvdbKey] = finish(parts[0]);
       } else if (parts.length > 1) {
-        const merged: SeerrMetadata = {
+        const merged: FoldedMetadata = {
           requested: true,
           requestCount: 0,
           requestDate: null,
@@ -159,7 +213,7 @@ export class SeerrDataMapBuilder {
           declineDate: null,
         };
         for (const p of parts) mergeInto(merged, p);
-        out[tvdbKey] = merged;
+        out[tvdbKey] = finish(merged);
       }
     }
     return out;

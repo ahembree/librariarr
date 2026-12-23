@@ -8,9 +8,13 @@ import {
   othersLastPlayedOf,
   requesterEpisodePercentagesOf,
   requesterWatchedOf,
+  setTitlePlays,
+  showPlaysOf,
   type SeerrRequester,
+  type TitlePlay,
+  type TitleServer,
 } from "@/lib/conditions/requester-watch";
-import { hasPlayActivityRules, hasSeerrRules, hasSeriesAggregateRules, hasWatchedByUserRules, readsEpisodeValues, watchedEpisodesByUser } from "@/lib/conditions";
+import { hasPlayActivityRules, hasRequesterWatchRules, hasSeerrRules, hasSeriesAggregateRules, hasWatchedByUserRules, readsEpisodeValues } from "@/lib/conditions";
 import {
   evaluateAllRulesInMemory,
   getActualValuesForAllRules,
@@ -22,17 +26,24 @@ import { columnValueOf } from "@/lib/query/column-values";
 const DAY = 24 * 60 * 60 * 1000;
 const daysAgo = (n: number) => new Date(Date.now() - n * DAY);
 
-const ALICE: SeerrRequester = { name: "alice", account: "Alice" };
-const BOB: SeerrRequester = { name: "bob", account: "bob" };
-const LOCAL: SeerrRequester = { name: "local@example.com", account: null };
+const ALICE: SeerrRequester = { name: "alice", accounts: [{ kind: "plex", name: "Alice" }] };
+const BOB: SeerrRequester = { name: "bob", accounts: [{ kind: "plex", name: "bob" }] };
+const LOCAL: SeerrRequester = { name: "local@example.com", accounts: [] };
 
-const item = (...plays: Array<[string, Date | null]>) => ({
-  id: "i1",
-  type: "MOVIE",
-  title: "Movie 1",
-  externalIds: [{ source: "TMDB", externalId: "1" }],
-  watchHistory: plays.map(([serverUsername, watchedAt]) => ({ serverUsername, watchedAt })),
-});
+const server = (type: string, ...users: string[]): TitleServer => ({ id: type, type, established: true, users: new Set(users) });
+const PLEX = server("PLEX");
+type Play = [string, Date | null, TitleServer?];
+/** A record whose title has these plays, its copies on `servers`. */
+const withPlays = <T extends object>(record: T, plays: Play[], servers: TitleServer[] = [PLEX]): T => {
+  const rows: TitlePlay[] = plays.map(([user, at, on]) => ({
+    user: user.toLowerCase(), at: at?.toISOString() ?? null, undated: at === null, server: on ?? servers[0],
+  }));
+  setTitlePlays(record, { servers, plays: rows });
+  return record;
+};
+const item = (...plays: Play[]) => withPlays({
+  id: "i1", type: "MOVIE", title: "Movie 1", externalIds: [{ source: "TMDB", externalId: "1" }],
+}, plays);
 const meta = (...requesters: SeerrRequester[]): SeerrMetadata => ({
   requested: true, requestCount: requesters.length, requestDate: null,
   requestedBy: requesters.map((r) => r.name), requesters, approvalDate: null, declineDate: null,
@@ -89,11 +100,81 @@ describe("othersLastPlayedOf", () => {
     expect(othersLastPlayedOf(item(["alice", daysAgo(1)]), [ALICE, LOCAL])).toEqual(known(null));
   });
 
+  it("is unknown when anybody else's play has no date, even beside a dated one", () => {
+    expect(othersLastPlayedOf(item(["bob", daysAgo(400)], ["carol", null]), [ALICE])).toEqual(unknown);
+    // The requester's own undated play says nothing about the others.
+    expect(othersLastPlayedOf(item(["bob", daysAgo(400)], ["alice", null]), [ALICE])).toEqual(known(expect.any(String)));
+  });
+
   it("reads a group record's plays of any member", () => {
-    const at = daysAgo(3).toISOString();
-    const show = { watchedByUsers: ["Alice", "Bob"], userLastPlayedByUser: { alice: at, bob: at } };
+    const at = daysAgo(3);
+    const show = showPlaysOf([item(["Alice", at]), item(["Bob", at]), item()]);
     expect(requesterWatchedOf(show, [ALICE])).toEqual(known(true));
-    expect(othersLastPlayedOf(show, [ALICE])).toEqual(known(at));
+    expect(othersLastPlayedOf(show, [ALICE])).toEqual(known(at.toISOString()));
+  });
+});
+
+describe("plays filed under no known name", () => {
+  it("may be the requester's: never watched is not known, watched still is", () => {
+    expect(requesterWatchedOf(item(["Unknown", daysAgo(5)]), [ALICE])).toEqual(unknown);
+    expect(requesterWatchedOf(item(["Unknown", daysAgo(5)], ["alice", daysAgo(9)]), [ALICE])).toEqual(known(true));
+  });
+
+  it("leave Last Played by Others known only where somebody else's play is later", () => {
+    const recent = daysAgo(2);
+    expect(othersLastPlayedOf(item(["Unknown", daysAgo(5)]), [ALICE])).toEqual(unknown);
+    expect(othersLastPlayedOf(item(["Unknown", daysAgo(5)], ["bob", daysAgo(9)]), [ALICE])).toEqual(unknown);
+    expect(othersLastPlayedOf(item(["Unknown", daysAgo(5)], ["bob", recent]), [ALICE])).toEqual(known(recent.toISOString()));
+  });
+});
+
+describe("a title on several servers", () => {
+  const JELLYFIN = server("JELLYFIN");
+  const both = (...plays: Play[]) => withPlays({ id: "i1" }, plays, [PLEX, JELLYFIN]);
+  const ALICE_BOTH: SeerrRequester = { name: "alice", accounts: [{ kind: "plex", name: "alice" }, { kind: "jellyfin", name: "alice-jf" }] };
+
+  it("counts a play under either of a requester's accounts, on its own kind of server", () => {
+    expect(requesterWatchedOf(both(["alice-jf", daysAgo(5), JELLYFIN]), [ALICE_BOTH])).toEqual(known(true));
+    expect(othersLastPlayedOf(both(["alice-jf", daysAgo(5), JELLYFIN]), [ALICE_BOTH])).toEqual(known(null));
+    expect(requesterWatchedOf(both(), [ALICE_BOTH])).toEqual(known(false));
+    // Somebody else on Plex who has the requester's Jellyfin name.
+    expect(requesterWatchedOf(both(["alice-jf", daysAgo(5), PLEX]), [ALICE_BOTH])).toEqual(known(false));
+  });
+
+  it("does not know that a requester never watched it where a server does not know them", () => {
+    expect(requesterWatchedOf(both(), [ALICE])).toEqual(unknown);
+    expect(requesterWatchedOf(withPlays({}, [["someone", daysAgo(5)]], [JELLYFIN]), [ALICE])).toEqual(unknown);
+    // Watched on the server that does know them.
+    expect(requesterWatchedOf(both(["alice", daysAgo(5), PLEX]), [ALICE])).toEqual(known(true));
+    // Someone else's name there may be the requester's own.
+    expect(othersLastPlayedOf(both(["someone", daysAgo(5), JELLYFIN]), [ALICE])).toEqual(unknown);
+  });
+
+  it("takes the same name on another kind of server for the same person", () => {
+    const emby = server("EMBY", "alice");
+    expect(requesterWatchedOf(withPlays({}, [], [emby]), [ALICE])).toEqual(known(false));
+    expect(requesterWatchedOf(withPlays({}, [["alice", daysAgo(5)]], [emby]), [ALICE])).toEqual(known(true));
+  });
+
+  it("does not know what is missing from a history that is not established, only what is in it", () => {
+    const importing = { ...PLEX, established: false };
+    expect(requesterWatchedOf(withPlays({}, [], [importing]), [ALICE])).toEqual(unknown);
+    expect(requesterWatchedOf(withPlays({}, [["alice", daysAgo(5)]], [importing]), [ALICE])).toEqual(known(true));
+    expect(othersLastPlayedOf(withPlays({}, [["bob", daysAgo(500)]], [importing]), [ALICE])).toEqual(unknown);
+  });
+
+  it("reads a show's plays of an episode only another server holds", () => {
+    const episode = {};
+    const plays = [{ user: "alice", at: daysAgo(5).toISOString(), undated: false, server: PLEX }];
+    setTitlePlays(episode, { servers: [PLEX], plays: [] }, { servers: [PLEX], plays });
+    expect(requesterWatchedOf(episode, [ALICE])).toEqual(known(false));
+    expect(requesterWatchedOf(showPlaysOf([episode]), [ALICE])).toEqual(known(true));
+    // The percentage is of the show's own episodes.
+    expect(requesterEpisodePercentagesOf(showPlaysOf([episode]), [ALICE])).toEqual(known([0]));
+  });
+
+  it("does not know with no enabled server holding it", () => {
+    expect(requesterWatchedOf(withPlays({}, [], []), [ALICE])).toEqual(unknown);
   });
 });
 
@@ -182,21 +263,15 @@ describe("evaluating the criteria", () => {
 describe("Requester Watched Episode %", () => {
   const FIELD = "seerrRequesterEpisodePercentage";
   /** A show of `total` episodes, with how many each user has watched. */
-  const show = (watchedEpisodesByUser: Record<string, number>, total = 4) => ({
-    id: "i1", type: "SERIES", title: "Show A", parentTitle: null, memberIds: ["i1"],
-    externalIds: [{ source: "TVDB", externalId: "1" }],
-    availableEpisodeCount: total, watchedEpisodesByUser,
-  });
+  const show = (watched: Record<string, number>, total = 4) => {
+    const episodes = Array.from({ length: total }, (_, i) =>
+      withPlays({}, Object.entries(watched).filter(([, n]) => i < n).map(([user]): Play => [user, daysAgo(1)])));
+    return {
+      id: "i1", type: "SERIES", title: "Show A", parentTitle: null, memberIds: ["i1"],
+      externalIds: [{ source: "TVDB", externalId: "1" }], ...showPlaysOf(episodes),
+    };
+  };
   const percent = (operator: string, value: string | number, negate = false) => rule(FIELD, operator, value, negate);
-
-  it("counts each episode once per user, without regard to case or date", () => {
-    expect(watchedEpisodesByUser([
-      { watchHistory: [{ serverUsername: "Alice", watchedAt: daysAgo(1) }, { serverUsername: "alice", watchedAt: null }] },
-      { watchHistory: [{ serverUsername: "alice", watchedAt: null }, { serverUsername: "bob" }, { serverUsername: null }] },
-      { watchHistory: [] },
-      {},
-    ])).toEqual({ alice: 2, bob: 1 });
-  });
 
   it("reads each requester's share of the show, whoever else watched it", () => {
     expect(requesterEpisodePercentagesOf(show({ alice: 3, carol: 4 }), [ALICE])).toEqual(known([75]));
@@ -227,6 +302,8 @@ describe("Requester Watched Episode %", () => {
     ["one of two requesters with no known account", show({ alice: 4 }), meta(ALICE, LOCAL)],
     ["an episode or movie without a show's aggregates", item(["alice", daysAgo(1)]), meta(ALICE)],
     ["a show of no episodes", show({}, 0), meta(ALICE)],
+    ["an episode played under no known name", show({ alice: 1, unknown: 2 }), meta(ALICE)],
+    ["episodes whose plays were not loaded", { id: "i1", type: "SERIES", ...showPlaysOf([{}, {}]) }, meta(ALICE)],
   ])("matches nothing, negated or not: %s", (_why, record, m) => {
     for (const negate of [false, true]) {
       for (const r of [percent("equals", 0, negate), percent("lessThan", 50, negate), percent("isNull", "", negate), percent("isNotNull", "", negate)]) {
@@ -260,7 +337,9 @@ describe("Requester Watched Episode %", () => {
     const rules = groupOf(percent("equals", 100));
     expect(hasSeerrRules(rules)).toBe(true);
     expect(hasPlayActivityRules(rules)).toBe(true);
-    expect(hasWatchedByUserRules(rules)).toBe(true);
+    expect(hasRequesterWatchRules(rules)).toBe(true);
+    // Not the item's own rows: those are one copy's.
+    expect(hasWatchedByUserRules(rules)).toBe(false);
     expect(hasSeriesAggregateRules(rules)).toBe(true);
     expect(readsEpisodeValues(rules)).toBe(false);
   });
@@ -271,7 +350,18 @@ describe("what the criteria need", () => {
     const rules = groupOf(rule(field, "isNotNull"));
     expect(hasSeerrRules(rules)).toBe(true);
     expect(hasPlayActivityRules(rules)).toBe(true);
-    expect(hasWatchedByUserRules(rules)).toBe(true);
+    expect(hasRequesterWatchRules(rules)).toBe(true);
     expect(readsEpisodeValues(rules)).toBe(true);
+  });
+});
+
+describe("the plays a record carries", () => {
+  it("stay out of JSON, so no stored match or response names who watched", () => {
+    expect(JSON.stringify(item(["alice", daysAgo(1)]))).not.toContain("alice");
+    expect(JSON.stringify(showPlaysOf([item(["alice", daysAgo(1)])]))).toBe("{}");
+  });
+
+  it("survive a copy of the record", () => {
+    expect(requesterWatchedOf({ ...item(["alice", daysAgo(1)]) }, [ALICE])).toEqual(known(true));
   });
 });

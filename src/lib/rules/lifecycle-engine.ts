@@ -39,6 +39,7 @@ import {
   type EpisodeFieldValues,
 } from "@/lib/conditions/episode-fields";
 import { attachCreditKeys } from "@/lib/people/credit-values";
+import { attachTitlePlays } from "@/lib/conditions/title-plays";
 import { legacyRulesToGroups } from "./legacy";
 import { normalizeResolutionLabel } from "@/lib/resolution";
 import {
@@ -70,8 +71,8 @@ import {
   ruleUserOf,
   userLastPlayedOf,
   latestPlayByUser,
-  USER_WATCHED_EPISODES_MAP,
-  watchedEpisodesByUser,
+  showPlaysOf,
+  hasRequesterWatchRules,
   isRequesterWatchField,
   requesterWatchValueOf,
   type SeerrRequester,
@@ -147,9 +148,10 @@ export interface SeerrMetadata {
   requestDate: string | null;
   requestedBy: string[];
   /**
-   * The same people with the media-server account each one's plays are under,
-   * for the requester criteria (requester-watch.ts). Always set on a record the
-   * request walk built; without it those criteria match nothing.
+   * The people whose request was not declined, with the media-server accounts
+   * their plays are under, for the requester criteria (requester-watch.ts).
+   * Always set on a record the request walk built; without it, or with nobody
+   * in it, those criteria match nothing.
    */
   requesters?: SeerrRequester[];
   approvalDate: string | null;
@@ -281,6 +283,14 @@ export async function attachCreditKeysForRules<T extends object>(
   rules: LifecycleRule[] | LifecycleRuleGroup[],
 ): Promise<T[]> {
   return hasCreditRules(rules) ? attachCreditKeys(rows, asGroups(rules)) : rows;
+}
+
+/** `attachTitlePlays` for either rule shape, only where a rule is a requester criterion. */
+export async function attachTitlePlaysForRules<T extends object>(
+  rows: T[],
+  rules: LifecycleRule[] | LifecycleRuleGroup[],
+): Promise<T[]> {
+  return hasRequesterWatchRules(asGroups(rules)) ? attachTitlePlays(rows) : rows;
 }
 
 /**
@@ -1955,6 +1965,8 @@ export async function evaluateSeriesScope(
   // show's aggregate takes them from its representative (the cast is one value
   // per show; an episode's own are blocked at series scope).
   if (hasCreditRules(rules)) await attachCreditKeys(allEpisodes, asGroups(rules));
+  // The requester criteria: the plays of every copy of each episode.
+  await attachTitlePlaysForRules(allEpisodes, rules);
 
   // Group episodes by series identity within a library (libraryId + seriesKey).
   // Keying on seriesKey (not the ambiguous parentTitle) splits two same-titled
@@ -1985,7 +1997,6 @@ export async function evaluateSeriesScope(
       lastEpisodeAiredAt: Date | null;
       watchedByUsers: string[];
       [USER_LAST_PLAYED_MAP]: Record<string, string>;
-      [USER_WATCHED_EPISODES_MAP]: Record<string, number>;
       memberIds: string[];
       seasonsBehindLatest?: null;
     }
@@ -2087,7 +2098,7 @@ export async function evaluateSeriesScope(
       lastEpisodeAiredAt: latestEpisodeAired,
       watchedByUsers,
       [USER_LAST_PLAYED_MAP]: userLastPlayed,
-      [USER_WATCHED_EPISODES_MAP]: needsWatchHistory ? watchedEpisodesByUser(episodes) : {},
+      ...showPlaysOf(episodes),
       allStreams,
       memberIds: episodes.map((ep) => ep.id),
     });
@@ -2180,7 +2191,6 @@ export async function evaluateSeriesScope(
         : null,
       watchedByUsers: series.watchedByUsers,
       [USER_LAST_PLAYED_MAP]: series[USER_LAST_PLAYED_MAP],
-      [USER_WATCHED_EPISODES_MAP]: series[USER_WATCHED_EPISODES_MAP],
     };
 
     const extId = series.externalIds?.find(
@@ -2596,6 +2606,7 @@ export async function evaluateLifecycleRules(
 
   if (needsSeasonsBehindLatest) await attachSeasonsBehindLatest(items);
   if (needsCredits) await attachCreditKeys(items, asGroups(rules));
+  await attachTitlePlaysForRules(items, rules);
 
   let filteredItems = items;
 

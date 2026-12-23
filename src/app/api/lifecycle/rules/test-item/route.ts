@@ -17,6 +17,7 @@ import {
   hasCustomFormatScoreRules,
   hasSeasonsBehindLatestRules,
   attachCreditKeysForRules,
+  attachTitlePlaysForRules,
   lookupSeerrMeta,
 } from "@/lib/rules/lifecycle-engine";
 import { attachSeasonsBehindLatest } from "@/lib/conditions/episode-fields";
@@ -32,7 +33,8 @@ import { COMPLETED_PLAY_FILTER } from "@/lib/media/watch-completion";
 import { resolveSeriesKey } from "@/lib/media/series-key";
 import { artistMbidOf, splitArtistGroupByMbid } from "@/lib/media/artist-key";
 import { seriesAggregateValuesOf, withEveryMemberValues, withGroupParentTitle } from "@/lib/conditions/series-aggregates";
-import { USER_LAST_PLAYED_MAP, USER_WATCHED_EPISODES_MAP, latestPlayByUser, watchedEpisodesByUser } from "@/lib/conditions/user-last-played";
+import { showPlaysOf } from "@/lib/conditions/requester-watch";
+import { USER_LAST_PLAYED_MAP, latestPlayByUser } from "@/lib/conditions/user-last-played";
 
 export const POST = withSession(async (session, request: NextRequest) => {
   const { data, error } = await validateRequest(request, ruleTestItemSchema);
@@ -152,6 +154,8 @@ export const POST = withSession(async (session, request: NextRequest) => {
   if (hasSeasonsBehindLatestRules(typedRules)) await attachSeasonsBehindLatest([single]);
   // The people criteria: the item's own credits and its show's cast.
   await attachCreditKeysForRules([single], typedRules);
+  // The requester criteria: the plays of every copy of the item.
+  await attachTitlePlaysForRules([single], typedRules);
 
   // A SERIES rule reading a series-aggregate field is evaluated at the series
   // level even with seriesScope off, exactly as detection routes it
@@ -211,6 +215,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
             g.some((t) => t.id === item.id),
           ) ?? candidates);
     groupMembers = allItems;
+    await attachTitlePlaysForRules(allItems, typedRules);
 
     const totalPlays = allItems.reduce((sum, ep) => sum + ep.playCount, 0);
     const totalSize = allItems.reduce(
@@ -298,7 +303,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
       lastEpisodeAiredAt: latestEpisodeAired?.toISOString() ?? null,
       streams: allStreams,
       watchedByUsers,
-      [USER_WATCHED_EPISODES_MAP]: watchedEpisodesByUser(allItems),
+      ...showPlaysOf(allItems),
       // Each user's latest counted play of any member (User Last Played).
       [USER_LAST_PLAYED_MAP]: latestPlayByUser(
         allItems.flatMap((ep) =>

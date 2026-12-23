@@ -25,12 +25,6 @@ export const USER_LAST_PLAYED_FIELD = "userLastPlayedAt";
 /** The group record key holding each user's latest play (lowercased username → ISO). */
 export const USER_LAST_PLAYED_MAP = "userLastPlayedByUser";
 
-/**
- * The show record key holding how many of its episodes each user has a counted
- * play of (lowercased username → episodes): Requester Watched Episode %.
- */
-export const USER_WATCHED_EPISODES_MAP = "watchedEpisodesByUser";
-
 /** A watch-history row as the engines load it. */
 export interface UserPlayRow {
   serverUsername: string | null;
@@ -69,24 +63,6 @@ export function latestPlayByUser(rows: ReadonlyArray<UserPlayRow>): Record<strin
   }
   // fromEntries defines own keys, so even a username "__proto__" is kept.
   return Object.fromEntries([...latest].map(([name, t]) => [name, new Date(t).toISOString()]));
-}
-
-/**
- * How many of `episodes` each user has a play of, keyed by lowercased username.
- * An episode played twice counts once; a dateless play counts.
- */
-export function watchedEpisodesByUser(
-  episodes: ReadonlyArray<{ watchHistory?: unknown }>,
-): Record<string, number> {
-  const counts = new Map<string, number>();
-  for (const episode of episodes) {
-    if (!Array.isArray(episode.watchHistory)) continue;
-    const users = new Set(
-      (episode.watchHistory as UserPlayRow[]).map((row) => row.serverUsername?.toLowerCase()).filter((u): u is string => !!u),
-    );
-    for (const user of users) counts.set(user, (counts.get(user) ?? 0) + 1);
-  }
-  return Object.fromEntries(counts);
 }
 
 /**

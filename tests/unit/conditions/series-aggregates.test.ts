@@ -323,15 +323,6 @@ describe("episodesMatchingIndividually", () => {
     });
   });
 
-  it("carries over each user's watched episodes, which Requester Watched Episode % reads", () => {
-    const seen: unknown[] = [];
-    episodesMatchingIndividually([{ id: "e1" }], { availableEpisodeCount: 2, watchedEpisodesByUser: { alice: 1 } }, (_ep, fields) => {
-      seen.push(fields);
-      return true;
-    });
-    expect(seen).toEqual([{ availableEpisodeCount: 2, watchedEpisodesByUser: { alice: 1 } }]);
-  });
-
   it("evaluates one episode and keeps every episode or none when no rule reads an episode's own value", () => {
     const episodes = [{ id: "e1" }, { id: "e2" }, { id: "e3" }];
     const pass = vi.fn(() => true);

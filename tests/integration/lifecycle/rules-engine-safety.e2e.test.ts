@@ -160,7 +160,7 @@ const FULL_SEERR: SeerrMetadata = {
   requestCount: 2,
   requestDate: "2023-01-10T12:00:00Z",
   requestedBy: [WATCHER],
-  requesters: [{ name: WATCHER, account: WATCHER }],
+  requesters: [{ name: WATCHER, accounts: [{ kind: "plex", name: WATCHER }] }],
   approvalDate: "2023-01-11T12:00:00Z",
   declineDate: "2023-01-12T12:00:00Z",
 };
@@ -201,7 +201,7 @@ beforeAll(async () => {
     data: {
       userId: user.id,
       name: "Test Server", type: "PLEX", url: "http://test:32400",
-      accessToken: "x", machineId: "rules-engine-safety-test",
+      watchHistorySyncedAt: new Date(), accessToken: "x", machineId: "rules-engine-safety-test",
     },
   });
   serverId = server.id;

@@ -12,8 +12,8 @@ import {
 import { isStreamQueryField, isStreamQueryGroup } from "@/lib/conditions/stream-query";
 import type { ConditionGroup } from "@/lib/conditions/types";
 import { CREDIT_FIELD_COLUMNS, SERIES_CAST_FIELD } from "@/lib/conditions/credit-fields";
-import { isRequesterWatchField } from "@/lib/conditions/requester-watch";
-import { USER_LAST_PLAYED_FIELD, USER_LAST_PLAYED_MAP, USER_WATCHED_EPISODES_MAP, latestPlayByUser, watchedEpisodesByUser } from "@/lib/conditions/user-last-played";
+import { episodePlaysOfShow, isRequesterWatchField, showPlaysOf } from "@/lib/conditions/requester-watch";
+import { USER_LAST_PLAYED_FIELD, USER_LAST_PLAYED_MAP, latestPlayByUser } from "@/lib/conditions/user-last-played";
 
 /**
  * Shared series-aggregate computation. Both the rule engine and the query
@@ -65,8 +65,6 @@ type SeriesAggregate<E extends AggregableEpisode> = Omit<E, "fileSize"> & {
   watchedByUsers: string[];
   /** Each user's latest counted play of any episode (User Last Played; empty when not loaded). */
   [USER_LAST_PLAYED_MAP]: Record<string, string>;
-  /** How many episodes each user has a counted play of (Requester Watched Episode %; empty when not loaded). */
-  [USER_WATCHED_EPISODES_MAP]: Record<string, number>;
   allStreams?: unknown[];
   memberIds: string[];
 };
@@ -189,7 +187,7 @@ export function aggregateEpisodesIntoSeries<E extends AggregableEpisode>(
       lastEpisodeAiredAt: latestEpisodeAired,
       watchedByUsers,
       [USER_LAST_PLAYED_MAP]: userLastPlayed,
-      [USER_WATCHED_EPISODES_MAP]: watchedEpisodesByUser(eps),
+      ...showPlaysOf(eps),
       allStreams,
       memberIds: eps.map((ep) => ep.id),
     } as SeriesAggregate<E>);
@@ -232,15 +230,16 @@ const SERIES_AGGREGATE_FIELDS = CONDITION_FIELDS.filter((f) => f.isSeriesAggrega
 
 /**
  * What an episode carries of its show's aggregate when it is judged on its own:
- * every series-aggregate field's value, and the map Requester Watched Episode %
- * is worked out from (which user counts is the show's Seerr record's to say).
+ * every series-aggregate field's value, and the plays Requester Watched Episode
+ * % is worked out from (whose count is the show's Seerr record's to say).
  */
 export function seriesAggregateValuesOf(aggregate: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(
-    [...SERIES_AGGREGATE_FIELDS, USER_WATCHED_EPISODES_MAP]
-      .filter((key) => aggregate[key] !== undefined)
-      .map((key) => [key, aggregate[key]]),
-  );
+  return {
+    ...Object.fromEntries(
+      SERIES_AGGREGATE_FIELDS.filter((key) => aggregate[key] !== undefined).map((key) => [key, aggregate[key]]),
+    ),
+    ...episodePlaysOfShow(aggregate),
+  };
 }
 
 // ─── A group judged through its members ───────────────────────────────────
@@ -599,7 +598,6 @@ export function serializeSeriesAggregateForEval(
     lastEpisodeAiredAt: toIsoOrNull(series.lastEpisodeAiredAt),
     watchedByUsers: series.watchedByUsers,
     [USER_LAST_PLAYED_MAP]: series[USER_LAST_PLAYED_MAP],
-    [USER_WATCHED_EPISODES_MAP]: series[USER_WATCHED_EPISODES_MAP],
   };
 }
 

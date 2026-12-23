@@ -53,6 +53,7 @@ vi.mock("@/lib/rules/lifecycle-engine", () => ({
   hasSeasonsBehindLatestRules: vi.fn(() => false),
   // The people criteria's values (credits) are attached like Seasons Behind Latest.
   attachCreditKeysForRules: vi.fn(async (rows: unknown[]) => rows),
+  attachTitlePlaysForRules: vi.fn(async (rows: unknown[]) => rows),
   hasSeriesAggregateRules: mockHasSeriesAggregateRules,
   groupSeriesResults: mockGroupSeriesResults,
   getMatchedCriteriaForItems: mockGetMatchedCriteriaForItems,

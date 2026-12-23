@@ -153,7 +153,7 @@ describe("fetchSeerrMetadata", () => {
       requestCount: 1,
       requestDate: "2024-02-01",
       requestedBy: ["jane"],
-      requesters: [{ name: "jane", account: null }],
+      requesters: [{ name: "jane", accounts: [] }],
       approvalDate: null,
       declineDate: null,
     });
