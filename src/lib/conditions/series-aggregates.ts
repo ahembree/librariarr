@@ -12,6 +12,7 @@ import {
 import { isStreamQueryField, isStreamQueryGroup } from "@/lib/conditions/stream-query";
 import type { ConditionGroup } from "@/lib/conditions/types";
 import { CREDIT_FIELD_COLUMNS, SERIES_CAST_FIELD } from "@/lib/conditions/credit-fields";
+import { isRequesterWatchField } from "@/lib/conditions/requester-watch";
 import { USER_LAST_PLAYED_FIELD, USER_LAST_PLAYED_MAP, latestPlayByUser } from "@/lib/conditions/user-last-played";
 
 /**
@@ -446,13 +447,14 @@ function matchGroupThroughEveryMember<M extends { id: string }>(
  * Fields every episode of a show answers alike when a per-episode rule set
  * (series scope off) is forced through the series path by a series-aggregate
  * field: the aggregates, injected as constants, and the Arr and Seerr fields,
- * read from the show's one record. Everything else is the episode's own —
+ * read from the show's one record (the requester criteria aside: they read who
+ * played the episode). Everything else is the episode's own —
  * including the fields a whole show answers as a group (`isGroupValueField`:
  * title, play count, size, streams, watchers, cross-system values, external
  * ids), because series scope off asks about episodes.
  */
 function isSeriesConstantField(field: string): boolean {
-  return isSeriesAggregateField(field) || isArrField(field) || isSeerrField(field);
+  return isSeriesAggregateField(field) || isArrField(field) || (isSeerrField(field) && !isRequesterWatchField(field));
 }
 
 /**

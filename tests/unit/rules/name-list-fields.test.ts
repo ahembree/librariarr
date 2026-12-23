@@ -36,7 +36,7 @@ const ARR = {
 
 const SEERR = {
   requested: true, requestCount: 2, requestDate: "2024-02-01T00:00:00.000Z",
-  requestedBy: ["Alice", "service-account"], approvalDate: "2024-02-02T00:00:00.000Z",
+  requestedBy: ["Alice", "service-account"], requesters: [{ name: "Alice", account: "Alice" }], approvalDate: "2024-02-02T00:00:00.000Z",
   declineDate: "2024-03-01T00:00:00.000Z",
 } as never;
 

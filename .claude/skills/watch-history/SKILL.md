@@ -11,6 +11,7 @@ description: Watch history — the WatchHistory table, the completed-play predic
   - Consumers that must use it:
     - **both** helpers in `watch-reconcile.ts` (change both or neither);
     - the `watchedByUser` rule in **both** phases (Phase-1 relation filter in `conditions/where-builder.ts`, Phase-2 eager loads in both engines);
+    - the requester criteria (`conditions/requester-watch.ts`), which read the same Phase-2 eager loads;
     - the removed-item eager load in `/api/lifecycle/rules/[id]/diff`;
     - **both** Seerr watch-correlation paths (`request-stats.ts`, `/api/seerr/users/[userKey]/requests`).
   - `watch-analytics.ts` deliberately does not (engagement, not deletion). A new consumer must decide explicitly.

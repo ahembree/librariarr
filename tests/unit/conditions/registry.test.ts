@@ -291,6 +291,7 @@ describe("isOperatorVisible (UI operator filter)", () => {
       "arrMonitored",
       "seerrRequested",
       "seerrRequestCount",
+      "seerrRequesterWatched",
       "serverCount",
       "hasPendingAction",
     ]) {

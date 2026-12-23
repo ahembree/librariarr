@@ -43,6 +43,8 @@ const SEED_COUNT = 50;
 const SERIES_SHOWS = 3;
 /** The user whose plays the seed records (User Last Played needs one). */
 const WATCHER = "alice";
+/** Another user, who requested nothing (Last Played by Others needs one). */
+const OTHER_WATCHER = "bob";
 /** The person the seed credits (the people criteria name one by identity key). */
 const PERSON_KEY = "plex:seeded-person";
 let serverId: string;
@@ -158,6 +160,7 @@ const FULL_SEERR: SeerrMetadata = {
   requestCount: 2,
   requestDate: "2023-01-10T12:00:00Z",
   requestedBy: [WATCHER],
+  requesters: [{ name: WATCHER, account: WATCHER }],
   approvalDate: "2023-01-11T12:00:00Z",
   declineDate: "2023-01-12T12:00:00Z",
 };
@@ -325,13 +328,13 @@ beforeAll(async () => {
       ],
     });
     if (row.profile !== "full") continue;
-    await prisma.watchHistory.create({
-      data: {
+    await prisma.watchHistory.createMany({
+      data: [WATCHER, OTHER_WATCHER].map((serverUsername) => ({
         mediaItemId: item.id,
         mediaServerId: server.id,
-        serverUsername: WATCHER,
+        serverUsername,
         watchedAt: new Date("2024-06-01T12:00:00Z"),
-      },
+      })),
     });
     // Cast and crew: the full rows credit the seeded person under every kind.
     if (row.type !== "MUSIC") {

@@ -110,6 +110,8 @@ Seerr data is available as rule conditions in the [lifecycle engine](/docs/featu
 | **Request Date** (`seerrRequestDate`) | When requested | Delete if requested over a year ago |
 | **Request Count** (`seerrRequestCount`) | Number of requests | Prioritize frequently requested content |
 | **Requested By** (`seerrRequestedBy`) | Who requested | Filter by specific user |
+| **Watched by Requester** (`seerrRequesterWatched`) | Whether its own requester has watched it | Clean up requests the requester never watched |
+| **Last Played by Others** (`seerrOthersLastPlayedAt`) | When anyone but its requesters last played it | Remove what only the requester watched |
 | **Approval Date** (`seerrApprovalDate`) | When approved | Track time since approval |
 | **Decline Date** (`seerrDeclineDate`) | When declined | Clean up declined requests |
 

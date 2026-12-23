@@ -46,10 +46,28 @@ describe("SeerrDataMapBuilder", () => {
       requested: true,
       requestCount: 4,
       requestedBy: ["u"],
+      requesters: [{ name: "u", account: "u" }],
       requestDate: "2026-09-01T00:00:00.000Z",
       approvalDate: "2026-09-02T00:00:00.000Z",
       declineDate: "2022-01-03T00:00:00.000Z",
     });
+  });
+
+  it("keeps each requester's media-server account, adopting one another request knows", () => {
+    const by = (requestedBy: object) => ({ ...r({ tmdbId: 7 }), requestedBy }) as unknown as SeerrRequest;
+    const requestersOf = (...requests: object[]) => {
+      const b = new SeerrDataMapBuilder("MOVIE");
+      for (const q of requests) b.add(by(q));
+      return b.build()["TMDB:7"].requesters;
+    };
+    const local = { username: "bob", email: "bob@example.com" };
+    const jellyfin = { ...local, jellyfinUsername: "bob-jf" };
+    expect(requestersOf({ plexUsername: "alice" }, local)).toEqual([
+      { name: "alice", account: "alice" },
+      { name: "bob", account: null },
+    ]);
+    expect(requestersOf(local, jellyfin)).toEqual([{ name: "bob", account: "bob-jf" }]);
+    expect(requestersOf(jellyfin, local, jellyfin)).toEqual([{ name: "bob", account: "bob-jf" }]);
   });
 
   it("ignores tvdbId for movies and keys TV by TMDB with a TVDB alias", () => {

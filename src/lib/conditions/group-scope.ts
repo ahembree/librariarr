@@ -56,6 +56,7 @@
 import { CONDITION_FIELDS, getConditionField } from "./fields";
 import { isStreamQueryField } from "./stream-query";
 import { ITEM_CREDIT_FIELDS, SERIES_CAST_FIELD } from "./credit-fields";
+import { isRequesterWatchField } from "./requester-watch";
 import { MUSIC_ACTION_TYPES, SERIES_ACTION_TYPES, actionCanScopeToEpisodes } from "../lifecycle/action-types";
 
 /** The library types with a whole-show / whole-artist scope. */
@@ -176,7 +177,8 @@ export const GROUP_SCOPE_BLOCKED_FIELDS: Readonly<Record<GroupScopeType, Readonl
  * alike while each is judged on its own (member judgement): the show's or
  * artist's name, a show's ids (see above), the series aggregates (injected as
  * show-level constants), and the Arr and Seerr fields (one record per show or
- * artist). Everything else — its title, play count, last play, size, watchers,
+ * artist) but for the requester criteria, which read the episode's own plays.
+ * Everything else — its title, play count, last play, size, watchers,
  * cross-system values, and every per-item field — is the member's own.
  */
 const MEMBER_CONSTANT_FIELDS: Readonly<Record<GroupScopeType, ReadonlySet<string>>> = {
@@ -187,6 +189,7 @@ const MEMBER_CONSTANT_FIELDS: Readonly<Record<GroupScopeType, ReadonlySet<string
 
 function isMemberConstantField(field: string, type: GroupScopeType): boolean {
   if (MEMBER_CONSTANT_FIELDS[type].has(field)) return true;
+  if (isRequesterWatchField(field)) return false;
   const def = getConditionField(field);
   return !!def && (!!def.requiresArr || !!def.requiresSeerr || !!def.isSeriesAggregate);
 }

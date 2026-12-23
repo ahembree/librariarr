@@ -70,6 +70,9 @@ import {
   ruleUserOf,
   userLastPlayedOf,
   latestPlayByUser,
+  isRequesterWatchField,
+  requesterWatchValueOf,
+  type SeerrRequester,
   isCreditField,
   matchCreditField,
   creditActualValue,
@@ -141,6 +144,12 @@ export interface SeerrMetadata {
   requestCount: number;
   requestDate: string | null;
   requestedBy: string[];
+  /**
+   * The same people with the media-server account each one's plays are under,
+   * for the requester criteria (requester-watch.ts). Always set on a record the
+   * request walk built; without it those criteria match nothing.
+   */
+  requesters?: SeerrRequester[];
   approvalDate: string | null;
   declineDate: string | null;
 }
@@ -657,6 +666,29 @@ export function evaluateArrRule(rule: Condition, meta: ArrMetadata | undefined):
   return negate ? !result : result;
 }
 
+/**
+ * Evaluate a requester criterion — Watched by Requester, Last Played by Others
+ * — against the item's plays and its Seerr requesters (Phase 2; Seerr criteria
+ * always force it). An answer that is not known matches nothing, bypassing
+ * negate: see requester-watch.ts. The caller has already refused an unknown
+ * operator or a malformed value.
+ */
+function evaluateRequesterWatchRule(rule: Condition, item: Record<string, unknown>, meta: SeerrMetadata | undefined): boolean {
+  const { field, operator, value, negate } = rule;
+  const actual = requesterWatchValueOf(field, item, meta?.requesters);
+  if (!actual.known) return false;
+  let result: boolean | null;
+  if (operator === "isNull") result = actual.value === null;
+  else if (operator === "isNotNull") result = actual.value !== null;
+  else if (typeof actual.value === "boolean") {
+    const same = actual.value === (String(value).toLowerCase() === "true");
+    result = operator === "equals" ? same : operator === "notEquals" ? !same : null;
+  } else if (actual.value === null) result = nullValueResult(operator);
+  else result = compareDate(new Date(actual.value), operator, value);
+  if (result === null) return false; // unknown operator: bypass negate
+  return negate ? !result : result;
+}
+
 /** Comparison operators a Seerr date field supports (isNull/isNotNull aside). */
 const SEERR_DATE_OPERATORS = new Set([
   "before",
@@ -849,6 +881,11 @@ function evaluateRuleAgainstItem(
 
   if (isArrField(field)) {
     return evaluateArrRule(rule, arrMeta);
+  }
+
+  // Seerr's requesters against the item's own plays: needs both.
+  if (isRequesterWatchField(field)) {
+    return evaluateRequesterWatchRule(rule, item, seerrMeta);
   }
 
   if (isSeerrField(field)) {
@@ -1382,6 +1419,13 @@ function getActualValueForField(
       case "arrSeriesType": return arrMeta.seriesType ?? "N/A";
       default: return null;
     }
+  }
+
+  // The requester criteria
+  if (isRequesterWatchField(field)) {
+    const actual = requesterWatchValueOf(field, item, seerrMeta?.requesters);
+    if (!actual.known) return "N/A";
+    return typeof actual.value === "boolean" ? String(actual.value) : fmtDate(actual.value) ?? "never";
   }
 
   // Seerr fields
