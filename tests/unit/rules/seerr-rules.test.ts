@@ -7,8 +7,8 @@ import type { LifecycleRule, LifecycleRuleGroup } from "@/lib/rules/types";
 // Type helpers
 
 describe("SEERR_FIELDS", () => {
-  it("contains exactly 8 seerr fields", () => {
-    expect(SEERR_FIELDS).toHaveLength(8);
+  it("contains exactly 9 seerr fields", () => {
+    expect(SEERR_FIELDS).toHaveLength(9);
   });
 
   it("contains each expected field name", () => {
@@ -20,11 +20,12 @@ describe("SEERR_FIELDS", () => {
     expect(SEERR_FIELDS).toContain("seerrDeclineDate");
     expect(SEERR_FIELDS).toContain("seerrRequesterWatched");
     expect(SEERR_FIELDS).toContain("seerrOthersLastPlayedAt");
+    expect(SEERR_FIELDS).toContain("seerrRequesterEpisodePercentage");
   });
 });
 
 describe("isSeerrField", () => {
-  it("returns true for all 8 seerr fields", () => {
+  it("returns true for all 9 seerr fields", () => {
     expect(isSeerrField("seerrRequested")).toBe(true);
     expect(isSeerrField("seerrRequestDate")).toBe(true);
     expect(isSeerrField("seerrRequestCount")).toBe(true);
@@ -33,6 +34,7 @@ describe("isSeerrField", () => {
     expect(isSeerrField("seerrDeclineDate")).toBe(true);
     expect(isSeerrField("seerrRequesterWatched")).toBe(true);
     expect(isSeerrField("seerrOthersLastPlayedAt")).toBe(true);
+    expect(isSeerrField("seerrRequesterEpisodePercentage")).toBe(true);
   });
 
   it("returns false for non-seerr fields", () => {

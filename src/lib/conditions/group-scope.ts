@@ -177,7 +177,8 @@ export const GROUP_SCOPE_BLOCKED_FIELDS: Readonly<Record<GroupScopeType, Readonl
  * alike while each is judged on its own (member judgement): the show's or
  * artist's name, a show's ids (see above), the series aggregates (injected as
  * show-level constants), and the Arr and Seerr fields (one record per show or
- * artist) but for the requester criteria, which read the episode's own plays.
+ * artist) but for Watched by Requester and Last Played by Others, which read the
+ * episode's own plays.
  * Everything else — its title, play count, last play, size, watchers,
  * cross-system values, and every per-item field — is the member's own.
  */
@@ -189,8 +190,10 @@ const MEMBER_CONSTANT_FIELDS: Readonly<Record<GroupScopeType, ReadonlySet<string
 
 function isMemberConstantField(field: string, type: GroupScopeType): boolean {
   if (MEMBER_CONSTANT_FIELDS[type].has(field)) return true;
-  if (isRequesterWatchField(field)) return false;
   const def = getConditionField(field);
+  // The requester criteria read an episode's own plays, but for the one
+  // aggregated over the whole show.
+  if (isRequesterWatchField(field) && !def?.isSeriesAggregate) return false;
   return !!def && (!!def.requiresArr || !!def.requiresSeerr || !!def.isSeriesAggregate);
 }
 

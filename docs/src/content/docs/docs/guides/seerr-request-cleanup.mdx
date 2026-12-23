@@ -57,6 +57,8 @@ sits in the library for another 90 days before this rule set looks at it.
 - **Only the requester watched it.** Use **Watched by Requester** **equals** `true`
   and **NOT** **Last Played by Others** (`seerrOthersLastPlayedAt`) **in last X days**
   `365`: the requester has seen it, and nobody else has played it in a year.
+  For a show, **Requester Watched Episode %** (`seerrRequesterEpisodePercentage`)
+  **equals** `100` asks for every episode instead of any one.
   See [Criteria about the requester](/docs/features/lifecycle-rules/#criteria-about-the-requester).
 - **Shows.** The same conditions on the **Series** tab with
   **Delete from Sonarr**. Seerr fields apply to movie and series rule sets

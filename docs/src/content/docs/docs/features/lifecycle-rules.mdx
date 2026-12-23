@@ -343,6 +343,7 @@ These fields require a configured [Seerr](/docs/integrations/seerr/) integration
 | Requested By | `seerrRequestedBy` | Who requested it |
 | Watched by Requester | `seerrRequesterWatched` | Whether whoever requested it has watched it (see [below](#criteria-about-the-requester)) |
 | Last Played by Others | `seerrOthersLastPlayedAt` | When anyone other than its requesters last played it (see [below](#criteria-about-the-requester)) |
+| Requester Watched Episode % | `seerrRequesterEpisodePercentage` | Share of the show's episodes its requester has watched, as a percentage (series only; see [below](#criteria-about-the-requester)) |
 | Approval Date | `seerrApprovalDate` | When the most recent request was approved (including requests Seerr has since marked Completed or Failed) |
 | Decline Date | `seerrDeclineDate` | When the most recent request was declined |
 
@@ -355,16 +356,19 @@ Use **Is Empty** / **Is Not Empty** to target them directly.
 
 #### Criteria about the requester
 
-**Watched by Requester** and **Last Played by Others** look up each title's own requesters in Seerr and compare them with its play history, so you never pick a user.
+**Watched by Requester**, **Last Played by Others** and **Requester Watched Episode %** look up each title's own requesters in Seerr and compare them with its play history, so you never pick a user.
 
 | To find | Use |
 |---------|-----|
 | Requested, and the requester never watched it | **Watched by Requester** equals `false` |
 | Requested and watched by the requester, and by nobody else in the last year | **Watched by Requester** equals `true` AND NOT (**Last Played by Others** In Last X Days `365`) |
+| Shows the requester finished | **Requester Watched Episode %** equals `100` |
+| Shows the requester started and did not finish | **Requester Watched Episode %** greater than `0` AND **Requester Watched Episode %** less than `100` |
 
+- **Requester Watched Episode %** counts the episodes in your library the requester has watched, out of all of the show's episodes there. New episodes lower it. It is the show's own value with **Match against entire series** on or off, so it can be used under an action on the whole show.
 - **Last Played by Others** is empty when nobody else has played the title. The **NOT** form above includes those titles; **More Than X Days Ago** `365` leaves them out.
-- **Several requesters**: `true` means every one of them has watched it, `false` that none of them has. A title only some of them watched matches neither.
-- **What counts as watched** is any counted play, the same as **Watched By User**. With **Match against entire series** on, a play of any episode counts for the show. With it off, each episode is checked on its own, so these two can't be used under an action on the whole show.
+- **Several requesters**: `true` means every one of them has watched it, `false` that none of them has. A title only some of them watched matches neither. **Requester Watched Episode %** compares each requester's own percentage, and matches only when the comparison holds for every one of them (with **NOT**, for none of them).
+- **What counts as watched** is any counted play, the same as **Watched By User**. With **Match against entire series** on, a play of any episode counts for the show. With it off, each episode is checked on its own, so **Watched by Requester** and **Last Played by Others** can't be used under an action on the whole show.
 - **Titles that match nothing**, with or without **NOT**: one nobody requested, one with a requester Seerr has no Plex, Jellyfin or Emby account for (a local Seerr user), and, for **Last Played by Others**, one somebody else played on an unknown date. With a requester whose account is unknown, **Last Played by Others** still reads as empty when only the known requesters have played the title.
 
 They need both an enabled Seerr instance and established play history: a rule set using one is skipped until it has both.
@@ -443,7 +447,7 @@ field's shape:
 | Always-present text | `title`, `arrQualityProfile` | The value is the empty string |
 
 Fields whose value is always present and has no meaningful "empty" reading —
-`foundInArr`, `arrMonitored`, `seerrRequested`, `seerrRequestCount`, `seerrRequesterWatched`,
+`foundInArr`, `arrMonitored`, `seerrRequested`, `seerrRequestCount`, `seerrRequesterWatched`, `seerrRequesterEpisodePercentage`,
 `playCount`, `isWatchlisted`, `serverCount`, `hasPendingAction` — don't offer the two operators at all, because
 *Is Not Empty* on them would just match everything.
 
@@ -969,7 +973,7 @@ Everything else is the episode's own with series scope off, **Title**, **Play Co
 - **A rule set saved before this rule** is skipped by detection and its actions are held, exactly as above.
 - **On the Query page**, which checks every episode on its own, the same actions are refused on the results of a query using such a criterion. So, grouped by show, are **Unmonitor Only**, **Unmonitor & Delete Files** and **Search for New Copy**, which act on the whole series there unless the query uses an episode field (see [When a query action is refused](/docs/features/query/#when-a-query-action-is-refused)).
 
-Some fields are **series-aggregate** fields — `availableEpisodeCount`, `watchedEpisodeCount`, `watchedEpisodePercentage`, `lastEpisodeAiredAt`, `lastEpisodeAddedAt`, `latestEpisodeViewDate`, and `seriesLastPlayedAt` (**Series Last Played**). These describe the show as a whole and can only be computed across every episode, so a rule that references one is always evaluated at the series level — even with Series Scope off.
+Some fields are **series-aggregate** fields — `availableEpisodeCount`, `watchedEpisodeCount`, `watchedEpisodePercentage`, `lastEpisodeAiredAt`, `lastEpisodeAddedAt`, `latestEpisodeViewDate`, `seriesLastPlayedAt` (**Series Last Played**), and `seerrRequesterEpisodePercentage` (**Requester Watched Episode %**, listed under Seerr). These describe the show as a whole and can only be computed across every episode, so a rule that references one is always evaluated at the series level — even with Series Scope off.
 
 **Series Last Played** is the most recent play date across *all* episodes (the max of every episode's last-played date). Use it to find shows nobody has touched in a while: *Series Last Played is not in the last 365 days* matches only series where **every** episode was last played over a year ago.
 

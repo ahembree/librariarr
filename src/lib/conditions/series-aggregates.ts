@@ -13,7 +13,7 @@ import { isStreamQueryField, isStreamQueryGroup } from "@/lib/conditions/stream-
 import type { ConditionGroup } from "@/lib/conditions/types";
 import { CREDIT_FIELD_COLUMNS, SERIES_CAST_FIELD } from "@/lib/conditions/credit-fields";
 import { isRequesterWatchField } from "@/lib/conditions/requester-watch";
-import { USER_LAST_PLAYED_FIELD, USER_LAST_PLAYED_MAP, latestPlayByUser } from "@/lib/conditions/user-last-played";
+import { USER_LAST_PLAYED_FIELD, USER_LAST_PLAYED_MAP, USER_WATCHED_EPISODES_MAP, latestPlayByUser, watchedEpisodesByUser } from "@/lib/conditions/user-last-played";
 
 /**
  * Shared series-aggregate computation. Both the rule engine and the query
@@ -65,6 +65,8 @@ type SeriesAggregate<E extends AggregableEpisode> = Omit<E, "fileSize"> & {
   watchedByUsers: string[];
   /** Each user's latest counted play of any episode (User Last Played; empty when not loaded). */
   [USER_LAST_PLAYED_MAP]: Record<string, string>;
+  /** How many episodes each user has a counted play of (Requester Watched Episode %; empty when not loaded). */
+  [USER_WATCHED_EPISODES_MAP]: Record<string, number>;
   allStreams?: unknown[];
   memberIds: string[];
 };
@@ -187,6 +189,7 @@ export function aggregateEpisodesIntoSeries<E extends AggregableEpisode>(
       lastEpisodeAiredAt: latestEpisodeAired,
       watchedByUsers,
       [USER_LAST_PLAYED_MAP]: userLastPlayed,
+      [USER_WATCHED_EPISODES_MAP]: watchedEpisodesByUser(eps),
       allStreams,
       memberIds: eps.map((ep) => ep.id),
     } as SeriesAggregate<E>);
@@ -226,6 +229,19 @@ export function isGroupRecord(record: Record<string, unknown>): boolean {
 
 /** The series-aggregate fields (`isSeriesAggregate` in the registry). */
 const SERIES_AGGREGATE_FIELDS = CONDITION_FIELDS.filter((f) => f.isSeriesAggregate).map((f) => f.value);
+
+/**
+ * What an episode carries of its show's aggregate when it is judged on its own:
+ * every series-aggregate field's value, and the map Requester Watched Episode %
+ * is worked out from (which user counts is the show's Seerr record's to say).
+ */
+export function seriesAggregateValuesOf(aggregate: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    [...SERIES_AGGREGATE_FIELDS, USER_WATCHED_EPISODES_MAP]
+      .filter((key) => aggregate[key] !== undefined)
+      .map((key) => [key, aggregate[key]]),
+  );
+}
 
 // ─── A group judged through its members ───────────────────────────────────
 //
@@ -447,8 +463,8 @@ function matchGroupThroughEveryMember<M extends { id: string }>(
  * Fields every episode of a show answers alike when a per-episode rule set
  * (series scope off) is forced through the series path by a series-aggregate
  * field: the aggregates, injected as constants, and the Arr and Seerr fields,
- * read from the show's one record (the requester criteria aside: they read who
- * played the episode). Everything else is the episode's own —
+ * read from the show's one record (Watched by Requester and Last Played by
+ * Others aside: they read who played the episode). Everything else is the episode's own —
  * including the fields a whole show answers as a group (`isGroupValueField`:
  * title, play count, size, streams, watchers, cross-system values, external
  * ids), because series scope off asks about episodes.
@@ -497,7 +513,7 @@ export function episodesMatchingIndividually<E extends { id: string }>(
   matches: (episode: E, seriesFields: Record<string, unknown>) => boolean,
   perEpisode: boolean = true,
 ): string[] {
-  const seriesFields = Object.fromEntries(SERIES_AGGREGATE_FIELDS.map((field) => [field, aggregate[field]]));
+  const seriesFields = seriesAggregateValuesOf(aggregate);
   if (!perEpisode) {
     if (episodes.length === 0 || !matches(episodes[0], seriesFields)) return [];
     return episodes.map((episode) => episode.id);
@@ -583,6 +599,7 @@ export function serializeSeriesAggregateForEval(
     lastEpisodeAiredAt: toIsoOrNull(series.lastEpisodeAiredAt),
     watchedByUsers: series.watchedByUsers,
     [USER_LAST_PLAYED_MAP]: series[USER_LAST_PLAYED_MAP],
+    [USER_WATCHED_EPISODES_MAP]: series[USER_WATCHED_EPISODES_MAP],
   };
 }
 

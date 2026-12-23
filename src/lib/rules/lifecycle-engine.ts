@@ -70,6 +70,8 @@ import {
   ruleUserOf,
   userLastPlayedOf,
   latestPlayByUser,
+  USER_WATCHED_EPISODES_MAP,
+  watchedEpisodesByUser,
   isRequesterWatchField,
   requesterWatchValueOf,
   type SeerrRequester,
@@ -667,8 +669,8 @@ export function evaluateArrRule(rule: Condition, meta: ArrMetadata | undefined):
 }
 
 /**
- * Evaluate a requester criterion — Watched by Requester, Last Played by Others
- * — against the item's plays and its Seerr requesters (Phase 2; Seerr criteria
+ * Evaluate a requester criterion — Watched by Requester, Last Played by Others,
+ * Requester Watched Episode % — against the item's plays and its Seerr requesters (Phase 2; Seerr criteria
  * always force it). An answer that is not known matches nothing, bypassing
  * negate: see requester-watch.ts. The caller has already refused an unknown
  * operator or a malformed value.
@@ -678,14 +680,20 @@ function evaluateRequesterWatchRule(rule: Condition, item: Record<string, unknow
   const actual = requesterWatchValueOf(field, item, meta?.requesters);
   if (!actual.known) return false;
   let result: boolean | null;
-  if (operator === "isNull") result = actual.value === null;
+  if (Array.isArray(actual.value) && operator !== "isNull" && operator !== "isNotNull") {
+    // One percentage per requester: the comparison has an answer only when it
+    // is the same for every one of them, as Watched by Requester does.
+    const answers = new Set(actual.value.map((percentage) => compareNumber(percentage, operator, value)));
+    result = answers.size === 1 ? [...answers][0] : null;
+  } else if (operator === "isNull") result = actual.value === null;
   else if (operator === "isNotNull") result = actual.value !== null;
   else if (typeof actual.value === "boolean") {
     const same = actual.value === (String(value).toLowerCase() === "true");
     result = operator === "equals" ? same : operator === "notEquals" ? !same : null;
   } else if (actual.value === null) result = nullValueResult(operator);
-  else result = compareDate(new Date(actual.value), operator, value);
-  if (result === null) return false; // unknown operator: bypass negate
+  else if (typeof actual.value === "string") result = compareDate(new Date(actual.value), operator, value);
+  else result = null;
+  if (result === null) return false; // no one answer, or an unknown operator: bypass negate
   return negate ? !result : result;
 }
 
@@ -1425,6 +1433,10 @@ function getActualValueForField(
   if (isRequesterWatchField(field)) {
     const actual = requesterWatchValueOf(field, item, seerrMeta?.requesters);
     if (!actual.known) return "N/A";
+    if (Array.isArray(actual.value)) {
+      const each = actual.value.map((percentage) => `${percentage.toFixed(1)}%`);
+      return each.length === 1 ? each[0] : each.map((text, i) => `${seerrMeta!.requesters![i].name}: ${text}`).join(", ");
+    }
     return typeof actual.value === "boolean" ? String(actual.value) : fmtDate(actual.value) ?? "never";
   }
 
@@ -1973,6 +1985,7 @@ export async function evaluateSeriesScope(
       lastEpisodeAiredAt: Date | null;
       watchedByUsers: string[];
       [USER_LAST_PLAYED_MAP]: Record<string, string>;
+      [USER_WATCHED_EPISODES_MAP]: Record<string, number>;
       memberIds: string[];
       seasonsBehindLatest?: null;
     }
@@ -2074,6 +2087,7 @@ export async function evaluateSeriesScope(
       lastEpisodeAiredAt: latestEpisodeAired,
       watchedByUsers,
       [USER_LAST_PLAYED_MAP]: userLastPlayed,
+      [USER_WATCHED_EPISODES_MAP]: needsWatchHistory ? watchedEpisodesByUser(episodes) : {},
       allStreams,
       memberIds: episodes.map((ep) => ep.id),
     });
@@ -2166,6 +2180,7 @@ export async function evaluateSeriesScope(
         : null,
       watchedByUsers: series.watchedByUsers,
       [USER_LAST_PLAYED_MAP]: series[USER_LAST_PLAYED_MAP],
+      [USER_WATCHED_EPISODES_MAP]: series[USER_WATCHED_EPISODES_MAP],
     };
 
     const extId = series.externalIds?.find(

@@ -166,7 +166,9 @@ export function columnValueOf(
   }
   if (isRequesterWatchField(field)) {
     const actual = requesterWatchValueOf(field, item, ctx.seerrMeta?.requesters);
-    return actual.known ? actual.value : null;
+    if (!actual.known) return null;
+    // One percentage per requester: the lowest, the one an "at least" rule turns on.
+    return Array.isArray(actual.value) ? Math.min(...actual.value) : actual.value;
   }
   if (field in SEERR_PROPERTY) {
     if (!ctx.seerrLoaded) return null;

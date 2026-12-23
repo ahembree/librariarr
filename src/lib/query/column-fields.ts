@@ -47,7 +47,7 @@ export function criterionColumnId(field: string): string {
 /** Byte-valued numeric fields (stored in bytes, filtered in MB). */
 const BYTE_FIELDS = new Set(["arrSizeOnDisk"]);
 const MINUTE_FIELDS = new Set(["arrRuntime"]);
-const PERCENT_FIELDS = new Set(["watchedEpisodePercentage"]);
+const PERCENT_FIELDS = new Set(["watchedEpisodePercentage", "seerrRequesterEpisodePercentage"]);
 
 /** Display text for a criterion column cell ("-" for no value). */
 export function formatColumnValue(def: ConditionField, value: QueryColumnValue | undefined): string {

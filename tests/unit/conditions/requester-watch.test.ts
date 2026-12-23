@@ -6,10 +6,11 @@
 import { describe, it, expect } from "vitest";
 import {
   othersLastPlayedOf,
+  requesterEpisodePercentagesOf,
   requesterWatchedOf,
   type SeerrRequester,
 } from "@/lib/conditions/requester-watch";
-import { hasPlayActivityRules, hasSeerrRules, hasWatchedByUserRules, readsEpisodeValues } from "@/lib/conditions";
+import { hasPlayActivityRules, hasSeerrRules, hasSeriesAggregateRules, hasWatchedByUserRules, readsEpisodeValues, watchedEpisodesByUser } from "@/lib/conditions";
 import {
   evaluateAllRulesInMemory,
   getActualValuesForAllRules,
@@ -175,6 +176,93 @@ describe("evaluating the criteria", () => {
     expect(columnValueOf("seerrRequesterWatched", item(["bob", at]), ctx)).toBe(false);
     expect(columnValueOf("seerrOthersLastPlayedAt", item(["bob", at]), ctx)).toBe(at.toISOString());
     expect(columnValueOf("seerrRequesterWatched", item(["bob", at]), { ...ctx, seerrMeta: undefined })).toBeNull();
+  });
+});
+
+describe("Requester Watched Episode %", () => {
+  const FIELD = "seerrRequesterEpisodePercentage";
+  /** A show of `total` episodes, with how many each user has watched. */
+  const show = (watchedEpisodesByUser: Record<string, number>, total = 4) => ({
+    id: "i1", type: "SERIES", title: "Show A", parentTitle: null, memberIds: ["i1"],
+    externalIds: [{ source: "TVDB", externalId: "1" }],
+    availableEpisodeCount: total, watchedEpisodesByUser,
+  });
+  const percent = (operator: string, value: string | number, negate = false) => rule(FIELD, operator, value, negate);
+
+  it("counts each episode once per user, without regard to case or date", () => {
+    expect(watchedEpisodesByUser([
+      { watchHistory: [{ serverUsername: "Alice", watchedAt: daysAgo(1) }, { serverUsername: "alice", watchedAt: null }] },
+      { watchHistory: [{ serverUsername: "alice", watchedAt: null }, { serverUsername: "bob" }, { serverUsername: null }] },
+      { watchHistory: [] },
+      {},
+    ])).toEqual({ alice: 2, bob: 1 });
+  });
+
+  it("reads each requester's share of the show, whoever else watched it", () => {
+    expect(requesterEpisodePercentagesOf(show({ alice: 3, carol: 4 }), [ALICE])).toEqual(known([75]));
+    expect(requesterEpisodePercentagesOf(show({ carol: 4 }), [ALICE])).toEqual(known([0]));
+    expect(requesterEpisodePercentagesOf(show({ alice: 4, bob: 1 }), [ALICE, BOB])).toEqual(known([100, 25]));
+  });
+
+  it("compares like Watched Episode %", () => {
+    const half = show({ alice: 2 });
+    expect(matches(half, meta(ALICE), percent("equals", 50))).toBe(true);
+    expect(matches(half, meta(ALICE), percent("greaterThan", 0), percent("lessThan", 100))).toBe(true);
+    expect(matches(half, meta(ALICE), percent("between", "60,100"))).toBe(false);
+    expect(matches(half, meta(ALICE), percent("greaterThanOrEqual", 100, true))).toBe(true);
+  });
+
+  it("answers for several requesters only when it answers alike for all", () => {
+    const record = show({ alice: 4, bob: 1 });
+    for (const negate of [false, true]) {
+      expect(matches(record, meta(ALICE, BOB), percent("greaterThanOrEqual", 80, negate))).toBe(false);
+    }
+    expect(matches(record, meta(ALICE, BOB), percent("greaterThan", 0))).toBe(true);
+    expect(matches(record, meta(ALICE, BOB), percent("lessThan", 20, true))).toBe(true);
+  });
+
+  it.each([
+    ["never requested", show({ bob: 1 }), undefined],
+    ["a requester with no known account", show({ bob: 1 }), meta(LOCAL)],
+    ["one of two requesters with no known account", show({ alice: 4 }), meta(ALICE, LOCAL)],
+    ["an episode or movie without a show's aggregates", item(["alice", daysAgo(1)]), meta(ALICE)],
+    ["a show of no episodes", show({}, 0), meta(ALICE)],
+  ])("matches nothing, negated or not: %s", (_why, record, m) => {
+    for (const negate of [false, true]) {
+      for (const r of [percent("equals", 0, negate), percent("lessThan", 50, negate), percent("isNull", "", negate), percent("isNotNull", "", negate)]) {
+        expect(matches(record, m, r), `${r.operator} ${negate}`).toBe(false);
+      }
+    }
+  });
+
+  it("matches nothing on an operator or value it cannot compare with", () => {
+    for (const negate of [false, true]) {
+      expect(matches(show({ alice: 2 }), meta(ALICE), percent("contains", "5", negate))).toBe(false);
+      expect(matches(show({ alice: 2 }), meta(ALICE), percent("equals", "abc", negate))).toBe(false);
+    }
+  });
+
+  it("reports one percentage, or each requester's", () => {
+    const actual = (m: SeerrMetadata) => [...getActualValuesForAllRules(
+      [show({ alice: 3, bob: 1 })], groupOf(percent("greaterThan", 0)), "SERIES", undefined, { "TVDB:1": m },
+    ).get("i1")!.values()];
+    expect(actual(meta(ALICE))).toEqual(["75.0%"]);
+    expect(actual(meta(ALICE, BOB))).toEqual(["alice: 75.0%, bob: 25.0%"]);
+  });
+
+  it("shows the lowest requester's percentage as a Query column", () => {
+    const ctx = { arrLoaded: false, seerrLoaded: true, seerrMeta: meta(ALICE, BOB) };
+    expect(columnValueOf(FIELD, show({ alice: 3, bob: 1 }), ctx)).toBe(25);
+    expect(columnValueOf(FIELD, show({ alice: 3 }), { ...ctx, seerrMeta: meta(LOCAL) })).toBeNull();
+  });
+
+  it("waits for Seerr and for play history, and is the show's own value", () => {
+    const rules = groupOf(percent("equals", 100));
+    expect(hasSeerrRules(rules)).toBe(true);
+    expect(hasPlayActivityRules(rules)).toBe(true);
+    expect(hasWatchedByUserRules(rules)).toBe(true);
+    expect(hasSeriesAggregateRules(rules)).toBe(true);
+    expect(readsEpisodeValues(rules)).toBe(false);
   });
 });
 

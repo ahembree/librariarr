@@ -4,7 +4,7 @@ import { CONDITION_OPERATORS } from "./operators";
 import { STREAM_QUERY_FIELDS, isStreamQueryGroup } from "./stream-query";
 import type { Condition, ConditionGroup, ConditionFieldType } from "./types";
 import { USER_LAST_PLAYED_FIELD } from "./user-last-played";
-import { REQUESTER_WATCHED_FIELD, isRequesterWatchField } from "./requester-watch";
+import { REQUESTER_EPISODE_PERCENT_FIELD, REQUESTER_WATCHED_FIELD, isRequesterWatchField } from "./requester-watch";
 import { CREDIT_FIELD_OPERATORS, SERIES_CAST_FIELD, isCreditField } from "./credit-fields";
 
 // ─── Field-set predicates ────────────────────────────────────────────────
@@ -157,6 +157,7 @@ const ALWAYS_PRESENT_PHASE2_FIELDS = new Set([
   "seerrRequested",
   "seerrRequestCount",
   REQUESTER_WATCHED_FIELD,
+  REQUESTER_EPISODE_PERCENT_FIELD,
   "serverCount",
   "hasPendingAction",
 ]);

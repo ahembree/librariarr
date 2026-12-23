@@ -65,6 +65,7 @@ const ITEM: Record<string, unknown> = {
     { streamType: 3, language: "English", codec: "srt" },
   ],
   availableEpisodeCount: 10, watchedEpisodeCount: 5, watchedEpisodePercentage: 50,
+  watchedEpisodesByUser: { alice: 5 },
   latestEpisodeViewDate: "2025-01-01T00:00:00.000Z",
   seriesLastPlayedAt: "2025-01-01T00:00:00.000Z",
   lastEpisodeAddedAt: "2024-01-01T00:00:00.000Z",

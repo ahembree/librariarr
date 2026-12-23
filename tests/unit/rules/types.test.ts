@@ -80,10 +80,10 @@ describe("ARR_FIELDS", () => {
 });
 
 describe("SEERR_FIELDS", () => {
-  it("contains exactly 8 seerr fields", () => {
+  it("contains exactly 9 seerr fields", () => {
     expect([...SEERR_FIELDS].sort()).toEqual([
       "seerrApprovalDate", "seerrDeclineDate", "seerrOthersLastPlayedAt", "seerrRequestCount",
-      "seerrRequestDate", "seerrRequested", "seerrRequestedBy", "seerrRequesterWatched",
+      "seerrRequestDate", "seerrRequested", "seerrRequestedBy", "seerrRequesterEpisodePercentage", "seerrRequesterWatched",
     ]);
   });
 });

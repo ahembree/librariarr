@@ -31,8 +31,8 @@ import { validateRequest, ruleTestItemSchema } from "@/lib/validation";
 import { COMPLETED_PLAY_FILTER } from "@/lib/media/watch-completion";
 import { resolveSeriesKey } from "@/lib/media/series-key";
 import { artistMbidOf, splitArtistGroupByMbid } from "@/lib/media/artist-key";
-import { withEveryMemberValues, withGroupParentTitle } from "@/lib/conditions/series-aggregates";
-import { USER_LAST_PLAYED_MAP, latestPlayByUser } from "@/lib/conditions/user-last-played";
+import { seriesAggregateValuesOf, withEveryMemberValues, withGroupParentTitle } from "@/lib/conditions/series-aggregates";
+import { USER_LAST_PLAYED_MAP, USER_WATCHED_EPISODES_MAP, latestPlayByUser, watchedEpisodesByUser } from "@/lib/conditions/user-last-played";
 
 export const POST = withSession(async (session, request: NextRequest) => {
   const { data, error } = await validateRequest(request, ruleTestItemSchema);
@@ -298,6 +298,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
       lastEpisodeAiredAt: latestEpisodeAired?.toISOString() ?? null,
       streams: allStreams,
       watchedByUsers,
+      [USER_WATCHED_EPISODES_MAP]: watchedEpisodesByUser(allItems),
       // Each user's latest counted play of any member (User Last Played).
       [USER_LAST_PLAYED_MAP]: latestPlayByUser(
         allItems.flatMap((ep) =>
@@ -318,13 +319,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
     group && aggregateForced
       ? {
           ...single,
-          availableEpisodeCount: group.availableEpisodeCount,
-          watchedEpisodeCount: group.watchedEpisodeCount,
-          watchedEpisodePercentage: group.watchedEpisodePercentage,
-          latestEpisodeViewDate: group.latestEpisodeViewDate,
-          seriesLastPlayedAt: group.seriesLastPlayedAt,
-          lastEpisodeAddedAt: group.lastEpisodeAddedAt,
-          lastEpisodeAiredAt: group.lastEpisodeAiredAt,
+          ...seriesAggregateValuesOf(group),
         }
       : (group ?? single);
 

@@ -23,6 +23,7 @@ vi.mock("@/lib/query/fetch-seerr-data", () => ({ fetchSeerrDataForQuery: vi.fn(a
 
 const { evaluateLifecycleRules, evaluateSeriesScope } = await import("@/lib/rules/lifecycle-engine");
 const { executeQuery } = await import("@/lib/query/query-engine");
+const { computeQueryColumnValues } = await import("@/lib/query/column-values");
 
 const DAY = 24 * 60 * 60 * 1000;
 const daysAgo = (n: number) => new Date(Date.now() - n * DAY);
@@ -139,5 +140,39 @@ describe("the requester criteria", () => {
     const forced = await evaluateSeriesScope(groupOf([watched("true"), aggregate]), [serverId], undefined, shows, true);
     expect(forced.map((s) => [s.title, (s as unknown as { memberIds: string[] }).memberIds.length]).sort())
       .toEqual([["Show A", 1], ["Show B", 1]]);
+  });
+
+  describe("Requester Watched Episode %", () => {
+    // Show A and Show B: alice watched 1 of 2 episodes. Show C: none (bob did).
+    const percent = (operator: string, value: string) =>
+      ({ id: "p", field: "seerrRequesterEpisodePercentage", operator, value, condition: "AND" as const });
+    const shapes = async (rules: LifecycleRuleGroup[], perEpisode: boolean) =>
+      (await evaluateSeriesScope(rules, [serverId], undefined, shows, perEpisode))
+        .map((s) => [s.title, (s as unknown as { memberIds: string[] }).memberIds.length]).sort();
+
+    it("measures a show against its requester alone, series scope on or off", async () => {
+      for (const perEpisode of [false, true]) {
+        expect(await shapes(groupOf([percent("equals", "50")]), perEpisode)).toEqual([["Show A", 2], ["Show B", 2]]);
+        expect(await shapes(groupOf([percent("equals", "0")]), perEpisode)).toEqual([["Show C", 2]]);
+        expect(await shapes(groupOf([percent("greaterThanOrEqual", "80")]), perEpisode)).toEqual([]);
+      }
+    });
+
+    it("carries over to each episode beside an episode's own criterion", async () => {
+      expect(await shapes(groupOf([percent("equals", "50"), watched("true")]), true)).toEqual([["Show A", 1], ["Show B", 1]]);
+    });
+
+    it("selects alike in the query engine, in both views", async () => {
+      expect(await queryTitles("SERIES", groupOf([percent("equals", "0")]))).toEqual(["Show C E1", "Show C E2"]);
+      const grouped = await executeQuery(
+        { mediaTypes: ["SERIES"], serverIds: [], groups: groupOf([percent("equals", "50")]), sortBy: "title", sortOrder: "asc", includeEpisodes: false } as Parameters<typeof executeQuery>[0],
+        userId, 1, 50,
+      );
+      expect(grouped.items).toHaveLength(2);
+      const id = (grouped.items[0] as { id: string }).id;
+      const fields = ["seerrRequesterEpisodePercentage"];
+      const columns = await computeQueryColumnValues(userId, { items: [{ id, grouped: true }], fields, serverIds: [] });
+      expect(columns.values[id]).toEqual({ seerrRequesterEpisodePercentage: 50 });
+    });
   });
 });

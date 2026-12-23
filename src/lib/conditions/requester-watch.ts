@@ -10,27 +10,34 @@
  *  - Last Played by Others (`seerrOthersLastPlayedAt`, date): the latest
  *    counted play by any account that is not one of its requesters. Empty when
  *    nobody else has played it.
+ *  - Requester Watched Episode % (`seerrRequesterEpisodePercentage`, number):
+ *    the share of a show's episodes its requester has a counted play of. A
+ *    series aggregate, so it has a value only on a show's record (or an episode
+ *    carrying its show's aggregates). With several requesters each has their
+ *    own, and a comparison answers only when it answers alike for all of them.
  *
- * Both take the requesters from the item's Seerr record
+ * All take the requesters from the item's Seerr record
  * (`SeerrMetadata.requesters`, each with the media-server account their plays
  * are recorded under) and the plays from the item's own `watchHistory` rows
  * (loaded filtered by `COMPLETED_PLAY_FILTER`), or, on a group record (a show),
  * from `watchedByUsers` and `USER_LAST_PLAYED_MAP`: the plays of any member, as
- * for Watched By User. Accounts compare without regard to case.
+ * for Watched By User; the percentage reads `USER_WATCHED_EPISODES_MAP` over
+ * `availableEpisodeCount`. Accounts compare without regard to case.
  *
- * Both FAIL CLOSED where the answer is not known: the reader says so
+ * All FAIL CLOSED where the answer is not known: the reader says so
  * (`known: false`) and the rule matches nothing, `negate` aside. That is an
  * item nobody requested, a record whose plays were not loaded, a title only
- * some of its requesters watched, and an answer that turns on a requester whose media-server account Seerr does not know (a
- * local Seerr user): "NOT Watched by Requester" must not select what such a
- * requester may well have watched.
+ * some of its requesters watched, and an answer that turns on a requester whose
+ * media-server account Seerr does not know (a local Seerr user): "NOT Watched
+ * by Requester" must not select what such a requester may well have watched.
  *
  * Client-safe (no Prisma, no server imports).
  */
-import { USER_LAST_PLAYED_MAP, latestPlayByUser, type UserPlayRow } from "./user-last-played";
+import { USER_LAST_PLAYED_MAP, USER_WATCHED_EPISODES_MAP, latestPlayByUser, type UserPlayRow } from "./user-last-played";
 
 export const REQUESTER_WATCHED_FIELD = "seerrRequesterWatched";
 export const OTHERS_LAST_PLAYED_FIELD = "seerrOthersLastPlayedAt";
+export const REQUESTER_EPISODE_PERCENT_FIELD = "seerrRequesterEpisodePercentage";
 
 /** One person who requested a title. */
 export interface SeerrRequester {
@@ -47,7 +54,7 @@ const UNKNOWN = { known: false } as const;
 
 /** Whether a field is one of the requester criteria. */
 export function isRequesterWatchField(field: string): boolean {
-  return field === REQUESTER_WATCHED_FIELD || field === OTHERS_LAST_PLAYED_FIELD;
+  return field === REQUESTER_WATCHED_FIELD || field === OTHERS_LAST_PLAYED_FIELD || field === REQUESTER_EPISODE_PERCENT_FIELD;
 }
 
 /**
@@ -110,13 +117,35 @@ export function othersLastPlayedOf(
   return dates.length > 0 ? { known: true, value: dates[dates.length - 1] } : UNKNOWN;
 }
 
-/** Either requester criterion's value for an item. */
+/**
+ * The share of a show's episodes each requester has watched, 0–100, one per
+ * requester. Unknown on a record that carries no show aggregates.
+ */
+export function requesterEpisodePercentagesOf(
+  item: Record<string, unknown>,
+  requesters: readonly SeerrRequester[] | undefined,
+): RequesterWatchValue<number[]> {
+  const counts = item[USER_WATCHED_EPISODES_MAP];
+  const total = item.availableEpisodeCount;
+  if (!counts || typeof counts !== "object" || typeof total !== "number" || total <= 0) return UNKNOWN;
+  if (!requesters?.length || requesters.some((r) => !r.account)) return UNKNOWN;
+  return {
+    known: true,
+    value: requesters.map((r) => {
+      const account = r.account!.toLowerCase();
+      const watched = Object.hasOwn(counts, account) ? Number((counts as Record<string, unknown>)[account]) : 0;
+      return (watched / total) * 100;
+    }),
+  };
+}
+
+/** Any requester criterion's value for an item; the percentage has one per requester. */
 export function requesterWatchValueOf(
   field: string,
   item: Record<string, unknown>,
   requesters: readonly SeerrRequester[] | undefined,
-): RequesterWatchValue<boolean | string | null> {
-  return field === REQUESTER_WATCHED_FIELD
-    ? requesterWatchedOf(item, requesters)
-    : othersLastPlayedOf(item, requesters);
+): RequesterWatchValue<boolean | string | number[] | null> {
+  if (field === REQUESTER_WATCHED_FIELD) return requesterWatchedOf(item, requesters);
+  if (field === REQUESTER_EPISODE_PERCENT_FIELD) return requesterEpisodePercentagesOf(item, requesters);
+  return othersLastPlayedOf(item, requesters);
 }
