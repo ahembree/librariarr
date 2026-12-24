@@ -46,8 +46,12 @@ allowBuilds:
 # minimatch: GHSA-g3hv-75wg-m249, via shadcn > ts-morph 26 > @ts-morph/common
 #   0.27 (minimatch ^10); shadcn accepts only ts-morph ^26, and @ts-morph/common
 #   0.29 moved to minimatch ^11 with the same minimatch() call.
+# mysql2: GHSA-f763-mv98-7rv9, via prisma, which pins mysql2 3.24.4 exactly even
+#   in its latest 7.x release; 3.25 is a minor of the same 3.x line. Only Prisma
+#   Studio loads it, and the runtime image removes it (Dockerfile).
 overrides:
   sharp: ^0.35.4
   js-yaml: ^4.3.2
   "@prisma/config>effect": ^3.22.1
   "@ts-morph/common>minimatch": ^11.0.1
+  "prisma>mysql2": ^3.25.0
