@@ -1,7 +1,7 @@
 {
   "name": "librariarr-docs",
   "private": true,
-  "packageManager": "pnpm@12.8.1",
+  "packageManager": "pnpm@12.10.1",
   "scripts": {
     "dev": "pnpm run generate:openapi && pnpm run validate:rulesets && astro dev",
     "build": "pnpm run generate:openapi && pnpm run validate:rulesets && astro build",
