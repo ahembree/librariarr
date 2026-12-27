@@ -107,7 +107,7 @@ const DIRECT_FIELDS = new Set([
   "resolution", "videoCodec", "videoProfile", "dynamicRange", "videoBitDepth",
   "videoBitrate", "videoFrameRate", "aspectRatio", "scanType",
   "audioCodec", "audioProfile", "audioChannels", "audioSamplingRate", "audioBitrate",
-  "container", "duration",
+  "container", "duration", "versionCount", "edition",
   // Per-episode: NULL on a grouped show row and on non-episode rows (below).
   "seasonNumber", "episodeNumber", "seasonsBehindLatest",
   "latestEpisodeViewDate", "seriesLastPlayedAt", "availableEpisodeCount",
@@ -231,7 +231,7 @@ const ITEM_SELECT = {
   resolution: true, videoCodec: true, videoProfile: true, dynamicRange: true, videoBitDepth: true,
   videoBitrate: true, videoFrameRate: true, aspectRatio: true, scanType: true,
   audioCodec: true, audioProfile: true, audioChannels: true, audioSamplingRate: true, audioBitrate: true,
-  container: true, duration: true, fileSize: true,
+  container: true, duration: true, fileSize: true, versionCount: true, edition: true,
   libraryId: true, seasonNumber: true, episodeNumber: true, summary: true, parentSummary: true,
   streams: { select: { streamType: true, language: true, codec: true } },
   externalIds: { select: { source: true, externalId: true } },

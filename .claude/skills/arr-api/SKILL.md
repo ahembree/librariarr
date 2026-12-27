@@ -66,7 +66,7 @@ curl -s $U | jq '[.paths | to_entries[] | select(.value | .. | .tags? // [] | in
     - Sonarr resolves each matched episode by S/E and skips one whose `originallyAvailableAt` is more than two days from Sonarr's `airDate`, unless both carry the same real title (`episodeTitlesAgree`: `normalizeTitle`, placeholders like 'Episode 10' excluded).
     - A multi-episode file is deleted only when every episode in it matched.
     - Lidarr resolves a track by MBID, then disc+track on the album its title names (title must agree), then exact `trackTitleKey` on that album — never the same title on another album.
-    - `ActionOutcome.deletedMemberIds` feeds `computeDeletedBytes` (`src/lib/lifecycle/deleted-bytes.ts`).
+    - `ActionOutcome.deletedMemberIds` and `deletedBytes` (the size the app reports: `movieFile.size`/`sizeOnDisk`, `getEpisodeFiles`) feed `computeDeletedBytes` (`src/lib/lifecycle/deleted-bytes.ts`).
   - Sonarr "Search after" uses `EpisodeSearch` on the acted-on episodes; Monitor & Delete Files re-monitors them. `mapSonarrSeries` excludes season 0, takes `episodeCount` from `totalEpisodeCount`, counts every episode of monitored seasons as `monitoredEpisodeCount`, and reads `hasUnaired` from `nextAiring`, status `upcoming`, or the calendar (`getSeriesIdsWithUpcomingEpisodes`).
   - **Music items store the ARTIST's MusicBrainz id as `MUSICBRAINZ`** (what every Lidarr consumer reads); Jellyfin/Emby map `MusicBrainzAlbumArtist ?? MusicBrainzArtist` (the track's own id as `MBID`). Plex tracks carry only their own id, so the full sync reads artists and writes the id set-based (`writeArtistMbids`, `src/lib/sync/artist-mbid.ts`) and the incremental sync fetches artist metadata first. Helpers in `src/lib/media/musicbrainz.ts`.
 

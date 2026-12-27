@@ -1,4 +1,5 @@
 import { normalizeResolutionLabel, QUALITY_ORDER } from "@/lib/resolution";
+import type { VersionSummary } from "@/lib/media/versions";
 import { AUDIO_CODEC_ORDER, type ChipColorCategory } from "@/lib/theme/chip-colors";
 
 /**
@@ -12,6 +13,8 @@ import { AUDIO_CODEC_ORDER, type ChipColorCategory } from "@/lib/theme/chip-colo
  *   maps to none of them its own spelling;
  * - SDR is a dynamic range like any other and is shown;
  * - an audio codec is upper-cased ("AAC"), as the counts are;
+ * - an item with several versions shows each distinct value once, its main
+ *   version's first ("4K", "1080P");
  * - counts are listed in the canonical order (`QUALITY_ORDER`,
  *   `AUDIO_CODEC_ORDER`, then the rest by name) and empty buckets dropped.
  *
@@ -100,8 +103,31 @@ export interface QualityChipSource {
   audioProfile?: string | null;
   audioCodec?: string | null;
   audioChannels?: number | null;
+  /** An item's versions, when it has two or more. */
+  versions?: readonly Partial<VersionSummary>[] | null;
   qualityCounts?: Record<string, number> | null;
   audioCodecCounts?: Record<string, number> | null;
+}
+
+/**
+ * A list row's distinct values over its versions, main version's first: what
+ * its quality chips show. An item with one version answers its own columns.
+ */
+export function versionQualities(source: {
+  resolution?: string | null;
+  dynamicRange?: string | null;
+  audioProfile?: string | null;
+  edition?: string | null;
+  versions?: readonly Partial<VersionSummary>[] | null;
+}): { resolutions: string[]; dynamicRanges: string[]; audioProfiles: string[]; editions: string[] } {
+  const all = [source, ...[...(source.versions ?? [])].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))];
+  const distinct = (labels: Array<string | null>) => [...new Set(labels.filter((l): l is string => l !== null))];
+  return {
+    resolutions: distinct(all.map((v) => resolutionChipLabel(v.resolution))),
+    dynamicRanges: distinct(all.map((v) => dynamicRangeChipLabel(v.dynamicRange))),
+    audioProfiles: distinct(all.map((v) => audioProfileChipLabel(v.audioProfile))),
+    editions: distinct(all.map((v) => v.edition?.trim() || null)),
+  };
 }
 
 /**
@@ -137,12 +163,10 @@ export function qualityChips(
     }
     return chips;
   }
-  const resolution = resolutionChipLabel(source.resolution);
-  if (resolution) chips.push({ category: "resolution", label: resolution, toggle: "resolution" });
-  const dynamicRange = dynamicRangeChipLabel(source.dynamicRange);
-  if (dynamicRange) chips.push({ category: "dynamicRange", label: dynamicRange, toggle: "dynamicRange" });
-  const audioProfile = audioProfileChipLabel(source.audioProfile);
-  if (audioProfile) chips.push({ category: "audioProfile", label: audioProfile, toggle: "audioProfile" });
+  const { resolutions, dynamicRanges, audioProfiles } = versionQualities(source);
+  for (const label of resolutions) chips.push({ category: "resolution", label, toggle: "resolution" });
+  for (const label of dynamicRanges) chips.push({ category: "dynamicRange", label, toggle: "dynamicRange" });
+  for (const label of audioProfiles) chips.push({ category: "audioProfile", label, toggle: "audioProfile" });
   return chips;
 }
 

@@ -16,8 +16,8 @@ import {
 import { arrFamilyLabel } from "@/lib/lifecycle/fetch-arr-metadata";
 import { ARR_FAMILY_FOR_TYPE, ARR_TYPE_FOR_FAMILY, familyOfArrInstance, findArrInstance } from "@/lib/arr/instances";
 import { hasEnabledSeerrInstances } from "@/lib/lifecycle/fetch-seerr-metadata";
-import { hasArrRules, hasSeerrRules, hasPlayActivityRules, hasProviderRatingRules } from "@/lib/conditions/helpers";
-import { checkWatchHistoryCompleteness, checkProviderRatingsCompleteness, checkCreditsCompleteness } from "@/lib/lifecycle/evaluability";
+import { hasArrRules, hasSeerrRules, hasPlayActivityRules, hasProviderRatingRules, hasVersionRules } from "@/lib/conditions/helpers";
+import { checkWatchHistoryCompleteness, checkProviderRatingsCompleteness, checkCreditsCompleteness, checkVersionsCompleteness } from "@/lib/lifecycle/evaluability";
 import { hasCreditRules, hasSeriesCastRules } from "@/lib/conditions/helpers";
 import { checkDeleteCeilingForRun } from "@/lib/lifecycle/delete-ceiling";
 import { notifyDeleteCeilingHeld } from "@/lib/lifecycle/deletion-held-notice";
@@ -252,6 +252,17 @@ export const POST = withSession(async (session, request: NextRequest) => {
     if (!credits.complete) {
       return NextResponse.json(
         { error: `The query uses cast and crew criteria but ${credits.reason}` },
+        { status: 400 },
+      );
+    }
+  }
+
+  // And a sixth time for Version Count and Edition (`checkVersionsCompleteness`).
+  if (hasVersionRules(queryGroups)) {
+    const versions = await checkVersionsCompleteness(userId, resolvedType, query.serverIds);
+    if (!versions.complete) {
+      return NextResponse.json(
+        { error: `The query uses version criteria but ${versions.reason}` },
         { status: 400 },
       );
     }

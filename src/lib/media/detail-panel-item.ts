@@ -83,6 +83,11 @@ export function buildDetailPanelItem(
     title: group.title,
     parentTitle: null,
     matchedEpisodes: group.memberCount,
+    // One member's versions are not the group's.
+    edition: null,
+    versionCount: null,
+    versions: undefined,
+    allVersions: undefined,
     fileSize: group.fileSize ?? record.fileSize,
     playCount: group.playCount ?? 0,
     lastPlayedAt: group.lastPlayedAt ?? null,

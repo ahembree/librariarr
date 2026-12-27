@@ -190,7 +190,7 @@ async function loadSortedAlbums(sf: ServerFilter, searchParams: URLSearchParams)
         SELECT ${albumKey} as group_key, mi.id,
           ${albumTitleCol} as "albumTitle",
           COALESCE(mi."parentTitle", '${UNKNOWN_ARTIST}') as "artistName",
-          mi."seasonNumber", mi."episodeNumber", mi."fileSize", mi."playCount", mi."lastPlayedAt",
+          mi."seasonNumber", mi."episodeNumber", COALESCE(mi."totalFileSize", mi."fileSize") AS "fileSize", mi."playCount", mi."lastPlayedAt",
           mi."addedAt", l."mediaServerId", mi."summary", mi."genres", mi."studio", mi."contentRating",
           mi."rating", mi."ratingImage", mi."audienceRating", mi."audienceRatingImage", mi."year"
         ${scope}

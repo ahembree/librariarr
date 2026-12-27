@@ -1,4 +1,6 @@
 import type { ItemCredit } from "@/lib/people/types";
+import type { MediaVersion, VersionSummary } from "@/lib/media/versions";
+
 export interface MediaItemWithRelations {
   id: string;
   libraryId: string;
@@ -64,6 +66,13 @@ export interface MediaItemWithRelations {
   fileSize: string | null; // BigInt serialized as string
   filePath: string | null;
   duration: number | null;
+  // Versions (src/lib/media/versions.ts). The per-file fields above are the main version's.
+  edition?: string | null;
+  versionCount?: number | null;
+  /** Every version together, BigInt as string; null for an item with one version. */
+  totalFileSize?: string | null;
+  /** A list row's versions when it has two or more, in no set order; empty otherwise. */
+  versions?: VersionSummary[];
   // Series identity (see src/lib/media/series-key.ts) — set for SERIES rows,
   // null for movies/tracks. The stable key every series-level grouping uses.
   seriesKey?: string | null;
@@ -122,6 +131,8 @@ export interface MediaItemWithRelations {
    * (`/api/media/[id]`) only, never on a list row.
    */
   credits?: ItemCredit[];
+  /** Every version of the title, other copies' included — on the full record only. */
+  allVersions?: MediaVersion[];
   /** An episode's show's own credits; null until a sync has stored the show. */
   seriesCast?: ItemCredit[] | null;
 }

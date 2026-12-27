@@ -107,6 +107,8 @@ const AT_GROUP_SCOPE: Record<string, Row> = {
   fileSize: both("allowed", "the group's summed size"),
   container: both("blocked", ITS_OWN_FILE),
   duration: both("blocked", ITS_OWN_FILE),
+  versionCount: both("blocked", ITS_OWN_FILE),
+  edition: both("blocked", ITS_OWN_FILE),
   // Cross-system: each member's own, but the group must hold for every member
   serverCount: both("allowed", EVERY_MEMBER),
   matchedByRuleSet: both("allowed", EVERY_MEMBER),

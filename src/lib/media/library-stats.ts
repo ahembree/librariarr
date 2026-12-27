@@ -75,11 +75,11 @@ export async function computeLibraryStats(serverIds: string[], dedupEnabled: boo
         COUNT(*) FILTER (WHERE mi.type = 'MOVIE')::int AS "movieCount",
         COUNT(*) FILTER (WHERE mi.type = 'SERIES')::int AS "episodeCount",
         COUNT(*) FILTER (WHERE mi.type = 'MUSIC')::int AS "musicCount",
-        SUM(mi."fileSize")::text AS "totalSize",
+        SUM(COALESCE(mi."totalFileSize", mi."fileSize"))::text AS "totalSize",
         COUNT(*) FILTER (WHERE mi.type = 'MOVIE' AND mi."dedupCanonical" = true)::int AS "canonicalMovieCount",
         COUNT(*) FILTER (WHERE mi.type = 'SERIES' AND mi."dedupCanonical" = true)::int AS "canonicalEpisodeCount",
         COUNT(*) FILTER (WHERE mi.type = 'MUSIC' AND mi."dedupCanonical" = true)::int AS "canonicalMusicCount",
-        SUM(mi."fileSize") FILTER (WHERE mi."dedupCanonical" = true)::text AS "canonicalTotalSize",
+        SUM(COALESCE(mi."totalFileSize", mi."fileSize")) FILTER (WHERE mi."dedupCanonical" = true)::text AS "canonicalTotalSize",
         COUNT(DISTINCT COALESCE(mi."seriesKey", mi."grandparentRatingKey", mi."parentTitle"))
           FILTER (WHERE mi.type = 'SERIES' AND ${counted})::int AS "seriesCount",
         COUNT(DISTINCT COALESCE(mi."seriesKey" || ':' || mi."seasonNumber", mi."parentRatingKey", mi."parentTitle" || ':' || mi."seasonNumber"))
@@ -88,9 +88,9 @@ export async function computeLibraryStats(serverIds: string[], dedupEnabled: boo
           FILTER (WHERE mi.type = 'MUSIC' AND ${counted})::int AS "artistCount",
         COUNT(DISTINCT COALESCE(LOWER(TRIM(mi."parentTitle")) || ':' || LOWER(TRIM(mi."albumTitle")), mi."parentRatingKey"))
           FILTER (WHERE mi.type = 'MUSIC' AND ${counted})::int AS "albumCount",
-        COALESCE(SUM(mi."fileSize") FILTER (WHERE mi.type = 'MOVIE' AND ${counted}), 0)::text AS "movieSize",
-        COALESCE(SUM(mi."fileSize") FILTER (WHERE mi.type = 'SERIES' AND ${counted}), 0)::text AS "seriesSize",
-        COALESCE(SUM(mi."fileSize") FILTER (WHERE mi.type = 'MUSIC' AND ${counted}), 0)::text AS "musicSize",
+        COALESCE(SUM(COALESCE(mi."totalFileSize", mi."fileSize")) FILTER (WHERE mi.type = 'MOVIE' AND ${counted}), 0)::text AS "movieSize",
+        COALESCE(SUM(COALESCE(mi."totalFileSize", mi."fileSize")) FILTER (WHERE mi.type = 'SERIES' AND ${counted}), 0)::text AS "seriesSize",
+        COALESCE(SUM(COALESCE(mi."totalFileSize", mi."fileSize")) FILTER (WHERE mi.type = 'MUSIC' AND ${counted}), 0)::text AS "musicSize",
         COALESCE(SUM(mi.duration) FILTER (WHERE mi.type = 'MOVIE' AND ${counted}), 0)::bigint AS "movieDuration",
         COALESCE(SUM(mi.duration) FILTER (WHERE mi.type = 'SERIES' AND ${counted}), 0)::bigint AS "seriesDuration",
         COALESCE(SUM(mi.duration) FILTER (WHERE mi.type = 'MUSIC' AND ${counted}), 0)::bigint AS "musicDuration"

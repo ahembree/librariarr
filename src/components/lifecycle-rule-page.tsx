@@ -21,6 +21,7 @@ import { RuleBuilder, ruleBuilderConfig, countAllRules, validateAllRules, groupS
 import { BuilderWithPseudocode } from "@/components/builder/builder-with-pseudocode";
 import { IntegrationUnreachableBanner } from "@/components/integration-unreachable-banner";
 import { deriveIntegrationsStatus, arrTypeForMediaType } from "@/hooks/use-integrations-health";
+import { hasFileRules } from "@/lib/conditions/instance-file";
 import { hasArrRules, hasSeerrRules, hasPlayActivityRules, groupScopeViolation } from "@/lib/conditions";
 import {
   ActionTypeSelect,
@@ -405,6 +406,9 @@ export function LifecycleRulePage({
     [integrationsHealth, relevantArrTypes, arrInstanceIds],
   );
   const ruleUsesArr = useMemo(() => hasArrRules(groups), [groups]);
+  // Criteria on the file read the version the rule set's instance manages, so
+  // they answer differently for another instance too (`readsArrInstance`).
+  const ruleReadsInstance = ruleUsesArr || (mediaType !== "MUSIC" && hasFileRules(groups));
   const ruleUsesSeerr = useMemo(() => hasSeerrRules(groups), [groups]);
   // The third external dependency the evaluability guard checks, and the only
   // one with no UI of its own until now: play activity. `hasPlayActivityRules`
@@ -586,10 +590,10 @@ export function LifecycleRulePage({
       snapshot.groups !== JSON.stringify(groups) ||
       snapshot.seriesScope !== seriesScope ||
       snapshot.serverIds !== JSON.stringify([...serverIds].sort()) ||
-      (ruleUsesArr && snapshot.arrInstanceId !== arrInstanceId) ||
+      (ruleReadsInstance && snapshot.arrInstanceId !== arrInstanceId) ||
       releasesStoredMatches(snapshot, { stickyMatches, enabled })
     );
-  }, [snapshot, groups, seriesScope, serverIds, ruleUsesArr, arrInstanceId, stickyMatches, enabled]);
+  }, [snapshot, groups, seriesScope, serverIds, ruleReadsInstance, arrInstanceId, stickyMatches, enabled]);
 
   // The saved targetQualityProfileId no longer exists on the selected Arr
   // instance (e.g. the user deleted the profile from Sonarr/Radarr/Lidarr,

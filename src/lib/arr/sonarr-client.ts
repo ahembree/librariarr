@@ -53,6 +53,13 @@ export interface SonarrEpisode {
   airDate?: string;
 }
 
+export interface SonarrEpisodeFile {
+  id: number;
+  path?: string;
+  relativePath?: string;
+  size?: number;
+}
+
 export class SonarrClient extends ArrClientBase {
   constructor(baseURL: string, apiKey: string) {
     super("Sonarr", "v3", baseURL, apiKey);
@@ -108,6 +115,13 @@ export class SonarrClient extends ArrClientBase {
 
   async getEpisodes(seriesId: number): Promise<SonarrEpisode[]> {
     const { data } = await this.client.get("/api/v3/episode", {
+      params: { seriesId },
+    });
+    return data;
+  }
+
+  async getEpisodeFiles(seriesId: number): Promise<SonarrEpisodeFile[]> {
+    const { data } = await this.client.get<SonarrEpisodeFile[]>("/api/v3/episodefile", {
       params: { seriesId },
     });
     return data;

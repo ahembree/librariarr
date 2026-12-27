@@ -33,6 +33,7 @@ const UNIVERSAL: (keyof MediaHoverData)[] = [
   "playCount", "lastPlayedAt", "addedAt", "servers", "seasonCount", "episodeCount", "albumCount", "trackCount",
   "qualityCounts", "audioCodecCounts",
   "imdbRating", "tmdbRating", "rtCriticRating", "rtAudienceRating",
+  "edition", "versionCount", "versions",
 ];
 
 const defined = (data: MediaHoverData) =>
@@ -68,6 +69,13 @@ describe("hoverDataFromListItem", () => {
       lastPlayedAt: "2024-02-01T00:00:00.000Z",
     });
     for (const key of Object.keys(data)) expect(UNIVERSAL).toContain(key);
+  });
+
+  it("passes a film's versions, never a representative member's for a group", () => {
+    const row = { ...film, edition: "Extended", versionCount: 2, versions: [{ resolution: "1080" }] };
+    expect(hoverDataFromListItem(row)).toMatchObject({ edition: "Extended", versionCount: 2, versions: [{ resolution: "1080" }] });
+    const group = defined(hoverDataFromListItem({ ...row, type: "SERIES", matchedEpisodes: 3 }));
+    for (const key of ["edition", "versionCount", "versions"]) expect(group).not.toHaveProperty(key);
   });
 
   it("passes a track's codec and takes a title override", () => {

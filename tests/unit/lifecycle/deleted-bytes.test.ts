@@ -18,6 +18,13 @@ describe("computeDeletedBytes", () => {
     expect(await computeDeletedBytes("UNMONITOR_RADARR", item, [], {})).toBeNull();
   });
 
+  it("takes the Arr app's own figure over the library's, a zero included", async () => {
+    expect(await computeDeletedBytes("DELETE_RADARR", item, [], { deletedBytes: BigInt(3000) })).toBe(BigInt(3000));
+    expect(await computeDeletedBytes("DELETE_RADARR", item, [], { deletedBytes: BigInt(0) })).toBe(BigInt(0));
+    expect(await computeDeletedBytes("DELETE_RADARR", item, [], {})).toBe(BigInt(7));
+    expect(await computeDeletedBytes("UNMONITOR_RADARR", item, [], { deletedBytes: BigInt(1) })).toBeNull();
+  });
+
   it("counts every track of the artist for a whole-artist Lidarr delete", async () => {
     mockPrisma.mediaItem.aggregate.mockResolvedValue({ _sum: { fileSize: BigInt(900) } });
     expect(await computeDeletedBytes("DELETE_LIDARR", item, ["t1"], {})).toBe(BigInt(900));

@@ -91,6 +91,8 @@ const FULL_COLUMNS = {
   filePath: "/media/file.mkv",
   container: "mkv",
   duration: 7_200_000,
+  versionCount: 2,
+  edition: "Extended",
   labels: ["Favourite"],
   countries: ["United States"],
 };

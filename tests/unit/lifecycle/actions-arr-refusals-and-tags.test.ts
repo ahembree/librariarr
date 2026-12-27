@@ -37,6 +37,7 @@ const mockSonarr = vi.hoisted(() => ({
   deleteSeries: vi.fn(),
   updateSeries: vi.fn(),
   deleteEpisodeFiles: vi.fn(),
+  getEpisodeFiles: vi.fn(),
   getEpisodes: vi.fn(),
   triggerSeriesSearch: vi.fn(),
   triggerEpisodeSearch: vi.fn(),
@@ -1059,5 +1060,33 @@ describe("one record per action, one tag list per run", () => {
     await expect(executeAction(movieAction({ actionType: "SEARCH_RADARR" }), undefined, ctx)).rejects.toThrow(
       "Radarr instance is disabled",
     );
+  });
+});
+
+describe("the size of what an action deleted", () => {
+  it("is Radarr's own figure for its file", async () => {
+    mockRadarr.getMovieByTmdbId.mockResolvedValue({ ...MOVIE, sizeOnDisk: 1000, movieFile: { size: 900 } });
+    await expect(executeAction(movieAction({ actionType: "DELETE_RADARR" }))).resolves.toEqual({ deletedBytes: BigInt(1000) });
+    await expect(executeAction(movieAction({ actionType: "DELETE_FILES_RADARR" }))).resolves.toEqual({ deletedBytes: BigInt(900) });
+  });
+
+  it("is not zero when Radarr has no file left: an attempt that failed at its search may have deleted it", async () => {
+    mockRadarr.getMovieByTmdbId.mockResolvedValue({ ...MOVIE, hasFile: false, movieFileId: 0 });
+    await expect(executeAction(movieAction({ actionType: "DELETE_FILES_RADARR" }))).resolves.toEqual({});
+  });
+
+  it("is the sum of the episode files Sonarr lists, and left out when it cannot say", async () => {
+    mockPrisma.mediaItem.findMany.mockResolvedValue([1, 2].map((n) => ({
+      id: `e${n}`, seasonNumber: 1, episodeNumber: n, originallyAvailableAt: null,
+    })));
+    mockSonarr.getEpisodes.mockResolvedValue([1, 2].map((n) => ({ id: n, seasonNumber: 1, episodeNumber: n, episodeFileId: 10 + n })));
+    const run = () => executeAction(showAction({ actionType: "DELETE_FILES_SONARR", matchedMediaItemIds: ["e1", "e2"] }));
+
+    mockSonarr.getEpisodeFiles.mockResolvedValueOnce([{ id: 11, size: 5 }, { id: 12, size: 7 }, { id: 13, size: 100 }]);
+    expect((await run()).deletedBytes).toBe(BigInt(12));
+    mockSonarr.getEpisodeFiles.mockResolvedValueOnce([{ id: 11, size: 5 }]);
+    expect((await run()).deletedBytes).toBeUndefined();
+    mockSonarr.getEpisodeFiles.mockRejectedValueOnce(new Error("down"));
+    expect(await run()).toMatchObject({ deletedMemberIds: ["e1", "e2"], deletedBytes: undefined });
   });
 });

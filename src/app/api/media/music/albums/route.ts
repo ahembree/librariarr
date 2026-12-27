@@ -78,6 +78,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
         albumTitle: true,
         audioCodec: true,
         fileSize: true,
+        totalFileSize: true,
         duration: true,
         playCount: true,
         lastPlayedAt: true,
@@ -182,9 +183,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
 
     albumGroup.trackCount++;
 
-    if (item.fileSize) {
-      albumGroup.totalSize += item.fileSize;
-    }
+    albumGroup.totalSize += item.totalFileSize ?? item.fileSize ?? BigInt(0);
     if (item.duration) albumGroup.totalDuration += item.duration;
 
     albumGroup.totalPlayCount += item.playCount;

@@ -5,7 +5,7 @@ import { createMediaServerClient } from "@/lib/media-server/factory";
 import { isMediaItemNotFound, type MediaServerClient } from "@/lib/media-server/client";
 import { PlexClient } from "@/lib/plex/client";
 import { logger, dbLogger } from "@/lib/logger";
-import type { MediaMetadataItem, MediaStream, MediaPart } from "@/lib/media-server/types";
+import type { MediaInfo, MediaMetadataItem, MediaStream, MediaPart } from "@/lib/media-server/types";
 import { isItemForLibraryType, isMediaItem, partitionMediaItems } from "@/lib/media-server/item-types";
 import axios from "axios";
 import v8 from "v8";
@@ -40,6 +40,8 @@ import { syncWatchHistory } from "@/lib/sync/sync-watch-history";
 import { loadLibraryWatchCountsFromHistory, reconcileWatchStateFromHistory } from "@/lib/sync/watch-reconcile";
 import { mbidFromGuids, withArtistMbid } from "@/lib/media/musicbrainz";
 import { writeArtistMbids } from "@/lib/sync/artist-mbid";
+import { editionOf, mediaVersions } from "@/lib/media/versions";
+import { fillVersionCounts, STREAM_COLUMNS, streamFactsOf, versionsChanged, writeItemVersions, type ItemVersionRow } from "@/lib/sync/item-versions";
 import { extractExternalRatings } from "@/lib/media/external-ratings";
 import { mapWithConcurrency, settleWithConcurrency } from "@/lib/concurrency";
 import { syncCompletedMeta, type SyncLibraryType } from "@/lib/sync/sync-completed-meta";
@@ -297,6 +299,7 @@ const MEDIA_ITEM_COLUMNS = [
   "audioCodec", "audioChannels", "audioProfile", "audioBitrate", "audioSamplingRate",
   "container", "dynamicRange", "optimizedForStreaming",
   "fileSize", "filePath", "duration",
+  "edition", "versionCount", "totalFileSize",
   "playCount", "lastPlayedAt", "addedAt", "serverUpdatedAt",
   "dedupKey", "seriesKey", "isWatchlisted",
   "titleSort", "ratingCount", "ratingImage", "audienceRatingImage",
@@ -318,6 +321,7 @@ const COLUMN_CASTS: Record<string, string> = {
   roles: "::jsonb",
   countries: "::jsonb",
   fileSize: "::bigint",
+  totalFileSize: "::bigint",
   labels: "::jsonb",
 };
 
@@ -528,6 +532,9 @@ function buildRowParams(
     d.fileSize != null ? d.fileSize.toString() : null,
     d.filePath ?? null,
     d.duration ?? null,
+    d.edition,
+    d.versionCount,
+    d.totalFileSize != null ? d.totalFileSize.toString() : null,
     d.playCount,
     d.lastPlayedAt ?? null,
     d.addedAt ?? null,
@@ -551,6 +558,9 @@ function buildRowParams(
     now,
   ];
 }
+
+/** Bounds of a batch's upsert, never Prisma's 5 s default. */
+const UPSERT_TRANSACTION = { maxWait: 10_000, timeout: 60_000 } as const;
 
 /**
  * Process a single batch of items: upsert to DB, sync external IDs, subtitles,
@@ -608,10 +618,25 @@ export async function processBatch(
       params[r * COLS_PER_ROW + ADDED_AT_COLUMN_INDEX] = addedAt;
     });
   }
+  // An item and its versions in one transaction: the row's `versionCount` and
+  // `serverUpdatedAt` tell the next sync it has nothing to read, so a row
+  // stored without its versions would stay without them.
   const upsertResults = await withDeadlockRetry("processBatch upsert", () =>
-    prisma.$queryRawUnsafe<{ id: string; ratingKey: string; dedupKey: string | null; addedAt: Date | null }[]>(
-      buildUpsertSql(items.length, options.keepProviderRatings), ...params
-    ),
+    prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRawUnsafe<{ id: string; ratingKey: string; dedupKey: string | null; addedAt: Date | null }[]>(
+        buildUpsertSql(items.length, options.keepProviderRatings), ...params
+      );
+      const idByKey = new Map(rows.map((r) => [r.ratingKey, r.id]));
+      await writeItemVersions(
+        tx,
+        items.flatMap((item) => {
+          const mediaItemId = idByKey.get(item.ratingKey);
+          return mediaItemId ? [{ mediaItemId, versions: versionRowsOf(item, libraryType) }] : [];
+        }),
+        now,
+      );
+      return rows;
+    }, UPSERT_TRANSACTION),
   );
   const ratingKeyToId = new Map(upsertResults.map((r) => [r.ratingKey, r.id]));
 
@@ -696,42 +721,12 @@ export async function processBatch(
       mediaItemIdsToClearExternalIds.add(mediaItemId);
     }
 
-    const media = item.Media?.[0];
-    const part = media?.Part?.[0];
-    const allStreams = (part?.Stream || []).filter(
-      (s) => s.streamType === 1 || s.streamType === 2 || s.streamType === 3
-    );
+    const part = mediaVersions(item.Media)[0]?.Part?.[0];
+    const allStreams = streamFactsOf(part);
     if (allStreams.length > 0) {
       mediaItemIdsWithStreams.add(mediaItemId);
       for (const s of allStreams) {
-        streamRows.push([
-          randomUUID(),
-          mediaItemId,
-          s.streamType,
-          s.index ?? null,
-          s.codec ?? null,
-          s.profile ?? null,
-          s.bitrate ?? null,
-          s.default ?? false,
-          s.displayTitle ?? null,
-          s.extendedDisplayTitle ?? null,
-          s.language ?? null,
-          s.languageCode ?? null,
-          s.width ?? null,
-          s.height ?? null,
-          s.frameRate ?? null,
-          s.scanType ?? null,
-          s.colorPrimaries ?? null,
-          s.colorRange ?? null,
-          s.chromaSubsampling ?? null,
-          s.bitDepth ?? null,
-          s.videoRangeType ?? null,
-          s.channels ?? null,
-          s.samplingRate ?? null,
-          s.audioChannelLayout ?? null,
-          s.forced ?? null,
-          now,
-        ]);
+        streamRows.push([randomUUID(), mediaItemId, ...STREAM_COLUMNS.map((column) => s[column]), now]);
       }
     }
   }
@@ -770,7 +765,7 @@ export async function processBatch(
 
     const streamParams: unknown[] = [];
     const streamValueSets: string[] = [];
-    const STREAM_COLS = 26;
+    const STREAM_COLS = STREAM_COLUMNS.length + 3;
     for (let r = 0; r < streamRows.length; r++) {
       const base = r * STREAM_COLS;
       const placeholders: string[] = [];
@@ -781,7 +776,7 @@ export async function processBatch(
       streamParams.push(...streamRows[r]);
     }
     await prisma.$queryRawUnsafe(
-      `INSERT INTO "MediaStream" ("id","mediaItemId","streamType","index","codec","profile","bitrate","isDefault","displayTitle","extendedDisplayTitle","language","languageCode","width","height","frameRate","scanType","colorPrimaries","colorRange","chromaSubsampling","bitDepth","videoRangeType","channels","samplingRate","audioChannelLayout","forced","createdAt") VALUES ${streamValueSets.join(",")}`,
+      `INSERT INTO "MediaStream" ("id","mediaItemId",${STREAM_COLUMNS.map((c) => `"${c}"`).join(",")},"createdAt") VALUES ${streamValueSets.join(",")}`,
       ...streamParams,
     );
   }
@@ -1334,9 +1329,9 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
         // (instead of per-batch) to reduce DB round trips.
         const pageRatingKeys = pageItems.map((item) => item.ratingKey);
         const existingThumbItems = await prisma.$queryRawUnsafe<
-          { ratingKey: string; thumbUrl: string | null; parentThumbUrl: string | null; seasonThumbUrl: string | null; serverUpdatedAt: Date | null; isWatchlisted: boolean; addedAt: Date | null; creditsSyncedAt: Date | null }[]
+          { ratingKey: string; thumbUrl: string | null; parentThumbUrl: string | null; seasonThumbUrl: string | null; serverUpdatedAt: Date | null; isWatchlisted: boolean; addedAt: Date | null; creditsSyncedAt: Date | null; versionCount: number | null }[]
         >(
-          `SELECT "ratingKey","thumbUrl","parentThumbUrl","seasonThumbUrl","serverUpdatedAt","isWatchlisted","addedAt","creditsSyncedAt" FROM "MediaItem" WHERE "libraryId"=$1 AND "ratingKey" = ANY($2)`,
+          `SELECT "ratingKey","thumbUrl","parentThumbUrl","seasonThumbUrl","serverUpdatedAt","isWatchlisted","addedAt","creditsSyncedAt","versionCount" FROM "MediaItem" WHERE "libraryId"=$1 AND "ratingKey" = ANY($2)`,
           library.id, pageRatingKeys,
         );
         const existingThumbUrls = new Map(
@@ -1360,6 +1355,8 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
         const startEnrichment = (start: number) => {
           const toEnrich: MediaMetadataItem[] = [];
           const unchangedKeys: string[] = [];
+          // Unchanged rows from before versions were stored, with at most one.
+          const uncounted: MediaMetadataItem[] = [];
           for (const item of page.slice(start, Math.min(start + UPSERT_BATCH_SIZE, page.length))) {
             const existing = existingThumbUrls.get(item.ratingKey);
             const storedMs = existing?.serverUpdatedAt?.getTime();
@@ -1367,14 +1364,15 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
             // A movie or episode whose credits were never written (a row from
             // before they existed) is read again whatever its date.
             const creditsPending = libraryType !== "MUSIC" && existing != null && existing.creditsSyncedAt == null;
-            if (storedMs != null && itemMs != null && storedMs === itemMs && !creditsPending) {
+            if (storedMs != null && itemMs != null && storedMs === itemMs && !creditsPending && !versionsChanged(item, existing?.versionCount)) {
               unchangedKeys.push(item.ratingKey);
+              if (existing?.versionCount == null) uncounted.push(item);
             } else {
               toEnrich.push(item);
             }
           }
           const fetched = toEnrich.length > 0 ? enrichBatch(client, toEnrich) : Promise.resolve(new Set<string>());
-          const enrichment = fetched.then((failedKeys) => ({ toEnrich, unchangedKeys, failedKeys }));
+          const enrichment = fetched.then((failedKeys) => ({ toEnrich, unchangedKeys, uncounted, failedKeys }));
           // Never left unobserved if a Stop or a failed write drops it.
           enrichment.catch(() => {});
           return enrichment;
@@ -1397,7 +1395,7 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
           const batch = pageItems.slice(i, batchEnd);
 
           if (shouldEnrich) {
-            const { toEnrich, unchangedKeys, failedKeys } = await (nextEnrichment ?? startEnrichment(i));
+            const { toEnrich, unchangedKeys, uncounted, failedKeys } = await (nextEnrichment ?? startEnrichment(i));
             nextEnrichment = batchEnd < page.length ? startEnrichment(batchEnd) : null;
 
             // Items whose detail fetch failed and that are already stored: kept
@@ -1445,6 +1443,7 @@ export async function syncMediaServer(serverId: string, libraryKey?: string, opt
                 `UPDATE "MediaItem" SET "updatedAt"=$1 WHERE "libraryId"=$2 AND "ratingKey" = ANY($3)`,
                 new Date(), library.id, [...unchangedKeys, ...keptKeys],
               );
+              await fillVersionCounts(library.id, libraryType, uncounted);
               skippedEnrichment += unchangedKeys.length;
               failedEnrichment += keptKeys.length;
 
@@ -2094,6 +2093,92 @@ export async function syncSeriesCast(
 }
 
 /**
+ * What one version's file says about itself: the per-file columns of
+ * `MediaItem` (its main version's) and of `MediaItemVersion`.
+ */
+function fileFactsOf(media: MediaInfo | undefined) {
+  const part = media?.Part?.[0];
+  const streams = part?.Stream || [];
+  const videoStream = streams.find((s) => s.streamType === 1);
+  const audioStream = streams.find((s) => s.streamType === 2);
+  return {
+    resolution: resolveMediaResolution(
+      media?.videoResolution,
+      videoStream?.width ?? media?.width,
+      videoStream?.height ?? media?.height,
+    ) ?? null,
+    videoWidth: videoStream?.width ?? media?.width ?? null,
+    videoHeight: videoStream?.height ?? media?.height ?? null,
+    videoCodec: videoStream?.codec ?? media?.videoCodec ?? null,
+    videoProfile: videoStream?.profile ?? media?.videoProfile ?? null,
+    videoFrameRate: media?.videoFrameRate ?? null,
+    videoBitDepth: videoStream?.bitDepth ?? null,
+    videoBitrate: media?.bitrate ?? null,
+    videoColorPrimaries: videoStream?.colorPrimaries ?? null,
+    videoColorRange: videoStream?.colorRange ?? null,
+    videoChromaSubsampling: videoStream?.chromaSubsampling ?? null,
+    aspectRatio: media?.aspectRatio != null ? String(media.aspectRatio) : null,
+    scanType: videoStream?.scanType ?? null,
+    audioCodec: audioStream?.codec ?? media?.audioCodec ?? null,
+    audioChannels: audioStream?.channels ?? media?.audioChannels ?? null,
+    audioProfile: detectAudioProfile(audioStream, part, part?.file ?? null),
+    audioBitrate: audioStream?.bitrate ?? null,
+    audioSamplingRate: audioStream?.samplingRate ?? null,
+    container: media?.container ?? part?.container ?? null,
+    dynamicRange: detectDynamicRange(videoStream, part?.file ?? null),
+    optimizedForStreaming: part?.optimizedForStreaming ?? media?.optimizedForStreaming ?? null,
+    fileSize: part?.size != null ? BigInt(Math.round(Number(part.size))) : null,
+    filePath: part?.file ?? null,
+    videoRangeType: videoStream?.videoRangeType ?? null,
+  };
+}
+
+/** The size of every part of a version together; null when none is known. */
+function versionSize(media: MediaInfo): bigint | null {
+  const sizes = (media.Part ?? []).flatMap((part) => (part.size != null ? [BigInt(Math.round(Number(part.size)))] : []));
+  return sizes.length > 0 ? sizes.reduce((sum, size) => sum + size, 0n) : null;
+}
+
+/** The versions of an item, main one first (`MediaItemVersion`; a track has no edition). */
+function versionRowsOf(item: MediaMetadataItem, libraryType: "MOVIE" | "SERIES" | "MUSIC"): ItemVersionRow[] {
+  const versions = mediaVersions(item.Media);
+  return versions.map((media) => {
+    const facts = fileFactsOf(media);
+    const streams = versions.length > 1 ? streamFactsOf(media.Part?.[0]) : [];
+    return {
+      edition: libraryType === "MUSIC" ? null : editionOf({
+        editionTitle: item.editionTitle,
+        path: facts.filePath,
+        isMovie: libraryType === "MOVIE",
+        several: versions.length > 1,
+      }),
+      name: media.title?.trim() || null,
+      resolution: facts.resolution,
+      videoWidth: facts.videoWidth,
+      videoHeight: facts.videoHeight,
+      videoCodec: facts.videoCodec,
+      videoProfile: facts.videoProfile,
+      videoFrameRate: facts.videoFrameRate,
+      videoBitDepth: facts.videoBitDepth,
+      videoBitrate: facts.videoBitrate,
+      aspectRatio: facts.aspectRatio,
+      scanType: facts.scanType,
+      dynamicRange: facts.dynamicRange,
+      audioCodec: facts.audioCodec,
+      audioProfile: facts.audioProfile,
+      audioChannels: facts.audioChannels,
+      audioBitrate: facts.audioBitrate,
+      audioSamplingRate: facts.audioSamplingRate,
+      container: facts.container,
+      fileSize: versionSize(media),
+      filePath: facts.filePath,
+      duration: media.duration ?? item.duration ?? null,
+      streams: streams.length > 0 ? streams : null,
+    };
+  });
+}
+
+/**
  * Build the data object for a media item upsert (shared between create and update).
  */
 function buildItemData(
@@ -2103,11 +2188,10 @@ function buildItemData(
   showGenreMap?: Map<string, string[]>,
   showSummaryMap?: Map<string, string>
 ) {
-  const media = item.Media?.[0];
-  const part = media?.Part?.[0];
-  const streams = part?.Stream || [];
-  const videoStream = streams.find((s) => s.streamType === 1);
-  const audioStream = streams.find((s) => s.streamType === 2);
+  // Every per-file column is the main version's; the rest are `MediaItemVersion`.
+  const versions = versionRowsOf(item, libraryType);
+  const media = mediaVersions(item.Media)[0];
+  const versionSizes = versions.flatMap((v) => (v.fileSize != null ? [v.fileSize] : []));
 
   const parentTitle = item.grandparentTitle ?? null;
   // Series-level show maps are keyed by the series' ratingKey (not title) so
@@ -2163,33 +2247,10 @@ function buildItemData(
     writers: writers && writers.length > 0 ? writers : undefined,
     roles: roles && roles.length > 0 ? roles : undefined,
     countries: countries && countries.length > 0 ? countries : undefined,
-    resolution: resolveMediaResolution(
-      media?.videoResolution,
-      videoStream?.width ?? media?.width,
-      videoStream?.height ?? media?.height,
-    ) ?? null,
-    videoWidth: videoStream?.width ?? media?.width ?? null,
-    videoHeight: videoStream?.height ?? media?.height ?? null,
-    videoCodec: videoStream?.codec ?? media?.videoCodec ?? null,
-    videoProfile: videoStream?.profile ?? media?.videoProfile ?? null,
-    videoFrameRate: media?.videoFrameRate ?? null,
-    videoBitDepth: videoStream?.bitDepth ?? null,
-    videoBitrate: media?.bitrate ?? null,
-    videoColorPrimaries: videoStream?.colorPrimaries ?? null,
-    videoColorRange: videoStream?.colorRange ?? null,
-    videoChromaSubsampling: videoStream?.chromaSubsampling ?? null,
-    aspectRatio: media?.aspectRatio != null ? String(media.aspectRatio) : null,
-    scanType: videoStream?.scanType ?? null,
-    audioCodec: audioStream?.codec ?? media?.audioCodec ?? null,
-    audioChannels: audioStream?.channels ?? media?.audioChannels ?? null,
-    audioProfile: detectAudioProfile(audioStream, part, part?.file ?? null),
-    audioBitrate: audioStream?.bitrate ?? null,
-    audioSamplingRate: audioStream?.samplingRate ?? null,
-    container: media?.container ?? part?.container ?? null,
-    dynamicRange: detectDynamicRange(videoStream, part?.file ?? null),
-    optimizedForStreaming: part?.optimizedForStreaming ?? media?.optimizedForStreaming ?? null,
-    fileSize: part?.size != null ? BigInt(Math.round(Number(part.size))) : null,
-    filePath: part?.file ?? null,
+    ...fileFactsOf(media),
+    edition: versions[0]?.edition ?? null,
+    versionCount: versions.length,
+    totalFileSize: versions.length > 1 && versionSizes.length > 0 ? versionSizes.reduce((sum, size) => sum + size, 0n) : null,
     duration: media?.duration ?? item.duration ?? null,
     // Enriched metadata fields
     titleSort: item.titleSort ?? item.title,
@@ -2200,7 +2261,6 @@ function buildItemData(
     absoluteIndex: item.absoluteIndex ?? null,
     chapterSource: item.chapterSource ?? null,
     labels: item.Label && item.Label.length > 0 ? item.Label.map((l) => l.tag) : undefined,
-    videoRangeType: videoStream?.videoRangeType ?? null,
     isWatchlisted: item.isWatchlisted ?? false,
     playCount,
     lastPlayedAt: playCount > 0 && latestDate > 0 ? new Date(latestDate) : null,

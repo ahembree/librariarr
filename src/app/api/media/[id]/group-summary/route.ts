@@ -124,6 +124,7 @@ async function loadGroupItems(
       lastPlayedAt: true,
       playCount: true,
       fileSize: true,
+      totalFileSize: true,
       resolution: true,
       audioCodec: true,
       seasonNumber: true,
@@ -196,7 +197,7 @@ async function computeGroupSummary(
     if (!studio && item.studio) studio = item.studio;
     if (!genres && item.genres) genres = item.genres as string[];
 
-    if (item.fileSize) totalSize += item.fileSize;
+    totalSize += item.totalFileSize ?? item.fileSize ?? BigInt(0);
     totalPlayCount += item.playCount ?? 0;
 
     if (item.lastPlayedAt && (!lastPlayedAt || item.lastPlayedAt > lastPlayedAt)) {

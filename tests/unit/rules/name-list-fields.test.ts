@@ -61,7 +61,7 @@ const ITEM: Record<string, unknown> = {
   videoBitDepth: 10, videoBitrate: 8000, videoFrameRate: "24p", aspectRatio: "1.78",
   scanType: "progressive", audioCodec: "eac3", audioProfile: "Dolby Atmos",
   audioChannels: 6, audioSamplingRate: 48000, audioBitrate: 640,
-  container: "mkv", fileSize: "5368709120", duration: 7200000, filePath: "/m/a.mkv",
+  container: "mkv", versionCount: 2, edition: "Extended", fileSize: "5368709120", duration: 7200000, filePath: "/m/a.mkv",
   watchedByUsers: ["Alice"], watchHistory: [{ serverUsername: "Alice" }],
   externalIds: [{ source: "TMDB", externalId: "1" }],
   serverCount: 2, matchedRuleSets: ["Cleanup Rule", "Archive Old"], hasPendingAction: true,

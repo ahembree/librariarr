@@ -161,6 +161,7 @@ export const BACKUP_TABLE_ORDER = [
   "mediaItem",
   "mediaItemExternalId",
   "mediaStream",
+  "mediaItemVersion",
   "person",
   "personSource",
   "mediaItemCredit",
@@ -207,7 +208,7 @@ const TABLE_ORDER = BACKUP_TABLE_ORDER;
 
 // Tables that depend on mediaItem or are populated by sync — excluded from config-only backups
 const MEDIA_DEPENDENT_TABLES = new Set([
-  "mediaItem", "mediaItemExternalId", "mediaStream", "originalAddedAt", "syncJob",
+  "mediaItem", "mediaItemExternalId", "mediaStream", "mediaItemVersion", "originalAddedAt", "syncJob",
   "person", "personSource", "mediaItemCredit", "seriesCast", "seriesCredit",
   "ruleMatch", "lifecycleAction", "lifecycleException", "watchHistory",
   "logEntry",

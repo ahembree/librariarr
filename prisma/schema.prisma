@@ -481,6 +481,16 @@ model MediaItem {
   fileSize               BigInt?
   filePath               String?
   duration               Int?
+  // Versions (src/lib/media/versions.ts). Every per-file column above, and
+  // `streams`, describe the item's MAIN version; the full set of an item with
+  // two or more is in `MediaItemVersion`. `versionCount` null: no sync has read
+  // it yet — criteria on versions wait for it (lifecycle/evaluability.ts); 0: no
+  // file. `totalFileSize` is the size of every version together, stored only
+  // when there is more than one: read it as COALESCE("totalFileSize", "fileSize").
+  edition                String?
+  versionCount           Int?
+  totalFileSize          BigInt?
+  versions               MediaItemVersion[]
   // Enriched metadata (from per-item endpoint)
   titleSort              String?
   ratingCount            Int?
@@ -543,6 +553,48 @@ model MediaItem {
   @@index([originallyAvailableAt])
   @@index([year, type])
   @@index([isWatchlisted, type])
+}
+
+// One version (file) of an item that has two or more: a 1080p beside a 4K, an
+// extended cut beside the theatrical one. The full set is stored, the main
+// version at position 0; an item with one version has no row here.
+model MediaItemVersion {
+  id                String    @id @default(cuid())
+  mediaItemId       String
+  mediaItem         MediaItem @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+  position          Int
+  edition           String?
+  // The server's own name for the version (Jellyfin/Emby).
+  name              String?
+  resolution        String?
+  videoWidth        Int?
+  videoHeight       Int?
+  videoCodec        String?
+  videoProfile      String?
+  videoFrameRate    String?
+  videoBitDepth     Int?
+  videoBitrate      Int?
+  aspectRatio       String?
+  scanType          String?
+  dynamicRange      String?
+  audioCodec        String?
+  audioProfile      String?
+  audioChannels     Int?
+  audioBitrate      Int?
+  audioSamplingRate Int?
+  container         String?
+  // Every part of the version together.
+  fileSize          BigInt?
+  filePath          String?
+  duration          Int?
+  // The version's own tracks, each with `MediaStream`'s columns: what the
+  // stream criteria read when a rule judges this version
+  // (src/lib/lifecycle/instance-versions.ts). `MediaStream` holds the main
+  // version's only. Null: stored by a sync that did not read them.
+  streams           Json?
+  createdAt         DateTime  @default(now())
+
+  @@index([mediaItemId])
 }
 
 model MediaItemExternalId {

@@ -1154,6 +1154,8 @@ describe("processLifecycleRules", () => {
       {},
       undefined,
       false,
+      // The files shared by the run's rule sets.
+      expect.objectContaining({ movies: expect.any(Function), shows: expect.any(Function) }),
     );
   });
 

@@ -3,6 +3,8 @@ import { withSession } from "@/lib/auth/with-session";
 import { jsonResponse } from "@/lib/api/json-response";
 import { prisma } from "@/lib/db";
 import type { MediaServerType } from "@/generated/prisma/client";
+import { listVersions, loadVersionCopies } from "@/lib/media/item-versions";
+import { isPreservableKey } from "@/lib/sync/original-added-at";
 import { loadItemCredits, loadSeriesCastOf } from "@/lib/people/item-credits";
 
 interface SiblingRow {
@@ -36,6 +38,7 @@ export const GET = withSession(async (
     },
     include: {
       streams: true,
+      versions: { omit: { streams: true } },
       externalIds: {
         select: { source: true, externalId: true },
       },
@@ -75,9 +78,12 @@ export const GET = withSession(async (
   // The people behind the names in `roles` / `directors` / `writers`: who each
   // credit is, so a name can link to everything else that person is in. For an
   // episode also its show's own cast (null until a sync has stored it).
-  const [credits, seriesCast] = await Promise.all([
+  const [credits, seriesCast, copies] = await Promise.all([
     loadItemCredits(item.id),
     item.type === "SERIES" ? loadSeriesCastOf(item.libraryId, item.grandparentRatingKey) : null,
+    // Every version of the title: this item's and its copies'. A key that
+    // unrelated items share (unnumbered episodes) names no copies.
+    loadVersionCopies(isPreservableKey(item.dedupKey) ? siblings.map((s) => s.id) : []),
   ]);
 
   // Build play servers list (this item's server + any dedup siblings)
@@ -136,10 +142,20 @@ export const GET = withSession(async (
     servers.sort((a, b) => a.serverName.localeCompare(b.serverName));
   }
 
+  const { versions, ...record } = item;
   return jsonResponse(request, {
     item: {
-      ...item,
+      ...record,
       fileSize: item.fileSize?.toString() ?? null,
+      totalFileSize: item.totalFileSize?.toString() ?? null,
+      // The item's own, for its quality chips; empty with one version.
+      versions: versions.map(({ edition, resolution, dynamicRange, audioProfile, position }) => ({
+        edition, resolution, dynamicRange, audioProfile, position,
+      })),
+      allVersions: listVersions([
+        { ...record, versions, library: { title: item.library.title, mediaServer: ms } },
+        ...copies,
+      ]),
       servers,
       credits,
       seriesCast,

@@ -18,6 +18,7 @@ import {
   hasSeriesAggregateRules,
 } from "@/lib/rules/lifecycle-engine";
 import type { ArrDataMap, SeerrDataMap } from "@/lib/rules/lifecycle-engine";
+import type { InstanceVersions } from "@/lib/conditions/instance-file";
 import type { LifecycleRule, LifecycleRuleGroup } from "@/lib/rules/types";
 
 export interface EditorEvaluationInput {
@@ -30,11 +31,13 @@ export interface EditorEvaluationInput {
   seerrData?: SeerrDataMap;
   /** The rule set being edited: "Has Pending Action" leaves out its own actions, as detection does. */
   excludeRuleSetId?: string;
+  /** The versions file criteria are judged on (`loadInstanceVersions`). */
+  instanceVersions?: InstanceVersions;
 }
 
 export async function evaluateEditorRuleSet(input: EditorEvaluationInput) {
   const { rules, type, seriesScope, serverIds, arrData, seerrData } = input;
-  const crossSystemOptions = { excludeRuleSetId: input.excludeRuleSetId };
+  const crossSystemOptions = { excludeRuleSetId: input.excludeRuleSetId, instanceVersions: input.instanceVersions };
   const aggregateForced = type === "SERIES" && seriesScope === false && hasSeriesAggregateRules(rules);
   if (type === "SERIES" && (seriesScope !== false || aggregateForced)) {
     return evaluateSeriesScope(rules, serverIds, arrData, seerrData, aggregateForced, crossSystemOptions);

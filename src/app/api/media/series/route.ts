@@ -14,6 +14,7 @@ import { loadDetailScope } from "@/lib/api/detail-scope";
 import { getServerPresenceByDedupKey } from "@/lib/dedup/server-presence";
 import { wantsListIndex } from "@/lib/media/list-index";
 import { listSortTerm } from "@/lib/api/sort-term";
+import { VERSION_SUMMARY_SELECT } from "@/lib/media/versions";
 
 // Valid MediaItem scalar sort columns; anything else falls back to title.
 const SORT_COLUMNS = new Set([
@@ -52,6 +53,8 @@ const SORT_COLUMNS = new Set([
   "videoBitrate",
   "aspectRatio",
   "originallyAvailableAt",
+  "edition",
+  "versionCount",
 ]);
 
 const listGet = withSession(async (session, request: NextRequest) => {
@@ -151,6 +154,10 @@ const listGet = withSession(async (session, request: NextRequest) => {
     audioProfile: true,
     container: true,
     fileSize: true,
+    edition: true,
+    versionCount: true,
+    totalFileSize: true,
+    versions: VERSION_SUMMARY_SELECT,
     duration: true,
     playCount: true,
     lastPlayedAt: true,
@@ -223,6 +230,7 @@ const listGet = withSession(async (session, request: NextRequest) => {
   const serializedItems = await mapInSlices(items, (item) => ({
     ...item,
     fileSize: item.fileSize?.toString() ?? null,
+    totalFileSize: item.totalFileSize?.toString() ?? null,
     servers: serversByKey?.get(item.dedupKey!) ?? [
       {
         serverId: item.library.mediaServer!.id,

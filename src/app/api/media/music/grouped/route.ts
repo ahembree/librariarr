@@ -234,7 +234,7 @@ async function loadSortedArtists(
         (array_agg(id ORDER BY ${trackOrder}) FILTER (WHERE NULLIF("summary", '') IS NOT NULL))[1] as "summaryItemId"
       FROM (
         SELECT ${ARTIST_KEY_SQL} as group_key, mi.id, mi."parentTitle", mi."albumTitle",
-          mi."seasonNumber", mi."episodeNumber", mi."fileSize", mi."lastPlayedAt", mi."addedAt",
+          mi."seasonNumber", mi."episodeNumber", COALESCE(mi."totalFileSize", mi."fileSize") AS "fileSize", mi."lastPlayedAt", mi."addedAt",
           mi."summary", mi."genres", mi."studio", mi."contentRating", mi."rating", mi."ratingImage",
           mi."audienceRating", mi."audienceRatingImage", mi."year"
         ${scope}

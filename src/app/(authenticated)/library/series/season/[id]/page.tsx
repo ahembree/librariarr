@@ -6,6 +6,7 @@ import { useLocalStorage } from "@/hooks/use-local-storage";
 import { useChipColors } from "@/components/chip-color-provider";
 import { QualityChip } from "@/components/quality-chips";
 import { qualityChips, qualitySegments } from "@/lib/media/quality-chips";
+import { versionsLine } from "@/lib/media/versions";
 import { normalizeResolutionLabel } from "@/lib/resolution";
 import { cn } from "@/lib/utils";
 import { MediaDetailHero } from "@/components/media-detail-hero";
@@ -14,7 +15,7 @@ import { DetailPageStates, DetailSections, SectionHeading, genreChips } from "@/
 import { MediaTable } from "@/components/media-table";
 import { MediaCard } from "@/components/media-card";
 import { ColorChip } from "@/components/color-chip";
-import { LayoutGrid, TableProperties, List, Clock, HardDrive } from "lucide-react";
+import { LayoutGrid, TableProperties, List, Clock, HardDrive, Layers } from "lucide-react";
 import { formatFileSize, formatDuration } from "@/lib/format";
 import { formatEpisodeCode, formatSeasonLabel } from "@/lib/media/display-title";
 import { useCardSize } from "@/hooks/use-card-size";
@@ -115,7 +116,7 @@ export default function SeasonDetailPage() {
   const seriesTitle = item.parentTitle || item.title;
   const seasonNumber = item.seasonNumber ?? 0;
   const seasonLabel = formatSeasonLabel(seasonNumber);
-  const totalSize = episodes.reduce((sum, ep) => sum + (ep.fileSize ? Number(ep.fileSize) : 0), 0);
+  const totalSize = episodes.reduce((sum, ep) => sum + Number(ep.totalFileSize ?? ep.fileSize ?? 0), 0);
   // The season's figures are its episodes'.
   const totalPlays = episodes.reduce((sum, ep) => sum + ep.playCount, 0);
   const totalDuration = episodes.reduce((sum, ep) => sum + (ep.duration ?? 0), 0);
@@ -242,6 +243,7 @@ export default function SeasonDetailPage() {
                         )}
                         {show("metadata", "duration") && formatDuration(ep.duration) && <MetadataItem icon={<Clock />}>{formatDuration(ep.duration)}</MetadataItem>}
                         {show("metadata", "fileSize") && formatFileSize(ep.fileSize) && <MetadataItem icon={<HardDrive />}>{formatFileSize(ep.fileSize)}</MetadataItem>}
+                        {show("metadata", "versions") && versionsLine(ep) && <MetadataItem icon={<Layers />}>{versionsLine(ep)}</MetadataItem>}
                       </MetadataLine>
                     }
                     qualityBar={qualitySegments(qualityChips(ep, "video"), getHex, (toggle) => show("badges", toggle))}

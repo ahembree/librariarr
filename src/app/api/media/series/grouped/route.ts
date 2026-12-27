@@ -443,7 +443,7 @@ async function loadSortedSeries(
           mi."parentTitle",
           mi."seasonNumber",
           mi."episodeNumber",
-          mi."fileSize",
+          COALESCE(mi."totalFileSize", mi."fileSize") AS "fileSize",
           mi."lastPlayedAt",
           mi."addedAt",
           mi."playCount",

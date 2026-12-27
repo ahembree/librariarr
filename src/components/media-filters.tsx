@@ -111,6 +111,8 @@ const FILTER_LABELS: Record<string, string> = {
   genre: "Genre",
   year: "Year",
   container: "Container",
+  edition: "Edition",
+  multipleVersions: "Multiple Versions",
   audioLanguage: "Audio Language",
   subtitleLanguage: "Subtitle Language",
   streamAudioCodec: "Stream Audio Codec",
@@ -174,6 +176,7 @@ interface DistinctData {
   videoCodec?: string[];
   audioCodec?: string[];
   container?: string[];
+  edition?: string[];
   dynamicRange?: string[];
   audioProfile?: string[];
   contentRating?: string[];
@@ -1314,6 +1317,7 @@ export function MediaFilters({ onFilterChange, externalFilters, mediaType, prefi
     "audioStreamCountConditions", "audioStreamCountLogic",
     "subtitleStreamCountConditions", "subtitleStreamCountLogic",
     "isWatchlisted",
+    "multipleVersions",
     "episodeCountConditions", "episodeCountLogic",
     "watchedEpisodeCountConditions", "watchedEpisodeCountLogic",
     "watchedEpisodePercentageConditions", "watchedEpisodePercentageLogic",
@@ -1468,7 +1472,7 @@ export function MediaFilters({ onFilterChange, externalFilters, mediaType, prefi
     "Stream Counts": ["audioStreamCountConditions", "subtitleStreamCountConditions"],
     Content: ["contentRating", "studio", "genre", "playCountConditions", "ratingConditions", "audienceRatingConditions", ...PROVIDER_RATING_FIELDS.map((f) => `${f}Conditions`), "isWatchlisted", "durationMin", "durationMax"],
     Series: ["episodeCountConditions", "watchedEpisodeCountConditions", "watchedEpisodePercentageConditions", "lastEpisodeAiredAtMin", "lastEpisodeAiredAtMax", "lastEpisodeAiredAtDays"],
-    File: ["container", "fileSizeMin", "fileSizeMax"],
+    File: ["container", "edition", "multipleVersions", "fileSizeMin", "fileSizeMax"],
     Dates: ["yearConditions", "lastPlayedAtMin", "lastPlayedAtMax", "lastPlayedAtDays", "addedAtMin", "addedAtMax", "addedAtDays", "originallyAvailableAtMin", "originallyAvailableAtMax", "originallyAvailableAtDays"],
   }), []);
 
@@ -1584,6 +1588,7 @@ export function MediaFilters({ onFilterChange, externalFilters, mediaType, prefi
   const hasWatchedEpisodePercentage = watchedEpisodePercentageConditions.length > 0;
   const hasLastEpisodeAiredAt = !!(filters.lastEpisodeAiredAtMin || filters.lastEpisodeAiredAtMax || filters.lastEpisodeAiredAtDays);
   const hasIsWatchlisted = !!filters.isWatchlisted;
+  const hasMultipleVersions = !!filters.multipleVersions;
 
   // Count all active filters inside the Filters popover
   const activeFilterCount = chipFilterKeys.length
@@ -1605,7 +1610,8 @@ export function MediaFilters({ onFilterChange, externalFilters, mediaType, prefi
     + (hasWatchedEpisodeCount ? 1 : 0)
     + (hasWatchedEpisodePercentage ? 1 : 0)
     + (hasLastEpisodeAiredAt ? 1 : 0)
-    + (hasIsWatchlisted ? 1 : 0);
+    + (hasIsWatchlisted ? 1 : 0)
+    + (hasMultipleVersions ? 1 : 0);
 
   return (
     // Sticky on md+ only: the toolbar + filters stay at hand while scrolling
@@ -1855,6 +1861,16 @@ export function MediaFilters({ onFilterChange, externalFilters, mediaType, prefi
                   if (distinctData.container?.length && matchesFilterSearch("Container")) {
                     fileItems.push(
                       <FilterCombobox key="container" option={{ key: "container", label: "Container", values: distinctData.container.map((c) => ({ value: c, label: c.toUpperCase() })) }} selectedValues={getSelectedValues("container")} onSelect={updateMultiFilter} />
+                    );
+                  }
+                  if (distinctData.edition?.length && matchesFilterSearch("Edition")) {
+                    fileItems.push(
+                      <FilterCombobox key="edition" option={{ key: "edition", label: "Edition", values: distinctData.edition.map((e) => ({ value: e, label: e })) }} selectedValues={getSelectedValues("edition")} onSelect={updateMultiFilter} />
+                    );
+                  }
+                  if (matchesFilterSearch("Multiple Versions")) {
+                    fileItems.push(
+                      <FilterCombobox key="multipleVersions" option={{ key: "multipleVersions", label: "Multiple Versions", values: [{ value: "true", label: "Yes" }, { value: "false", label: "No" }] }} selectedValues={filters.multipleVersions ? [filters.multipleVersions] : []} onSelect={(key, values) => updateFilter(key, values.length > 0 ? values[values.length - 1] : undefined)} />
                     );
                   }
                   if (matchesFilterSearch("File Size")) {
@@ -2115,6 +2131,16 @@ export function MediaFilters({ onFilterChange, externalFilters, mediaType, prefi
           >
             <span className="text-muted-foreground">Watchlisted:</span>
             {filters.isWatchlisted === "true" ? "Yes" : "No"}
+            <X className="h-3 w-3 ml-0.5" />
+          </ColorChip>
+        )}
+        {hasMultipleVersions && (
+          <ColorChip
+            className="gap-1 pl-2.5 pr-1.5 py-1 bg-secondary text-secondary-foreground hover:bg-secondary/80"
+            onClick={() => updateFilter("multipleVersions", undefined)}
+          >
+            <span className="text-muted-foreground">Multiple Versions:</span>
+            {filters.multipleVersions === "true" ? "Yes" : "No"}
             <X className="h-3 w-3 ml-0.5" />
           </ColorChip>
         )}

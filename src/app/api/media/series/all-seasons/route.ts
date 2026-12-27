@@ -237,7 +237,7 @@ async function loadSortedSeasons(sf: ServerFilter, searchParams: URLSearchParams
           (NULLIF(mi."summary", '') IS NOT NULL) AS has_summary,
           COALESCE(mi."seasonNumber", 0) AS "seasonNumber",
           mi."episodeNumber",
-          mi."fileSize",
+          COALESCE(mi."totalFileSize", mi."fileSize") AS "fileSize",
           mi."lastPlayedAt",
           mi."addedAt",
           mi."playCount",

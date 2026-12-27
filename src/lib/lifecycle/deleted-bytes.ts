@@ -66,6 +66,9 @@ export function wholeRecordDeleteWhere(actionType: string, item: DeletedItem): P
  * scheduled executor and `executeActionsForItems` so the two cannot count the
  * same action differently.
  *
+ * - What the Arr app reports it deleted (`outcome.deletedBytes`: Radarr and
+ *   Sonarr), the size of its own files. The rest is for an app that says
+ *   nothing, read from the library:
  * - A whole-record delete removes every episode of the show (`DELETE_SONARR`,
  *   keyed by `seriesKey`, the title only for a row without one) or every track
  *   of the artist (`DELETE_LIDARR`: the tracks carrying the artist's
@@ -83,6 +86,7 @@ export async function computeDeletedBytes(
   outcome?: ActionOutcome | void,
 ): Promise<bigint | null> {
   if (!actionType.includes("DELETE")) return null;
+  if (outcome?.deletedBytes !== undefined) return outcome.deletedBytes;
   const group = wholeRecordDeleteWhere(actionType, item);
   if (group) {
     const agg = await prisma.mediaItem.aggregate({ where: group, _sum: { fileSize: true } });

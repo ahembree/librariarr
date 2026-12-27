@@ -120,7 +120,7 @@ export default function AlbumDetailPage() {
   // A track with no album opens its artist's "Unknown Album" (the card it came
   // from, and the tracks listed below), not an album named after the track.
   const albumTitle = albumTitleDisplay((item as MediaItemWithRelations & { albumTitle?: string | null }).albumTitle ?? null);
-  const totalSize = tracks.reduce((sum, t) => sum + (t.fileSize ? Number(t.fileSize) : 0), 0);
+  const totalSize = tracks.reduce((sum, t) => sum + Number(t.totalFileSize ?? t.fileSize ?? 0), 0);
   // The album's figures are its tracks'.
   const totalPlays = tracks.reduce((sum, t) => sum + t.playCount, 0);
   const totalDuration = tracks.reduce((sum, t) => sum + (t.duration ?? 0), 0);

@@ -1,6 +1,7 @@
 import type { LifecycleRule, LifecycleRuleGroup } from "@/lib/rules/types";
 import { hasArrRules, hasSeerrRules, hasPlayActivityRules } from "@/lib/rules/lifecycle-engine";
-import { hasProviderRatingRules as hasProviderRatingGroupRules } from "@/lib/conditions/helpers";
+import { hasProviderRatingRules as hasProviderRatingGroupRules, hasVersionRules } from "@/lib/conditions/helpers";
+import { countPendingVersions } from "@/lib/sync/item-versions";
 import { legacyRulesToGroups } from "@/lib/rules/legacy";
 import type { ConditionGroup } from "@/lib/conditions/types";
 import { countPendingProviderRatings } from "@/lib/sync/provider-ratings";
@@ -8,6 +9,7 @@ import { hasCreditRules as hasCreditGroupRules, hasSeriesCastRules as hasSeriesC
 import { countPendingCredits, countShowsWithoutCast } from "@/lib/people/credit-values";
 import { prisma } from "@/lib/db";
 import { hasEnabledArrInstances, arrFamilyLabel, resolveArrInstanceScope } from "@/lib/lifecycle/fetch-arr-metadata";
+import { disabledInstanceReason, fileInstanceOf, hasSeveralFileTitles } from "@/lib/lifecycle/instance-versions";
 import { hasEnabledSeerrInstances } from "@/lib/lifecycle/fetch-seerr-metadata";
 import { groupScopeHoldReason, groupScopeViolation, type GroupScopeAction } from "@/lib/conditions/group-scope";
 
@@ -264,6 +266,32 @@ export async function checkCreditsCompleteness(
   return { complete: true };
 }
 
+/**
+ * Whether every item of `type` in scope has had its versions counted — the
+ * sixth dependency that fails like the others. A row from before versions were
+ * stored, or restored from an older backup, has no count and no edition until
+ * a sync reads it: `Edition is empty` would match every such row, and
+ * `Version Count` none. Scoped to the servers the rules read. Always
+ * transient: a full sync settles it.
+ */
+export async function checkVersionsCompleteness(
+  userId: string,
+  type: "MOVIE" | "SERIES" | "MUSIC",
+  serverIds?: string[],
+): Promise<{ complete: true } | { complete: false; reason: string }> {
+  const pending = await countPendingVersions(userId, type, serverIds);
+  if (pending.length === 0) return { complete: true };
+  const NAMED = 5;
+  const listed = pending.slice(0, NAMED).map((p) => `"${p.name}" (${p.pending} item(s))`).join("; ");
+  const remainder = pending.length > NAMED ? `; and ${pending.length - NAMED} more` : "";
+  return {
+    complete: false,
+    reason:
+      `${pending.length} server(s) have items whose versions a full sync has not read yet — ` +
+      `${listed}${remainder}. Evaluating these criteria now would not know which files those items hold`,
+  };
+}
+
 export async function checkLifecycleRuleEvaluability(
   userId: string,
   type: "MOVIE" | "SERIES" | "MUSIC",
@@ -383,6 +411,30 @@ export async function checkLifecycleRuleEvaluability(
         permanent: false,
         reason: `Rules read cast and crew but ${credits.reason}`,
       };
+    }
+  }
+
+  // Version Count and Edition, the same way.
+  if (hasVersionRules(groups)) {
+    const versions = await checkVersionsCompleteness(userId, type, serverIds);
+    if (!versions.complete) {
+      return { evaluable: false, permanent: false, reason: `Rules read item versions but ${versions.reason}` };
+    }
+  }
+
+  // A rule set with an Arr instance judges file criteria on the version that
+  // instance manages (instance-versions.ts), which only a synced item's
+  // versions and the instance can say.
+  const fileInstance = await fileInstanceOf(userId, type, rules, arrInstanceId);
+  if (fileInstance) {
+    // On every server, not only the rule set's: the instance's file is looked
+    // for among all of a title's copies.
+    const versions = await checkVersionsCompleteness(userId, type);
+    if (!versions.complete) {
+      return { evaluable: false, permanent: false, reason: `Rules read a file's details but ${versions.reason}` };
+    }
+    if (!fileInstance.enabled && (await hasSeveralFileTitles(userId, type))) {
+      return { evaluable: false, permanent: false, reason: disabledInstanceReason(type, fileInstance.name) };
     }
   }
 

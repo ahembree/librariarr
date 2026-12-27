@@ -200,6 +200,7 @@ const NUMERIC_HANDLER_FIELDS = new Set([
   "videoBitDepth", "audioSamplingRate", "audioBitrate",
   "rating", "audienceRating", "ratingCount",
   "imdbRating", "tmdbRating", "rtCriticRating", "rtAudienceRating",
+  "versionCount",
 ]);
 
 const fileSizeHandler: FieldHandler = (operator, value, _field, negate) => {

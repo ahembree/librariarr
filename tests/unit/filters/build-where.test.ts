@@ -11,15 +11,35 @@ import { escapeLike } from "@/lib/filters/escape-like";
 import { escapeLike as reExportedEscapeLike } from "@/lib/conditions/where-builder";
 import type { Prisma } from "@/generated/prisma/client";
 
+/**
+ * What a file is, is matched against the item's own columns OR one of its
+ * stored versions with the same clause ("versions" below). Checks that the two
+ * halves are the same and folds the item's half back into `where`, so each
+ * test reads the clause a filter builds.
+ */
+function foldVersions(where: Prisma.MediaItemWhereInput): Prisma.MediaItemWhereInput {
+  const and = (where.AND ?? []) as Prisma.MediaItemWhereInput[];
+  const i = and.findIndex((c) => Array.isArray(c.OR) && c.OR.length === 2 && c.OR[1].versions);
+  if (i < 0) return where;
+  const [file, inVersions] = and[i].OR as Prisma.MediaItemWhereInput[];
+  expect(inVersions).toEqual({ versions: { some: file } });
+  const { AND: fileAnd = [], ...columns } = file;
+  const rest = [...(fileAnd as Prisma.MediaItemWhereInput[]), ...and.filter((_, n) => n !== i)];
+  const folded = { ...where, ...columns };
+  if (rest.length > 0) folded.AND = rest;
+  else delete folded.AND;
+  return folded;
+}
+
 function buildWhere(params: Record<string, string>): Prisma.MediaItemWhereInput {
   const where: Prisma.MediaItemWhereInput = {};
   applyCommonFilters(where, new URLSearchParams(params));
-  return where;
+  return foldVersions(where);
 }
 
 function build(qs: string, where: Prisma.MediaItemWhereInput = {}, ...rest: unknown[]) {
   (applyCommonFilters as (...a: unknown[]) => void)(where, new URLSearchParams(qs), ...rest);
-  return where as Record<string, unknown>;
+  return foldVersions(where) as Record<string, unknown>;
 }
 
 const ALL_KNOWN = Object.values(RESOLUTION_DB_VALUES).flat();
@@ -29,6 +49,57 @@ afterEach(() => {
 });
 
 describe("applyCommonFilters", () => {
+  describe("versions", () => {
+    const raw = (qs: string) => {
+      const where: Prisma.MediaItemWhereInput = {};
+      applyCommonFilters(where, new URLSearchParams(qs));
+      return where;
+    };
+
+    it("asks several file filters of one version, the main one or a stored one", () => {
+      const file = {
+        dynamicRange: "Dolby Vision",
+        resolution: { in: ["4k", "2160", "2160p"], mode: "insensitive" },
+      };
+      expect(raw("resolution=4K&dynamicRange=Dolby Vision")).toEqual({
+        AND: [{ OR: [file, { versions: { some: file } }] }],
+      });
+    });
+
+    it("leaves what the versions do not store on the item alone", () => {
+      expect(raw("studio=A24&contentRating=R")).toEqual({
+        studio: { contains: "A24", mode: "insensitive" },
+        contentRating: "R",
+      });
+    });
+
+    it("asks every column a version stores of that same version", () => {
+      const file = {
+        scanType: { contains: "progressive", mode: "insensitive" },
+        videoFrameRate: "24p",
+        aspectRatio: "1.85",
+        audioSamplingRate: 48000,
+        audioBitrate: { gte: 3000 },
+      };
+      expect(raw("scanType=progressive&videoFrameRate=24p&aspectRatio=1.85&audioSamplingRate=48000&audioBitrateConditions=gte:3000")).toEqual({
+        AND: [{ OR: [file, { versions: { some: file } }] }],
+      });
+    });
+
+    it("matches an edition on any version", () => {
+      expect(raw("edition=Extended")).toEqual({
+        AND: [{ OR: [{ edition: "Extended" }, { versions: { some: { edition: "Extended" } } }] }],
+      });
+      expect(foldVersions(raw("edition=Extended|IMAX"))).toEqual({ edition: { in: ["Extended", "IMAX"] } });
+    });
+
+    it("filters on holding several versions", () => {
+      expect(raw("multipleVersions=true")).toEqual({ versionCount: { gt: 1 } });
+      expect(raw("multipleVersions=false")).toEqual({ versionCount: { lte: 1 } });
+      expect(raw("multipleVersions=junk")).toEqual({});
+    });
+  });
+
   describe("resolution filter", () => {
     it("maps 4K to database values", () => {
       const where = buildWhere({ resolution: "4K" });
@@ -82,7 +153,7 @@ describe("applyCommonFilters", () => {
       const build = (resolution: string) => {
         const where: Prisma.MediaItemWhereInput = {};
         applyCommonFilters(where, new URLSearchParams({ resolution }), undefined, spellings);
-        return where.AND as Prisma.MediaItemWhereInput[];
+        return foldVersions(where).AND as Prisma.MediaItemWhereInput[];
       };
 
       it("matches every stored value the label covers", () => {
@@ -106,7 +177,7 @@ describe("applyCommonFilters", () => {
         applyCommonFilters(where, new URLSearchParams({ resolution: "Other" }), undefined, spellings, {
           resolutionOtherIncludesNull: true,
         });
-        expect(where.AND).toEqual([
+        expect(foldVersions(where).AND).toEqual([
           { OR: [{ resolution: { in: ["", "weird"] } }, { resolution: null }] },
         ]);
       });

@@ -4,7 +4,7 @@ import { hasAnyActiveRules, getMatchedCriteriaForItems, getActualValuesForAllRul
 import { evaluateEditorRuleSet } from "@/lib/lifecycle/editor-evaluation";
 import type { ArrDataMap, SeerrDataMap } from "@/lib/rules/lifecycle-engine";
 import type { LifecycleRuleGroup, LifecycleRule } from "@/lib/rules/types";
-import { loadPreviewMetadata, previewMetadataPhase } from "@/lib/lifecycle/preview-metadata";
+import { loadPreviewMetadata, previewMetadataPhase, loadPreviewInstanceVersions } from "@/lib/lifecycle/preview-metadata";
 import { checkLifecycleRuleEvaluability } from "@/lib/lifecycle/evaluability";
 import { loadEditorScopeAction } from "@/lib/lifecycle/editor-action";
 import { validateRequest, rulePreviewSchema } from "@/lib/validation";
@@ -78,6 +78,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
       arrData,
       seerrData,
       excludeRuleSetId: ruleSetId,
+      instanceVersions: await loadPreviewInstanceVersions({ userId: session.userId, type, rules: typedRules, arrInstanceId }),
     });
 
     emit({ type: "phase", key: "finalize" });

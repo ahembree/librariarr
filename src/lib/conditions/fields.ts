@@ -84,6 +84,14 @@ export const CONDITION_FIELDS: ConditionField[] = [
   { value: "fileSize", label: "File Size (MB)", type: "number", section: "file" },
   { value: "container", label: "Container", type: "text", section: "file", enumerable: true },
   { value: "duration", label: "Duration (min)", type: "number", section: "file" },
+  // How many versions (files) the item itself holds, and its main version's
+  // edition — see src/lib/media/versions.ts. Every other file field reads the
+  // main version, or the one the rule set's Arr instance manages
+  // (instance-file.ts). A copy stored as an item of its own (a Plex edition) is not
+  // counted: Server Count and the detail page show those. Rule sets reading
+  // either wait for a sync to have read every item (`checkVersionsCompleteness`).
+  { value: "versionCount", label: "Version Count", type: "number", section: "file", invalidForLibraryType: ["MUSIC"] },
+  { value: "edition", label: "Edition", type: "text", section: "file", enumerable: true, invalidForLibraryType: ["MUSIC"] },
 
   // ─── Cross-System ───────────────────────────────────────────────────────
   { value: "serverCount", label: "Server Count", type: "number", section: "cross" },

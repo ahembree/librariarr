@@ -3,12 +3,13 @@
 import { useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { qualityChips, qualitySegments } from "@/lib/media/quality-chips";
+import { versionsLine } from "@/lib/media/versions";
 import { useChipColors } from "@/components/chip-color-provider";
 import { MediaTable } from "@/components/media-table";
 import { MediaFilters } from "@/components/media-filters";
 import { MediaCard, MediaCardPlaceholder } from "@/components/media-card";
 import { MediaHoverPopover, hoverDataFromListItem, hoverSummaryUrl } from "@/components/media-hover-popover";
-import { Film, Calendar, Clock, HardDrive } from "lucide-react";
+import { Film, Calendar, Clock, HardDrive, Layers } from "lucide-react";
 import { MediaGridSkeleton } from "@/components/skeletons";
 import { useCardSize } from "@/hooks/use-card-size";
 import { useCardDisplay, TOGGLE_CONFIGS } from "@/hooks/use-card-display";
@@ -144,6 +145,7 @@ export default function MoviesPage() {
             {show("metadata", "year") && movie.year && <MetadataItem icon={<Calendar />}>{movie.year}</MetadataItem>}
             {show("metadata", "duration") && formatDuration(movie.duration) && <MetadataItem icon={<Clock />}>{formatDuration(movie.duration)}</MetadataItem>}
             {show("metadata", "fileSize") && formatFileSize(movie.fileSize) && <MetadataItem icon={<HardDrive />}>{formatFileSize(movie.fileSize)}</MetadataItem>}
+            {show("metadata", "versions") && versionsLine(movie) && <MetadataItem icon={<Layers />}>{versionsLine(movie)}</MetadataItem>}
           </MetadataLine>
         }
         qualityBar={qualitySegments(qualityChips(movie, "video"), getHex, (toggle) => show("badges", toggle))}

@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withSession } from "@/lib/auth/with-session";
 import { prisma } from "@/lib/db";
-import { hasAnyActiveRules, hasArrRules } from "@/lib/rules/lifecycle-engine";
+import { hasAnyActiveRules, readsArrInstance } from "@/lib/rules/lifecycle-engine";
 import type { LifecycleRule, LifecycleRuleGroup } from "@/lib/rules/types";
-import { loadPreviewMetadata, previewMetadataPhase } from "@/lib/lifecycle/preview-metadata";
+import { loadPreviewMetadata, previewMetadataPhase, loadPreviewInstanceVersions } from "@/lib/lifecycle/preview-metadata";
 import { checkLifecycleRuleEvaluability } from "@/lib/lifecycle/evaluability";
 import { loadEditorScopeAction } from "@/lib/lifecycle/editor-action";
 import { evaluateEditorRuleSet } from "@/lib/lifecycle/editor-evaluation";
@@ -112,6 +112,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
       emit({ type: "phase", key: "evaluate" });
       const items = (await evaluateEditorRuleSet({
         rules: typedRules, type, seriesScope, serverIds, arrData, seerrData, excludeRuleSetId: ruleSetId,
+        instanceVersions: await loadPreviewInstanceVersions({ userId: session.userId, type, rules: typedRules, arrInstanceId }),
       })) as unknown as Array<Record<string, unknown>>;
       // An exception keeps an item (and every copy of it) out, as detection does.
       const excluded = await findExceptedItemIds(session.userId, items.map((i) => i.id as string));
@@ -141,7 +142,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
       !rulesChanged(storedRuleSet.rules, rules) &&
       !serverIdsChanged(storedRuleSet.serverIds, serverIds) &&
       (type === "MOVIE" || storedRuleSet.seriesScope === editorScope) &&
-      !(hasArrRules(typedRules) && (arrInstanceId ?? null) !== (storedRuleSet.arrInstanceId ?? null));
+      !(readsArrInstance(type, typedRules) && (arrInstanceId ?? null) !== (storedRuleSet.arrInstanceId ?? null));
     const keptItems = keepsStored && ruleSetId ? ((await loadMatchedItems([ruleSetId])).get(ruleSetId) ?? []) : [];
     const contributions = enabled
       ? [...others, await buildEditorContribution(ruleSetId, editorScope, candidates, keptItems)]

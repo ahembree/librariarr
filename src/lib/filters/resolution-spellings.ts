@@ -32,6 +32,10 @@ export async function loadResolutionSpellings(
           SELECT DISTINCT mi.resolution AS "resolution"
           FROM "MediaItem" mi
           WHERE mi.resolution IS NOT NULL
+          UNION
+          SELECT v.resolution AS "resolution"
+          FROM "MediaItemVersion" v
+          WHERE v.resolution IS NOT NULL
         `
       ).map((r) => r.resolution),
     RESOLUTIONS_TTL_MS,

@@ -37,7 +37,8 @@ const { mockPrisma, mockClient, mockEmit, cancelWatch } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/db", () => ({
-  prisma: mockPrisma,
+  // An item and its versions are written in one interactive transaction.
+  prisma: Object.assign(mockPrisma, { $transaction: (fn: (tx: typeof mockPrisma) => unknown) => fn(mockPrisma) }),
 }));
 
 vi.mock("@/lib/logger", () => ({

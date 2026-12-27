@@ -26,7 +26,7 @@ function aggregateExpr(measure: string): string {
   // float8 keeps byte sums JSON-serializable (BigInt sums would need
   // string conversion); precision loss is irrelevant at display scale.
   return measure === "size"
-    ? `COALESCE(SUM(mi."fileSize"), 0)::float8`
+    ? `COALESCE(SUM(COALESCE(mi."totalFileSize", mi."fileSize")), 0)::float8`
     : `COUNT(*)::int`;
 }
 

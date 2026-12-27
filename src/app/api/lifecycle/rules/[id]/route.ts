@@ -7,7 +7,7 @@ import { validateRequest, ruleSetUpdateSchema, ruleSetScopeError } from "@/lib/v
 import { findFieldsInvalidForType } from "@/lib/conditions";
 import { validateActionConfig } from "@/lib/lifecycle/action-config";
 import { invalidateRuleSetNameCaches } from "@/lib/cache/invalidate";
-import { hasArrRules } from "@/lib/rules/lifecycle-engine";
+import { readsArrInstance } from "@/lib/rules/lifecycle-engine";
 import { releasesStoredMatches, rulesChanged, serverIdsChanged } from "@/lib/lifecycle/rule-set-matching";
 import { tagListsDisjoint } from "@/lib/lifecycle/arr-tag-lists";
 import type { LifecycleRule, LifecycleRuleGroup } from "@/lib/rules/types";
@@ -188,14 +188,15 @@ export const PUT = withSession(async (
         return NextResponse.json({ error: actionConfigError }, { status: 400 });
       }
       // A rule set's Arr criteria are read from its own instance
-      // (`resolveArrInstanceScope`), so with Arr criteria a new instance is a
+      // (`resolveArrInstanceScope`), and its file criteria on the version that
+      // instance manages (`loadInstanceVersions`), so with either a new instance is a
       // rule change, not configuration: the matches were judged on the old
       // instance's tags, monitoring and quality, and kept they would arm the
       // re-pointed actions against copies nothing ever checked.
       arrScopeChanged =
         arrInstanceId !== undefined &&
         arrInstanceId !== current.arrInstanceId &&
-        hasArrRules((rules ?? current.rules) as unknown as LifecycleRule[] | LifecycleRuleGroup[]);
+        readsArrInstance(current.type, (rules ?? current.rules) as unknown as LifecycleRule[] | LifecycleRuleGroup[]);
     }
   }
 
