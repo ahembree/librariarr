@@ -134,7 +134,7 @@ describe("/api/v1 read endpoints never return a media file path", () => {
       actionEnabled: true,
       actionType: "DELETE_RADARR",
     });
-    const { fileSize, ...snapshot } = movie;
+    const { fileSize, totalFileSize: _total, ...snapshot } = movie;
     await prisma.ruleMatch.create({
       data: {
         ruleSetId: ruleSet.id,

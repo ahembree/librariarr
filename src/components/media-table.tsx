@@ -2,12 +2,11 @@
 
 import React, { memo, useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from "react";
 import { useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
-import { QualityChip } from "@/components/quality-chips";
+import { QualityChip, QualityChips } from "@/components/quality-chips";
 import {
   audioProfileChipLabel,
-  dynamicRangeChipLabel,
   qualityChips,
-  resolutionChipLabel,
+  versionQualities,
   type QualityChipSpec,
 } from "@/lib/media/quality-chips";
 import {
@@ -110,6 +109,12 @@ function chipCell(chip: QualityChipSpec | null) {
   return chip ? <QualityChip chip={chip} /> : <span className="text-muted-foreground">-</span>;
 }
 
+/** Every version's distinct value of one quality, or "-" when none has it. */
+function chipsCell(item: MediaListItem, category: QualityChipSpec["category"]) {
+  const chips = qualityChips(item, "video").filter((chip) => chip.category === category);
+  return chips.length > 0 ? <QualityChips chips={chips} /> : chipCell(null);
+}
+
 function formatEpisodeLabel(item: MediaListItem, isMusic: boolean): string | null {
   if (!item.parentTitle) return null;
   if (isMusic) {
@@ -150,10 +155,7 @@ function buildColumns(): ColumnDef[] {
     group: "video",
     defaultVisible: true,
     defaultWidth: 100,
-    render: (item) => {
-      const label = resolutionChipLabel(item.resolution);
-      return chipCell(label ? { category: "resolution", label } : null);
-    },
+    render: (item) => chipsCell(item, "resolution"),
   },
   {
     id: "dynamicRange",
@@ -162,10 +164,7 @@ function buildColumns(): ColumnDef[] {
     group: "video",
     defaultVisible: true,
     defaultWidth: 90,
-    render: (item) => {
-      const label = dynamicRangeChipLabel(item.dynamicRange);
-      return chipCell(label ? { category: "dynamicRange", label } : null);
-    },
+    render: (item) => chipsCell(item, "dynamicRange"),
   },
   {
     id: "videoCodec",
@@ -257,6 +256,28 @@ function buildColumns(): ColumnDef[] {
     defaultWidth: 90,
     render: (item) => (
       <span className="text-muted-foreground">{item.container?.toUpperCase() ?? "-"}</span>
+    ),
+  },
+  {
+    id: "edition",
+    label: "Edition",
+    field: "edition",
+    group: "file",
+    defaultVisible: false,
+    defaultWidth: 140,
+    render: (item) => (
+      <span className="text-muted-foreground">{versionQualities(item).editions.join(", ") || "-"}</span>
+    ),
+  },
+  {
+    id: "versionCount",
+    label: "Versions",
+    field: "versionCount",
+    group: "file",
+    defaultVisible: false,
+    defaultWidth: 90,
+    render: (item) => (
+      <span className="text-muted-foreground">{item.versionCount ?? "-"}</span>
     ),
   },
   {
@@ -479,6 +500,7 @@ const VIDEO_COLUMN_IDS = new Set([
   "videoFrameRate",
   "videoBitrate",
   "aspectRatio",
+  "edition",
 ]);
 
 function MediaTableInner<T extends MediaListItem>({ items, onItemClick, sortBy, sortOrder, onSort, mediaType, hideParentTitle, scrollToIndexRef, exceptedItemIds, hideServers, rowTone, renderHoverContent, onVisibleRange }: MediaTableProps<T>) {

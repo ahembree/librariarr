@@ -77,7 +77,26 @@ const sortedText = (values: string[] | null | undefined) => (values ?? []).sort(
 const sortedInsensitive = (values: string[] | null | undefined) => dedupeInsensitive(values ?? []).sort(byText);
 const dateOnly = (value: Date | null) => (value ? value.toISOString().split("T")[0] : null);
 
+/** Dropdown values only a version other than the main one may carry. */
+interface VersionAggRow {
+  resolutions: string[] | null;
+  videoCodecs: string[] | null;
+  audioCodecs: string[] | null;
+  containers: string[] | null;
+  dynamicRanges: string[] | null;
+  audioProfiles: string[] | null;
+  videoProfiles: string[] | null;
+  videoBitDepths: number[] | null;
+  audioChannelsArr: number[] | null;
+  editions: string[] | null;
+  fileSizeMin: bigint | null;
+  fileSizeMax: bigint | null;
+}
+
+const union = <T>(a: T[] | null | undefined, b: T[] | null | undefined): T[] => [...new Set([...(a ?? []), ...(b ?? [])])];
+
 interface AggRow {
+  editions: string[] | null;
   resolutions: string[] | null;
   videoCodecs: string[] | null;
   audioCodecs: string[] | null;
@@ -140,7 +159,7 @@ async function computeDistinctValues(userId: string, kind: DistinctValuesKind): 
   // (the Query builder ignores the ranges; computing them in the same scan
   // costs it nothing). Genres require a separate query due to CROSS JOIN
   // LATERAL on JSONB arrays.
-  const [aggRows, genres, labelRows, countryRows, streamDistinct, streamCounts, ruleSets, watchUsers] = await Promise.all([
+  const [aggRows, genres, labelRows, countryRows, streamDistinct, streamCounts, ruleSets, watchUsers, versionRows] = await Promise.all([
     prisma.$queryRaw<AggRow[]>`
       SELECT
         array_agg(DISTINCT resolution) FILTER (WHERE resolution IS NOT NULL) AS resolutions,
@@ -159,6 +178,7 @@ async function computeDistinctValues(userId: string, kind: DistinctValuesKind): 
         array_agg(DISTINCT "aspectRatio") FILTER (WHERE "aspectRatio" IS NOT NULL) AS "aspectRatios",
         array_agg(DISTINCT "scanType") FILTER (WHERE "scanType" IS NOT NULL) AS "scanTypes",
         array_agg(DISTINCT "audioSamplingRate") FILTER (WHERE "audioSamplingRate" IS NOT NULL) AS "audioSamplingRates",
+        array_agg(DISTINCT edition) FILTER (WHERE edition IS NOT NULL) AS editions,
         MIN("fileSize") AS "fileSizeMin",
         MAX("fileSize") AS "fileSizeMax",
         MIN(duration) AS "durationMin",
@@ -262,9 +282,48 @@ async function computeDistinctValues(userId: string, kind: DistinctValuesKind): 
         AND ${Prisma.raw(completedPlaySql("wh"))}
       ORDER BY wh."serverUsername" ASC
     `,
+    // The library filters match any version of an item (`applyCommonFilters`),
+    // so their dropdowns offer every version's values. A rule reads the main
+    // version only, so the Query builder is not offered the others'.
+    kind === "library"
+      ? prisma.$queryRaw<VersionAggRow[]>`
+          SELECT
+            array_agg(DISTINCT resolution) FILTER (WHERE resolution IS NOT NULL) AS resolutions,
+            array_agg(DISTINCT "videoCodec") FILTER (WHERE "videoCodec" IS NOT NULL) AS "videoCodecs",
+            array_agg(DISTINCT "audioCodec") FILTER (WHERE "audioCodec" IS NOT NULL) AS "audioCodecs",
+            array_agg(DISTINCT container) FILTER (WHERE container IS NOT NULL) AS containers,
+            array_agg(DISTINCT "dynamicRange") FILTER (WHERE "dynamicRange" IS NOT NULL) AS "dynamicRanges",
+            array_agg(DISTINCT "audioProfile") FILTER (WHERE "audioProfile" IS NOT NULL) AS "audioProfiles",
+            array_agg(DISTINCT "videoProfile") FILTER (WHERE "videoProfile" IS NOT NULL) AS "videoProfiles",
+            array_agg(DISTINCT "videoBitDepth") FILTER (WHERE "videoBitDepth" IS NOT NULL) AS "videoBitDepths",
+            array_agg(DISTINCT "audioChannels") FILTER (WHERE "audioChannels" IS NOT NULL) AS "audioChannelsArr",
+            array_agg(DISTINCT edition) FILTER (WHERE edition IS NOT NULL) AS editions,
+            MIN("fileSize") AS "fileSizeMin",
+            MAX("fileSize") AS "fileSizeMax"
+          FROM "MediaItemVersion"
+        `
+      : Promise.resolve<VersionAggRow[]>([]),
   ]);
 
-  const r = aggRows[0];
+  const own = aggRows[0];
+  const v: Partial<VersionAggRow> = versionRows[0] ?? {};
+  const bound = (a: bigint | null, b: bigint | null | undefined, pick: (a: bigint, b: bigint) => bigint) =>
+    a == null || b == null ? (a ?? b ?? null) : pick(a, b);
+  const r: AggRow = {
+    ...own,
+    resolutions: union(own.resolutions, v.resolutions),
+    videoCodecs: union(own.videoCodecs, v.videoCodecs),
+    audioCodecs: union(own.audioCodecs, v.audioCodecs),
+    containers: union(own.containers, v.containers),
+    dynamicRanges: union(own.dynamicRanges, v.dynamicRanges),
+    audioProfiles: union(own.audioProfiles, v.audioProfiles),
+    videoProfiles: union(own.videoProfiles, v.videoProfiles),
+    videoBitDepths: union(own.videoBitDepths, v.videoBitDepths),
+    audioChannelsArr: union(own.audioChannelsArr, v.audioChannelsArr),
+    editions: union(own.editions, v.editions),
+    fileSizeMin: bound(own.fileSizeMin, v.fileSizeMin, (a, b) => (a < b ? a : b)),
+    fileSizeMax: bound(own.fileSizeMax, v.fileSizeMax, (a, b) => (a > b ? a : b)),
+  };
   const sd = streamDistinct[0];
 
   const enumerable = {
@@ -274,6 +333,7 @@ async function computeDistinctValues(userId: string, kind: DistinctValuesKind): 
     videoCodec: sortedText(r.videoCodecs),
     audioCodec: sortedText(r.audioCodecs),
     container: sortedText(r.containers),
+    edition: sortedText(r.editions),
     // The filter bar ranks Dynamic Range best first; the Query builder lists
     // it alphabetically.
     dynamicRange:

@@ -75,6 +75,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
         episodeNumber: true,
         resolution: true,
         fileSize: true,
+        totalFileSize: true,
         duration: true,
         thumbUrl: true,
         seasonThumbUrl: true,
@@ -167,9 +168,7 @@ export const GET = withSession(async (session, request: NextRequest) => {
 
     season.episodeCount++;
 
-    if (item.fileSize) {
-      season.totalSize += item.fileSize;
-    }
+    season.totalSize += item.totalFileSize ?? item.fileSize ?? BigInt(0);
     if (item.duration) season.totalDuration += item.duration;
 
     const label = getResolutionLabel(item.resolution);

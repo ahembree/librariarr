@@ -140,7 +140,7 @@ A criterion whose value belongs to **one episode or one track** can never make a
 - the per-provider ratings (**IMDb Rating (Plex)**, **TMDB Rating (Plex)**, **RT Critic Score (Plex)**, **RT Audience Score (Plex)**, Movies and Series only)
 - **Rating Count**, **Album**, **Duration**, **Genre**, **Studio**, **Content Rating**, **Label**, **Country**, **Is Watchlisted**
 - every [video](#video-fields) and [audio](#audio-fields) field (**Audio Language**, **Stream Audio Codec** and **Audio Track Count** included)
-- **Container**, **Subtitle Language**, **Subtitle Track Count**
+- **Container**, **Version Count**, **Edition** (Movies and Series only), **Subtitle Language**, **Subtitle Track Count**
 - [stream query groups](#stream-query-groups)
 - on a Music rule set, **Has External ID**
 
@@ -235,8 +235,19 @@ TMDB id specifically", use `notEquals TMDB`.
 |-|-------|-------------|
 | File Size (MB) | `fileSize` | File size (in MB) |
 | Container | `container` | File container (MKV, MP4, etc.) |
+| Version Count | `versionCount` | How many versions (files) the item holds on its server, such as a 1080P and a 4K file merged into one movie. Movies and Series only. See [Versions](#versions) |
+| Edition | `edition` | The main version's edition: Extended, Theatrical, Director's Cut, IMAX, etc. Movies and Series only |
 | Subtitle Language | `subtitleLanguage` | Subtitle track language |
 | Subtitle Track Count | `subtitleStreamCount` | Number of subtitle tracks |
+
+#### Versions
+
+A media server can hold several versions of one title: a 1080P and a 4K file, or the theatrical and the extended cut.
+
+- **Every criterion about a file reads the main version**, the first one the server lists: **Resolution**, **File Size**, **Dynamic Range**, the codecs, the stream criteria and the rest. *Resolution = 1080P* does not match a movie whose main version is 4K, whatever its other versions are.
+- **Version Count** counts the versions the server merged into one item. A copy the server lists as an item of its own (a Plex edition, a separate 4K library, another server) is not counted there: each one is judged on its own file and its own **Edition**.
+- **An action covers the whole item**, never one version of it.
+- **Waiting for a full sync.** A rule set or Query action using **Version Count** or **Edition** is skipped until a sync has read the versions of every movie (or episode) on its servers, once after upgrading or restoring an older backup. The reason names the server and how many items are left.
 
 ### Cross-System Fields
 
@@ -915,7 +926,7 @@ Only these can be used with series scope on, and a show is checked once against 
 
 Criteria that describe **one episode or its file** can't be used with series scope on:
 
-- **Resolution** and every other video and audio field, **Container**, **Duration**
+- **Resolution** and every other video and audio field, **Container**, **Duration**, **Version Count**, **Edition**
 - the stream fields (**Audio Language**, **Subtitle Language**, **Stream Audio Codec**, the track counts) and stream query groups
 - **Year**
 - **Release Date** (the episode's own; the *arr **Release Date** and **First Aired** describe the series and stay available)

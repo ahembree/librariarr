@@ -42,7 +42,7 @@ describe("useCardDisplay", () => {
     expect(result.current.show("badges", "resolution")).toBe(false);
     expect(result.current.show("badges", "dynamicRange")).toBe(true);
     expect(result.current.showServers).toBe(false);
-    expect(result.current.prefs.metadata).toEqual({ year: true, duration: true, fileSize: true });
+    expect(result.current.prefs.metadata).toEqual({ year: true, duration: true, fileSize: true, versions: true });
   });
 
   it("falls back to the default servers flag when a stored entry omits it", () => {

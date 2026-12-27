@@ -28,6 +28,7 @@ import { ServerChips } from "@/components/server-chips";
 import { formatFileSize, formatDuration, formatDate, formatDateOnly } from "@/lib/format";
 import { SERVER_TYPE_STYLES, DEFAULT_SERVER_STYLE } from "@/lib/server-styles";
 import { MediaStatTiles } from "@/components/media-stat-tiles";
+import { MediaVersions } from "@/components/media-versions";
 import { OverviewSection } from "@/components/media-detail-parts";
 import type { MediaItemWithRelations } from "@/lib/types";
 import { detailPrefetch, mediaRecordUrl } from "@/lib/media/detail-prefetch";
@@ -587,6 +588,8 @@ export function MediaDetailContent({ item, children, hideVideo, compact, matched
                   className="@5xl:grid-cols-2"
                 />
               )}
+
+              <MediaVersions itemId={item.id} mediaType={merged.type} versions={merged.allVersions} />
 
               {/* Column 2: File, Playback, Subtitles, Metadata */}
               <div className="rounded-xl border border-white/6 bg-card p-5 shadow-[var(--shadow-card)]">

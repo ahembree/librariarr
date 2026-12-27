@@ -97,6 +97,8 @@ const PER_FILE_OR_ITEM_FIELDS = [
   // File
   "container",
   "duration",
+  "versionCount",
+  "edition",
   // Streams (a show's or artist's union of its members' streams, which one
   // member's file decides)
   "audioLanguage",

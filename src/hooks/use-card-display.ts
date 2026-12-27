@@ -32,7 +32,7 @@ const STORAGE_KEY = "card-display-preferences";
 const DEFAULTS: Record<CardLibraryType, CardDisplayPreferences> = {
   MOVIE: {
     badges: { resolution: true, dynamicRange: true },
-    metadata: { year: true, duration: true, fileSize: true },
+    metadata: { year: true, duration: true, fileSize: true, versions: true },
     servers: true,
   },
   SERIES: {
@@ -47,7 +47,7 @@ const DEFAULTS: Record<CardLibraryType, CardDisplayPreferences> = {
   },
   SERIES_EPISODES: {
     badges: { resolution: true, dynamicRange: true, audioProfile: true },
-    metadata: { episodeTitle: true, episodeLabel: true, duration: true, fileSize: true },
+    metadata: { episodeTitle: true, episodeLabel: true, duration: true, fileSize: true, versions: true },
     servers: true,
   },
   MUSIC: {
@@ -78,6 +78,7 @@ export const TOGGLE_CONFIGS: Record<CardLibraryType, ToggleConfig> = {
       { key: "year", label: "Year" },
       { key: "duration", label: "Duration" },
       { key: "fileSize", label: "File Size" },
+      { key: "versions", label: "Versions" },
     ],
   },
   SERIES: {
@@ -108,6 +109,7 @@ export const TOGGLE_CONFIGS: Record<CardLibraryType, ToggleConfig> = {
       { key: "episodeTitle", label: "Episode Title" },
       { key: "duration", label: "Duration" },
       { key: "fileSize", label: "File Size" },
+      { key: "versions", label: "Versions" },
     ],
   },
   MUSIC: {
@@ -146,6 +148,7 @@ export const SEASON_EPISODE_TOGGLES: ToggleConfig = {
     { key: "episodeLabel", label: "Episode Label" },
     { key: "duration", label: "Duration" },
     { key: "fileSize", label: "File Size" },
+    { key: "versions", label: "Versions" },
   ],
 };
 

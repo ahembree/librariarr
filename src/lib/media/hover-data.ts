@@ -10,6 +10,7 @@
 
 import { mediaRecordUrl } from "@/lib/media/detail-prefetch";
 import { formatSeasonLabel } from "@/lib/media/display-title";
+import type { VersionSummary } from "@/lib/media/versions";
 
 export interface MediaHoverData {
   title: string;
@@ -32,6 +33,10 @@ export interface MediaHoverData {
   /** A track's codec (music-only, like `audioCodecCounts` for a group). */
   audioCodec?: string | null;
   fileSize?: string | null;
+  /** One item's versions (`src/lib/media/versions.ts`), never a group's. */
+  edition?: string | null;
+  versionCount?: number | null;
+  versions?: readonly Partial<VersionSummary>[] | null;
   genres?: string[] | null;
   studio?: string | null;
   playCount?: number;
@@ -119,6 +124,9 @@ export interface HoverItemRow extends SharedMetadata {
   audioProfile?: string | null;
   audioCodec?: string | null;
   fileSize?: string | null;
+  edition?: string | null;
+  versionCount?: number | null;
+  versions?: readonly Partial<VersionSummary>[] | null;
   playCount?: number | null;
   lastPlayedAt?: string | null;
   /** Set when the row stands for a group (a show's or an artist's members). */
@@ -143,6 +151,9 @@ export function hoverDataFromListItem(row: HoverItemRow, options: { title?: stri
     resolution: grouped ? undefined : row.resolution,
     dynamicRange: grouped ? undefined : row.dynamicRange,
     audioProfile: grouped ? undefined : row.audioProfile,
+    edition: grouped ? undefined : row.edition,
+    versionCount: grouped ? undefined : row.versionCount,
+    versions: grouped ? undefined : row.versions,
     audioCodec: music && !grouped ? row.audioCodec : undefined,
     seasonCount: grouped && !music ? row.seasonCount ?? undefined : undefined,
     episodeCount: grouped && !music ? row.matchedEpisodes ?? undefined : undefined,

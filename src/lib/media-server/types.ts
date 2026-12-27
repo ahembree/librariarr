@@ -93,6 +93,10 @@ export interface MediaPart {
 
 export interface MediaInfo {
   id: number;
+  /** Plex: 42 on a version its Optimize feature made from another one. */
+  proxyType?: number | string;
+  /** Jellyfin/Emby: the server's name for the version. Plex: an optimized version's name. */
+  title?: string;
   duration?: number;
   bitrate?: number;
   width?: number;
@@ -143,6 +147,8 @@ export interface MediaMetadataItem {
   year?: number;
   summary?: string;
   tagline?: string;
+  /** Plex: the item's edition ("Extended"). Each edition is an item of its own. */
+  editionTitle?: string;
   studio?: string;
   contentRating?: string;
   rating?: number;

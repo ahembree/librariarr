@@ -315,6 +315,7 @@ export const UNREAD_ITEM_COLUMNS = {
   absoluteIndex: true,
   optimizedForStreaming: true,
   serverUpdatedAt: true,
+  totalFileSize: true,
 } as const;
 
 /** Check if any rule uses stream fields or stream query groups */
@@ -845,6 +846,7 @@ const ITEM_NUMERIC_FIELDS = new Set([
   "videoBitDepth", "audioSamplingRate", "audioBitrate",
   "rating", "audienceRating", "ratingCount",
   "imdbRating", "tmdbRating", "rtCriticRating", "rtAudienceRating",
+  "versionCount",
   // Series aggregates, attached to the record before Phase 2.
   "availableEpisodeCount", "watchedEpisodeCount", "watchedEpisodePercentage",
   // Per-episode fields: NULL on anything but an episode (`episodeLevelValue`).
@@ -1579,6 +1581,7 @@ function getActualValueForField(
     "videoBitDepth", "audioSamplingRate", "audioBitrate",
     "rating", "audienceRating", "ratingCount",
     "imdbRating", "tmdbRating", "rtCriticRating", "rtAudienceRating",
+    "versionCount",
     "availableEpisodeCount", "watchedEpisodeCount", "watchedEpisodePercentage",
   ]);
   if (numericFields.has(field)) {

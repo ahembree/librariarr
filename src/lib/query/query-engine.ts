@@ -1,3 +1,4 @@
+import { VERSION_SUMMARY_SELECT } from "@/lib/media/versions";
 import { prisma } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
 import type { QueryGroup, QueryDefinition } from "./types";
@@ -71,6 +72,9 @@ const ITEM_SELECT = {
   audioProfile: true,
   container: true,
   fileSize: true,
+  edition: true,
+  versionCount: true,
+  versions: VERSION_SUMMARY_SELECT,
   duration: true,
   playCount: true,
   lastPlayedAt: true,

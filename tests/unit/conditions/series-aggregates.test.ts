@@ -354,8 +354,8 @@ describe("group values and member values", () => {
     expect(perMember.sort()).toEqual([
       "actor", "albumTitle", "aspectRatio", "audienceRating", "audioBitrate", "audioChannels", "audioCodec",
       "audioProfile", "audioSamplingRate", "container", "contentRating", "country", "director", "duration",
-      "dynamicRange", "episodeNumber", "genre", "imdbRating", "isWatchlisted", "labels", "originallyAvailableAt", "rating",
-      "ratingCount", "resolution", "rtAudienceRating", "rtCriticRating", "scanType", "seasonNumber", "seasonsBehindLatest", "studio", "tmdbRating", "videoBitDepth",
+      "dynamicRange", "edition", "episodeNumber", "genre", "imdbRating", "isWatchlisted", "labels", "originallyAvailableAt", "rating",
+      "ratingCount", "resolution", "rtAudienceRating", "rtCriticRating", "scanType", "seasonNumber", "seasonsBehindLatest", "studio", "tmdbRating", "versionCount", "videoBitDepth",
       "videoBitrate", "videoCodec", "videoFrameRate", "videoProfile", "writer", "year",
     ]);
     for (const field of [

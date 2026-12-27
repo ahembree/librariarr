@@ -3,11 +3,12 @@
 import { useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { qualityChips, qualitySegments } from "@/lib/media/quality-chips";
+import { versionsLine } from "@/lib/media/versions";
 import { useChipColors } from "@/components/chip-color-provider";
 import { MediaTable } from "@/components/media-table";
 import { MediaFilters } from "@/components/media-filters";
 import { MediaCard, MediaCardPlaceholder } from "@/components/media-card";
-import { Tv, Clock, HardDrive } from "lucide-react";
+import { Tv, Clock, HardDrive, Layers } from "lucide-react";
 import { LibraryToolbar } from "@/components/library-toolbar";
 import type { MediaListItem } from "@/lib/types";
 import { useCardSize, BREAKPOINTS, estimateContentWidth } from "@/hooks/use-card-size";
@@ -131,6 +132,7 @@ export default function AllEpisodesPage() {
             )}
             {show("metadata", "duration") && formatDuration(ep.duration) && <MetadataItem icon={<Clock />}>{formatDuration(ep.duration)}</MetadataItem>}
             {show("metadata", "fileSize") && formatFileSize(ep.fileSize) && <MetadataItem icon={<HardDrive />}>{formatFileSize(ep.fileSize)}</MetadataItem>}
+            {show("metadata", "versions") && versionsLine(ep) && <MetadataItem icon={<Layers />}>{versionsLine(ep)}</MetadataItem>}
           </MetadataLine>
         }
         qualityBar={qualitySegments(qualityChips(ep, "video"), getHex, (toggle) => show("badges", toggle))}

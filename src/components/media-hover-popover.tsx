@@ -5,6 +5,7 @@ import {
   formatRelativeDate,
 } from "@/lib/format";
 import { qualityChips } from "@/lib/media/quality-chips";
+import { versionsLine } from "@/lib/media/versions";
 import { ratingChipsOf } from "@/lib/media/rating-chips";
 import { RatingChip } from "@/components/rating-chip";
 import { ServerChips } from "@/components/server-chips";
@@ -113,6 +114,7 @@ export function MediaHoverPopover({
 
   // The same chips, by the same rules, as the cards, tables and detail pages.
   const chips = qualityChips(data, data.audioCodec ? "music" : "video");
+  const versions = versionsLine(data);
   const hasDuration = data.duration != null && formatDuration(data.duration) !== "-";
   const hasFileSize = data.fileSize != null && formatFileSize(data.fileSize) !== "-";
   const hasPlays = data.playCount != null && data.playCount > 0;
@@ -188,6 +190,10 @@ export function MediaHoverPopover({
       <div className="space-y-2 px-3.5 pt-2 pb-3">
         {/* Quality chips */}
         <QualityChips chips={chips} className="gap-1.5" />
+
+        {versions && (
+          <p className="truncate font-mono text-[10.5px] text-faint">{versions}</p>
+        )}
 
         {/* Summary */}
         {summary && (

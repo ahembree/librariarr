@@ -80,12 +80,11 @@ import { PageHeader } from "@/components/page-header";
 import { LoadingButton } from "@/components/loading-button";
 import {
   audioProfileChipLabel,
-  dynamicRangeChipLabel,
   qualityChips,
   qualitySegments,
-  resolutionChipLabel,
 } from "@/lib/media/quality-chips";
-import { QualityChip } from "@/components/quality-chips";
+import type { VersionSummary } from "@/lib/media/versions";
+import { QualityChip, QualityChips } from "@/components/quality-chips";
 import { useChipColors } from "@/components/chip-color-provider";
 import { useServers } from "@/hooks/use-servers";
 import { formatFileSize, formatDuration, formatBytesNum } from "@/lib/format";
@@ -159,6 +158,9 @@ interface QueryResultItem {
   audioProfile: string | null;
   container: string | null;
   fileSize: string | null;
+  edition?: string | null;
+  versionCount?: number | null;
+  versions?: VersionSummary[];
   duration: number | null;
   genres: string[] | null;
   studio: string | null;
@@ -772,8 +774,8 @@ export default function QueryPage() {
       defaultVisible: true,
       accessor: (item) => {
         if (item.matchedEpisodes != null) return "-";
-        const label = resolutionChipLabel(item.resolution);
-        return label ? <QualityChip chip={{ category: "resolution", label }} /> : "-";
+        const chips = qualityChips(item, "video").filter((c) => c.category === "resolution");
+        return chips.length > 0 ? <QualityChips chips={chips} /> : "-";
       },
       sortValue: (item) => item.resolution,
     },
@@ -795,8 +797,8 @@ export default function QueryPage() {
       defaultVisible: true,
       accessor: (item) => {
         if (item.matchedEpisodes != null) return "-";
-        const label = dynamicRangeChipLabel(item.dynamicRange);
-        return label ? <QualityChip chip={{ category: "dynamicRange", label }} /> : "-";
+        const chips = qualityChips(item, "video").filter((c) => c.category === "dynamicRange");
+        return chips.length > 0 ? <QualityChips chips={chips} /> : "-";
       },
       sortValue: (item) => item.dynamicRange,
     },

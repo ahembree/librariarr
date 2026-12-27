@@ -16,6 +16,7 @@ import { letterOffsets, wantsListIndex, type ListIndex } from "@/lib/media/list-
 import { memoListRows } from "@/lib/api/list-rows-memo";
 import { loadPersonMovieCredits, parseCreditKind } from "@/lib/people/person-credits";
 import { listSortTerm } from "@/lib/api/sort-term";
+import { VERSION_SUMMARY_SELECT } from "@/lib/media/versions";
 
 // Valid MediaItem scalar sort columns; anything else falls back to title.
 const SORT_COLUMNS = new Set([
@@ -51,6 +52,8 @@ const SORT_COLUMNS = new Set([
   "videoBitrate",
   "aspectRatio",
   "originallyAvailableAt",
+  "edition",
+  "versionCount",
 ]);
 
 /** How many ids one `findInOrder` query names, well under the bind-parameter limit. */
@@ -145,6 +148,10 @@ const listGet = withSession(async (session, request: NextRequest) => {
     audioProfile: true,
     container: true,
     fileSize: true,
+    edition: true,
+    versionCount: true,
+    totalFileSize: true,
+    versions: VERSION_SUMMARY_SELECT,
     duration: true,
     playCount: true,
     lastPlayedAt: true,
@@ -248,6 +255,7 @@ const listGet = withSession(async (session, request: NextRequest) => {
   const serializedItems = await mapInSlices(items, (item) => ({
     ...item,
     fileSize: item.fileSize?.toString() ?? null,
+    totalFileSize: item.totalFileSize?.toString() ?? null,
     // How the person is credited on it, with `?personId=`.
     ...(personCredits && { credit: personCredits.creditsOf(item) }),
     servers: serversByKey?.get(item.dedupKey!) ?? [

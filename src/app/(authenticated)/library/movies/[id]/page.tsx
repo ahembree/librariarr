@@ -2,7 +2,7 @@
 
 import { useParams } from "next/navigation";
 import { QualityChip } from "@/components/quality-chips";
-import { qualityChips } from "@/lib/media/quality-chips";
+import { qualityChips, versionQualities } from "@/lib/media/quality-chips";
 import { MediaDetailHero } from "@/components/media-detail-hero";
 import { MediaDetailContent } from "@/components/media-detail-content";
 import { DetailPageStates, RatingChips, genreChips } from "@/components/media-detail-parts";
@@ -44,7 +44,10 @@ export default function MovieDetailPage() {
       badges={
         <>
           {qualityChips(item, "video").map((chip) => (
-            <QualityChip key={chip.category} chip={chip} />
+            <QualityChip key={`${chip.category}:${chip.label}`} chip={chip} />
+          ))}
+          {versionQualities(item).editions.map((edition) => (
+            <ColorChip key={edition} className="border-border text-muted-foreground">{edition}</ColorChip>
           ))}
           {item.fileSize && (
             <ColorChip className="border-border text-muted-foreground">{formatFileSize(item.fileSize)}</ColorChip>

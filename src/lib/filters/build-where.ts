@@ -96,6 +96,11 @@ export function intEqualsFilter(n: number): number | { in: number[] } {
   return n >= INT_MIN && n <= INT_MAX ? n : { in: [] };
 }
 
+/** The filtered columns every `MediaItemVersion` row carries too. */
+const VERSION_FILTER_FIELDS: ReadonlySet<string> = new Set([
+  "videoCodec", "audioCodec", "container", "videoProfile", "dynamicRange", "audioProfile", "videoBitDepth", "audioChannels",
+]);
+
 /**
  * Build Prisma WHERE clauses from common filter search params.
  * Handles multi-select (pipe-separated), range filters, and date filters.
@@ -124,16 +129,24 @@ export function applyCommonFilters(
       ? [where.AND as Prisma.MediaItemWhereInput]
       : [];
 
+  // What a file is (its resolution, codecs, size…) is asked of one VERSION at
+  // a time: these clauses are built once and matched against the item's own
+  // columns — its main version — or any one of its stored versions, whose
+  // columns carry the same names. "4K" and "Dolby Vision" together find an
+  // item with a 4K Dolby Vision version, not a 4K one beside a DV one.
+  const file: Prisma.MediaItemWhereInput = {};
+  const fileAnd: Prisma.MediaItemWhereInput[] = [];
+
   // Resolution (multi-select with standardized label mapping)
   const resolutions = parseMulti(params.get("resolution"));
   if (resolutions && resolutionSpellings) {
     const clauses = resolutions.map((label) =>
       resolutionLabelClause(label, resolutionSpellings, resolutionOtherIncludesNull),
     );
-    andClauses.push(clauses.length === 1 ? clauses[0] : { OR: clauses });
+    fileAnd.push(clauses.length === 1 ? clauses[0] : { OR: clauses });
   } else if (resolutions) {
     if (resolutions.length === 1) {
-      applyResolutionFilter(where, andClauses, resolutions[0]);
+      applyResolutionFilter(file, fileAnd, resolutions[0]);
     } else {
       const orClauses: Prisma.MediaItemWhereInput[] = [];
       for (const res of resolutions) {
@@ -151,7 +164,7 @@ export function applyCommonFilters(
         }
       }
       if (orClauses.length > 0) {
-        andClauses.push({ OR: orClauses });
+        fileAnd.push({ OR: orClauses });
       }
     }
   }
@@ -171,10 +184,11 @@ export function applyCommonFilters(
   for (const [param, field] of multiContains) {
     const values = parseMulti(params.get(param));
     if (values) {
+      const perVersion = VERSION_FILTER_FIELDS.has(field);
       if (values.length === 1) {
-        (where as Record<string, unknown>)[field] = { contains: escapeLike(values[0]), mode: "insensitive" };
+        ((perVersion ? file : where) as Record<string, unknown>)[field] = { contains: escapeLike(values[0]), mode: "insensitive" };
       } else {
-        andClauses.push({
+        (perVersion ? fileAnd : andClauses).push({
           OR: values.map((v) => ({ [field]: { contains: escapeLike(v), mode: "insensitive" } })),
         });
       }
@@ -192,10 +206,11 @@ export function applyCommonFilters(
   for (const [param, field] of multiExact) {
     const values = parseMulti(params.get(param));
     if (values) {
+      const target = (VERSION_FILTER_FIELDS.has(field) ? file : where) as Record<string, unknown>;
       if (values.length === 1) {
-        (where as Record<string, unknown>)[field] = values[0];
+        target[field] = values[0];
       } else {
-        (where as Record<string, unknown>)[field] = { in: values };
+        target[field] = { in: values };
       }
     }
   }
@@ -212,10 +227,11 @@ export function applyCommonFilters(
       const parsed = values.map((v) => parseInt(v)).filter((n) => !isNaN(n));
       // An exact value no `integer` column can hold matches nothing.
       const nums = parsed.filter((n) => n >= INT_MIN && n <= INT_MAX);
+      const target = (VERSION_FILTER_FIELDS.has(field) ? file : where) as Record<string, unknown>;
       if (nums.length === 1) {
-        (where as Record<string, unknown>)[field] = nums[0];
+        target[field] = nums[0];
       } else if (nums.length > 1 || parsed.length > 0) {
-        (where as Record<string, unknown>)[field] = { in: nums };
+        target[field] = { in: nums };
       }
     }
   }
@@ -243,18 +259,18 @@ export function applyCommonFilters(
   const fileSizeMin = safeBigInt(params.get("fileSizeMin"));
   const fileSizeMax = safeBigInt(params.get("fileSizeMax"));
   if (fileSizeMin != null || fileSizeMax != null) {
-    where.fileSize = {};
-    if (fileSizeMin != null) (where.fileSize as Record<string, bigint>).gte = fileSizeMin;
-    if (fileSizeMax != null) (where.fileSize as Record<string, bigint>).lte = fileSizeMax;
+    file.fileSize = {};
+    if (fileSizeMin != null) (file.fileSize as Record<string, bigint>).gte = fileSizeMin;
+    if (fileSizeMax != null) (file.fileSize as Record<string, bigint>).lte = fileSizeMax;
   }
 
   // Duration range (milliseconds) — skip non-numeric input (NaN → Prisma 500)
   const durationMin = safeInt(params.get("durationMin"));
   const durationMax = safeInt(params.get("durationMax"));
   if (durationMin != null || durationMax != null) {
-    where.duration = {};
-    if (durationMin != null) (where.duration as Record<string, number>).gte = durationMin;
-    if (durationMax != null) (where.duration as Record<string, number>).lte = durationMax;
+    file.duration = {};
+    if (durationMin != null) (file.duration as Record<string, number>).gte = durationMin;
+    if (durationMax != null) (file.duration as Record<string, number>).lte = durationMax;
   }
 
   // Play count — multi-condition with AND/OR logic
@@ -272,7 +288,21 @@ export function applyCommonFilters(
   }
 
   // Video Bitrate — multi-condition with AND/OR logic
-  applyConditionFilter(where, andClauses, params, "videoBitrateConditions", "videoBitrateLogic", "videoBitrate", parseInt, INT_RANGE);
+  applyConditionFilter(file, fileAnd, params, "videoBitrateConditions", "videoBitrateLogic", "videoBitrate", parseInt, INT_RANGE);
+
+  // Edition — an exact value of the item's own or of one of its versions
+  const editions = parseMulti(params.get("edition"));
+  if (editions) file.edition = editions.length === 1 ? editions[0] : { in: editions };
+
+  if (fileAnd.length > 0) file.AND = fileAnd;
+  if (Object.keys(file).length > 0) {
+    andClauses.push({ OR: [file, { versions: { some: file as Prisma.MediaItemVersionWhereInput } }] });
+  }
+
+  // Whether the item holds more than one version. A row not counted yet is neither.
+  const multipleVersions = params.get("multipleVersions");
+  if (multipleVersions === "true") where.versionCount = { gt: 1 };
+  else if (multipleVersions === "false") where.versionCount = { lte: 1 };
 
   // Audio Bitrate — multi-condition with AND/OR logic
   applyConditionFilter(where, andClauses, params, "audioBitrateConditions", "audioBitrateLogic", "audioBitrate", parseInt, INT_RANGE);
