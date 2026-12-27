@@ -37,7 +37,7 @@ export const GET = withSession(async (
     },
     include: {
       streams: true,
-      versions: true,
+      versions: { omit: { streams: true } },
       externalIds: {
         select: { source: true, externalId: true },
       },

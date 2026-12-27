@@ -1,3 +1,4 @@
+import { applyInstanceVersions } from "@/lib/conditions/instance-file";
 import { NextRequest, NextResponse } from "next/server";
 import { withSession } from "@/lib/auth/with-session";
 import { jsonResponse } from "@/lib/api/json-response";
@@ -7,7 +8,7 @@ import { copyRank, crossServerCopyKeys } from "@/lib/lifecycle/cross-server-copi
 import { hasAnyActiveRules, hasWatchedByUserRules, hasSeasonsBehindLatestRules, attachCreditKeysForRules, attachTitlePlaysForRules, getMatchedCriteriaForItems, getActualValuesForAllRules } from "@/lib/rules/lifecycle-engine";
 import { evaluateEditorRuleSet } from "@/lib/lifecycle/editor-evaluation";
 import type { LifecycleRuleGroup, LifecycleRule } from "@/lib/rules/types";
-import { loadPreviewMetadata } from "@/lib/lifecycle/preview-metadata";
+import { loadPreviewMetadata, loadPreviewInstanceVersions } from "@/lib/lifecycle/preview-metadata";
 import { attachSeasonsBehindLatest } from "@/lib/conditions/episode-fields";
 import { COMPLETED_PLAY_FILTER } from "@/lib/media/watch-completion";
 import { checkLifecycleRuleEvaluability } from "@/lib/lifecycle/evaluability";
@@ -160,9 +161,11 @@ export const POST = withSession(async (
   // Evaluate the new rules to get candidate matches
   const { arrData, seerrData } = await loadPreviewMetadata(session.userId, type, typedRules, arrInstanceId);
 
+  const instanceVersions = await loadPreviewInstanceVersions({ userId: session.userId, type, rules: typedRules, arrInstanceId });
+
   // "Has Pending Action" reads other rule sets' actions, as detection reads it.
   const items = await evaluateEditorRuleSet({
-    rules: typedRules, type, seriesScope, serverIds, arrData, seerrData, excludeRuleSetId: id,
+    rules: typedRules, type, seriesScope, serverIds, arrData, seerrData, excludeRuleSetId: id, instanceVersions,
   });
 
   // Filter out excluded items — an exception on another server's copy of an
@@ -293,6 +296,7 @@ export const POST = withSession(async (
           : {}),
       },
     });
+    applyInstanceVersions(fullRemovedItems, instanceVersions);
     const removedRecords = fullRemovedItems.map((item) => item as unknown as Record<string, unknown>);
     // Seasons Behind Latest has no column: measured as the engines measure it,
     // or a removed episode would report no value for it.

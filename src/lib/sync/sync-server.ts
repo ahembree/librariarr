@@ -41,7 +41,7 @@ import { loadLibraryWatchCountsFromHistory, reconcileWatchStateFromHistory } fro
 import { mbidFromGuids, withArtistMbid } from "@/lib/media/musicbrainz";
 import { writeArtistMbids } from "@/lib/sync/artist-mbid";
 import { editionOf, mediaVersions } from "@/lib/media/versions";
-import { fillVersionCounts, versionsChanged, writeItemVersions, type ItemVersionRow } from "@/lib/sync/item-versions";
+import { fillVersionCounts, STREAM_COLUMNS, streamFactsOf, versionsChanged, writeItemVersions, type ItemVersionRow } from "@/lib/sync/item-versions";
 import { extractExternalRatings } from "@/lib/media/external-ratings";
 import { mapWithConcurrency, settleWithConcurrency } from "@/lib/concurrency";
 import { syncCompletedMeta, type SyncLibraryType } from "@/lib/sync/sync-completed-meta";
@@ -704,40 +704,11 @@ export async function processBatch(
     }
 
     const part = mediaVersions(item.Media)[0]?.Part?.[0];
-    const allStreams = (part?.Stream || []).filter(
-      (s) => s.streamType === 1 || s.streamType === 2 || s.streamType === 3
-    );
+    const allStreams = streamFactsOf(part);
     if (allStreams.length > 0) {
       mediaItemIdsWithStreams.add(mediaItemId);
       for (const s of allStreams) {
-        streamRows.push([
-          randomUUID(),
-          mediaItemId,
-          s.streamType,
-          s.index ?? null,
-          s.codec ?? null,
-          s.profile ?? null,
-          s.bitrate ?? null,
-          s.default ?? false,
-          s.displayTitle ?? null,
-          s.extendedDisplayTitle ?? null,
-          s.language ?? null,
-          s.languageCode ?? null,
-          s.width ?? null,
-          s.height ?? null,
-          s.frameRate ?? null,
-          s.scanType ?? null,
-          s.colorPrimaries ?? null,
-          s.colorRange ?? null,
-          s.chromaSubsampling ?? null,
-          s.bitDepth ?? null,
-          s.videoRangeType ?? null,
-          s.channels ?? null,
-          s.samplingRate ?? null,
-          s.audioChannelLayout ?? null,
-          s.forced ?? null,
-          now,
-        ]);
+        streamRows.push([randomUUID(), mediaItemId, ...STREAM_COLUMNS.map((column) => s[column]), now]);
       }
     }
   }
@@ -776,7 +747,7 @@ export async function processBatch(
 
     const streamParams: unknown[] = [];
     const streamValueSets: string[] = [];
-    const STREAM_COLS = 26;
+    const STREAM_COLS = STREAM_COLUMNS.length + 3;
     for (let r = 0; r < streamRows.length; r++) {
       const base = r * STREAM_COLS;
       const placeholders: string[] = [];
@@ -787,7 +758,7 @@ export async function processBatch(
       streamParams.push(...streamRows[r]);
     }
     await prisma.$queryRawUnsafe(
-      `INSERT INTO "MediaStream" ("id","mediaItemId","streamType","index","codec","profile","bitrate","isDefault","displayTitle","extendedDisplayTitle","language","languageCode","width","height","frameRate","scanType","colorPrimaries","colorRange","chromaSubsampling","bitDepth","videoRangeType","channels","samplingRate","audioChannelLayout","forced","createdAt") VALUES ${streamValueSets.join(",")}`,
+      `INSERT INTO "MediaStream" ("id","mediaItemId",${STREAM_COLUMNS.map((c) => `"${c}"`).join(",")},"createdAt") VALUES ${streamValueSets.join(",")}`,
       ...streamParams,
     );
   }
@@ -2163,6 +2134,7 @@ function versionRowsOf(item: MediaMetadataItem, libraryType: "MOVIE" | "SERIES" 
   const versions = mediaVersions(item.Media);
   return versions.map((media) => {
     const facts = fileFactsOf(media);
+    const streams = versions.length > 1 ? streamFactsOf(media.Part?.[0]) : [];
     return {
       edition: libraryType === "MUSIC" ? null : editionOf({
         editionTitle: item.editionTitle,
@@ -2176,16 +2148,22 @@ function versionRowsOf(item: MediaMetadataItem, libraryType: "MOVIE" | "SERIES" 
       videoHeight: facts.videoHeight,
       videoCodec: facts.videoCodec,
       videoProfile: facts.videoProfile,
+      videoFrameRate: facts.videoFrameRate,
       videoBitDepth: facts.videoBitDepth,
       videoBitrate: facts.videoBitrate,
+      aspectRatio: facts.aspectRatio,
+      scanType: facts.scanType,
       dynamicRange: facts.dynamicRange,
       audioCodec: facts.audioCodec,
       audioProfile: facts.audioProfile,
       audioChannels: facts.audioChannels,
+      audioBitrate: facts.audioBitrate,
+      audioSamplingRate: facts.audioSamplingRate,
       container: facts.container,
       fileSize: versionSize(media),
       filePath: facts.filePath,
       duration: media.duration ?? item.duration ?? null,
+      streams: streams.length > 0 ? streams : null,
     };
   });
 }

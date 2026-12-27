@@ -7,6 +7,7 @@ import {
   type SeerrDataMap,
 } from "@/lib/rules/lifecycle-engine";
 import type { LifecycleRule, LifecycleRuleGroup } from "@/lib/rules/types";
+import { createArrFileReader } from "@/lib/arr/instance-files";
 import { fetchArrMetadata } from "@/lib/lifecycle/fetch-arr-metadata";
 import { fetchSeerrMetadataByType } from "@/lib/lifecycle/fetch-seerr-metadata";
 
@@ -71,6 +72,9 @@ export function createRunMetadata(ruleSets: RunRuleSet[]) {
   };
 
   return {
+    /** The Arr apps' files, for the rule sets judged on their instance's version (`loadInstanceVersions`). */
+    files: createArrFileReader(),
+
     arr(userId: string, type: string, arrInstanceId: string | null): Promise<ArrDataMap> {
       const t = arrTypeOf(type);
       const key = arrKey(userId, t, arrInstanceId);

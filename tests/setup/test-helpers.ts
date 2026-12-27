@@ -303,6 +303,8 @@ export async function createTestMediaItem(
       tmdbRating: overrides?.tmdbRating,
       rtCriticRating: overrides?.rtCriticRating,
       rtAudienceRating: overrides?.rtAudienceRating,
+      // A row a sync has read; one it has not is NULL (countPendingVersions).
+      versionCount: 1,
     },
   });
 }

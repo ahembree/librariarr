@@ -559,30 +559,40 @@ model MediaItem {
 // extended cut beside the theatrical one. The full set is stored, the main
 // version at position 0; an item with one version has no row here.
 model MediaItemVersion {
-  id            String    @id @default(cuid())
-  mediaItemId   String
-  mediaItem     MediaItem @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
-  position      Int
-  edition       String?
+  id                String    @id @default(cuid())
+  mediaItemId       String
+  mediaItem         MediaItem @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+  position          Int
+  edition           String?
   // The server's own name for the version (Jellyfin/Emby).
-  name          String?
-  resolution    String?
-  videoWidth    Int?
-  videoHeight   Int?
-  videoCodec    String?
-  videoProfile  String?
-  videoBitDepth Int?
-  videoBitrate  Int?
-  dynamicRange  String?
-  audioCodec    String?
-  audioProfile  String?
-  audioChannels Int?
-  container     String?
+  name              String?
+  resolution        String?
+  videoWidth        Int?
+  videoHeight       Int?
+  videoCodec        String?
+  videoProfile      String?
+  videoFrameRate    String?
+  videoBitDepth     Int?
+  videoBitrate      Int?
+  aspectRatio       String?
+  scanType          String?
+  dynamicRange      String?
+  audioCodec        String?
+  audioProfile      String?
+  audioChannels     Int?
+  audioBitrate      Int?
+  audioSamplingRate Int?
+  container         String?
   // Every part of the version together.
-  fileSize      BigInt?
-  filePath      String?
-  duration      Int?
-  createdAt     DateTime  @default(now())
+  fileSize          BigInt?
+  filePath          String?
+  duration          Int?
+  // The version's own tracks, each with `MediaStream`'s columns: what the
+  // stream criteria read when a rule judges this version
+  // (src/lib/lifecycle/instance-versions.ts). `MediaStream` holds the main
+  // version's only. Null: stored by a sync that did not read them.
+  streams           Json?
+  createdAt         DateTime  @default(now())
 
   @@index([mediaItemId])
 }

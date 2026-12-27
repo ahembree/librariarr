@@ -165,6 +165,28 @@ describe("storing versions", () => {
     expect(single).toMatchObject({ versionCount: 1, totalFileSize: null, versions: [] });
   });
 
+  it("stores each version's own tracks and file facts", async () => {
+    const { server } = await makeServer();
+    const stream = (streamType: number, extra: Record<string, unknown>) => ({ id: 1, streamType, ...extra });
+    const withStreams = (media: typeof UHD, streams: unknown[]) => ({
+      ...media, videoFrameRate: "24p", Part: [{ ...media.Part[0], Stream: streams }],
+    });
+    serve([movie("1", [
+      withStreams(UHD, [stream(1, { codec: "hevc" }), stream(2, { language: "English", codec: "truehd" })]),
+      withStreams(HD, [stream(2, { language: "French\0", codec: "aac", bitrate: 640 }), stream(4, { codec: "lrc" })]),
+    ])]);
+    await run(server.id);
+
+    const { versions } = await stored();
+    expect(versions[1]).toMatchObject({ videoFrameRate: "24p", audioBitrate: 640 });
+    expect(versions.map((v) => (v.streams as Array<{ streamType: number; language: string | null }>).map((t) => [t.streamType, t.language]))).toEqual([
+      [[1, null], [2, "English"]],
+      [[2, "French"]],
+    ]);
+    // The item's own rows stay the main version's.
+    expect(await prisma.mediaStream.count()).toBe(2);
+  });
+
   it("a later sync follows a version added or removed on an item otherwise unchanged", async () => {
     const { server } = await makeServer();
     serve([movie("1", [UHD])]);

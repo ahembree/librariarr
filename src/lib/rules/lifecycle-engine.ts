@@ -18,6 +18,7 @@ import {
   hasArrayFieldRules as hasArrayFieldGroupRules,
   hasSeriesAggregateRules as hasSeriesAggregateGroupRules,
   hasStreamRules as hasStreamGroupRules,
+  isStreamField,
   hasStreamCountRules as hasStreamCountGroupRules,
   hasCrossSystemRules as hasCrossSystemGroupRules,
   hasExternalIdFieldRules as hasExternalIdFieldGroupRules,
@@ -91,6 +92,15 @@ import {
   type CrossSystemDataOptions,
 } from "@/lib/conditions/cross-system-data";
 import type { Condition } from "@/lib/conditions/types";
+import {
+  applyInstanceVersions,
+  groupFileFlags,
+  hasFileRules as hasFileGroupRules,
+  isFileField,
+  isFileUnknown,
+  type InstanceVersions,
+} from "@/lib/conditions/instance-file";
+import { findInChunks } from "@/lib/conditions/in-chunks";
 import { hasStreamQueryInMemoryRules as hasStreamQueryInMemoryGroupRules } from "@/lib/conditions/stream-query-where";
 import { evaluateStreamQueryGroupInMemory } from "@/lib/conditions/stream-query-eval";
 import { buildGroupConditions, buildGroupConditionsPreFilter } from "@/lib/conditions/group-composition";
@@ -321,6 +331,29 @@ export const UNREAD_ITEM_COLUMNS = {
 /** Check if any rule uses stream fields or stream query groups */
 function hasStreamRules(rules: LifecycleRule[] | LifecycleRuleGroup[]): boolean {
   return hasStreamGroupRules(asGroups(rules));
+}
+
+/** Check if any rule reads the file: its quality, tracks, size, container, length or edition */
+export function hasFileRules(rules: LifecycleRule[] | LifecycleRuleGroup[]): boolean {
+  return hasFileGroupRules(asGroups(rules));
+}
+
+/**
+ * Whether the rules answer differently for another Arr instance: Arr criteria
+ * are read from it, and a file criterion on a title with several files is
+ * judged on the one it manages (never for music, `loadInstanceVersions`).
+ */
+export function readsArrInstance(
+  type: "MOVIE" | "SERIES" | "MUSIC",
+  rules: LifecycleRule[] | LifecycleRuleGroup[],
+): boolean {
+  return hasArrRules(rules) || (type !== "MUSIC" && hasFileRules(rules));
+}
+
+/** What an evaluation reads beside the rules, the library and the Arr/Seerr maps. */
+export interface EvaluationOptions extends CrossSystemDataOptions {
+  /** The versions to judge file criteria on, for a rule set with an Arr instance (`loadInstanceVersions`). */
+  instanceVersions?: InstanceVersions;
 }
 
 /** Check if any stream query group requires in-memory evaluation (computed/wildcard fields) */
@@ -899,6 +932,10 @@ function evaluateRuleAgainstItem(
   // which evaluate through evaluateStreamQueryGroupInMemory) → dead rule.
   if (isStreamQueryField(field)) return false;
 
+  // The file to judge is another item's, or cannot be told: no answer, and
+  // `negate` does not make one (instance-file.ts).
+  if (isFileField(field) && isFileUnknown(item, isStreamField(field) ? "streams" : "file")) return false;
+
   if (isArrField(field)) {
     return evaluateArrRule(rule, arrMeta);
   }
@@ -1403,6 +1440,10 @@ function getActualValueForField(
     return d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
   };
 
+  if (isFileField(field) && isFileUnknown(item, isStreamField(field) ? "streams" : "file")) {
+    return "N/A (not known to be this instance's file)";
+  }
+
   // Arr fields
   if (isArrField(field)) {
     if (field === "foundInArr") return arrMeta !== undefined ? "true" : "false";
@@ -1720,7 +1761,7 @@ export function getMatchedCriteriaForItems(
 
     // Stream query groups — show each group as a single criterion when matched
     for (const sqGroup of streamQueryGroups) {
-      if (evaluateStreamQueryGroupInMemory(sqGroup, item)) {
+      if (evaluateStreamQueryGroup(sqGroup, item)) {
         const streamTypeLabel = sqGroup.streamQuery!.streamType;
         const activeRules = sqGroup.rules.filter((r) => r.enabled !== false);
         const ruleDescs = activeRules.map((r) => {
@@ -1784,6 +1825,11 @@ export function getActualValuesForAllRules(
   return result;
 }
 
+/** A stream query, which no item whose file is unknown matches (instance-file.ts). */
+function evaluateStreamQueryGroup(group: LifecycleRuleGroup, item: Record<string, unknown>): boolean {
+  return !isFileUnknown(item, "streams") && evaluateStreamQueryGroupInMemory(group, item);
+}
+
 function evaluateRuleGroupInMemory(
   group: LifecycleRuleGroup,
   item: Record<string, unknown>,
@@ -1794,7 +1840,7 @@ function evaluateRuleGroupInMemory(
 
   // Stream query groups: evaluate per-stream
   if (isStreamQueryGroup(group)) {
-    return evaluateStreamQueryGroupInMemory(group, item);
+    return evaluateStreamQueryGroup(group, item);
   }
 
   const items: Array<{ condition: LifecycleRuleCondition; result: boolean }> = [];
@@ -1917,7 +1963,7 @@ export async function evaluateSeriesScope(
    */
   restrictMembersToEpisodeMatches: boolean = false,
   /** Passed to `fetchCrossSystemData`: the rule set being evaluated. */
-  crossSystemOptions: CrossSystemDataOptions = {},
+  crossSystemOptions: EvaluationOptions = {},
 ) {
   // Defense-in-depth: refuse to evaluate if no active rules exist
   if (rules.length === 0 || !hasAnyActiveRules(rules)) return [];
@@ -1961,6 +2007,9 @@ export async function evaluateSeriesScope(
       },
     },
   });
+
+  // Before anything is summed: a show's size and streams are its episodes'.
+  applyInstanceVersions(allEpisodes, crossSystemOptions.instanceVersions);
 
   // Seasons Behind Latest, for the per-episode pass.
   if (hasSeasonsBehindLatestRules(rules)) await attachSeasonsBehindLatest(allEpisodes);
@@ -2102,6 +2151,7 @@ export async function evaluateSeriesScope(
       watchedByUsers,
       [USER_LAST_PLAYED_MAP]: userLastPlayed,
       ...showPlaysOf(episodes),
+      ...groupFileFlags(episodes),
       allStreams,
       memberIds: episodes.map((ep) => ep.id),
     });
@@ -2521,7 +2571,7 @@ export async function evaluateLifecycleRules(
   arrData?: ArrDataMap,
   seerrData?: SeerrDataMap,
   /** Passed to `fetchCrossSystemData`: the rule set being evaluated. */
-  crossSystemOptions: CrossSystemDataOptions = {},
+  crossSystemOptions: EvaluationOptions = {},
 ) {
   // Defense-in-depth: refuse to evaluate if no active rules exist
   if (!hasAnyActiveRules(rules)) return [];
@@ -2544,7 +2594,10 @@ export async function evaluateLifecycleRules(
   const needsSeasonsBehindLatest = hasSeasonsBehindLatestRules(rules);
   const needsCredits = hasCreditRules(rules);
   const needsInMemoryEval = hasWildcardRules(rules) || hasStreamCountRules(rules) || hasStreamQueryInMemoryRules(rules) || hasCrossSystem || hasResolutionRules(rules) || hasArrayFieldRules(rules) || hasUserLastPlayedRules(rules) || hasSeriesAggregateRules(rules) || needsSeasonsBehindLatest || needsCredits;
-  const needsFullReeval = needsInMemoryEval || !!hasExternal;
+  // An item judged on another version than its main one is judged in memory:
+  // the WHERE reads the main version's columns.
+  const { instanceVersions } = crossSystemOptions;
+  const needsFullReeval = needsInMemoryEval || !!hasExternal || !!instanceVersions?.size;
 
   let andConditions: Prisma.MediaItemWhereInput[];
 
@@ -2585,8 +2638,8 @@ export async function evaluateLifecycleRules(
     return [];
   }
 
-  const items = await prisma.mediaItem.findMany({
-    where,
+  const loadItems = (itemWhere: Prisma.MediaItemWhereInput) => prisma.mediaItem.findMany({
+    where: itemWhere,
     omit: UNREAD_ITEM_COLUMNS,
     include: {
       ...(needsExternalIds ? { externalIds: true } : {}),
@@ -2606,6 +2659,18 @@ export async function evaluateLifecycleRules(
       },
     },
   });
+
+  const items = await loadItems(where);
+  if (instanceVersions?.size) {
+    // The WHERE may have left out an item its other version matches. One whose
+    // file is unknown needs no second look: it answers less than its main
+    // version did, never more.
+    const loaded = new Set(items.map((i) => i.id));
+    const missing = [...instanceVersions].filter(([id, v]) => v !== null && !loaded.has(id)).map(([id]) => id);
+    const inScope = { type, library: { mediaServerId: { in: serverIds } } };
+    for (const item of await findInChunks(missing, (ids) => loadItems({ ...inScope, id: { in: ids } }))) items.push(item);
+    applyInstanceVersions(items, instanceVersions);
+  }
 
   if (needsSeasonsBehindLatest) await attachSeasonsBehindLatest(items);
   if (needsCredits) await attachCreditKeys(items, asGroups(rules));

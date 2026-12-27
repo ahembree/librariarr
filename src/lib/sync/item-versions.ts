@@ -1,7 +1,8 @@
 import { randomUUID } from "crypto";
 import { prisma } from "@/lib/db";
 import { withDeadlockRetry } from "@/lib/db-retry";
-import type { MediaMetadataItem } from "@/lib/media-server/types";
+import type { MediaStream as MediaStreamRow } from "@/generated/prisma/client";
+import type { MediaMetadataItem, MediaPart } from "@/lib/media-server/types";
 import { editionOf, mediaVersions } from "@/lib/media/versions";
 
 /**
@@ -20,22 +21,70 @@ export interface ItemVersionRow {
   videoHeight: number | null;
   videoCodec: string | null;
   videoProfile: string | null;
+  videoFrameRate: string | null;
   videoBitDepth: number | null;
   videoBitrate: number | null;
+  aspectRatio: string | null;
+  scanType: string | null;
   dynamicRange: string | null;
   audioCodec: string | null;
   audioProfile: string | null;
   audioChannels: number | null;
+  audioBitrate: number | null;
+  audioSamplingRate: number | null;
   container: string | null;
   fileSize: bigint | null;
   filePath: string | null;
   duration: number | null;
+  /** The version's tracks (`streamFactsOf`); null when the server listed none. */
+  streams: StreamFacts[] | null;
+}
+
+/** One track's columns as `MediaStream` stores them. */
+export type StreamFacts = Omit<MediaStreamRow, "id" | "mediaItemId" | "createdAt">;
+
+export const STREAM_COLUMNS = [
+  "streamType", "index", "codec", "profile", "bitrate", "isDefault", "displayTitle", "extendedDisplayTitle",
+  "language", "languageCode", "width", "height", "frameRate", "scanType", "colorPrimaries", "colorRange",
+  "chromaSubsampling", "bitDepth", "videoRangeType", "channels", "samplingRate", "audioChannelLayout", "forced",
+] as const satisfies ReadonlyArray<keyof StreamFacts>;
+
+/** A file's video, audio and subtitle tracks: the main version's go to `MediaStream`, another's to its version row. */
+export function streamFactsOf(part: MediaPart | undefined): StreamFacts[] {
+  return (part?.Stream ?? [])
+    .filter((s) => s.streamType === 1 || s.streamType === 2 || s.streamType === 3)
+    .map((s) => ({
+      streamType: s.streamType,
+      index: s.index ?? null,
+      codec: s.codec ?? null,
+      profile: s.profile ?? null,
+      bitrate: s.bitrate ?? null,
+      isDefault: s.default ?? false,
+      displayTitle: s.displayTitle ?? null,
+      extendedDisplayTitle: s.extendedDisplayTitle ?? null,
+      language: s.language ?? null,
+      languageCode: s.languageCode ?? null,
+      width: s.width ?? null,
+      height: s.height ?? null,
+      frameRate: s.frameRate ?? null,
+      scanType: s.scanType ?? null,
+      colorPrimaries: s.colorPrimaries ?? null,
+      colorRange: s.colorRange ?? null,
+      chromaSubsampling: s.chromaSubsampling ?? null,
+      bitDepth: s.bitDepth ?? null,
+      videoRangeType: s.videoRangeType ?? null,
+      channels: s.channels ?? null,
+      samplingRate: s.samplingRate ?? null,
+      audioChannelLayout: s.audioChannelLayout ?? null,
+      forced: s.forced ?? null,
+    }));
 }
 
 const VERSION_COLUMNS = [
   "edition", "name", "resolution", "videoWidth", "videoHeight", "videoCodec", "videoProfile",
-  "videoBitDepth", "videoBitrate", "dynamicRange", "audioCodec", "audioProfile", "audioChannels",
-  "container", "fileSize", "filePath", "duration",
+  "videoFrameRate", "videoBitDepth", "videoBitrate", "aspectRatio", "scanType", "dynamicRange", "audioCodec",
+  "audioProfile", "audioChannels", "audioBitrate", "audioSamplingRate", "container", "fileSize", "filePath",
+  "duration", "streams",
 ] as const satisfies ReadonlyArray<keyof ItemVersionRow>;
 
 const INSERT_COLUMNS = ["id", "mediaItemId", "position", ...VERSION_COLUMNS, "createdAt"];
@@ -61,7 +110,11 @@ export async function writeItemVersions(
           position,
           ...VERSION_COLUMNS.map((column) => {
             const value = version[column];
-            return typeof value === "bigint" ? value.toString() : value;
+            if (typeof value === "bigint") return value.toString();
+            // Postgres refuses a NUL character in text and in jsonb.
+            return Array.isArray(value)
+              ? JSON.stringify(value, (_, v) => (typeof v === "string" ? v.replaceAll("\0", "") : v))
+              : value;
           }),
           now,
         ]),
@@ -75,7 +128,7 @@ export async function writeItemVersions(
     return;
   }
   const columns = INSERT_COLUMNS.map((c) => `"${c}"`).join(",");
-  const casts = INSERT_COLUMNS.map((c) => (c === "fileSize" ? "::bigint" : ""));
+  const casts = INSERT_COLUMNS.map((c) => (c === "fileSize" ? "::bigint" : c === "streams" ? "::jsonb" : ""));
   // One transaction: a reader never finds an item between its two sets.
   await withDeadlockRetry("writeItemVersions", () => {
     const statements = [clear()];

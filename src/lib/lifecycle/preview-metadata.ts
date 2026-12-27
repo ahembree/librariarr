@@ -6,12 +6,25 @@ import {
   type SeerrDataMap,
 } from "@/lib/rules/lifecycle-engine";
 import type { LifecycleRule, LifecycleRuleGroup } from "@/lib/rules/types";
+import { createArrFileReader } from "@/lib/arr/instance-files";
+import type { InstanceVersions } from "@/lib/conditions/instance-file";
+import { loadInstanceVersions, type InstanceVersionsInput } from "@/lib/lifecycle/instance-versions";
 import { fetchArrMetadataForPreview } from "@/lib/lifecycle/fetch-arr-metadata";
 import { fetchSeerrMetadataForPreview } from "@/lib/lifecycle/fetch-seerr-metadata";
 import { splitProgress, type FractionReporter } from "@/lib/progress/fraction";
 import type { ProgressPhase } from "@/lib/progress/types";
 
 type LibraryType = "MOVIE" | "SERIES" | "MUSIC";
+
+/**
+ * The versions a preview judges file criteria on (`loadInstanceVersions`), the
+ * Arr app's files read through the same short-lived cache.
+ */
+export function loadPreviewInstanceVersions(
+  input: Omit<InstanceVersionsInput, "files">,
+): Promise<InstanceVersions | undefined> {
+  return loadInstanceVersions({ ...input, files: createArrFileReader({ cached: true }) });
+}
 
 /** Which external reads a rule set needs (Seerr is never read for music). */
 function needs(rules: LifecycleRule[] | LifecycleRuleGroup[], type: LibraryType) {

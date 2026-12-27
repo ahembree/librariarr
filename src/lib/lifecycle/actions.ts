@@ -71,6 +71,12 @@ export function describeActionError(error: unknown): string {
 export interface ActionOutcome {
   deletedMemberIds?: string[];
   /**
+   * The size of the files it deleted as the Arr app reports it, when it does.
+   * The library's own figure is the item's main version's, which need not be
+   * the file this instance held.
+   */
+  deletedBytes?: bigint;
+  /**
    * The episodes or tracks of the action it left alone, and why (an episode
    * Sonarr numbers differently, a file shared with an unmatched episode, a
    * track Lidarr does not list). The action itself succeeded; the manual run
@@ -501,10 +507,15 @@ const movieOf = (session: ActionArrSession) => session.resolve<RadarrClient, Rad
 const seriesOf = (session: ActionArrSession) => session.resolve<SonarrClient, SonarrSeries>("SONARR");
 const artistOf = (session: ActionArrSession) => session.resolve<LidarrClient, LidarrArtist>("LIDARR");
 
+/** Bytes an Arr app reported, as an outcome; nothing when it reported none. */
+function freed(size: number | null | undefined): ActionOutcome {
+  return typeof size === "number" && Number.isSafeInteger(size) && size >= 0 ? { deletedBytes: BigInt(size) } : {};
+}
+
 /** The movie's file deleted, confirmed by reading the movie back when Radarr outlives the request. */
-async function deleteMovieFileConfirmed(client: RadarrClient, movie: RadarrMovie, progress?: FileProgress): Promise<void> {
+async function deleteMovieFileConfirmed(client: RadarrClient, movie: RadarrMovie, progress?: FileProgress): Promise<ActionOutcome> {
   const fileId = movie.movieFileId;
-  if (!movie.hasFile || !fileId) return;
+  if (!movie.hasFile || !fileId) return freed(0);
   await deleteFilesConfirmed({
     app: "Radarr",
     what: "movie file",
@@ -516,29 +527,33 @@ async function deleteMovieFileConfirmed(client: RadarrClient, movie: RadarrMovie
     },
     onProgress: progress,
   });
+  return freed(movie.movieFile?.size ?? movie.sizeOnDisk);
 }
 
-async function executeDeleteRadarr(session: ActionArrSession, action: ActionRecord) {
+async function executeDeleteRadarr(session: ActionArrSession, action: ActionRecord): Promise<ActionOutcome> {
   const { client, record: movie } = await movieOf(session);
   await client.deleteMovie(movie.id, true, action.addImportExclusion);
+  return freed(movie.sizeOnDisk);
 }
 
-async function executeDeleteSonarr(session: ActionArrSession, action: ActionRecord) {
+async function executeDeleteSonarr(session: ActionArrSession, action: ActionRecord): Promise<ActionOutcome> {
   const { client, record: series } = await seriesOf(session);
   await client.deleteSeries(series.id, true, action.addImportExclusion);
+  return freed(series.statistics?.sizeOnDisk);
 }
 
 async function executeUnmonitor(session: ActionArrSession, family: ArrFamily) {
   await session.update(family, { monitored: false });
 }
 
-async function executeUnmonitorDeleteFilesRadarr(session: ActionArrSession, action: ActionRecord) {
+async function executeUnmonitorDeleteFilesRadarr(session: ActionArrSession, action: ActionRecord): Promise<ActionOutcome> {
   await session.update<RadarrMovie>("RADARR", { monitored: false });
   const { client, record: movie } = await movieOf(session);
-  await deleteMovieFileConfirmed(client, movie, session.fileProgress);
+  const outcome = await deleteMovieFileConfirmed(client, movie, session.fileProgress);
   if (action.searchAfterAction) {
     await client.triggerMovieSearch(movie.id);
   }
+  return outcome;
 }
 
 async function executeUnmonitorDeleteFilesSonarr(session: ActionArrSession, action: ActionRecord): Promise<ActionOutcome> {
@@ -574,7 +589,7 @@ async function executeUnmonitorDeleteFilesSonarr(session: ActionArrSession, acti
     // just unmonitored the series — search the episodes acted on by id.
     await client.triggerEpisodeSearch(deleted.arrItemIds);
   }
-  return { deletedMemberIds: deleted.deletedMemberIds, notActedOn: deleted.notActedOn };
+  return { deletedMemberIds: deleted.deletedMemberIds, deletedBytes: deleted.deletedBytes, notActedOn: deleted.notActedOn };
 }
 
 async function executeDeleteLidarr(session: ActionArrSession, action: ActionRecord) {
@@ -664,6 +679,8 @@ async function executeUnmonitorDeleteFilesLidarr(session: ActionArrSession, acti
 interface MemberFileDeletion {
   /** Our member ids whose files were deleted — what `deletedBytes` counts. */
   deletedMemberIds: string[];
+  /** What the deleted files weighed, when Sonarr says (`ActionOutcome.deletedBytes`). */
+  deletedBytes?: bigint;
   /** The Arr-side ids of the same members, for a follow-up monitor/search. */
   arrItemIds: number[];
   /** Matched members whose files were left, and why. */
@@ -931,7 +948,9 @@ async function deleteMatchedEpisodeFiles(
     if (!(ep.episodeFileId > 0)) arrItemIds.push(sonarrId);
   }
 
+  let deletedBytes: bigint | undefined;
   if (fileIds.length > 0) {
+    deletedBytes = await episodeFileBytes(client, seriesId, fileIds);
     logger.info("Lifecycle", `Deleting ${fileIds.length} matched episode files (${found} episodes matched${unresolved > 0 ? `, ${unresolved} not found in Sonarr` : ""}) for Sonarr series ${seriesId}`);
     await deleteFilesConfirmed({
       app: "Sonarr",
@@ -945,7 +964,24 @@ async function deleteMatchedEpisodeFiles(
   } else {
     logger.warn("Lifecycle", `No episode files deleted for Sonarr series ${seriesId} (${found} episodes matched${unresolved > 0 ? `, ${unresolved} not found in Sonarr` : ""}; none had a file it could delete on its own)`);
   }
-  return { deletedMemberIds, arrItemIds, notActedOn };
+  return { deletedMemberIds, deletedBytes, arrItemIds, notActedOn };
+}
+
+/** The files' sizes as Sonarr lists them, for the deletion stats alone: undefined when it cannot say. */
+async function episodeFileBytes(client: SonarrClient, seriesId: number, fileIds: number[]): Promise<bigint | undefined> {
+  try {
+    const sizes = new Map((await client.getEpisodeFiles(seriesId)).map((f) => [f.id, f.size]));
+    let total = 0;
+    for (const id of fileIds) {
+      const size = sizes.get(id);
+      if (typeof size !== "number") return undefined;
+      total += size;
+    }
+    return freed(total).deletedBytes;
+  } catch (error) {
+    logger.debug("Lifecycle", `Could not read the episode file sizes of Sonarr series ${seriesId}`, { error: String(error) });
+    return undefined;
+  }
 }
 
 /** An episode-scoped action's members resolved in Sonarr. */
@@ -1330,15 +1366,16 @@ async function deleteTrackFilesForAction(
 
 // --- Monitor & Delete Files executors ---
 
-async function executeMonitorDeleteFilesRadarr(session: ActionArrSession, action: ActionRecord) {
+async function executeMonitorDeleteFilesRadarr(session: ActionArrSession, action: ActionRecord): Promise<ActionOutcome> {
   if (!(await movieOf(session)).record.monitored) {
     await session.update<RadarrMovie>("RADARR", { monitored: true });
   }
   const { client, record: movie } = await movieOf(session);
-  await deleteMovieFileConfirmed(client, movie, session.fileProgress);
+  const outcome = await deleteMovieFileConfirmed(client, movie, session.fileProgress);
   if (action.searchAfterAction) {
     await client.triggerMovieSearch(movie.id);
   }
+  return outcome;
 }
 
 async function executeMonitorDeleteFilesSonarr(session: ActionArrSession, action: ActionRecord): Promise<ActionOutcome> {
@@ -1354,7 +1391,7 @@ async function executeMonitorDeleteFilesSonarr(session: ActionArrSession, action
   if (action.searchAfterAction) {
     await client.triggerEpisodeSearch(deleted.arrItemIds);
   }
-  return { deletedMemberIds: deleted.deletedMemberIds, notActedOn: deleted.notActedOn };
+  return { deletedMemberIds: deleted.deletedMemberIds, deletedBytes: deleted.deletedBytes, notActedOn: deleted.notActedOn };
 }
 
 async function executeMonitorDeleteFilesLidarr(session: ActionArrSession, action: ActionRecord): Promise<ActionOutcome> {
@@ -1371,12 +1408,13 @@ async function executeMonitorDeleteFilesLidarr(session: ActionArrSession, action
 
 // --- Delete Files Only executors (no monitor change) ---
 
-async function executeDeleteFilesRadarr(session: ActionArrSession, action: ActionRecord) {
+async function executeDeleteFilesRadarr(session: ActionArrSession, action: ActionRecord): Promise<ActionOutcome> {
   const { client, record: movie } = await movieOf(session);
-  await deleteMovieFileConfirmed(client, movie, session.fileProgress);
+  const outcome = await deleteMovieFileConfirmed(client, movie, session.fileProgress);
   if (action.searchAfterAction) {
     await client.triggerMovieSearch(movie.id);
   }
+  return outcome;
 }
 
 async function executeDeleteFilesSonarr(session: ActionArrSession, action: ActionRecord): Promise<ActionOutcome> {
@@ -1387,7 +1425,7 @@ async function executeDeleteFilesSonarr(session: ActionArrSession, action: Actio
     // Sonarr may have unmonitored the episodes it just deleted.
     await client.triggerEpisodeSearch(deleted.arrItemIds);
   }
-  return { deletedMemberIds: deleted.deletedMemberIds, notActedOn: deleted.notActedOn };
+  return { deletedMemberIds: deleted.deletedMemberIds, deletedBytes: deleted.deletedBytes, notActedOn: deleted.notActedOn };
 }
 
 async function executeDeleteFilesLidarr(session: ActionArrSession, action: ActionRecord): Promise<ActionOutcome> {
@@ -1480,10 +1518,10 @@ export async function executeAction(
       // No-op: record exists for monitoring/reporting purposes
       break;
     case "DELETE_RADARR":
-      await executeDeleteRadarr(session, action);
+      outcome = await executeDeleteRadarr(session, action);
       break;
     case "DELETE_SONARR":
-      await executeDeleteSonarr(session, action);
+      outcome = await executeDeleteSonarr(session, action);
       break;
     case "UNMONITOR_RADARR":
       await executeUnmonitor(session, "RADARR");
@@ -1492,7 +1530,7 @@ export async function executeAction(
       outcome = await executeUnmonitorSonarr(session, action);
       break;
     case "UNMONITOR_DELETE_FILES_RADARR":
-      await executeUnmonitorDeleteFilesRadarr(session, action);
+      outcome = await executeUnmonitorDeleteFilesRadarr(session, action);
       break;
     case "UNMONITOR_DELETE_FILES_SONARR":
       outcome = await executeUnmonitorDeleteFilesSonarr(session, action);
@@ -1507,7 +1545,7 @@ export async function executeAction(
       outcome = await executeUnmonitorDeleteFilesLidarr(session, action);
       break;
     case "MONITOR_DELETE_FILES_RADARR":
-      await executeMonitorDeleteFilesRadarr(session, action);
+      outcome = await executeMonitorDeleteFilesRadarr(session, action);
       break;
     case "MONITOR_DELETE_FILES_SONARR":
       outcome = await executeMonitorDeleteFilesSonarr(session, action);
@@ -1516,7 +1554,7 @@ export async function executeAction(
       outcome = await executeMonitorDeleteFilesLidarr(session, action);
       break;
     case "DELETE_FILES_RADARR":
-      await executeDeleteFilesRadarr(session, action);
+      outcome = await executeDeleteFilesRadarr(session, action);
       break;
     case "DELETE_FILES_SONARR":
       outcome = await executeDeleteFilesSonarr(session, action);

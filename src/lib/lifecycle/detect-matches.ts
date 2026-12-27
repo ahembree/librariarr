@@ -4,6 +4,9 @@ import { findInChunks, inChunks } from "@/lib/conditions/in-chunks";
 import { evaluateLifecycleRules, evaluateSeriesScope, evaluateMusicScope, hasArrRules, hasSeerrRules, hasAnyActiveRules, hasWatchedByUserRules, hasSeriesAggregateRules, hasEpisodeLevelRules, groupSeriesResults, getMatchedCriteriaForItems, getActualValuesForAllRules } from "@/lib/rules/lifecycle-engine";
 import type { ArrDataMap, SeerrDataMap } from "@/lib/rules/lifecycle-engine";
 import type { LifecycleRule, LifecycleRuleGroup } from "@/lib/rules/types";
+import type { ArrFileReader } from "@/lib/arr/instance-files";
+import { applyInstanceVersions } from "@/lib/conditions/instance-file";
+import { loadInstanceVersions } from "@/lib/lifecycle/instance-versions";
 import { createRunMetadata } from "@/lib/lifecycle/run-metadata";
 import { checkLifecycleRuleEvaluability } from "@/lib/lifecycle/evaluability";
 import { COMPLETED_PLAY_FILTER } from "@/lib/media/watch-completion";
@@ -398,6 +401,8 @@ export async function detectAndSaveMatches(
   arrData?: ArrDataMap,
   seerrData?: SeerrDataMap,
   fullReEval: boolean = false,
+  /** The run's shared reads of the Arr apps' files (`createRunMetadata`); read fresh when omitted. */
+  arrFiles?: ArrFileReader,
 ): Promise<DetectionResult> {
   const rules = ruleSet.rules as unknown as LifecycleRule[] | LifecycleRuleGroup[];
 
@@ -459,7 +464,17 @@ export async function detectAndSaveMatches(
   // mirrors the query engine's aggregateSeriesAndFilter routing.
   const seriesUsesAggregate = ruleSet.type === "SERIES" && hasSeriesAggregateRules(rules);
   // "Has Pending Action" reads other rule sets' actions, never this one's own.
-  const crossSystemOptions = { excludeRuleSetId: ruleSet.id };
+  const crossSystemOptions = {
+    excludeRuleSetId: ruleSet.id,
+    // Criteria on the file read the version this rule set's action deletes.
+    instanceVersions: await loadInstanceVersions({
+      userId: ruleSet.userId,
+      type: ruleSet.type,
+      rules,
+      arrInstanceId: ruleSet.arrInstanceId,
+      files: arrFiles,
+    }),
+  };
   if (ruleSet.type === "SERIES" && (ruleSet.seriesScope || seriesUsesAggregate)) {
     // When seriesScope is false the series path is FORCED by an aggregate field;
     // the user still asked for per-episode scope, so restrict each matched
@@ -951,6 +966,7 @@ export async function detectAndSaveMatches(
         },
       }),
     );
+    applyInstanceVersions(staleItems, crossSystemOptions.instanceVersions);
     const staleItemMap = new Map(staleItems.map((item) => [item.id, item as unknown as Record<string, unknown>]));
     // Each rule re-evaluated against the current rows of the stale matches
     // that recorded criteria — in one call, which evaluates every item on its
@@ -1183,6 +1199,7 @@ export async function runDetection(
         arrData,
         seerrData,
         fullReEval,
+        metadata.files,
       );
       // Edited while this run evaluated it: nothing was written. Reported
       // like a failure, so the caller neither schedules from it nor counts

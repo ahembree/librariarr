@@ -244,10 +244,16 @@ TMDB id specifically", use `notEquals TMDB`.
 
 A media server can hold several versions of one title: a 1080P and a 4K file, or the theatrical and the extended cut.
 
-- **Every criterion about a file reads the main version**, the first one the server lists: **Resolution**, **File Size**, **Dynamic Range**, the codecs, the stream criteria and the rest. *Resolution = 1080P* does not match a movie whose main version is 4K, whatever its other versions are.
+- **Every criterion about a file reads one version: by default the main one**, the first one the server lists: **Resolution**, **File Size**, **Dynamic Range**, the codecs, the stream criteria and the rest. *Resolution = 1080P* does not match a movie whose main version is 4K, whatever its other versions are.
 - **Version Count** counts the versions the server merged into one item. A copy the server lists as an item of its own (a Plex edition, a separate 4K library, another server) is not counted there: each one is judged on its own file and its own **Edition**.
-- **An action covers the whole item**, never one version of it.
-- **Waiting for a full sync.** A rule set or Query action using **Version Count** or **Edition** is skipped until a sync has read the versions of every movie (or episode) on its servers, once after upgrading or restoring an older backup. The reason names the server and how many items are left.
+- **With an \*arr instance on the rule set, the version that instance manages is read instead.** A Radarr or Sonarr action deletes only its own instance's file, so for a title with several files the criteria are judged on that file:
+  - With a 1080P and a 4K Radarr, *Resolution = 1080P* on the 1080P instance matches a movie whose main version is 4K, and never matches it on the 4K instance. The action then deletes the 1080P file and leaves the other.
+  - Librariarr finds the file among all copies of the title on your enabled servers, by its name and size, then its name, then its size. Folders can differ between the \*arr app and the media server.
+  - When none of an item's versions can be told to be the instance's file, or the instance has no file for the title, **no criterion about the file matches that item**, *NOT* and *Is Empty* included. Other criteria still apply. System Logs names the titles whose file can't be told.
+  - In series scope, **File Size** adds up each episode's own such file, and matches nothing while one episode's is unknown.
+  - A title with a single file, or one the instance doesn't have at all, is judged on its main version. So are music, rule sets without an instance, and the Query page.
+- **An action through Radarr or Sonarr removes one version**, the file its instance manages. One Radarr or Sonarr tracks one file per title, so a second version on the same instance can't be deleted on its own.
+- **Waiting for a full sync.** A rule set or Query action using **Version Count** or **Edition**, and a rule set with a Radarr or Sonarr instance using any criterion about the file, is skipped until a sync has read the versions of every movie (or episode) on its servers, once after upgrading or restoring an older backup. The reason names the server and how many items are left.
 
 ### Cross-System Fields
 
@@ -336,10 +342,10 @@ If you disable or delete your only Radarr, Sonarr, or Lidarr instance, rule sets
 When a rule set's action is linked to an *arr instance, its *arr criteria are read from **that instance only**, the same one its action runs against:
 
 - With a 1080p and a 4K Radarr, a rule set acting on the 4K instance sees the 4K copy's tags, monitored state and quality profile, never the 1080p copy's.
-- If that instance is disabled, the rule set is skipped in the same way, even while another instance of the family is enabled.
+- If that instance is disabled, the rule set is skipped in the same way, even while another instance of the family is enabled. A rule set with criteria about the file is skipped too, once any title has several versions.
 - The editor requires an instance for a rule set that uses *arr fields: an **"… instance required"** warning disables Preview, Test Media and Save until you pick one.
 - A rule set saved without one, such as an older one, reads every enabled instance. A title on more than one of them takes the record from the instance that was added first.
-- Changing the *arr instance of a rule set that uses *arr criteria clears its matches and cancels its pending actions, since they were judged on the old instance. The editor asks how to handle matches as it does for a rule change.
+- Changing the *arr instance of a rule set that uses *arr criteria, or criteria about the file (see [Versions](#versions)), clears its matches and cancels its pending actions, since they were judged on the old instance. The editor asks how to handle matches as it does for a rule change.
 :::
 
 ### Seerr Fields
@@ -1156,6 +1162,8 @@ A rule set in either of these states, saved before that was refused, is held the
 ## Deletion Stats
 
 The **Pending Actions** page displays a running total of data deleted by lifecycle actions — including the total bytes removed and the number of completed actions. This gives you visibility into how much storage the lifecycle system has reclaimed.
+
+The deleted total uses the file sizes Radarr and Sonarr report. The pending estimate uses each item's main version, so it can differ for a title with several versions.
 
 - Stats are computed from completed actions that have recorded file sizes
 - Click the **reset** button to start counting from zero — historical action records are unaffected

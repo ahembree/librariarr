@@ -232,7 +232,8 @@ Episodes are stored, not shows, so a show is derived — and it is keyed on **`M
 
 One title can hold several files (a 1080p and a 4K, an extended and a theatrical cut): inside one server item (`MediaItemVersion`, stored for items with two or more) or as items of their own sharing a `dedupKey` (a Plex edition, a 4K library, another server).
 
-- **`MediaItem`'s per-file columns and its `MediaStream` rows are the MAIN version's** (the first the server lists), and rules read only those: another version never changes what a rule matches.
+- **`MediaItem`'s per-file columns and its `MediaStream` rows are the MAIN version's** (the first the server lists), and that is what rules read by default.
+- **A MOVIE/SERIES rule set with an `arrInstanceId` judges file criteria on the version its instance manages** (the file its action deletes): `loadInstanceVersions` (`src/lib/lifecycle/instance-versions.ts`), applied by `applyInstanceVersions` (`src/lib/conditions/instance-file.ts`). An item that does not hold that file, or whose file cannot be told, matches no file criterion, `negate` aside. Every path evaluating a rule set passes them.
 - `versionCount` NULL means no sync has counted the row; `totalFileSize` is every version together, NULL with one. A sum of sizes reads `COALESCE("totalFileSize", "fileSize")`.
 - Helpers in `src/lib/media/versions.ts` (client-safe). Detail in the `sync-engine` (writing), `library-listings` (filters, payloads) and `rule-engine` (`versionCount`, `edition`) skills.
 

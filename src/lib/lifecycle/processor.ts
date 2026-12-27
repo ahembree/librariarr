@@ -450,6 +450,7 @@ export async function processLifecycleRules(userId?: string) {
         arrData,
         seerrData,
         false, // incremental: add new matches, remove stale ones
+        metadata.files,
       );
       // Edited while this run evaluated it: nothing was written, and nothing
       // may be notified or scheduled from the old rules' result.

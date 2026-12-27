@@ -1,3 +1,5 @@
+import { applyInstanceVersions, groupFileFlags } from "@/lib/conditions/instance-file";
+import { loadPreviewInstanceVersions } from "@/lib/lifecycle/preview-metadata";
 import { NextRequest, NextResponse } from "next/server";
 import { withSession } from "@/lib/auth/with-session";
 import { prisma } from "@/lib/db";
@@ -139,6 +141,12 @@ export const POST = withSession(async (session, request: NextRequest) => {
       ? fetchCrossSystemData(ids, { excludeRuleSetId: ruleSetId })
       : Promise.resolve(undefined);
 
+  // The version of each item the rule set's Arr instance manages, which its
+  // criteria on the file read. A group's members are looked up below.
+  const versionsOf = (itemIds: string[]) =>
+    loadPreviewInstanceVersions({ userId: session.userId, type, rules: typedRules, arrInstanceId, itemIds });
+  applyInstanceVersions([item], await versionsOf([item.id]));
+
   // Single item, as the episode/movie/track itself.
   const single: Record<string, unknown> = {
     ...item,
@@ -215,6 +223,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
             g.some((t) => t.id === item.id),
           ) ?? candidates);
     groupMembers = allItems;
+    applyInstanceVersions(allItems, await versionsOf(allItems.map((ep) => ep.id)));
     await attachTitlePlaysForRules(allItems, typedRules);
 
     const totalPlays = allItems.reduce((sum, ep) => sum + ep.playCount, 0);
@@ -304,6 +313,7 @@ export const POST = withSession(async (session, request: NextRequest) => {
       streams: allStreams,
       watchedByUsers,
       ...showPlaysOf(allItems),
+      ...groupFileFlags(allItems),
       // Each user's latest counted play of any member (User Last Played).
       [USER_LAST_PLAYED_MAP]: latestPlayByUser(
         allItems.flatMap((ep) =>
