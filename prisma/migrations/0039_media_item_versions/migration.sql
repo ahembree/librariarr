@@ -4,6 +4,9 @@ ALTER TABLE "MediaItem" ADD COLUMN "edition" TEXT;
 ALTER TABLE "MediaItem" ADD COLUMN "versionCount" INTEGER;
 ALTER TABLE "MediaItem" ADD COLUMN "totalFileSize" BIGINT;
 
+-- Every fact a rule can read about a version's file, its tracks ("streams")
+-- included, so a rule set can judge the version its own Radarr or Sonarr
+-- instance manages.
 CREATE TABLE "MediaItemVersion" (
     "id" TEXT NOT NULL,
     "mediaItemId" TEXT NOT NULL,
@@ -15,16 +18,22 @@ CREATE TABLE "MediaItemVersion" (
     "videoHeight" INTEGER,
     "videoCodec" TEXT,
     "videoProfile" TEXT,
+    "videoFrameRate" TEXT,
     "videoBitDepth" INTEGER,
     "videoBitrate" INTEGER,
+    "aspectRatio" TEXT,
+    "scanType" TEXT,
     "dynamicRange" TEXT,
     "audioCodec" TEXT,
     "audioProfile" TEXT,
     "audioChannels" INTEGER,
+    "audioBitrate" INTEGER,
+    "audioSamplingRate" INTEGER,
     "container" TEXT,
     "fileSize" BIGINT,
     "filePath" TEXT,
     "duration" INTEGER,
+    "streams" JSONB,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "MediaItemVersion_pkey" PRIMARY KEY ("id")
 );
