@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.39.0](https://github.com/ahembree/librariarr/compare/v0.38.0...v0.39.0) (2026-12-24)
+
+
+### Features
+
+* **lifecycle:** list a show or artist match's episodes on the matches page ([#641](https://github.com/ahembree/librariarr/issues/641)) ([c5996b5](https://github.com/ahembree/librariarr/commit/c5996b531b99f51646513bbc1c0644158921ffe0))
+* **rules:** add criteria that follow each title's own requester ([#672](https://github.com/ahembree/librariarr/issues/672)) ([035837e](https://github.com/ahembree/librariarr/commit/035837e2d7ee87521fb5d7fbdecf8491a0ec4944))
+
+
+### Bug Fixes
+
+* **settings:** load Tracearr instances with the System tab ([#657](https://github.com/ahembree/librariarr/issues/657)) ([4ede024](https://github.com/ahembree/librariarr/commit/4ede02409d4aa66c0d289e575f95ffc2a081eca5))
+* **tracearr:** import plays recorded under a replaced rating key ([#643](https://github.com/ahembree/librariarr/issues/643)) ([39931fe](https://github.com/ahembree/librariarr/commit/39931fe7bebef967f32dcf66c6d605d25a453b21))
+* **tracearr:** keep the import readout steady and run one backfill slice at a time ([#656](https://github.com/ahembree/librariarr/issues/656)) ([3bab9ce](https://github.com/ahembree/librariarr/commit/3bab9cece7e35f5809c34594f954bce668dc2c79))
+
 ## [0.38.0](https://github.com/ahembree/librariarr/compare/v0.37.0...v0.38.0) (2026-12-14)
 
 
