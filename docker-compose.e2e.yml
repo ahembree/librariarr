@@ -76,4 +76,4 @@ services:
     command:
       - sh
       - -lc
-      - "npm install -g pnpm@12.8.1 && pnpm install --frozen-lockfile --shamefully-hoist && pnpm exec prisma generate && pnpm exec playwright test"
+      - "npm install -g pnpm@12.10.1 && pnpm install --frozen-lockfile --shamefully-hoist && pnpm exec prisma generate && pnpm exec playwright test"

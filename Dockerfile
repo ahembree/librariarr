@@ -1,7 +1,7 @@
 FROM node:26-alpine AS base
 # pnpm 12 ships as a native binary that corepack cannot launch, so install it
 # directly. Keep in step with "packageManager" in package.json.
-RUN npm install -g pnpm@12.8.1
+RUN npm install -g pnpm@12.10.1
 
 FROM base AS deps
 WORKDIR /app
