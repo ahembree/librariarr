@@ -99,6 +99,7 @@ export function intEqualsFilter(n: number): number | { in: number[] } {
 /** The filtered columns every `MediaItemVersion` row carries too. */
 const VERSION_FILTER_FIELDS: ReadonlySet<string> = new Set([
   "videoCodec", "audioCodec", "container", "videoProfile", "dynamicRange", "audioProfile", "videoBitDepth", "audioChannels",
+  "scanType", "videoFrameRate", "aspectRatio", "audioSamplingRate",
 ]);
 
 /**
@@ -290,6 +291,9 @@ export function applyCommonFilters(
   // Video Bitrate — multi-condition with AND/OR logic
   applyConditionFilter(file, fileAnd, params, "videoBitrateConditions", "videoBitrateLogic", "videoBitrate", parseInt, INT_RANGE);
 
+  // Audio Bitrate — multi-condition with AND/OR logic
+  applyConditionFilter(file, fileAnd, params, "audioBitrateConditions", "audioBitrateLogic", "audioBitrate", parseInt, INT_RANGE);
+
   // Edition — an exact value of the item's own or of one of its versions
   const editions = parseMulti(params.get("edition"));
   if (editions) file.edition = editions.length === 1 ? editions[0] : { in: editions };
@@ -303,9 +307,6 @@ export function applyCommonFilters(
   const multipleVersions = params.get("multipleVersions");
   if (multipleVersions === "true") where.versionCount = { gt: 1 };
   else if (multipleVersions === "false") where.versionCount = { lte: 1 };
-
-  // Audio Bitrate — multi-condition with AND/OR logic
-  applyConditionFilter(where, andClauses, params, "audioBitrateConditions", "audioBitrateLogic", "audioBitrate", parseInt, INT_RANGE);
 
   // Last played date — supports date range or "days ago"
   const lastPlayedAtDays = params.get("lastPlayedAtDays");

@@ -253,7 +253,7 @@ A media server can hold several versions of one title: a 1080P and a 4K file, or
   - In series scope, **File Size** adds up each episode's own such file, and matches nothing while one episode's is unknown.
   - A title with a single file, or one the instance doesn't have at all, is judged on its main version. So are music, rule sets without an instance, and the Query page.
 - **An action through Radarr or Sonarr removes one version**, the file its instance manages. One Radarr or Sonarr tracks one file per title, so a second version on the same instance can't be deleted on its own.
-- **Waiting for a full sync.** A rule set or Query action using **Version Count** or **Edition**, and a rule set with a Radarr or Sonarr instance using any criterion about the file, is skipped until a sync has read the versions of every movie (or episode) on its servers, once after upgrading or restoring an older backup. The reason names the server and how many items are left.
+- **Waiting for a full sync.** A rule set or Query action using **Version Count** or **Edition**, and a rule set with a Radarr or Sonarr instance using any criterion about the file, is skipped until a sync has read the versions of every movie (or episode) on its servers (on every enabled server for a rule set with an instance, since the file may be on any of them), once after upgrading or restoring an older backup. The reason names the server and how many items are left.
 
 ### Cross-System Fields
 

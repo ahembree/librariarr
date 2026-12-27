@@ -1,7 +1,6 @@
 import { randomUUID } from "crypto";
 import { prisma } from "@/lib/db";
-import { withDeadlockRetry } from "@/lib/db-retry";
-import type { MediaStream as MediaStreamRow } from "@/generated/prisma/client";
+import type { MediaStream as MediaStreamRow, Prisma } from "@/generated/prisma/client";
 import type { MediaMetadataItem, MediaPart } from "@/lib/media-server/types";
 import { editionOf, mediaVersions } from "@/lib/media/versions";
 
@@ -94,9 +93,12 @@ const INSERT_ROWS = 1000;
 
 /**
  * Replaces the stored versions of `items` (each written by this batch) with
- * the ones given. An item with fewer than two versions keeps no row.
+ * the ones given. An item with fewer than two versions keeps no row. `tx` is
+ * the transaction that writes the items, so neither is stored without the
+ * other and a reader never finds an item between its two sets.
  */
 export async function writeItemVersions(
+  tx: Prisma.TransactionClient,
   items: ReadonlyArray<{ mediaItemId: string; versions: readonly ItemVersionRow[] }>,
   now: Date,
 ): Promise<void> {
@@ -120,32 +122,20 @@ export async function writeItemVersions(
         ]),
   );
   const ids = items.map((item) => item.mediaItemId);
-  const clear = () =>
-    prisma.$executeRawUnsafe(`DELETE FROM "MediaItemVersion" WHERE "mediaItemId" = ANY($1::text[])`, ids);
+  await tx.$executeRawUnsafe(`DELETE FROM "MediaItemVersion" WHERE "mediaItemId" = ANY($1::text[])`, ids);
 
-  if (rows.length === 0) {
-    await clear();
-    return;
-  }
   const columns = INSERT_COLUMNS.map((c) => `"${c}"`).join(",");
   const casts = INSERT_COLUMNS.map((c) => (c === "fileSize" ? "::bigint" : c === "streams" ? "::jsonb" : ""));
-  // One transaction: a reader never finds an item between its two sets.
-  await withDeadlockRetry("writeItemVersions", () => {
-    const statements = [clear()];
-    for (let start = 0; start < rows.length; start += INSERT_ROWS) {
-      const slice = rows.slice(start, start + INSERT_ROWS);
-      const values = slice.map(
-        (_, r) => `(${casts.map((cast, c) => `$${r * casts.length + c + 1}${cast}`).join(",")})`,
-      );
-      statements.push(
-        prisma.$executeRawUnsafe(
-          `INSERT INTO "MediaItemVersion" (${columns}) VALUES ${values.join(",")}`,
-          ...slice.flat(),
-        ),
-      );
-    }
-    return prisma.$transaction(statements);
-  });
+  for (let start = 0; start < rows.length; start += INSERT_ROWS) {
+    const slice = rows.slice(start, start + INSERT_ROWS);
+    const values = slice.map(
+      (_, r) => `(${casts.map((cast, c) => `$${r * casts.length + c + 1}${cast}`).join(",")})`,
+    );
+    await tx.$executeRawUnsafe(
+      `INSERT INTO "MediaItemVersion" (${columns}) VALUES ${values.join(",")}`,
+      ...slice.flat(),
+    );
+  }
 }
 
 /**

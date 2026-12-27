@@ -27,6 +27,7 @@ import { memberIdsFromItemData } from "@/lib/lifecycle/group-aggregate";
 import { HOLD_ACTION_SELECT, actionHoldFor } from "@/lib/lifecycle/held-actions";
 import type { LifecycleRuleGroup } from "@/lib/rules/types";
 import type { Prisma } from "@/generated/prisma/client";
+import { computeDeletedBytes } from "@/lib/lifecycle/deleted-bytes";
 import { captureDeletedAddedAt, forgetDeletedAddedAt } from "@/lib/lifecycle/deleted-added-at";
 
 export const DELETE = withSession(async (
@@ -314,6 +315,7 @@ async function retryAction(
         status: "COMPLETED",
         executedAt: new Date(),
         error: null,
+        deletedBytes: await computeDeletedBytes(action.actionType, mediaItem, members, outcome),
         // What it acted on, not what was scheduled (see `members` above).
         matchedMediaItemIds: members,
       },

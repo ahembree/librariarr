@@ -88,6 +88,10 @@ interface VersionAggRow {
   videoProfiles: string[] | null;
   videoBitDepths: number[] | null;
   audioChannelsArr: number[] | null;
+  videoFrameRates: string[] | null;
+  aspectRatios: string[] | null;
+  scanTypes: string[] | null;
+  audioSamplingRates: number[] | null;
   editions: string[] | null;
   fileSizeMin: bigint | null;
   fileSizeMax: bigint | null;
@@ -283,7 +287,7 @@ async function computeDistinctValues(userId: string, kind: DistinctValuesKind): 
       ORDER BY wh."serverUsername" ASC
     `,
     // The library filters match any version of an item (`applyCommonFilters`),
-    // so their dropdowns offer every version's values. A rule reads the main
+    // so their dropdowns offer every version's values. A query reads the main
     // version only, so the Query builder is not offered the others'.
     kind === "library"
       ? prisma.$queryRaw<VersionAggRow[]>`
@@ -297,6 +301,10 @@ async function computeDistinctValues(userId: string, kind: DistinctValuesKind): 
             array_agg(DISTINCT "videoProfile") FILTER (WHERE "videoProfile" IS NOT NULL) AS "videoProfiles",
             array_agg(DISTINCT "videoBitDepth") FILTER (WHERE "videoBitDepth" IS NOT NULL) AS "videoBitDepths",
             array_agg(DISTINCT "audioChannels") FILTER (WHERE "audioChannels" IS NOT NULL) AS "audioChannelsArr",
+            array_agg(DISTINCT "videoFrameRate") FILTER (WHERE "videoFrameRate" IS NOT NULL) AS "videoFrameRates",
+            array_agg(DISTINCT "aspectRatio") FILTER (WHERE "aspectRatio" IS NOT NULL) AS "aspectRatios",
+            array_agg(DISTINCT "scanType") FILTER (WHERE "scanType" IS NOT NULL) AS "scanTypes",
+            array_agg(DISTINCT "audioSamplingRate") FILTER (WHERE "audioSamplingRate" IS NOT NULL) AS "audioSamplingRates",
             array_agg(DISTINCT edition) FILTER (WHERE edition IS NOT NULL) AS editions,
             MIN("fileSize") AS "fileSizeMin",
             MAX("fileSize") AS "fileSizeMax"
@@ -320,6 +328,10 @@ async function computeDistinctValues(userId: string, kind: DistinctValuesKind): 
     videoProfiles: union(own.videoProfiles, v.videoProfiles),
     videoBitDepths: union(own.videoBitDepths, v.videoBitDepths),
     audioChannelsArr: union(own.audioChannelsArr, v.audioChannelsArr),
+    videoFrameRates: union(own.videoFrameRates, v.videoFrameRates),
+    aspectRatios: union(own.aspectRatios, v.aspectRatios),
+    scanTypes: union(own.scanTypes, v.scanTypes),
+    audioSamplingRates: union(own.audioSamplingRates, v.audioSamplingRates),
     editions: union(own.editions, v.editions),
     fileSizeMin: bound(own.fileSizeMin, v.fileSizeMin, (a, b) => (a < b ? a : b)),
     fileSizeMax: bound(own.fileSizeMax, v.fileSizeMax, (a, b) => (a > b ? a : b)),

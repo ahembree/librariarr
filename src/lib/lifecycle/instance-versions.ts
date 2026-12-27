@@ -48,7 +48,10 @@ export async function fileInstanceOf(
  * The items of every title held in several different files, across the user's
  * enabled servers — not only the rule set's: the instance's file may be on
  * another one. Copies are one title by `dedupKey`; the fallback keys unrelated
- * items share (`isPreservableKey`) join nothing.
+ * items share (`isPreservableKey`) join nothing. A copy whose versions no sync
+ * has read may hold another file, so it counts as several: evaluation waits for
+ * the enabled libraries' (`checkVersionsCompleteness`), but a disabled one's
+ * are never read.
  */
 async function severalFileItemIds(userId: string, type: LibraryType): Promise<string[]> {
   const rows = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
@@ -56,7 +59,7 @@ async function severalFileItemIds(userId: string, type: LibraryType): Promise<st
        SELECT mi."id", mi."fileSize",
               CASE WHEN ${preservableKeySql(`mi."dedupKey"`)} THEN mi."dedupKey" ELSE mi."id" END AS "title",
               regexp_replace(mi."filePath", '^.*[/\\\\]', '') AS "name",
-              v."mediaItemId" IS NOT NULL AS "several"
+              v."mediaItemId" IS NOT NULL OR mi."versionCount" IS NULL AS "several"
          FROM "MediaItem" mi
          JOIN "Library" l ON l."id" = mi."libraryId"
          JOIN "MediaServer" s ON s."id" = l."mediaServerId"

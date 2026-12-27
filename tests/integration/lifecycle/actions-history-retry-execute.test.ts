@@ -240,6 +240,20 @@ describe("POST /api/lifecycle/actions/[id] — refusals", () => {
     expect(row.forgottenAt).not.toBeNull();
   });
 
+  it("records what a retried delete freed, for the deletion stats", async () => {
+    const { user, item } = await movieSetup();
+    await prisma.mediaItem.update({ where: { id: item.id }, data: { fileSize: BigInt(4000) } });
+    const ruleSet = await createTestRuleSet(user.id);
+    setMockSession({ isLoggedIn: true, userId: user.id });
+    for (const [outcome, bytes] of [[{ deletedBytes: BigInt(1000) }, 1000], [{}, 4000]] as const) {
+      await createTestRuleMatch(ruleSet.id, item.id);
+      const action = await failedAction(user.id, { mediaItemId: item.id, ruleSetId: ruleSet.id });
+      mockExecuteAction.mockResolvedValueOnce(outcome);
+      await expectJson(await retryCall(action.id), 200);
+      expect((await prisma.lifecycleAction.findUniqueOrThrow({ where: { id: action.id } })).deletedBytes).toBe(BigInt(bytes));
+    }
+  });
+
   it("passes skipTitleValidation through when asked", async () => {
     const { user, item } = await movieSetup();
     const ruleSet = await createTestRuleSet(user.id);

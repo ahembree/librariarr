@@ -1068,8 +1068,11 @@ describe("the size of what an action deleted", () => {
     mockRadarr.getMovieByTmdbId.mockResolvedValue({ ...MOVIE, sizeOnDisk: 1000, movieFile: { size: 900 } });
     await expect(executeAction(movieAction({ actionType: "DELETE_RADARR" }))).resolves.toEqual({ deletedBytes: BigInt(1000) });
     await expect(executeAction(movieAction({ actionType: "DELETE_FILES_RADARR" }))).resolves.toEqual({ deletedBytes: BigInt(900) });
+  });
+
+  it("is not zero when Radarr has no file left: an attempt that failed at its search may have deleted it", async () => {
     mockRadarr.getMovieByTmdbId.mockResolvedValue({ ...MOVIE, hasFile: false, movieFileId: 0 });
-    await expect(executeAction(movieAction({ actionType: "DELETE_FILES_RADARR" }))).resolves.toEqual({ deletedBytes: BigInt(0) });
+    await expect(executeAction(movieAction({ actionType: "DELETE_FILES_RADARR" }))).resolves.toEqual({});
   });
 
   it("is the sum of the episode files Sonarr lists, and left out when it cannot say", async () => {

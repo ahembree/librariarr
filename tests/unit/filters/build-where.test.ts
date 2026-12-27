@@ -67,10 +67,22 @@ describe("applyCommonFilters", () => {
     });
 
     it("leaves what the versions do not store on the item alone", () => {
-      expect(raw("studio=A24&aspectRatio=1.85&contentRating=R")).toEqual({
+      expect(raw("studio=A24&contentRating=R")).toEqual({
         studio: { contains: "A24", mode: "insensitive" },
-        aspectRatio: "1.85",
         contentRating: "R",
+      });
+    });
+
+    it("asks every column a version stores of that same version", () => {
+      const file = {
+        scanType: { contains: "progressive", mode: "insensitive" },
+        videoFrameRate: "24p",
+        aspectRatio: "1.85",
+        audioSamplingRate: 48000,
+        audioBitrate: { gte: 3000 },
+      };
+      expect(raw("scanType=progressive&videoFrameRate=24p&aspectRatio=1.85&audioSamplingRate=48000&audioBitrateConditions=gte:3000")).toEqual({
+        AND: [{ OR: [file, { versions: { some: file } }] }],
       });
     });
 

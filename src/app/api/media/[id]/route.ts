@@ -4,6 +4,7 @@ import { jsonResponse } from "@/lib/api/json-response";
 import { prisma } from "@/lib/db";
 import type { MediaServerType } from "@/generated/prisma/client";
 import { listVersions, loadVersionCopies } from "@/lib/media/item-versions";
+import { isPreservableKey } from "@/lib/sync/original-added-at";
 import { loadItemCredits, loadSeriesCastOf } from "@/lib/people/item-credits";
 
 interface SiblingRow {
@@ -80,8 +81,9 @@ export const GET = withSession(async (
   const [credits, seriesCast, copies] = await Promise.all([
     loadItemCredits(item.id),
     item.type === "SERIES" ? loadSeriesCastOf(item.libraryId, item.grandparentRatingKey) : null,
-    // Every version of the title: this item's and its copies'.
-    loadVersionCopies(siblings.map((s) => s.id)),
+    // Every version of the title: this item's and its copies'. A key that
+    // unrelated items share (unnumbered episodes) names no copies.
+    loadVersionCopies(isPreservableKey(item.dedupKey) ? siblings.map((s) => s.id) : []),
   ]);
 
   // Build play servers list (this item's server + any dedup siblings)

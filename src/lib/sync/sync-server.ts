@@ -559,6 +559,9 @@ function buildRowParams(
   ];
 }
 
+/** Bounds of a batch's upsert, never Prisma's 5 s default. */
+const UPSERT_TRANSACTION = { maxWait: 10_000, timeout: 60_000 } as const;
+
 /**
  * Process a single batch of items: upsert to DB, sync external IDs, subtitles,
  * and invalidate changed artwork cache entries.
@@ -615,10 +618,25 @@ export async function processBatch(
       params[r * COLS_PER_ROW + ADDED_AT_COLUMN_INDEX] = addedAt;
     });
   }
+  // An item and its versions in one transaction: the row's `versionCount` and
+  // `serverUpdatedAt` tell the next sync it has nothing to read, so a row
+  // stored without its versions would stay without them.
   const upsertResults = await withDeadlockRetry("processBatch upsert", () =>
-    prisma.$queryRawUnsafe<{ id: string; ratingKey: string; dedupKey: string | null; addedAt: Date | null }[]>(
-      buildUpsertSql(items.length, options.keepProviderRatings), ...params
-    ),
+    prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRawUnsafe<{ id: string; ratingKey: string; dedupKey: string | null; addedAt: Date | null }[]>(
+        buildUpsertSql(items.length, options.keepProviderRatings), ...params
+      );
+      const idByKey = new Map(rows.map((r) => [r.ratingKey, r.id]));
+      await writeItemVersions(
+        tx,
+        items.flatMap((item) => {
+          const mediaItemId = idByKey.get(item.ratingKey);
+          return mediaItemId ? [{ mediaItemId, versions: versionRowsOf(item, libraryType) }] : [];
+        }),
+        now,
+      );
+      return rows;
+    }, UPSERT_TRANSACTION),
   );
   const ratingKeyToId = new Map(upsertResults.map((r) => [r.ratingKey, r.id]));
 
@@ -762,14 +780,6 @@ export async function processBatch(
       ...streamParams,
     );
   }
-
-  await writeItemVersions(
-    items.flatMap((item) => {
-      const mediaItemId = ratingKeyToId.get(item.ratingKey);
-      return mediaItemId ? [{ mediaItemId, versions: versionRowsOf(item, libraryType) }] : [];
-    }),
-    now,
-  );
 
   // Cast and crew, for movies and episodes. After the rows above, so a credit
   // never names an item that is not stored.

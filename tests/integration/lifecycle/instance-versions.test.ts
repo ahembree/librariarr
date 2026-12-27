@@ -312,6 +312,21 @@ describe("evaluability", () => {
     expect(await check(ctx.hd, "playCount")).toEqual({ evaluable: true });
   });
 
+  it("waits for the copies on a server outside the rule set too: the instance's file may be there", async () => {
+    await addMovie("Movie 1", "1", UHD_FILE);
+    const other = await createTestLibrary((await createTestServer(ctx.userId)).id, { type: "MOVIE" });
+    const copy = await addMovie("Movie 1", "1", UHD_FILE, other.id);
+    await prisma.mediaItem.update({ where: { id: copy.id }, data: { versionCount: null } });
+    expect(await check(ctx.hd)).toMatchObject({ evaluable: false, permanent: false });
+
+    // A disabled library is never synced, so nothing waits for it. Its copy
+    // may still hold the 1080p file: the title is not known to be one file.
+    await prisma.library.update({ where: { id: other.id }, data: { enabled: false } });
+    expect(await check(ctx.hd)).toEqual({ evaluable: true });
+    expect(await detect(ctx.hd, [["resolution", "equals", "4K"]])).toHaveLength(0);
+    expect(titles(await detect(ctx.uhd, [["resolution", "equals", "4K"]]))).toEqual(["Movie 1"]);
+  });
+
   it("refuses a disabled instance only where it has to say which file is its own", async () => {
     await prisma.radarrInstance.update({ where: { id: ctx.hd }, data: { enabled: false } });
     await addMovie("Movie 2", "2", HD_FILE);

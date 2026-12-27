@@ -515,7 +515,9 @@ function freed(size: number | null | undefined): ActionOutcome {
 /** The movie's file deleted, confirmed by reading the movie back when Radarr outlives the request. */
 async function deleteMovieFileConfirmed(client: RadarrClient, movie: RadarrMovie, progress?: FileProgress): Promise<ActionOutcome> {
   const fileId = movie.movieFileId;
-  if (!movie.hasFile || !fileId) return freed(0);
+  // No size rather than none freed: an earlier attempt may have deleted the
+  // file and failed after it (at its search), with nothing recorded.
+  if (!movie.hasFile || !fileId) return {};
   await deleteFilesConfirmed({
     app: "Radarr",
     what: "movie file",

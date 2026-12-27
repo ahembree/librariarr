@@ -202,6 +202,23 @@ describe("storing versions", () => {
     expect(await stored()).toMatchObject({ versionCount: 1, resolution: "1080", totalFileSize: null, versions: [] });
   });
 
+  it("stores an item with its versions or not at all, so a failed write is made up by the next sync", async () => {
+    const { server } = await makeServer();
+    serve([movie("1", [UHD])]);
+    await run(server.id);
+    serve([movie("1", [UHD, HD])]);
+    await prisma.$executeRawUnsafe(`ALTER TABLE "MediaItemVersion" ADD CONSTRAINT "test_refuse" CHECK (false)`);
+    try {
+      await run(server.id).catch(() => undefined);
+    } finally {
+      await prisma.$executeRawUnsafe(`ALTER TABLE "MediaItemVersion" DROP CONSTRAINT "test_refuse"`);
+    }
+    expect(await stored()).toMatchObject({ versionCount: 1, versions: [] });
+
+    await run(server.id);
+    expect(await stored()).toMatchObject({ versionCount: 2, versions: [{ resolution: "4k" }, { resolution: "1080" }] });
+  });
+
   it("counts a row from before versions were stored, reading again only one with several", async () => {
     const { user, server } = await makeServer();
     serve([movie("1", [UHD, HD]), movie("2", [HD])]);
@@ -263,6 +280,15 @@ describe("reading versions", () => {
     const values = await getDistinctValues(user.id, "library");
     expect(values.edition).toEqual(["Extended", "Theatrical"]);
     expect(values.videoCodec).toEqual(["h264", "hevc"]);
+
+    await prisma.mediaItemVersion.updateMany({
+      where: { position: 1 },
+      data: { videoFrameRate: "PAL", aspectRatio: "1.33", scanType: "interlaced", audioSamplingRate: 44100 },
+    });
+    appCache.clear();
+    expect(await getDistinctValues(user.id, "library")).toMatchObject({
+      videoFrameRate: ["PAL"], aspectRatio: ["1.33"], scanType: ["interlaced"], audioSamplingRate: [44100],
+    });
   });
 
   it("sorts by versions with the empty editions last", async () => {
@@ -336,5 +362,18 @@ describe("rules", () => {
     expect(await checkVersionsCompleteness(user.id, "MOVIE", ["another-server"])).toEqual({ complete: true });
     expect(await matched(server.id, rules("versionCount", "lessThan", "2"))).toEqual([]);
     expect(await matched(server.id, rules("versionCount", "greaterThan", "1", true))).toEqual([]);
+  });
+});
+
+describe("the detail page's versions", () => {
+  it("leaves out items that only share a key unrelated items share", async () => {
+    const { server } = await makeServer();
+    const library = await createTestLibrary(server.id, { type: "SERIES" });
+    const [first] = await Promise.all(["Special 1", "Special 2"].map((title) =>
+      createTestMediaItem(library.id, { type: "SERIES", title, parentTitle: "Show 1", resolution: "1080" })));
+    await prisma.mediaItem.updateMany({ data: { dedupKey: "series:tvdb:70:s1e0" } });
+    const { item } = await expectJson<{ item: { allVersions: MediaVersion[] } }>(
+      await callRouteWithParams(itemGet, { id: first.id }, { url: `/api/media/${first.id}` }), 200);
+    expect(item.allVersions.map((v) => v.mediaItemId)).toEqual([first.id]);
   });
 });

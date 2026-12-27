@@ -427,7 +427,9 @@ export async function checkLifecycleRuleEvaluability(
   // versions and the instance can say.
   const fileInstance = await fileInstanceOf(userId, type, rules, arrInstanceId);
   if (fileInstance) {
-    const versions = await checkVersionsCompleteness(userId, type, serverIds);
+    // On every server, not only the rule set's: the instance's file is looked
+    // for among all of a title's copies.
+    const versions = await checkVersionsCompleteness(userId, type);
     if (!versions.complete) {
       return { evaluable: false, permanent: false, reason: `Rules read a file's details but ${versions.reason}` };
     }
