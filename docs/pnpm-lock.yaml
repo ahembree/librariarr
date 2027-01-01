@@ -194,8 +194,8 @@ importers:
         specifier: ^7.5.2
         version: 7.5.2(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1)
       satori:
-        specifier: ^0.67.0
-        version: 0.67.0
+        specifier: ^0.67.2
+        version: 0.67.2
       sharp:
         specifier: ^0.35.6
         version: 0.35.6(@types/node@26.6.11)
@@ -1907,8 +1907,8 @@ packages:
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
 
-  satori@0.67.0:
-    resolution: {integrity: sha512-Yf+HnHgxbBdqpGPYoNNTfMGRX+ql4yGWHH04JB+aRZXRLdIq1pAzp08RrTiR0jthAvBjWSt+e2S8xfeXo05HAw==}
+  satori@0.67.2:
+    resolution: {integrity: sha512-WV+LGfQ/gYJvkONCI9Xq3NBW4mxLoMHOTGfyUvoh0sounlvugUFplKf81Pi4kjIiAtkO6uluIdOCikrp6aNJCw==}
     engines: {node: '>=16'}
 
   satteri@0.10.5:
@@ -3913,7 +3913,7 @@ snapshots:
       '@rolldown/binding-win32-arm64-msvc': 1.5.1
       '@rolldown/binding-win32-x64-msvc': 1.5.1
 
-  satori@0.67.0:
+  satori@0.67.2:
     dependencies:
       '@shuding/opentype.js': 1.4.0-beta.0
       css-background-parser: 0.1.0
