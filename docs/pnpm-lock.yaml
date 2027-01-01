@@ -185,8 +185,8 @@ importers:
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource-variable/sora':
-        specifier: ^5.3.1
-        version: 5.3.1
+        specifier: ^6.0.1
+        version: 6.0.1
       '@fontsource/sora':
         specifier: ^5.3.1
         version: 5.3.1
@@ -667,8 +667,8 @@ packages:
   '@fontsource-variable/plus-jakarta-sans@5.3.1':
     resolution: {integrity: sha512-gAU0yNCltN+rvUKNdc5KkVfI8fli4yNd9LFvxQd+EQ7qArbV9CmcfrrDQMZvKYQat6XDqpQSOVZr0OKOJopqEg==}
 
-  '@fontsource-variable/sora@5.3.1':
-    resolution: {integrity: sha512-51uJPQjPEb8Laes5+iVksx/Zv4sLPbhkF+/d6W8AlD+bsdsEQIROdCd6o9Blt3RVxwtiUup3BdoJjjVips5LGA==}
+  '@fontsource-variable/sora@6.0.1':
+    resolution: {integrity: sha512-2lR01TEB80A3p6GrdMnoKtjLsKVXVmaZgHQOK6ARSz0o7HJ+IWPdOIwbgRO+X+LP1508+PIUVCoa4oqBqkYOpw==}
 
   '@fontsource/sora@5.3.1':
     resolution: {integrity: sha512-F9ovih919a5AlkXtR/rLsXNkPXY7kCjhMX/B3XpiH2pzvZwxnvLI2ef+yfY4T1OVDbls3DP/HVm/p9+spzWtKA==}
@@ -2605,7 +2605,7 @@ snapshots:
 
   '@fontsource-variable/plus-jakarta-sans@5.3.1': {}
 
-  '@fontsource-variable/sora@5.3.1': {}
+  '@fontsource-variable/sora@6.0.1': {}
 
   '@fontsource/sora@5.3.1': {}
 
