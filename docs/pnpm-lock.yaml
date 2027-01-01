@@ -188,8 +188,8 @@ importers:
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource/sora':
-        specifier: ^5.3.1
-        version: 5.3.1
+        specifier: ^6.0.1
+        version: 6.0.1
       astro:
         specifier: ^7.5.2
         version: 7.5.2(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1)
@@ -670,8 +670,8 @@ packages:
   '@fontsource-variable/sora@5.3.1':
     resolution: {integrity: sha512-51uJPQjPEb8Laes5+iVksx/Zv4sLPbhkF+/d6W8AlD+bsdsEQIROdCd6o9Blt3RVxwtiUup3BdoJjjVips5LGA==}
 
-  '@fontsource/sora@5.3.1':
-    resolution: {integrity: sha512-F9ovih919a5AlkXtR/rLsXNkPXY7kCjhMX/B3XpiH2pzvZwxnvLI2ef+yfY4T1OVDbls3DP/HVm/p9+spzWtKA==}
+  '@fontsource/sora@6.0.1':
+    resolution: {integrity: sha512-z4dZ36YrTgEdhdlJrPLMvYg1EUzzZurhF7hlyTt7YQv6eDXq8nyBCQs5GqHx1Bk91ybKNrnyazs3jDII9MpunQ==}
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -2607,7 +2607,7 @@ snapshots:
 
   '@fontsource-variable/sora@5.3.1': {}
 
-  '@fontsource/sora@5.3.1': {}
+  '@fontsource/sora@6.0.1': {}
 
   '@img/colour@1.1.0': {}
 
